@@ -13,8 +13,12 @@ android {
         applicationId = "com.combo.monkeycompanion"
         minSdk = 26
         targetSdk = 35
-        versionCode = 151
-        versionName = "10.55.8"
+        versionCode = 152
+        versionName = "10.55.9-visits"
+        val visitServer = providers.gradleProperty("settaiVisitServer").orElse("").get()
+        val serverLiteral = visitServer.replace("\\", "\\\\").replace("\"", "\\\"")
+        buildConfigField("String", "FRIEND_VISIT_SERVER", "\"$serverLiteral\"")
+        manifestPlaceholders["settaiAppLabel"] = "@string/app_name"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     signingConfigs {
@@ -29,6 +33,12 @@ android {
         }
     }
     buildTypes {
+        if (providers.gradleProperty("settaiVisitPreview").isPresent) {
+            getByName("debug").apply {
+                applicationIdSuffix = ".visits"
+                manifestPlaceholders["settaiAppLabel"] = "Settai Visits"
+            }
+        }
         getByName("release") {
             signingConfig = signingConfigs.findByName("ci") ?: signingConfigs.getByName("debug")
             isMinifyEnabled = false

@@ -1,0 +1,10 @@
+{
+  "name": "settai-friend-visits",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-11-06",
+  "workers_dev": true,
+  "durable_objects": {
+    "bindings": [{ "name": "VISITS", "class_name": "Visits" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Visits"] }]
+}

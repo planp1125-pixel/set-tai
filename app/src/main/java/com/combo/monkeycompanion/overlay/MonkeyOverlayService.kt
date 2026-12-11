@@ -37,6 +37,7 @@ class MonkeyOverlayService : Service(), OverlayHost {
 
     private lateinit var wm: WindowManager
     private lateinit var uiContext: Context
+    private var friendVisits: com.combo.monkeycompanion.visits.VisitOverlay? = null
     private var screenW = 1080
     private var screenH = 2400
     private var view: MonkeyView? = null
@@ -94,6 +95,7 @@ class MonkeyOverlayService : Service(), OverlayHost {
         // v10.31: the notification (status bar + always-on display) icon follows the chosen character.
         com.combo.monkeycompanion.character.CharacterRegistry.onSelect = { android.os.Handler(mainLooper).post { sleepyNotification(false) } }
         addOverlay()
+        friendVisits = com.combo.monkeycompanion.visits.VisitOverlay(uiContext, wm)
         // v10.38.25: every setting applies the moment you change it (no Save, no restart)
         getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE).registerOnSharedPreferenceChangeListener(settingsListener)
         val f = IntentFilter().apply {
@@ -108,7 +110,7 @@ class MonkeyOverlayService : Service(), OverlayHost {
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             when (i.action) {
-                Intent.ACTION_SCREEN_OFF -> { closeChat(); view?.goToSleep(); secondarySlots.forEach { it.slotView?.goToSleep() }; LaunchGate.overlayVisible = false; sleepyNotification(true) }
+                Intent.ACTION_SCREEN_OFF -> { friendVisits?.hide(); closeChat(); view?.goToSleep(); secondarySlots.forEach { it.slotView?.goToSleep() }; LaunchGate.overlayVisible = false; sleepyNotification(true) }
                 Intent.ACTION_SCREEN_ON -> { view?.onScreenOn(); secondarySlots.forEach { it.slotView?.onScreenOn() } }
                 Intent.ACTION_USER_PRESENT -> { com.combo.monkeycompanion.agent.NotifPromptGate.unlocked(); view?.onUserPresent(); secondarySlots.forEach { it.slotView?.onUserPresent() }; LaunchGate.overlayVisible = true; sleepyNotification(false) }
             }
@@ -493,6 +495,8 @@ class MonkeyOverlayService : Service(), OverlayHost {
     }
 
     override fun onDestroy() {
+        friendVisits?.close()
+        friendVisits = null
         runCatching { getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(settingsListener) }
         com.combo.monkeycompanion.agent.Voice.listenHook = null
         com.combo.monkeycompanion.character.CharacterRegistry.onSelect = null

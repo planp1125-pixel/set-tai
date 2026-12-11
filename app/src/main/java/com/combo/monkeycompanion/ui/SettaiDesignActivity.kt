@@ -583,6 +583,7 @@ class SettaiDesignActivity : ComponentActivity() {
                                 }
                             }
                             val activities = listOf(
+                                Triple("Friend Visits", "Connect", "Send your character to a friend over the internet"),
                                 Triple("Chat", "Connect", "Talk with your companion"),
                                 Triple("Skills", "Skills & Powers", "Discover abilities and actions"),
                                 Triple("Diary", "Focus & Care", "Moments and memories"),
@@ -624,6 +625,7 @@ class SettaiDesignActivity : ComponentActivity() {
                                     else -> "☷"
                                 }, surface, ink, muted) {
                                     when (title) {
+                                        "Friend Visits" -> open(com.combo.monkeycompanion.visits.FriendVisitsActivity::class.java)
                                         "Chat" -> open(ChatActivity::class.java)
                                         "Skills" -> open(SkillsActivity::class.java)
                                         "Shows" -> open(ShowsActivity::class.java)
