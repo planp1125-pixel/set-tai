@@ -1,3 +1,5 @@
+import java.net.URI
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -13,11 +15,14 @@ android {
         applicationId = "com.combo.monkeycompanion"
         minSdk = 26
         targetSdk = 35
-        versionCode = 152
-        versionName = "10.55.9-visits"
+        versionCode = 153
+        versionName = "10.55.10-visits"
         val visitServer = providers.gradleProperty("settaiVisitServer").orElse("").get()
         val serverLiteral = visitServer.replace("\\", "\\\\").replace("\"", "\\\"")
         buildConfigField("String", "FRIEND_VISIT_SERVER", "\"$serverLiteral\"")
+        manifestPlaceholders["settaiVisitHost"] = runCatching {
+            URI.create(visitServer.trim()).takeIf { it.scheme == "https" }?.host
+        }.getOrNull() ?: "unconfigured.invalid"
         manifestPlaceholders["settaiAppLabel"] = "@string/app_name"
         ndk { abiFilters += listOf("arm64-v8a") }
     }

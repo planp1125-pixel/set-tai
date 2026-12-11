@@ -1,30 +1,44 @@
 # Friend Visits
 
-Open **Explore → Connect → Friend Visits → Try a sample visit** to see two visitors and step through their messages. The sample runs on one phone without a server.
+Open **Explore → Connect → Friend Visits → Try a sample visit** for a demo on one phone. The visitor uses the companion’s animated body and speech bubble. Tap a visitor to reply or long-press to send a heart.
 
-For a two-phone test, deploy this separate Worker using an authorized Cloudflare account:
+## Test online
+
+Deploy this separate Worker using an authorized Cloudflare account.
 
 ```sh
 cd cloudflare/friend-visits
 npx wrangler@4.158.0 deploy
 ```
 
-Open the Worker address with `/health` appended to confirm it responds. Enter the base HTTPS address on both phones in **Set up online visits**. Create distinct handles, search for the other handle, send a request, and accept it on the other phone. Tap the friend's character to send a message. Try it with one phone on cellular and the other on Wi-Fi. On a third phone, connect a second friend and confirm their messages open in a separate visit.
+Set the GitHub Actions repository variable `SETTAI_VISIT_SERVER` to the base HTTPS address. The build workflow passes it as the Gradle property `settaiVisitServer`. A manual test-branch run can override it with the `visit_server` input. You can also set it directly in a local preview build.
 
-The Worker stores friend connections and messages in a SQLite-backed Durable Object. Android polls for visits while Friend Visits is open. Turning on **Visits over other apps** also enables a short preview when the existing Settai overlay is running and the screen is unlocked. Messages wait on the service between visits. The preview uses built-in characters. Private custom characters appear as the default monkey.
+```sh
+./gradlew -PsettaiVisitPreview -PsettaiVisitServer=https://your-worker.workers.dev :app:assemblePlayDebug
+```
 
-Each installation has a private device credential. This prototype has device-bound accounts, recent history, and HTTPS transport. It currently has no account recovery, push delivery while the overlay service is stopped, or end-to-end encryption. Use sample text during testing.
+For verified Android App Links, set the Worker variable `ANDROID_APP_LINKS` to a JSON array of signing associations. Use the installed APK’s signing certificate, including the Play App Signing certificate when testing Play-distributed builds.
 
-Run the service integration tests with Node.js 24 or later:
+```json
+[
+  {
+    "package_name": "com.combo.monkeycompanion",
+    "sha256_cert_fingerprints": ["REPLACE_WITH_COLON_SEPARATED_SHA256_FINGERPRINT"]
+  }
+]
+```
+
+A side-by-side preview uses package `com.combo.monkeycompanion.visits` and its debug certificate. The Worker serves these associations at `/.well-known/assetlinks.json`. If verified opening is unavailable, the invite page offers an **Open in Settai** button and a copyable code.
+
+Install the same build on two phones, create accounts, and choose **Invite a friend**. Share the link through WhatsApp. Opening the invite in Settai connects the two accounts after setup. An invite works once and expires after 24 hours. Try the three quick messages with one phone on mobile data and the other on Wi-Fi.
+
+Enable the Android overlay and **Visits over other apps** to test arrivals. Android Usage Access lets Settai confirm when the launcher is in front. While a call or another app is active, or the foreground is unknown, the visitor remains queued and its edge knock reveals no message. Android can suppress overlays on some protected screens.
+
+## Storage
+
+The Worker holds messages and invite state in a SQLite-backed Durable Object. An alarm deletes read messages seven days after their first read. For messages that already had a read receipt before this change, the seven days start at migration. The prototype uses device-bound accounts and HTTPS. Use sample text when testing.
 
 ```sh
 node --test cloudflare/friend-visits/worker.test.mjs
+./gradlew :app:testFullDebugUnitTest --tests '*GoldenTraceTest' --tests '*Visit*Test'
 ```
-
-Build a side-by-side Android preview from the repo root:
-
-```sh
-./gradlew -PsettaiVisitPreview :app:assemblePlayDebug
-```
-
-The APK is in `app/build/outputs/apk/play/debug/`. Its package is `com.combo.monkeycompanion.visits`, so the current Settai installation can stay on the phone.

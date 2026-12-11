@@ -2,7 +2,11 @@ const handlePattern = /^[a-z0-9_]{3,24}$/;
 const tokenPattern = /^[a-f0-9]{64}$/;
 const identifier = /^[a-zA-Z0-9_-]{1,32}$/;
 const uuidPattern = /^[a-f0-9-]{36}$/;
-const minute = 60000;
+const minute = 60_000;
+const retention = 7 * 24 * 60 * minute;
+const inviteLifetime = 24 * 60 * minute;
+const invitePattern = /^[a-f0-9]{64}$/;
+const quickMessages = new Map([["nudge", "Nudge"], ["heart", "❤️"], ["safe", "Reached safely"]]);
 
 function json(value, status = 200) {
   return Response.json(value, { status, headers: { "Cache-Control": "no-store" } });
@@ -17,6 +21,11 @@ class RequestError extends Error {
 
 function requireValue(condition, status, message) {
   if (!condition) throw new RequestError(status, message);
+}
+
+function validAppearance(appearance) {
+  try { return JSON.parse(appearance)?.facePortraitBase64 === ""; }
+  catch { return false; }
 }
 
 async function tokenHash(token) {
@@ -35,7 +44,7 @@ async function readJson(request) {
       const { done, value } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > 4096) {
+      if (size > 16_384) {
         await reader.cancel();
         throw new RequestError(413, "That request is too large.");
       }
@@ -50,10 +59,56 @@ async function readJson(request) {
   }
 }
 
+const invitationPage = `<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Settai friend invite</title>
+<h1>Settai friend invite</h1>
+<p><a id="open" hidden>Open in Settai</a></p>
+<p>If the app does not open, copy this code into Friend Visits.</p>
+<code id="code"></code>
+<script>
+const code = location.hash.slice(1);
+if (/^[a-f0-9]{64}$/.test(code)) {
+  const open = document.getElementById("open");
+  open.href = "settai-visit://invite/" + code;
+  open.hidden = false;
+  document.getElementById("code").textContent = code;
+} else {
+  document.getElementById("code").textContent = "Invalid invite";
+}
+</script></html>`;
+
+function assetLinks(config) {
+  try {
+    const associations = typeof config === "string" ? JSON.parse(config) : config;
+    if (!Array.isArray(associations)) return [];
+    return associations.filter(({ package_name, sha256_cert_fingerprints }) =>
+      typeof package_name === "string" && /^[a-zA-Z0-9_.]+$/.test(package_name) &&
+      Array.isArray(sha256_cert_fingerprints) && sha256_cert_fingerprints.length > 0 &&
+      sha256_cert_fingerprints.every((value) => typeof value === "string" && /^([a-fA-F0-9]{2}:){31}[a-fA-F0-9]{2}$/.test(value))
+    ).map(({ package_name, sha256_cert_fingerprints }) => ({
+      relation: ["delegate_permission/common.handle_all_urls"],
+      target: { namespace: "android_app", package_name, sha256_cert_fingerprints }
+    }));
+  } catch {
+    return [];
+  }
+}
+
 export default {
   fetch(request, env) {
     const path = new URL(request.url).pathname;
     if (request.method === "GET" && path === "/health") return json({ service: "settai-friend-visits" });
+    if (request.method === "GET" && path === "/.well-known/assetlinks.json") {
+      return json(assetLinks(env.ANDROID_APP_LINKS));
+    }
+    if (request.method === "GET" && path === "/invite") {
+      return new Response(invitationPage, { headers: {
+        "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer",
+        "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"
+      } });
+    }
     if (!path.startsWith("/v1/")) return json({ error: "Unknown route." }, 404);
     return env.VISITS.get(env.VISITS.idFromName("friend-visits")).fetch(request);
   }
@@ -81,11 +136,45 @@ export class Visits {
       CREATE TABLE IF NOT EXISTS reads (
         owner TEXT NOT NULL, peer TEXT NOT NULL, message_id INTEGER NOT NULL, PRIMARY KEY (owner, peer)
       );
+      CREATE TABLE IF NOT EXISTS invites (
+        digest TEXT PRIMARY KEY, owner TEXT NOT NULL, expires INTEGER NOT NULL, redeemed_by TEXT
+      );
+      CREATE INDEX IF NOT EXISTS invites_expiry ON invites(expires);
       CREATE TABLE IF NOT EXISTS limits (
         scope TEXT NOT NULL, subject TEXT NOT NULL, slot INTEGER NOT NULL, count INTEGER NOT NULL,
         PRIMARY KEY (scope, subject)
       );
     `);
+    // Existing visits have a read cursor but no timestamp. Give those messages seven days from migration.
+    const columns = new Set(this.rows("PRAGMA table_info(messages)").map(({ name }) => name));
+    this.storage.transactionSync(() => {
+      if (!columns.has("kind")) this.sql.exec("ALTER TABLE messages ADD COLUMN kind TEXT NOT NULL DEFAULT 'text'");
+      if (!columns.has("appearance")) this.sql.exec("ALTER TABLE messages ADD COLUMN appearance TEXT");
+      if (!columns.has("wardrobe")) this.sql.exec("ALTER TABLE messages ADD COLUMN wardrobe TEXT");
+      if (!columns.has("read_at")) {
+        this.sql.exec("ALTER TABLE messages ADD COLUMN read_at INTEGER");
+        this.sql.exec(`UPDATE messages SET read_at = ? WHERE EXISTS (
+          SELECT 1 FROM reads r WHERE r.owner = messages.recipient AND r.peer = messages.sender AND r.message_id >= messages.id
+        )`, Date.now());
+      }
+    });
+    this.sql.exec("CREATE INDEX IF NOT EXISTS messages_expiry ON messages(read_at) WHERE read_at IS NOT NULL");
+  }
+
+  async scheduleCleanup() {
+    const [message] = this.rows("SELECT MIN(read_at) AS first FROM messages WHERE read_at IS NOT NULL");
+    const [invite] = this.rows("SELECT MIN(expires) AS first FROM invites");
+    const next = Math.min(message.first == null ? Infinity : message.first + retention, invite.first ?? Infinity);
+    if (!Number.isFinite(next)) return;
+    const current = await this.storage.getAlarm();
+    if (current == null || next < current) await this.storage.setAlarm(Math.max(next, Date.now()));
+  }
+
+  async alarm() {
+    const now = Date.now();
+    this.sql.exec("DELETE FROM messages WHERE read_at <= ?", now - retention);
+    this.sql.exec("DELETE FROM invites WHERE expires <= ?", now);
+    await this.scheduleCleanup();
   }
 
   rows(query, ...params) {
@@ -122,14 +211,13 @@ export class Visits {
     return this.rows(`
       SELECT p.handle, p.character, l.sender, l.accepted,
         (SELECT COUNT(*) FROM messages m WHERE m.recipient = ? AND m.sender = p.handle
-          AND m.id > COALESCE(r.message_id, 0) AND l.accepted = 1) AS unread,
+          AND m.read_at IS NULL AND l.accepted = 1) AS unread,
         (SELECT MAX(m.id) FROM messages m WHERE m.recipient = ? AND m.sender = p.handle
-          AND m.id > COALESCE(r.message_id, 0) AND l.accepted = 1) AS latest
+          AND m.read_at IS NULL AND l.accepted = 1) AS latest
       FROM links l JOIN profiles p ON p.handle = CASE WHEN l.low = ? THEN l.high ELSE l.low END
-      LEFT JOIN reads r ON r.owner = ? AND r.peer = p.handle
-      WHERE l.low = ? OR l.high = ?
+      WHERE l.accepted = 1 AND (l.low = ? OR l.high = ?)
       ORDER BY latest DESC, p.handle
-    `, me, me, me, me, me, me);
+    `, me, me, me, me, me);
   }
 
   link(me, peer) {
@@ -137,44 +225,44 @@ export class Visits {
     return this.rows("SELECT * FROM links WHERE low = ? AND high = ?", low, high)[0];
   }
 
-  requestFriend(me, peer) {
-    requireValue(peer !== me && this.profile(peer), 404, "That friend handle was not found.");
-    const [low, high] = [me, peer].sort();
-    if (!this.link(me, peer)) {
-      this.limit("request", me, 20, 60 * minute);
-      this.sql.exec("INSERT INTO links (low, high, sender) VALUES (?, ?, ?)", low, high, me);
-    }
-    return {};
+  async createInvite(me) {
+    this.limit("invite", me, 20, 60 * minute);
+    const token = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
+    const digest = await tokenHash(token);
+    this.sql.exec("INSERT INTO invites (digest, owner, expires) VALUES (?, ?, ?)", digest, me, Date.now() + inviteLifetime);
+    return { code: token };
   }
 
-  updateLink(me, peer, accept) {
+  async redeemInvite(me, code) {
+    requireValue(typeof code === "string" && invitePattern.test(code), 400, "That invite code is invalid.");
+    this.limit("redeem", me, 40, minute);
+    const digest = await tokenHash(code);
+    return this.storage.transactionSync(() => {
+      const [invite] = this.rows("SELECT * FROM invites WHERE digest = ?", digest);
+      requireValue(invite && invite.expires > Date.now(), 404, "That invite has expired or is invalid.");
+      requireValue(invite.owner !== me, 400, "Send this invite to a friend to use it.");
+      const [low, high] = [me, invite.owner].sort();
+      if (invite.redeemed_by === me && this.link(me, invite.owner)?.accepted === 1) return { profile: this.profile(invite.owner) };
+      requireValue(invite.redeemed_by == null, 409, "That invite was already used.");
+      this.sql.exec("UPDATE invites SET redeemed_by = ? WHERE digest = ?", me, digest);
+      this.sql.exec(`INSERT INTO links VALUES (?, ?, ?, 1) ON CONFLICT(low, high) DO UPDATE SET accepted = 1`,
+        low, high, invite.owner);
+      return { profile: this.profile(invite.owner) };
+    });
+  }
+
+  disconnect(me, peer) {
     const link = this.link(me, peer);
-    if (!accept && !link) return {};
-    requireValue(link && (!accept || link.sender !== me), 404, "That request is no longer available.");
-    if (accept) {
-      this.sql.exec("UPDATE links SET accepted = 1 WHERE low = ? AND high = ?", link.low, link.high);
-    } else {
-      this.storage.transactionSync(() => {
-        this.sql.exec("DELETE FROM links WHERE low = ? AND high = ?", link.low, link.high);
-        // Clear pending deliveries when a connection is ended.
-        for (const [owner, friend] of [[me, peer], [peer, me]]) {
-          this.sql.exec(`
-            INSERT INTO reads VALUES (?, ?, (SELECT COALESCE(MAX(id), 0) FROM messages WHERE recipient = ? AND sender = ?))
-            ON CONFLICT(owner, peer) DO UPDATE SET message_id = MAX(reads.message_id, excluded.message_id)
-          `, owner, friend, owner, friend);
-        }
-      });
-    }
+    if (!link) return {};
+    this.sql.exec("DELETE FROM links WHERE low = ? AND high = ?", link.low, link.high);
     return {};
   }
 
   conversation(me, peer, method, action, body) {
     requireValue(this.link(me, peer)?.accepted === 1, 403, "Connect with this friend first.");
     if (method === "GET" && !action) {
-      const [read] = this.rows("SELECT message_id FROM reads WHERE owner = ? AND peer = ?", me, peer);
-      const after = read?.message_id ?? 0;
-      const [unread] = this.rows("SELECT MIN(id) AS first FROM messages WHERE recipient = ? AND sender = ? AND id > ?", me, peer, after);
-      const fields = "id, sender, recipient, character, body, sent";
+      const [unread] = this.rows("SELECT MIN(id) AS first FROM messages WHERE recipient = ? AND sender = ? AND read_at IS NULL", me, peer);
+      const fields = "id, sender, recipient, character, body, sent, kind, appearance, wardrobe";
       const conversation = "((sender = ? AND recipient = ?) OR (sender = ? AND recipient = ?))";
       const older = this.rows(`SELECT ${fields} FROM messages WHERE ${conversation} AND (? IS NULL OR id < ?) ORDER BY id DESC LIMIT 30`,
         me, peer, peer, me, unread.first, unread.first).reverse();
@@ -186,25 +274,29 @@ export class Visits {
       requireValue(Number.isSafeInteger(body.id) && this.rows(
         "SELECT 1 FROM messages WHERE id = ? AND recipient = ? AND sender = ?", body.id, me, peer
       ).length, 400, "Invalid read position.");
-      this.sql.exec(`INSERT INTO reads VALUES (?, ?, ?) ON CONFLICT(owner, peer)
-        DO UPDATE SET message_id = MAX(reads.message_id, excluded.message_id)`, me, peer, body.id);
+      this.sql.exec("UPDATE messages SET read_at = ? WHERE id = ? AND read_at IS NULL", Date.now(), body.id);
       return {};
     }
     if (method === "POST" && !action) {
-      const text = typeof body.text === "string" ? body.text.trim() : "";
+      const kind = body.kind ?? "text";
+      requireValue(kind === "text" || quickMessages.has(kind), 400, "Unknown message kind.");
+      const text = kind === "text" ? (typeof body.text === "string" ? body.text.trim() : "") : quickMessages.get(kind);
       requireValue(text.length >= 1 && text.length <= 500, 400, "Messages can be up to 500 characters.");
       requireValue(typeof body.nonce === "string" && uuidPattern.test(body.nonce), 400, "Invalid message ID.");
       requireValue(typeof body.character === "string" && identifier.test(body.character), 400, "Invalid character.");
-      const [existing] = this.rows("SELECT id, recipient, body FROM messages WHERE sender = ? AND nonce = ?", me, body.nonce);
+      const { appearance = null, wardrobe = null } = body;
+      requireValue(appearance == null || (typeof appearance === "string" && appearance.length <= 6000 && validAppearance(appearance)), 400, "Invalid character appearance.");
+      requireValue(wardrobe == null || (typeof wardrobe === "string" && wardrobe.length <= 300), 400, "Invalid wardrobe.");
+      const [existing] = this.rows("SELECT id, recipient, body, kind FROM messages WHERE sender = ? AND nonce = ?", me, body.nonce);
       if (existing) {
-        requireValue(existing.recipient === peer && existing.body === text, 409, "This message ID is already used.");
+        requireValue(existing.recipient === peer && existing.body === text && existing.kind === kind, 409, "This message ID is already used.");
         return { id: existing.id };
       }
       this.limit("send", me, 60, minute);
       return this.storage.transactionSync(() => {
         this.sql.exec("UPDATE profiles SET character = ? WHERE handle = ?", body.character, me);
-        const [message] = this.rows("INSERT INTO messages (sender, recipient, character, body, nonce, sent) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
-          me, peer, body.character, text, body.nonce, Date.now());
+        const [message] = this.rows(`INSERT INTO messages (sender, recipient, character, body, nonce, sent, kind, appearance, wardrobe)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, me, peer, body.character, text, body.nonce, Date.now(), kind, appearance, wardrobe);
         return message;
       });
     }
@@ -225,21 +317,25 @@ export class Visits {
       const [account] = this.rows("SELECT handle, character FROM profiles WHERE token_hash = ?", hash);
       requireValue(account, 401, "This account is not available on this server.");
       const me = account.handle;
-      if (method === "GET" && path === "/v1/home") return json({ profile: account, peers: this.peers(me) });
-      const match = path.match(/^\/v1\/(profiles|friends|messages)\/([a-z0-9_]{3,24})(?:\/(accept|remove|read))?$/);
+      if (method === "GET" && path === "/v1/home") {
+        await this.scheduleCleanup();
+        return json({ profile: account, peers: this.peers(me) });
+      }
+      if (method === "POST" && path === "/v1/invites") {
+        const invite = await this.createInvite(me);
+        await this.scheduleCleanup();
+        return json(invite);
+      }
+      if (method === "POST" && path === "/v1/invites/redeem") return json(await this.redeemInvite(me, body.code));
+      const match = path.match(/^\/v1\/(friends|messages)\/([a-z0-9_]{3,24})(?:\/(remove|read))?$/);
       requireValue(match, 404, "Unknown route.");
       const [, resource, peer, action] = match;
-      if (resource === "profiles" && method === "GET" && !action) {
-        this.limit("lookup", me, 60, minute);
-        const profile = this.profile(peer);
-        requireValue(profile && peer !== me, 404, "That friend handle was not found.");
-        return json({ profile });
+      if (resource === "friends" && method === "POST" && action === "remove") return json(this.disconnect(me, peer));
+      if (resource === "messages") {
+        const result = this.conversation(me, peer, method, action, body);
+        if (action === "read") await this.scheduleCleanup();
+        return json(result);
       }
-      if (resource === "friends" && method === "POST") {
-        if (!action) return json(this.requestFriend(me, peer));
-        if (action === "accept" || action === "remove") return json(this.updateLink(me, peer, action === "accept"));
-      }
-      if (resource === "messages") return json(this.conversation(me, peer, method, action, body));
       throw new RequestError(404, "Unknown route.");
     } catch (error) {
       if (error instanceof RequestError) return json({ error: error.message }, error.status);

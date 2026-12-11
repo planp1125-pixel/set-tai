@@ -7,7 +7,10 @@ import worker, { Visits } from "./worker.mjs";
 function setup(t) {
   const database = new DatabaseSync(":memory:");
   t.after(() => database.close());
+  let alarmTime = null;
   const storage = {
+    getAlarm: async () => alarmTime,
+    setAlarm: async (time) => { alarmTime = time; },
     sql: { exec: (statement, ...args) => {
       if (statement.trimStart().startsWith("CREATE TABLE")) {
         database.exec(statement);
@@ -44,43 +47,75 @@ function setup(t) {
       return data;
     };
   }
-  return { anu: device("a"), maya: device("b"), ravi: device("c"), guest: device("d") };
+  return { anu: device("a"), maya: device("b"), ravi: device("c"), guest: device("d"),
+    async runAlarm() { alarmTime = null; await visits.alarm(); },
+    alarmAt: () => alarmTime };
 }
 
-test("one handle connects to two friends and offline messages stay in each visit", async (t) => {
+test("one-time invites connect multiple friends without a public search", async (t) => {
   const { anu, maya, ravi, guest } = setup(t);
   await anu("register", { handle: "anu", character: "monkey" });
   await maya("register", { handle: "maya", character: "billa" });
   await ravi("register", { handle: "ravi", character: "chittu" });
-  assert.equal((await maya("profiles/anu")).profile.handle, "anu");
-  await maya("friends/anu", {});
-  await ravi("friends/anu", {});
+  await maya("profiles/anu", undefined, 404);
+  await maya("friends/anu", {}, 404);
+  await maya("messages/anu", undefined, 403);
+
+  const firstInvite = await anu("invites", {});
+  await anu("invites/redeem", firstInvite, 400);
+  assert.equal((await maya("invites/redeem", firstInvite)).profile.handle, "anu");
+  assert.equal((await maya("invites/redeem", firstInvite)).profile.handle, "anu");
+  await ravi("invites/redeem", firstInvite, 409);
+  const secondInvite = await anu("invites", {});
+  await ravi("invites/redeem", secondInvite);
   assert.equal((await anu("home")).peers.length, 2);
-  await maya("messages/anu", { text: "Before approval", nonce: randomUUID(), character: "billa" }, 403);
-  await maya("friends/anu/accept", {}, 404);
-  await anu("friends/maya/accept", {});
-  await anu("friends/ravi/accept", {});
   await ravi("messages/maya", undefined, 403);
 
-  const first = { text: "I passed!", nonce: randomUUID(), character: "billa" };
+  const first = { text: "I passed!", nonce: randomUUID(), character: "billa", wardrobe: "scarf;" };
   const one = await maya("messages/anu", first);
   assert.deepEqual(await maya("messages/anu", first), one);
-  await maya("messages/anu", { ...first, nonce: randomUUID(), text: "Let's celebrate." });
-  const raviMessage = await ravi("messages/anu", { ...first, nonce: randomUUID(), character: "chittu" });
+  await maya("messages/anu", { ...first, nonce: randomUUID(), kind: "heart" });
+  const raviMessage = await ravi("messages/anu", { nonce: randomUUID(), character: "chittu", kind: "safe" });
   const mayaVisit = await anu("messages/maya");
   assert.equal(mayaVisit.firstUnread, one.id);
-  assert.deepEqual(mayaVisit.messages.map((message) => message.body), ["I passed!", "Let's celebrate."]);
+  assert.deepEqual(mayaVisit.messages.map((message) => [message.body, message.kind, message.wardrobe]),
+    [["I passed!", "text", "scarf;"], ["❤️", "heart", "scarf;"]]);
+  assert.equal((await anu("messages/ravi")).messages[0].body, "Reached safely");
   await guest("messages/maya", undefined, 401);
   await anu("messages/maya/read", { id: raviMessage.id }, 400);
+  await anu("messages/maya/read", { id: mayaVisit.messages[1].id });
+  assert.equal((await anu("messages/maya")).firstUnread, one.id);
   await anu("messages/maya/read", { id: one.id });
-  assert.equal((await anu("messages/maya")).firstUnread, mayaVisit.messages[1].id);
-  assert.equal((await anu("messages/ravi")).firstUnread, raviMessage.id);
+  assert.equal((await anu("messages/maya")).firstUnread, null);
 
   await anu("friends/maya/remove", {});
   await maya("messages/anu", undefined, 403);
-  await anu("friends/maya", {});
-  await maya("friends/anu/accept", {});
-  assert.equal((await anu("messages/maya")).firstUnread, null);
+  await maya("invites/redeem", firstInvite, 409);
+});
+
+test("alarm deletes messages seven days from their first read and preserves unread messages", async (t) => {
+  const { anu, maya, runAlarm, alarmAt } = setup(t);
+  t.mock.method(Date, "now", () => now);
+  const day = 86_400_000;
+  let now = 10 * day;
+  await anu("register", { handle: "anu", character: "monkey" });
+  await maya("register", { handle: "maya", character: "billa" });
+  await maya("invites/redeem", await anu("invites", {}));
+  const message = () => ({ text: "hi", nonce: randomUUID(), character: "monkey" });
+  const { id } = await anu("messages/maya", message());
+  const unread = await anu("messages/maya", message());
+  await maya("messages/anu/read", { id });
+  assert.equal(alarmAt(), now + day);
+  now += day;
+  await runAlarm();
+  assert.equal(alarmAt(), now + 6 * day);
+  await maya("messages/anu/read", { id });
+  now += 6 * day - 1;
+  await runAlarm();
+  assert.equal((await maya("messages/anu")).messages.length, 2);
+  now += 1;
+  await runAlarm();
+  assert.deepEqual((await maya("messages/anu")).messages.map((m) => m.id), [unread.id]);
 });
 
 test("registration retries preserve identity and other devices cannot claim the handle", async (t) => {

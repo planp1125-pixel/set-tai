@@ -37,6 +37,7 @@ class MonkeyOverlayService : Service(), OverlayHost {
 
     private lateinit var wm: WindowManager
     private lateinit var uiContext: Context
+    private var smashPlaying = false
     private var friendVisits: com.combo.monkeycompanion.visits.VisitOverlay? = null
     private var screenW = 1080
     private var screenH = 2400
@@ -95,7 +96,7 @@ class MonkeyOverlayService : Service(), OverlayHost {
         // v10.31: the notification (status bar + always-on display) icon follows the chosen character.
         com.combo.monkeycompanion.character.CharacterRegistry.onSelect = { android.os.Handler(mainLooper).post { sleepyNotification(false) } }
         addOverlay()
-        friendVisits = com.combo.monkeycompanion.visits.VisitOverlay(uiContext, wm)
+        friendVisits = com.combo.monkeycompanion.visits.VisitOverlay(uiContext, wm) { smashPlaying }
         // v10.38.25: every setting applies the moment you change it (no Save, no restart)
         getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE).registerOnSharedPreferenceChangeListener(settingsListener)
         val f = IntentFilter().apply {
@@ -273,6 +274,8 @@ class MonkeyOverlayService : Service(), OverlayHost {
 
     /** v10.5 Screen Smash: the characters step aside (invisible, frame loop paused) while the game owns the screen. */
     private fun setSmashHidden(hidden: Boolean) {
+        smashPlaying = hidden
+        if (hidden) friendVisits?.hide()
         val vis = if (hidden) View.INVISIBLE else View.VISIBLE
         root?.visibility = vis; view?.setPaused(hidden)
         for (s in secondarySlots) { s.slotRoot?.visibility = vis; s.slotView?.setPaused(hidden) }
