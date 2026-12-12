@@ -70,6 +70,39 @@ class VisitClientTest {
     }
 
     @Test
+    fun homeReadsDisplayNamesCurrentAvatarAndLatestIncomingMessage() = runBlocking {
+        val api = api { request ->
+            assertEquals("/v1/home", request.url.encodedPath)
+            200 to """{
+                "profile":{"handle":"friend_ab","character":"monkey","display_name":"Anu"},
+                "peers":[{
+                    "handle":"friend_cd","character":"billa","display_name":"Maya","wardrobe":"scarf;",
+                    "preview":"I passed!", "unread":2, "latest":16
+                }]
+            }"""
+        }
+        val home = api.home()
+        assertEquals("Anu", home.profile.displayName)
+        assertEquals(VisitPeer(VisitProfile("friend_cd", "billa", "Maya", wardrobe = "scarf;"), 2, 16, "I passed!"),
+            home.peers.single())
+    }
+
+    @Test
+    fun profileRenameSendsDisplayNameWithoutChangingTheHandle() = runBlocking {
+        val api = api { request ->
+            assertEquals("/v1/profile", request.url.encodedPath)
+            val body = request.bodyJson()
+            assertEquals("Maya Rose", body.getString("display_name"))
+            assertTrue(!body.has("handle"))
+            200 to """{"profile":{"handle":"maya","character":"billa","display_name":"Maya Rose"}}"""
+        }
+        assertEquals(VisitProfile("maya", "billa", "Maya Rose"), api.rename("Maya Rose"))
+        assertTrue(validVisitName(" Maya Rose "))
+        assertTrue(!validVisitName("A"))
+        assertTrue(!validVisitName("\u202eHidden"))
+    }
+
+    @Test
     fun surfacesExpiredInvite() = runBlocking {
         val api = api { 404 to """{"error":"That invite has expired."}""" }
         val failure = runCatching { api.redeem(code) }.exceptionOrNull()

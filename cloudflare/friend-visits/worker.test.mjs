@@ -126,3 +126,39 @@ test("registration retries preserve identity and other devices cannot claim the 
   await maya("register", { handle: "anu", character: "monkey" }, 409);
   await maya("register", { handle: "z", character: "monkey" }, 400);
 });
+
+test("display names can repeat and change without changing the connected account", async (t) => {
+  const { anu, maya } = setup(t);
+  const profile = (await anu("register", { display_name: "  Anu Rose  ", character: "monkey" })).profile;
+  const friend = (await maya("register", { display_name: "Anu Rose", character: "billa" })).profile;
+  assert.notEqual(profile.handle, friend.handle);
+  assert.equal(profile.display_name, "Anu Rose");
+  assert.equal(friend.display_name, "Anu Rose");
+  await maya("invites/redeem", await anu("invites", {}));
+  const updated = (await anu("profile", { display_name: "Anu" })).profile;
+  assert.equal(updated.handle, profile.handle);
+  const saved = (await maya("home")).peers[0];
+  assert.equal(saved.handle, profile.handle);
+  assert.equal(saved.display_name, "Anu");
+  await anu("profile", { display_name: "\u202eHidden" }, 400);
+});
+
+test("home keeps the latest incoming message and updates the avatar independently", async (t) => {
+  const { anu, maya, ravi } = setup(t);
+  await anu("register", { handle: "anu", character: "monkey" });
+  await maya("register", { handle: "maya", character: "billa" });
+  await ravi("register", { handle: "ravi", character: "chittu" });
+  await maya("invites/redeem", await anu("invites", {}));
+  await ravi("invites/redeem", await anu("invites", {}));
+  const { id } = await maya("messages/anu", { text: "I passed!", nonce: randomUUID(), character: "billa" });
+  await ravi("messages/anu", { text: "Want to play?", nonce: randomUUID(), character: "chittu" });
+  await maya("profile", { character: "devil", wardrobe: "glasses;" });
+  await anu("messages/maya/read", { id });
+  const { peers } = await anu("home");
+  assert.deepEqual(peers.map((p) => [p.handle, p.character, p.preview, p.unread]), [
+    ["ravi", "chittu", "Want to play?", 1],
+    ["maya", "devil", "I passed!", 0],
+  ]);
+  assert.equal(peers[1].wardrobe, "glasses;");
+  assert.equal((await anu("messages/maya")).messages[0].character, "billa");
+});

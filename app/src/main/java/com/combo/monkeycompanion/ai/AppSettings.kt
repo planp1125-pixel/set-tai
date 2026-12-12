@@ -22,7 +22,7 @@ enum class Provider(
 
 
 /** All user settings. Secrets are stored encrypted via [SecureStore]. */
-class AppSettings(ctx: Context) {
+class AppSettings(private val ctx: Context) {
     private val p: SharedPreferences = ctx.getSharedPreferences("monkey_settings", Context.MODE_PRIVATE)
     /** v10.16: true on a fresh install (never updated from an older version). */
     private val freshInstall: Boolean by lazy {
@@ -263,13 +263,17 @@ class AppSettings(ctx: Context) {
 
     /** v4.1: a character's wardrobe ([com.combo.monkeycompanion.character.Wear.encode]); null = defaults. */
     fun wardrobeFor(id: String): String? = p.getString("wear_$id", null)
-    fun setWardrobeFor(id: String, v: String) = p.edit().putString("wear_$id", v).apply()
+    fun setWardrobeFor(id: String, v: String) {
+        p.edit().putString("wear_$id", v).apply()
+        if (id == characterId) com.combo.monkeycompanion.visits.VisitClient.queueAvatarSync(ctx)
+    }
 
     /** Load the chosen body and every character's wardrobe into the registry (cheap; call on start / after Settings). */
     fun applyCharacter() {
         val reg = com.combo.monkeycompanion.character.CharacterRegistry
         for (c in reg.all) wardrobeFor(c.id)?.let { reg.wear(c).decode(it) }
         reg.select(characterId)
+        com.combo.monkeycompanion.visits.VisitClient.queueAvatarSync(ctx)
     }
 
     /** Random comedy gags while idle. */

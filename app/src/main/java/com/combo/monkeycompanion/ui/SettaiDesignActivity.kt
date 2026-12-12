@@ -1,5 +1,7 @@
 package com.combo.monkeycompanion.ui
 
+import com.combo.monkeycompanion.visits.friendsHome
+import com.combo.monkeycompanion.visits.rememberFriendsHome
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -265,6 +267,7 @@ class SettaiDesignActivity : ComponentActivity() {
         }
         MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = primary, onPrimary = Color(0xFF171719), background = bg, surface = surface, onSurface = ink) else lightColorScheme(primary = primary, onPrimary = Color.White, background = bg, surface = surface, onSurface = ink)) {
             if (bgPickerOpen) WallpaperBackgroundDialog()
+            val friends = if (page == 0) rememberFriendsHome(homeRev) else null
             Scaffold(containerColor = bg, bottomBar = {
                 NavigationBar(containerColor = surface) {
                     listOf("Home", "Characters", "Create", "Explore", "Settings").forEachIndexed { index, label ->
@@ -278,14 +281,17 @@ class SettaiDesignActivity : ComponentActivity() {
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 22.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     item {
-                        Text(when(page) { 0 -> "Your companion"; 1 -> "Characters"; 2 -> "Create something"; 3 -> "Explore Set-Tai"; else -> "Settings" },
+                        Text(when(page) { 0 -> "Friends"; 1 -> "Characters"; 2 -> "Create something"; 3 -> "Explore Set-Tai"; else -> "Settings" },
                             fontSize = 29.sp, fontWeight = FontWeight.Bold, color = ink)
-                        Spacer(Modifier.height(4.dp))
-                        Text(when(page) { 0 -> "A little life on your screen"; 1 -> "Find your perfect companion"; 2 -> "Stories, looks and characters"; 3 -> "Everything, easy to find"; else -> "Make Set-Tai yours" },
-                            color = muted, fontSize = 14.sp)
+                        if (page != 0) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(when(page) { 1 -> "Find your perfect companion"; 2 -> "Stories, looks and characters"; 3 -> "Everything, easy to find"; else -> "Make Set-Tai yours" },
+                                color = muted, fontSize = 14.sp)
+                        }
                     }
                     when (page) {
                         0 -> {
+                            if (friends != null) friendsHome(friends)
                             if (!welcomeDismissed) {
                                 item {
                                     Panel(surface) {

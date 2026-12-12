@@ -148,6 +148,10 @@ export class Visits {
     // Existing visits have a read cursor but no timestamp. Give those messages seven days from migration.
     const columns = new Set(this.rows("PRAGMA table_info(messages)").map(({ name }) => name));
     this.storage.transactionSync(() => {
+      const profileColumns = new Set(this.rows("PRAGMA table_info(profiles)").map(({ name }) => name));
+      if (!profileColumns.has("display_name")) this.sql.exec("ALTER TABLE profiles ADD COLUMN display_name TEXT");
+      if (!profileColumns.has("appearance")) this.sql.exec("ALTER TABLE profiles ADD COLUMN appearance TEXT");
+      if (!profileColumns.has("wardrobe")) this.sql.exec("ALTER TABLE profiles ADD COLUMN wardrobe TEXT");
       if (!columns.has("kind")) this.sql.exec("ALTER TABLE messages ADD COLUMN kind TEXT NOT NULL DEFAULT 'text'");
       if (!columns.has("appearance")) this.sql.exec("ALTER TABLE messages ADD COLUMN appearance TEXT");
       if (!columns.has("wardrobe")) this.sql.exec("ALTER TABLE messages ADD COLUMN wardrobe TEXT");
@@ -192,32 +196,63 @@ export class Visits {
   }
 
   profile(handle) {
-    return this.rows("SELECT handle, character FROM profiles WHERE handle = ?", handle)[0];
+    return this.rows(`SELECT handle, character, COALESCE(display_name, handle) AS display_name, appearance, wardrobe
+      FROM profiles WHERE handle = ?`, handle)[0];
+  }
+
+  displayName(value) {
+    const normalized = typeof value === "string" ? value.trim() : "";
+    requireValue(normalized.length >= 2 && normalized.length <= 32 && !/[\p{Cc}\u202A-\u202E\u2066-\u2069]/u.test(normalized),
+      400, "Enter a display name with 2–32 characters.");
+    return normalized;
+  }
+
+  avatar(body) {
+    const { character, appearance = null, wardrobe = null } = body;
+    requireValue(typeof character === "string" && identifier.test(character), 400, "Invalid character.");
+    requireValue(appearance == null || (typeof appearance === "string" && appearance.length <= 6000 && validAppearance(appearance)),
+      400, "Invalid character appearance.");
+    requireValue(wardrobe == null || (typeof wardrobe === "string" && wardrobe.length <= 300), 400, "Invalid wardrobe.");
+    return { character, appearance, wardrobe };
   }
 
   register(hash, body, ip) {
-    const { handle, character } = body;
+    const { character, appearance, wardrobe } = this.avatar(body);
+    const displayName = body.display_name == null ? null : this.displayName(body.display_name);
+    const handle = displayName == null ? body.handle : "friend_" + crypto.randomUUID().replaceAll("-", "").slice(0, 17);
     requireValue(typeof handle === "string" && handlePattern.test(handle), 400, "Use 3–24 letters, numbers or underscores for your handle.");
-    requireValue(typeof character === "string" && identifier.test(character), 400, "Invalid character.");
     const [previous] = this.rows("SELECT handle FROM profiles WHERE token_hash = ?", hash);
     if (previous) return { profile: this.profile(previous.handle) };
     this.limit("register", ip, 12, 60 * minute);
     requireValue(!this.profile(handle), 409, "That handle is taken.");
-    this.sql.exec("INSERT INTO profiles VALUES (?, ?, ?)", handle, hash, character);
+    this.sql.exec("INSERT INTO profiles (handle, token_hash, character, display_name, appearance, wardrobe) VALUES (?, ?, ?, ?, ?, ?)",
+      handle, hash, character, displayName, appearance, wardrobe);
     return { profile: this.profile(handle) };
+  }
+
+  updateProfile(me, body) {
+    const name = body.display_name === undefined ? null : this.displayName(body.display_name);
+    const avatar = body.character === undefined ? null : this.avatar(body);
+    requireValue(name != null || avatar != null, 400, "No profile changes to save.");
+    if (name != null) this.sql.exec("UPDATE profiles SET display_name = ? WHERE handle = ?", name, me);
+    if (avatar != null) this.sql.exec("UPDATE profiles SET character = ?, appearance = ?, wardrobe = ? WHERE handle = ?",
+      avatar.character, avatar.appearance, avatar.wardrobe, me);
+    return { profile: this.profile(me) };
   }
 
   peers(me) {
     return this.rows(`
-      SELECT p.handle, p.character, l.sender, l.accepted,
-        (SELECT COUNT(*) FROM messages m WHERE m.recipient = ? AND m.sender = p.handle
-          AND m.read_at IS NULL AND l.accepted = 1) AS unread,
-        (SELECT MAX(m.id) FROM messages m WHERE m.recipient = ? AND m.sender = p.handle
-          AND m.read_at IS NULL AND l.accepted = 1) AS latest
+      SELECT p.handle, p.character, COALESCE(p.display_name, p.handle) AS display_name, p.appearance, p.wardrobe,
+        recent.body AS preview, recent.sent AS preview_at,
+        (SELECT COUNT(*) FROM messages m WHERE m.recipient = ? AND m.sender = p.handle AND m.read_at IS NULL) AS unread,
+        (SELECT MAX(m.id) FROM messages m WHERE m.recipient = ? AND m.sender = p.handle AND m.read_at IS NULL) AS latest
       FROM links l JOIN profiles p ON p.handle = CASE WHEN l.low = ? THEN l.high ELSE l.low END
+      LEFT JOIN messages recent ON recent.id = (
+        SELECT m.id FROM messages m WHERE m.recipient = ? AND m.sender = p.handle ORDER BY m.id DESC LIMIT 1
+      )
       WHERE l.accepted = 1 AND (l.low = ? OR l.high = ?)
-      ORDER BY latest DESC, p.handle
-    `, me, me, me, me, me);
+      ORDER BY recent.id DESC, display_name COLLATE NOCASE, p.handle
+    `, me, me, me, me, me, me);
   }
 
   link(me, peer) {
@@ -283,10 +318,7 @@ export class Visits {
       const text = kind === "text" ? (typeof body.text === "string" ? body.text.trim() : "") : quickMessages.get(kind);
       requireValue(text.length >= 1 && text.length <= 500, 400, "Messages can be up to 500 characters.");
       requireValue(typeof body.nonce === "string" && uuidPattern.test(body.nonce), 400, "Invalid message ID.");
-      requireValue(typeof body.character === "string" && identifier.test(body.character), 400, "Invalid character.");
-      const { appearance = null, wardrobe = null } = body;
-      requireValue(appearance == null || (typeof appearance === "string" && appearance.length <= 6000 && validAppearance(appearance)), 400, "Invalid character appearance.");
-      requireValue(wardrobe == null || (typeof wardrobe === "string" && wardrobe.length <= 300), 400, "Invalid wardrobe.");
+      const { character, appearance, wardrobe } = this.avatar(body);
       const [existing] = this.rows("SELECT id, recipient, body, kind FROM messages WHERE sender = ? AND nonce = ?", me, body.nonce);
       if (existing) {
         requireValue(existing.recipient === peer && existing.body === text && existing.kind === kind, 409, "This message ID is already used.");
@@ -294,9 +326,10 @@ export class Visits {
       }
       this.limit("send", me, 60, minute);
       return this.storage.transactionSync(() => {
-        this.sql.exec("UPDATE profiles SET character = ? WHERE handle = ?", body.character, me);
+        if (body.keep_profile !== true) this.sql.exec("UPDATE profiles SET character = ?, appearance = ?, wardrobe = ? WHERE handle = ?",
+          character, appearance, wardrobe, me);
         const [message] = this.rows(`INSERT INTO messages (sender, recipient, character, body, nonce, sent, kind, appearance, wardrobe)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, me, peer, body.character, text, body.nonce, Date.now(), kind, appearance, wardrobe);
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, me, peer, character, text, body.nonce, Date.now(), kind, appearance, wardrobe);
         return message;
       });
     }
@@ -319,8 +352,9 @@ export class Visits {
       const me = account.handle;
       if (method === "GET" && path === "/v1/home") {
         await this.scheduleCleanup();
-        return json({ profile: account, peers: this.peers(me) });
+        return json({ profile: this.profile(me), peers: this.peers(me) });
       }
+      if (method === "POST" && path === "/v1/profile") return json(this.updateProfile(me, body));
       if (method === "POST" && path === "/v1/invites") {
         const invite = await this.createInvite(me);
         await this.scheduleCleanup();

@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -69,6 +67,7 @@ class FriendVisitsActivity : ComponentActivity() {
     private var requestedPeer by mutableStateOf<String?>(null)
     private var requestedMessage = 0L
     private var requestedInvite by mutableStateOf<String?>(null)
+    private var requestedSample by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -86,6 +85,7 @@ class FriendVisitsActivity : ComponentActivity() {
         requestedPeer = intent.getStringExtra(EXTRA_PEER)
         requestedMessage = intent.getLongExtra(EXTRA_MESSAGE, 0)
         requestedInvite = intent.getStringExtra(EXTRA_INVITE)
+        requestedSample = intent.getBooleanExtra(EXTRA_SAMPLE, false)
     }
 
     override fun onStart() {
@@ -108,6 +108,9 @@ class FriendVisitsActivity : ComponentActivity() {
         var busy by remember { mutableStateOf(false) }
         var error by remember { mutableStateOf("") }
         var showDemo by remember { mutableStateOf(false) }
+        LaunchedEffect(requestedSample) {
+            if (requestedSample) { showDemo = true; requestedSample = false }
+        }
         var selected by remember { mutableStateOf<VisitProfile?>(null) }
         var focusReply by remember { mutableStateOf(false) }
         var history by remember { mutableStateOf(VisitHistory(emptyList(), 0)) }
@@ -178,7 +181,7 @@ class FriendVisitsActivity : ComponentActivity() {
                 val id = requestedMessage
                 requestedPeer = null
                 requestedMessage = 0
-                attempt { openVisit(peer.profile, id, reply = true) }
+                attempt { openVisit(peer.profile, id, reply = id != 0L) }
             }
         }
 
@@ -206,6 +209,7 @@ class FriendVisitsActivity : ComponentActivity() {
             when {
                 showDemo -> DemoVisit()
                 peer != null && account != null -> key(peer.handle) {
+                    val peerName = account.peers.firstOrNull { it.profile.handle == peer.handle }?.profile ?: peer
                     val displayed = history.messages.getOrNull(position)
                     val focus = remember { FocusRequester() }
                     val keyboard = LocalSoftwareKeyboardController.current
@@ -226,7 +230,7 @@ class FriendVisitsActivity : ComponentActivity() {
                             refresh()
                         }
                     }
-                    VisitStage(peer, displayed, position, history.messages.size,
+                    VisitStage(peerName, displayed, position, history.messages.size,
                         previous = { if (position > 0) position-- },
                         next = { if (position < history.messages.lastIndex) position++ },
                         reply = ::reply,
@@ -257,7 +261,7 @@ class FriendVisitsActivity : ComponentActivity() {
                     OutlinedTextField(draft, {
                         draft = it.take(500)
                         nonce = UUID.randomUUID().toString()
-                    }, label = { Text("Reply to @${peer.handle}") }, modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                    }, label = { Text("Reply to ${peerName.displayName}") }, modifier = Modifier.fillMaxWidth().focusRequester(focus),
                         enabled = !busy)
                     if (draft.isNotBlank() && !busy) SPrimary("Send with my character") {
                         attempt {
@@ -268,7 +272,7 @@ class FriendVisitsActivity : ComponentActivity() {
                             refresh()
                         }
                     }
-                    TextButton(onClick = { remove = peer }) { Text("Disconnect @${peer.handle}") }
+                    TextButton(onClick = { remove = peer }) { Text("Disconnect ${peer.displayName}") }
                 }
                 !enrolled -> {
                     SPrimary("Try a sample visit") { showDemo = true }
@@ -278,14 +282,12 @@ class FriendVisitsActivity : ComponentActivity() {
                         SCard("Set up online visits",
                             if (requestedInvite == null) "Pick a name for friends to see when you visit."
                             else "Pick a name to connect with the friend who sent the invite.") {
-                            var ownHandle by remember { mutableStateOf("") }
-                            OutlinedTextField(ownHandle, { ownHandle = it.take(25) }, label = { Text("Your handle") },
-                                singleLine = true, modifier = Modifier.fillMaxWidth())
-                            SNote("Use 3–24 letters, numbers or underscores.")
-                            if (!busy && visitHandlePattern.matches(visitHandle(ownHandle))) {
-                                SPrimary("Create account") {
+                            var name by remember { mutableStateOf("") }
+                            VisitNameField(name, { name = it }, !busy)
+                            if (!busy && validVisitName(name)) {
+                                SPrimary("Save name") {
                                     attempt {
-                                        client.register(visitHandle(ownHandle))
+                                        client.register(name)
                                         enrolled = true
                                         refresh()
                                     }
@@ -295,23 +297,16 @@ class FriendVisitsActivity : ComponentActivity() {
                     }
                 }
                 account != null -> {
-                    SCard("Friends", "Visiting as @${account.profile.handle}") {
+                    SCard("Friends", "Visiting as ${account.profile.displayName}") {
                         if (account.peers.isEmpty()) SNote("Invite a friend to start a visit.")
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(account.peers, key = { it.profile.handle }) { friend ->
-                                TextButton(onClick = { attempt { openVisit(friend.profile) } }, enabled = !busy) {
-                                    Text("@${friend.profile.handle}" + if (friend.unread > 0) " · ${friend.unread} new" else "")
-                                }
-                            }
+                        account.peers.forEach { friend ->
+                            key(friend.profile.handle) { FriendMessageRow(friend) { attempt { openVisit(friend.profile) } } }
                         }
                     }
                     SCard("Invites", "Each invite can be used by one friend within 24 hours.") {
                         if (!busy) SPrimary("Invite a friend") {
                             attempt {
-                                val link = client.inviteLink()
-                                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(
-                                    Intent.EXTRA_TEXT, "Come visit me on Settai!\n$link")
-                                startActivity(Intent.createChooser(send, "Share Settai invite"))
+                                shareVisitInvite(this@FriendVisitsActivity, client.inviteLink())
                             }
                         }
                         OutlinedTextField(inviteInput, { inviteInput = it.take(512) },
@@ -337,7 +332,7 @@ class FriendVisitsActivity : ComponentActivity() {
             }
         }
         remove?.let { person ->
-            AlertDialog(onDismissRequest = { remove = null }, title = { Text("Disconnect @${person.handle}?") },
+            AlertDialog(onDismissRequest = { remove = null }, title = { Text("Disconnect ${person.displayName}?") },
                 text = { Text("Their character can visit again after you reconnect with an invite.") },
                 confirmButton = { TextButton(onClick = {
                     remove = null
@@ -348,6 +343,7 @@ class FriendVisitsActivity : ComponentActivity() {
     }
 
     companion object {
+        internal const val EXTRA_SAMPLE = "visit_sample"
         internal const val EXTRA_PEER = "visit_peer"
         internal const val EXTRA_MESSAGE = "visit_message"
         internal const val EXTRA_INVITE = "visit_invite"
@@ -358,16 +354,16 @@ class FriendVisitsActivity : ComponentActivity() {
 
 @Composable
 private fun DemoVisit() {
-    val billa = VisitProfile("maya", "billa")
-    val chittu = VisitProfile("ravi", "chittu")
+    val billa = VisitProfile("maya", "billa", "Maya")
+    val chittu = VisitProfile("ravi", "chittu", "Ravi")
     var peer by remember { mutableStateOf(billa) }
     var index by remember { mutableStateOf(0) }
     var heart by remember { mutableStateOf(false) }
     val lines = if (peer == billa) listOf("I passed!", "Billa did a victory lap for me.") else listOf("Can Chittu join the celebration?")
     SNote("Sample visits")
     Row {
-        TextButton(onClick = { peer = billa; index = 0; heart = false }) { Text("@maya · 2") }
-        TextButton(onClick = { peer = chittu; index = 0; heart = false }) { Text("@ravi · 1") }
+        TextButton(onClick = { peer = billa; index = 0; heart = false }) { Text("Maya · 2") }
+        TextButton(onClick = { peer = chittu; index = 0; heart = false }) { Text("Ravi · 1") }
     }
     key(peer.handle) {
         VisitStage(peer, VisitMessage(index + 1L, peer.handle, peer.character, lines[index]), index, lines.size,
@@ -388,7 +384,7 @@ private fun VisitStage(
             val currentHeart by androidx.compose.runtime.rememberUpdatedState(heart)
             val currentRead by androidx.compose.runtime.rememberUpdatedState(read)
             AndroidView(factory = { ctx ->
-                VisitActorView(ctx, message, allowed = { !visitAudioBusy(ctx) }, onSpoken = { currentRead() }).apply {
+                VisitActorView(ctx, message, peer.displayName, allowed = { !visitAudioBusy(ctx) }, onSpoken = { currentRead() }).apply {
                     setActions({ currentReply() }, { currentHeart() })
                 }
             }, modifier = Modifier.fillMaxWidth().height(260.dp))

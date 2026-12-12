@@ -9,7 +9,13 @@ import com.combo.monkeycompanion.character.Character
 import com.combo.monkeycompanion.character.CharacterRegistry
 import com.combo.monkeycompanion.character.CustomCharacter
 import com.combo.monkeycompanion.character.CustomCompanionSpec
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -22,21 +28,31 @@ import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
-import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-internal data class VisitProfile(val handle: String, val character: String)
-internal data class VisitPeer(val profile: VisitProfile, val unread: Int, val latest: Long)
+internal data class VisitProfile(
+    val handle: String, val character: String, val displayName: String = handle,
+    val appearance: String? = null, val wardrobe: String? = null
+) {
+    fun renderCharacter() = renderVisitCharacter(character, appearance)
+}
+internal data class VisitPeer(
+    val profile: VisitProfile, val unread: Int, val latest: Long, val preview: String? = null,
+)
 internal data class VisitHome(val profile: VisitProfile, val peers: List<VisitPeer>)
 internal data class VisitMessage(
     val id: Long, val sender: String, val character: String, val text: String,
     val kind: VisitKind = VisitKind.TEXT, val appearance: String? = null, val wardrobe: String? = null
 ) {
-    fun renderCharacter(): Character = appearance?.let { CustomCompanionSpec.fromJson(it) }
+    fun renderCharacter(): Character = renderVisitCharacter(character, appearance)
+}
+
+private fun renderVisitCharacter(character: String, appearance: String?): Character =
+    appearance?.let { CustomCompanionSpec.fromJson(it) }
         ?.let { CustomCharacter(it.copy(facePortraitBase64 = "", faceGridColors = emptyList(), torsoGridColors = emptyList())) }
         ?: CharacterRegistry.all.firstOrNull { it.id == character } ?: CharacterRegistry.byId("monkey")!!
-}
+
 internal data class VisitHistory(val messages: List<VisitMessage>, val firstUnread: Long)
 internal data class VisitAppearance(val character: String, val custom: String? = null, val wardrobe: String? = null)
 
@@ -49,8 +65,9 @@ internal enum class VisitKind(val wire: String, val label: String) {
     }
 }
 
-internal fun visitHandle(value: String) = value.trim().removePrefix("@").lowercase(Locale.ROOT)
-internal val visitHandlePattern = Regex("[a-z0-9_]{3,24}")
+private val hiddenNameCharacters = Regex("[\\p{Cc}\u202A-\u202E\u2066-\u2069]")
+internal fun validVisitName(value: String): Boolean = value.trim().length in 2..32 &&
+    !hiddenNameCharacters.containsMatchIn(value.trim())
 private val invitePattern = Regex("[a-f0-9]{64}")
 
 internal fun visitOrigin(value: String): HttpUrl? = value.trim().toHttpUrlOrNull()?.takeIf {
@@ -72,18 +89,28 @@ internal fun visitInviteCode(value: String): String? {
 }
 
 /** HTTPS protocol shared by the inbox and the overlay. Redirects cannot forward session credentials. */
+internal class VisitServerException(message: String) : IOException(message)
+
 internal class VisitApi(
     private val origin: HttpUrl, private val token: () -> String,
     private val http: OkHttpClient = defaultHttp,
 ) {
-    suspend fun register(handle: String, character: String) {
-        call("register", JSONObject().put("handle", handle).put("character", character)).getJSONObject("profile").profile()
-    }
+    suspend fun register(displayName: String, avatar: VisitAppearance): VisitProfile =
+        call("register", avatar.toJson().put("display_name", displayName)).getJSONObject("profile").profile()
+
+    suspend fun rename(displayName: String): VisitProfile =
+        call("profile", JSONObject().put("display_name", displayName)).getJSONObject("profile").profile()
+
+    suspend fun updateAvatar(avatar: VisitAppearance): VisitProfile =
+        call("profile", avatar.toJson()).getJSONObject("profile").profile()
+
+    private fun VisitAppearance.toJson(): JSONObject =
+        JSONObject().put("character", character).put("appearance", custom).put("wardrobe", wardrobe)
 
     suspend fun home(): VisitHome {
         val result = call("home")
         return VisitHome(result.getJSONObject("profile").profile(), result.getJSONArray("peers").objects().map {
-            VisitPeer(it.profile(), it.getInt("unread"), it.optLong("latest"))
+            VisitPeer(it.profile(), it.getInt("unread"), it.optLong("latest"), it.stringOrNull("preview"))
         })
     }
 
@@ -107,8 +134,8 @@ internal class VisitApi(
     }
 
     suspend fun send(handle: String, text: String, nonce: String, kind: VisitKind, appearance: VisitAppearance): Long =
-        call("messages/$handle", JSONObject().put("text", text).put("nonce", nonce).put("kind", kind.wire)
-            .put("character", appearance.character).put("appearance", appearance.custom).put("wardrobe", appearance.wardrobe))
+        call("messages/$handle", appearance.toJson().put("text", text).put("nonce", nonce).put("kind", kind.wire)
+            .put("keep_profile", true))
             .getLong("id")
 
     suspend fun read(handle: String, id: Long) {
@@ -126,12 +153,16 @@ internal class VisitApi(
                 } catch (_: org.json.JSONException) {
                     throw IOException("The server didn’t return a Friend Visits response.")
                 }
-                if (!response.isSuccessful) throw IOException(result.optString("error", "Couldn’t reach Friend Visits."))
+                if (!response.isSuccessful) throw VisitServerException(result.optString("error", "Couldn’t reach Friend Visits."))
                 result
             }
         }
 
-    private fun JSONObject.profile() = VisitProfile(getString("handle"), getString("character"))
+    private fun JSONObject.profile(): VisitProfile {
+        val handle = getString("handle")
+        return VisitProfile(handle, getString("character"), stringOrNull("display_name") ?: handle,
+            stringOrNull("appearance"), stringOrNull("wardrobe"))
+    }
     private fun JSONObject.stringOrNull(key: String) = if (isNull(key)) null else getString(key)
     private fun JSONArray.objects() = List(length()) { getJSONObject(it) }
 
@@ -157,12 +188,32 @@ internal class VisitClient(context: Context) {
         get() = preferences.getBoolean("overlay", false)
         set(value) { preferences.edit().putBoolean("overlay", value).apply() }
 
-    suspend fun register(handle: String) {
-        api.register(handle, selectedAppearance().character)
-        preferences.edit().putString("endpoint", endpoint).apply()
+    val savedName: String? get() = preferences.getString("display_name", null).takeIf { registered }
+
+    suspend fun register(name: String): VisitProfile = avatarLock.withLock {
+        val avatar = selectedAppearance()
+        val profile = api.register(name.trim(), avatar)
+        preferences.edit().putString("endpoint", endpoint).putString("display_name", profile.displayName).apply()
+        // Register is idempotent. Compare the returned profile on retry before treating this avatar as saved.
+        lastAvatar = null
+        profile
     }
 
-    suspend fun home() = api.home()
+    suspend fun rename(name: String): VisitProfile = api.rename(name.trim()).also { saveName(it) }
+
+    suspend fun home(): VisitHome = api.home().also { if (savedName == null) saveName(it.profile) }
+
+    private fun saveName(profile: VisitProfile) {
+        preferences.edit().putString("display_name", profile.displayName).apply()
+    }
+
+    private suspend fun syncAvatar() = avatarLock.withLock {
+        if (!registered) return@withLock
+        val avatar = selectedAppearance()
+        if (lastAvatar == (endpoint to avatar)) return@withLock
+        api.updateAvatar(avatar)
+        lastAvatar = endpoint to avatar
+    }
     suspend fun inviteLink(): String = "$endpoint/invite#${api.invite()}"
     suspend fun redeem(code: String) = api.redeem(code)
     suspend fun disconnect(handle: String) = api.disconnect(handle)
@@ -177,7 +228,8 @@ internal class VisitClient(context: Context) {
             facePortraitBase64 = "", faceGridColors = emptyList(), torsoGridColors = emptyList(),
             analysisSummary = "", suggestionPrompt = ""
         )?.toJson()
-        return VisitAppearance(if (custom == null) character.id else "monkey", custom, CharacterRegistry.wear(character).encode())
+        val wardrobe = AppSettings(app).wardrobeFor(character.id) ?: CharacterRegistry.wear(character).encode()
+        return VisitAppearance(if (custom == null) character.id else "monkey", custom, wardrobe)
     }
 
     private fun credentials(origin: String): String = synchronized(tokenLock) {
@@ -197,7 +249,24 @@ internal class VisitClient(context: Context) {
         value
     }
 
-    private companion object {
-        val tokenLock = Any()
+    companion object {
+        private val tokenLock = Any()
+        private val avatarLock = Mutex()
+        private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        private var lastAvatar: Pair<String, VisitAppearance>? = null
+
+        fun queueAvatarSync(context: Context) {
+            val client = VisitClient(context)
+            if (!client.registered) return
+            syncScope.launch {
+                try {
+                    client.syncAvatar()
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    // Home and the next character change retry when connectivity returns.
+                }
+            }
+        }
     }
 }

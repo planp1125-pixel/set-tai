@@ -1,6 +1,6 @@
 # Friend Visits
 
-Open **Explore → Connect → Friend Visits → Try a sample visit** for a demo on one phone. The visitor uses the companion’s animated body and speech bubble. Tap a visitor to reply or long-press to send a heart.
+Open **Home → Friends → Try a sample visit** for a demo on one phone. The visitor uses the companion’s animated body and speech bubble. Tap a visitor to reply or long-press to send a heart.
 
 ## Test online
 
@@ -30,11 +30,13 @@ For verified Android App Links, set the Worker variable `ANDROID_APP_LINKS` to a
 
 A side-by-side preview uses package `com.combo.monkeycompanion.visits` and its debug certificate. The Worker serves these associations at `/.well-known/assetlinks.json`. If verified opening is unavailable, the invite page offers an **Open in Settai** button and a copyable code.
 
-Install the same build on two phones, create accounts, and choose **Invite a friend**. Share the link through WhatsApp. Opening the invite in Settai connects the two accounts after setup. An invite works once and expires after 24 hours. Try the three quick messages with one phone on mobile data and the other on Wi-Fi.
+Install the same build on two phones. Set your display name from **Home → Friends**, then choose **Invite a friend**. Display names can repeat and can be edited without changing your saved connections. Your Friends list and current avatar are saved on the Worker. Share the link through WhatsApp. Opening the invite in Settai connects the two accounts after setup. An invite works once and expires after 24 hours. Try the three quick messages with one phone on mobile data and the other on Wi-Fi.
 
 Enable the Android overlay and **Visits over other apps** to test arrivals. Android Usage Access lets Settai confirm when the launcher is in front. While a call or another app is active, or the foreground is unknown, the visitor remains queued and its edge knock reveals no message. Android can suppress overlays on some protected screens.
 
 ## Storage
+
+Use a Worker deployed in your own Cloudflare account for connections that should survive beyond a temporary test. The SQLite-backed Durable Object is available on the Workers Free plan, within its quotas.
 
 The Worker holds messages and invite state in a SQLite-backed Durable Object. An alarm deletes read messages seven days after their first read. For messages that already had a read receipt before this change, the seven days start at migration. The prototype uses device-bound accounts and HTTPS. Use sample text when testing.
 

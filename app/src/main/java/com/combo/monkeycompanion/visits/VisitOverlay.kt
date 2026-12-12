@@ -122,7 +122,7 @@ internal class VisitOverlay(
         val width = dp(276).coerceAtMost(context.resources.displayMetrics.widthPixels)
         val height = dp(265).coerceAtMost(context.resources.displayMetrics.heightPixels)
         val frame = FrameLayout(context)
-        val actor = VisitActorView(context, message, allowed = ::canDraw, onSpoken = {
+        val actor = VisitActorView(context, message, delivery.peer.profile.displayName, allowed = ::canDraw, onSpoken = {
             if (active === delivery) {
                 spoken = true
                 scope.launch {

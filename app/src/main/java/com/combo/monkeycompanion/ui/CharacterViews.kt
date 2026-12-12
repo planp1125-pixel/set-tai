@@ -42,7 +42,10 @@ import com.combo.monkeycompanion.rig.Pose
  * v4.1 live character preview: draws [who] with its wardrobe, animated at ~20 fps only while on
  * screen. [demo] cycles through moves that show the wardrobe items off (skate, chicken, umbrella...).
  */
-class CharacterPreviewView(ctx: Context, who: Character, private val demo: Boolean = false) : View(ctx) {
+class CharacterPreviewView(
+    ctx: Context, who: Character, private val demo: Boolean = false,
+    private val animated: Boolean = true, private val wardrobeOverride: Wear? = null
+) : View(ctx) {
     var who: Character = who
         set(v) { field = v; renderer = v.newRenderer(); invalidate() }
     private var renderer = who.newRenderer()
@@ -69,8 +72,8 @@ class CharacterPreviewView(ctx: Context, who: Character, private val demo: Boole
     }
 
     override fun onDraw(c: Canvas) {
-        val t = (SystemClock.uptimeMillis() - t0) / 1000f
-        val wear = CharacterRegistry.wear(who)
+        val t = if (animated) (SystemClock.uptimeMillis() - t0) / 1000f else 0f
+        val wear = wardrobeOverride ?: CharacterRegistry.wear(who)
         renderer.wear = wear
         val (state, st) = step(t)
         who.fill(pose, state, t, st, anim, wear)
@@ -91,7 +94,7 @@ class CharacterPreviewView(ctx: Context, who: Character, private val demo: Boole
         }
         if (picked) { r.set(4f, 4f, width - 4f, height - 4f); c.drawRoundRect(r, 24f, 24f, frame) }
         renderer.draw(c, rig, pose, t)
-        if (isShown) postInvalidateDelayed(50L)
+        if (animated && isShown) postInvalidateDelayed(50L)
     }
 
     companion object {

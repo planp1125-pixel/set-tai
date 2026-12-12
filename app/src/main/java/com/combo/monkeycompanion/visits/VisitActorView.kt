@@ -23,6 +23,7 @@ import kotlin.math.sin
 internal class VisitActorView(
     context: Context,
     private val message: VisitMessage,
+    private val senderName: String,
     private val allowed: () -> Boolean = { true },
     private val onSpoken: () -> Unit = {},
 ) : View(context) {
@@ -53,7 +54,7 @@ internal class VisitActorView(
 
     init {
         renderer.wear = wear
-        contentDescription = "Visit from @${message.sender}"
+        contentDescription = "Visit from $senderName"
     }
 
     fun setActions(reply: () -> Unit, heart: () -> Unit, dismiss: (() -> Unit)? = null) {
@@ -100,7 +101,7 @@ internal class VisitActorView(
         if (!walking) drawCloud(canvas, elapsed)
         if (!spoken && elapsed >= script.spokenAt) {
             spoken = true
-            contentDescription = "Visit from @${message.sender}: ${message.text}"
+            contentDescription = "Visit from $senderName: ${message.text}"
             post { if (isAttachedToWindow && allowed()) onSpoken() }
         }
         if (isShown) postInvalidateDelayed(if (walking || talking) 24 else 75)
