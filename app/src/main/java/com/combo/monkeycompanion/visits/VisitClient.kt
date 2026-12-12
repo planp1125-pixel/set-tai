@@ -173,38 +173,60 @@ internal class VisitApi(
     }
 }
 
-internal class VisitClient(context: Context) {
+internal class VisitClient(
+    context: Context,
+    serverAddress: String = BuildConfig.FRIEND_VISIT_SERVER,
+    apiFactory: (HttpUrl, () -> String) -> VisitApi = { origin, token -> VisitApi(origin, token) },
+) {
     private val app = context.applicationContext
     private val preferences = app.getSharedPreferences("friend_visits", Context.MODE_PRIVATE)
-    private val origin = visitOrigin(BuildConfig.FRIEND_VISIT_SERVER)
+    private val origin = visitOrigin(serverAddress)
     val configured: Boolean get() = origin != null
     private val endpoint = origin?.toString()?.trimEnd('/') ?: ""
     val registered: Boolean get() = configured && preferences.getString("endpoint", "") == endpoint
     private val api by lazy {
-        VisitApi(checkNotNull(origin) { "Friend Visits was built without a server address." }, token = { credentials(endpoint) })
+        apiFactory(checkNotNull(origin) { "Friend Visits was built without a server address." }) { credentials(endpoint) }
     }
 
     var overlayEnabled: Boolean
         get() = preferences.getBoolean("overlay", false)
         set(value) { preferences.edit().putBoolean("overlay", value).apply() }
 
-    val savedName: String? get() = preferences.getString("display_name", null).takeIf { registered }
+    // display_name is the last server-confirmed name. Older builds saved only that value.
+    val savedName: String? get() = preferences.getString("local_display_name", null)
+        ?: preferences.getString("display_name", null)
 
-    suspend fun register(name: String): VisitProfile = avatarLock.withLock {
-        val avatar = selectedAppearance()
-        val profile = api.register(name.trim(), avatar)
-        preferences.edit().putString("endpoint", endpoint).putString("display_name", profile.displayName).apply()
-        // Register is idempotent. Compare the returned profile on retry before treating this avatar as saved.
-        lastAvatar = null
-        profile
+    val nameNeedsSync: Boolean get() = savedName?.let { name ->
+        !registered || preferences.getString("display_name", null) != name
+    } ?: false
+
+    suspend fun saveNameOnDevice(value: String) = withContext(Dispatchers.IO) {
+        val name = value.trim()
+        require(validVisitName(name)) { "Enter a display name with 2–32 characters." }
+        check(preferences.edit().putString("local_display_name", name).commit()) {
+            "Couldn’t save your name on this phone. Try again."
+        }
     }
 
-    suspend fun rename(name: String): VisitProfile = api.rename(name.trim()).also { saveName(it) }
+    suspend fun syncName() = avatarLock.withLock {
+        if (!configured) return@withLock
+        val name = savedName ?: return@withLock
+        if (!nameNeedsSync) return@withLock
+        if (!registered) {
+            val registeredProfile = api.register(name, selectedAppearance())
+            val profile = if (registeredProfile.displayName == name) registeredProfile else api.rename(name)
+            preferences.edit().putString("endpoint", endpoint)
+                .putString("display_name", profile.displayName).apply()
+            lastAvatar = null
+        } else {
+            val profile = api.rename(name)
+            preferences.edit().putString("display_name", profile.displayName).apply()
+        }
+        // A newer local edit may have arrived while the request was in flight. The next sync will pick it up.
+    }
 
-    suspend fun home(): VisitHome = api.home().also { if (savedName == null) saveName(it.profile) }
-
-    private fun saveName(profile: VisitProfile) {
-        preferences.edit().putString("display_name", profile.displayName).apply()
+    suspend fun home(): VisitHome = api.home().also {
+        if (savedName == null) preferences.edit().putString("display_name", it.profile.displayName).apply()
     }
 
     private suspend fun syncAvatar() = avatarLock.withLock {

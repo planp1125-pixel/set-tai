@@ -104,6 +104,7 @@ class FriendVisitsActivity : ComponentActivity() {
     private fun VisitsScreen() {
         val scope = rememberCoroutineScope()
         var enrolled by remember { mutableStateOf(client.registered) }
+        var savedName by remember { mutableStateOf(client.savedName) }
         var home by remember { mutableStateOf<VisitHome?>(null) }
         var busy by remember { mutableStateOf(false) }
         var error by remember { mutableStateOf("") }
@@ -119,7 +120,12 @@ class FriendVisitsActivity : ComponentActivity() {
         var remove by remember { mutableStateOf<VisitProfile?>(null) }
         var inviteInput by remember { mutableStateOf("") }
 
-        suspend fun refresh() { home = client.home() }
+        suspend fun refresh() {
+            client.syncName()
+            enrolled = client.registered
+            if (enrolled) home = client.home()
+            savedName = client.savedName
+        }
         fun attempt(block: suspend () -> Unit) {
             if (busy) return
             busy = true
@@ -159,15 +165,15 @@ class FriendVisitsActivity : ComponentActivity() {
             openVisit(friend)
         }
 
-        LaunchedEffect(enrolled, started) {
-            if (started && enrolled) {
+        LaunchedEffect(savedName, started) {
+            if (started && client.configured && (client.registered || savedName != null)) {
                 while (true) {
                     try {
                         if (!busy) refresh()
                     } catch (cancel: CancellationException) {
                         throw cancel
                     } catch (_: Exception) {
-                        if (home == null) error = "Couldn't connect to the visit server."
+                        if (home == null && enrolled) error = "Couldn't connect to the visit server."
                     }
                     delay(6_000)
                 }
@@ -276,28 +282,25 @@ class FriendVisitsActivity : ComponentActivity() {
                 }
                 !enrolled -> {
                     SPrimary("Try a sample visit") { showDemo = true }
-                    if (!client.configured) {
-                        SNote("This build needs a configured Friend Visits server.")
-                    } else {
-                        SCard("Set up online visits",
-                            if (requestedInvite == null) "Pick a name for friends to see when you visit."
-                            else "Pick a name to connect with the friend who sent the invite.") {
-                            var name by remember { mutableStateOf("") }
-                            VisitNameField(name, { name = it }, !busy)
-                            if (!busy && validVisitName(name)) {
-                                SPrimary("Save name") {
-                                    attempt {
-                                        client.register(name)
-                                        enrolled = true
-                                        refresh()
-                                    }
+                    SCard("Your display name") {
+                        var draft by remember(savedName) { mutableStateOf(savedName.orEmpty()) }
+                        VisitNameField(draft, { draft = it }, !busy)
+                        if (!busy && validVisitName(draft) && draft.trim() != savedName) {
+                            SPrimary("Save name") {
+                                attempt {
+                                    client.saveNameOnDevice(draft)
+                                    savedName = client.savedName
                                 }
                             }
+                        }
+                        if (savedName != null) {
+                            SNote(if (client.configured) "Saved on this phone. Waiting to sync with Friends."
+                                else "Saved on this phone. Online Friends needs a configured server.")
                         }
                     }
                 }
                 account != null -> {
-                    SCard("Friends", "Visiting as ${account.profile.displayName}") {
+                    SCard("Friends", "Visiting as ${savedName ?: account.profile.displayName}") {
                         if (account.peers.isEmpty()) SNote("Invite a friend to start a visit.")
                         account.peers.forEach { friend ->
                             key(friend.profile.handle) { FriendMessageRow(friend) { attempt { openVisit(friend.profile) } } }

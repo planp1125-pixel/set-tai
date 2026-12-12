@@ -71,6 +71,8 @@ internal class FriendsHome(private val context: Context, private val scope: Coro
         private set
     var name by mutableStateOf(client.savedName)
         private set
+    var namePending by mutableStateOf(client.nameNeedsSync)
+        private set
     var home by mutableStateOf<VisitHome?>(null)
         private set
     var busy by mutableStateOf(false)
@@ -79,34 +81,49 @@ internal class FriendsHome(private val context: Context, private val scope: Coro
         private set
     private var request = 0L
     private var refreshFailed = false
+    private var refreshing = false
 
     suspend fun refresh() {
-        registered = client.registered
-        if (!registered || busy) return
+        if (busy || refreshing) return
+        readLocalProfile()
+        if (!configured || (!registered && !namePending)) return
         val revision = ++request
+        refreshing = true
         try {
+            client.syncName()
+            if (revision != request) return
+            readLocalProfile()
+            if (!registered) return
             val result = client.home()
             if (revision != request) return
             home = result
-            name = result.profile.displayName
+            readLocalProfile()
             if (refreshFailed) error = null
             refreshFailed = false
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: Exception) {
-            if (revision == request && (error == null || refreshFailed)) {
-                error = "Couldn’t refresh Friends. Check your connection and try again."
-                refreshFailed = true
+            if (revision == request) {
+                readLocalProfile()
+                if (!namePending && (error == null || refreshFailed)) {
+                    error = "Couldn’t refresh Friends. Check your connection and try again."
+                    refreshFailed = true
+                }
             }
+        } finally {
+            refreshing = false
         }
     }
 
-    fun saveName(value: String, done: () -> Unit) = act {
-        val profile = if (registered) client.rename(value) else client.register(value)
-        registered = true
-        name = profile.displayName
-        home = home?.copy(profile = profile) ?: VisitHome(profile, emptyList())
-        VisitClient.queueAvatarSync(context)
+    private fun readLocalProfile() {
+        registered = client.registered
+        name = client.savedName
+        namePending = client.nameNeedsSync
+    }
+
+    fun saveName(value: String, done: () -> Unit) = act(after = ::retry) {
+        client.saveNameOnDevice(value)
+        readLocalProfile()
         done()
     }
 
@@ -134,7 +151,7 @@ internal class FriendsHome(private val context: Context, private val scope: Coro
             .putExtra(FriendVisitsActivity.EXTRA_SAMPLE, true))
     }
 
-    private fun act(block: suspend () -> Unit) {
+    private fun act(after: () -> Unit = {}, block: suspend () -> Unit) {
         if (busy) return
         request++
         busy = true
@@ -149,9 +166,11 @@ internal class FriendsHome(private val context: Context, private val scope: Coro
                 error = if (failure is java.io.IOException && failure !is VisitServerException) {
                     "Couldn’t reach the Friends server. Check your connection and try again."
                 } else failure.message ?: "Couldn’t complete that action. Try again."
+                return@launch
             } finally {
                 busy = false
             }
+            after()
         }
     }
 }
@@ -175,7 +194,7 @@ private fun FriendsProfile(state: FriendsHome) {
     var useInvite by remember { mutableStateOf(false) }
     Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(22.dp)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (state.registered) {
+            if (state.name != null || state.registered) {
                 Text("Your display name", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween) {
@@ -183,6 +202,15 @@ private fun FriendsProfile(state: FriendsHome) {
                         fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     TextButton(onClick = { editName = true }, enabled = !state.busy) { Text("Edit name") }
                 }
+            } else {
+                Text("Set your display name so friends know who’s visiting.", style = MaterialTheme.typography.bodyMedium)
+                Button(onClick = { editName = true }, enabled = !state.busy) { Text("Set my name") }
+            }
+            if (state.namePending && state.configured) {
+                Text("Saved on this phone. Waiting to sync with Friends.", style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = state::retry, enabled = !state.busy) { Text("Sync now") }
+            }
+            if (state.registered) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = state::invite, enabled = !state.busy) { Text("Invite a friend") }
                     TextButton(onClick = { useInvite = true }, enabled = !state.busy) { Text("Use invite") }
@@ -191,11 +219,8 @@ private fun FriendsProfile(state: FriendsHome) {
                     Text("Your friends will appear here after they connect.", style = MaterialTheme.typography.bodySmall)
                 }
             } else {
-                if (state.configured) {
-                    Text("Set your display name so friends know who’s visiting.", style = MaterialTheme.typography.bodyMedium)
-                    Button(onClick = { editName = true }, enabled = !state.busy) { Text("Set my name") }
-                } else {
-                    Text("Online Friends needs a configured server.", style = MaterialTheme.typography.bodyMedium)
+                if (!state.configured) {
+                    Text("Online Friends needs a configured server.", style = MaterialTheme.typography.bodySmall)
                 }
                 TextButton(onClick = state::sample) { Text("Try a sample visit") }
             }
