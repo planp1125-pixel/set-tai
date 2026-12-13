@@ -26,6 +26,33 @@ class VisitDeliveryRulesTest {
     }
 
     @Test
+    fun batchesCloseMessagesFromOneFriendWithoutSwallowingAnotherFriendOrAnAction() {
+        fun visit(id: Long, sender: String, sent: Long, kind: VisitKind = VisitKind.TEXT) =
+            FloatingVisit(VisitMessage(id, sender, "monkey", "Message", kind, sent = sent), sender, true)
+
+        val first = visit(1, "maya", 10_000)
+        val otherFriend = visit(2, "ravi", 10_500)
+        val next = visit(3, "maya", 11_000)
+        val dance = visit(4, "maya", 11_500, VisitKind.DANCE)
+        val late = visit(5, "maya", 13_000)
+        val pending = listOf(late, dance, next, otherFriend, first)
+        assertEquals(emptyList<FloatingVisit>(), nextVisitBatch(pending, 11_300))
+        assertEquals(listOf(first, next), nextVisitBatch(pending, 13_100))
+        assertEquals(listOf(otherFriend), nextVisitBatch(listOf(otherFriend, dance, late), 13_100))
+        assertEquals(listOf(dance), nextVisitBatch(listOf(dance, late), 13_100))
+    }
+
+    @Test
+    fun aQueuedActionGetsOnlyTheEnvelopeDuringAnInterruption() {
+        val action = FloatingVisit(VisitMessage(1, "friend", "monkey", "Party", VisitKind.PARTY), "Friend", true)
+        val pending = nextVisitBatch(listOf(action), 2_000).isNotEmpty()
+        assertEquals(VisitPresentation.KNOCK, visitPresentation(pending, available.copy(call = true)))
+        assertEquals(VisitPresentation.KNOCK, visitPresentation(pending, available.copy(fullscreen = true)))
+        assertEquals(VisitPresentation.KNOCK, visitPresentation(pending, available.copy(game = true)))
+        assertEquals(VisitPresentation.VISIT, visitPresentation(pending, available))
+    }
+
+    @Test
     fun floatingVisitSaysByeBeforeWalkingOut() {
         val script = VisitScript("Hello there")
         val bye = script.goodbyeAt

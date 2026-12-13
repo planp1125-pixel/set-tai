@@ -16,6 +16,20 @@ internal fun visitPresentation(pending: Boolean, situation: VisitSituation): Vis
     else -> VisitPresentation.VISIT
 }
 
+internal const val VISIT_BATCH_WINDOW = 2_500L
+
+/** Keep the oldest visit first, collect only its friend's near-in-time messages, and keep actions separate. */
+internal fun nextVisitBatch(queued: List<FloatingVisit>, now: Long): List<FloatingVisit> {
+    val ordered = queued.sortedBy { it.message.id }
+    val first = ordered.firstOrNull() ?: return emptyList()
+    val message = first.message
+    if (message.kind.isAction) return listOf(first)
+    if (message.sent > 0 && now - message.sent in 0 until VISIT_BATCH_WINDOW) return emptyList()
+    return ordered.asSequence().filter { it.message.sender == message.sender }.takeWhile {
+        !it.message.kind.isAction && it.message.sent - message.sent in 0..VISIT_BATCH_WINDOW
+    }.take(5).toList().ifEmpty { listOf(first) }
+}
+
 internal enum class VisitPhase { ARRIVING, MESSAGE, GOODBYE, LEAVING, GONE }
 
 /** The renderer and overlay share the same point at which the entire message has been shown. */

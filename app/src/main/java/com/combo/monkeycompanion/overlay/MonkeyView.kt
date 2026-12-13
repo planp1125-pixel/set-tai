@@ -3634,6 +3634,8 @@ class MonkeyView(
     }
 
     /** Use the real floating companion's edge animation without saving a hidden preference for the trip. */
+    internal fun showChatShortcut(): Boolean = live && !hiddenTab && !paused && !exiting && !typing
+
     internal fun startFriendTrip(): Boolean {
         if (host == null || wp || !live || paused || hiddenTab || hideAnim >= 0f || dragging || powerOn || exiting) return false
         friendTrip = true

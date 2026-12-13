@@ -29,6 +29,11 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.combo.monkeycompanion.R
+import com.combo.monkeycompanion.visits.FloatingChatPanel
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.widget.FrameLayout
+import android.widget.TextView
 
 /**
  * Foreground service that keeps the monkey alive on top of other apps in a small
@@ -103,7 +108,10 @@ class MonkeyOverlayService : Service(), OverlayHost {
                 secondarySlots.any { it.slotView?.isPlayingOverlayGame() == true } },
             isFullscreen = ::visitFullscreen,
             depart = { view?.startFriendTrip() == true },
-            returnHome = { view?.finishFriendTrip() })
+            returnHome = { view?.finishFriendTrip() },
+            openChat = ::openFriendChats,
+            unreadChanged = ::updateChatBadge,
+            popupOpen = { floatingChats != null })
         // v10.38.25: every setting applies the moment you change it (no Save, no restart)
         getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE).registerOnSharedPreferenceChangeListener(settingsListener)
         val f = IntentFilter().apply {
@@ -118,7 +126,7 @@ class MonkeyOverlayService : Service(), OverlayHost {
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             when (i.action) {
-                Intent.ACTION_SCREEN_OFF -> { friendVisits?.hide(); closeChat(); view?.goToSleep(); secondarySlots.forEach { it.slotView?.goToSleep() }; LaunchGate.overlayVisible = false; sleepyNotification(true) }
+                Intent.ACTION_SCREEN_OFF -> { friendVisits?.screenOff(); closeFriendChats(); closeChat(); view?.goToSleep(); secondarySlots.forEach { it.slotView?.goToSleep() }; LaunchGate.overlayVisible = false; sleepyNotification(true) }
                 Intent.ACTION_SCREEN_ON -> { view?.onScreenOn(); secondarySlots.forEach { it.slotView?.onScreenOn() } }
                 Intent.ACTION_USER_PRESENT -> { com.combo.monkeycompanion.agent.NotifPromptGate.unlocked(); view?.onUserPresent(); secondarySlots.forEach { it.slotView?.onUserPresent() }; LaunchGate.overlayVisible = true; sleepyNotification(false) }
             }
@@ -160,6 +168,7 @@ class MonkeyOverlayService : Service(), OverlayHost {
         }
         r.addView(edit, android.widget.FrameLayout.LayoutParams(1, 1))
         v.attachReplyField(edit)
+        addChatShortcut(r)
         val lp = WindowManager.LayoutParams(
             v.boxW, v.boxH,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -349,12 +358,98 @@ class MonkeyOverlayService : Service(), OverlayHost {
         }
     }
 
-    // ---- Floating chat panel ----
+    private var floatingChats: FloatingChatPanel? = null
+    private var unreadBadge: TextView? = null
+    private var chatShortcut: View? = null
+
+    private fun chatDp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+    private fun addChatShortcut(root: FrameLayout) {
+        val button = FrameLayout(uiContext).apply {
+            contentDescription = "Chats"
+            setOnClickListener { openFriendChats(null) }
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        }
+        val icon = object : View(uiContext) {
+            private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            override fun onDraw(canvas: android.graphics.Canvas) {
+                val d = resources.displayMetrics.density
+                paint.color = Color.rgb(63, 48, 64)
+                canvas.drawCircle(width * 0.48f, height * 0.5f, 14 * d, paint)
+                paint.color = Color.WHITE
+                canvas.drawRoundRect(8 * d, 10 * d, 25 * d, 21 * d, 3 * d, 3 * d, paint)
+                val tail = android.graphics.Path().apply {
+                    moveTo(11 * d, 19 * d); lineTo(10 * d, 24 * d); lineTo(16 * d, 20 * d); close()
+                }
+                canvas.drawPath(tail, paint)
+                paint.color = Color.rgb(100, 79, 99)
+                for (i in 0..2) canvas.drawCircle((12 + i * 4) * d, 15.5f * d, 1.1f * d, paint)
+            }
+        }
+        button.addView(icon, FrameLayout.LayoutParams(chatDp(34), chatDp(34), Gravity.CENTER))
+        unreadBadge = TextView(uiContext).apply {
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.rgb(206, 45, 69)) }
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            textSize = 9f
+            visibility = View.GONE
+        }
+        button.addView(unreadBadge, FrameLayout.LayoutParams(chatDp(19), chatDp(19), Gravity.TOP or Gravity.END))
+        root.addView(button, FrameLayout.LayoutParams(chatDp(44), chatDp(44), Gravity.TOP or Gravity.START))
+        chatShortcut = button
+    }
+
+    private fun updateChatBadge(unread: Int) {
+        unreadBadge?.apply {
+            text = if (unread > 99) "99+" else unread.toString()
+            visibility = if (unread > 0) View.VISIBLE else View.GONE
+        }
+        chatShortcut?.contentDescription = if (unread == 0) "Chats" else "Chats, $unread unread"
+    }
+
+    private fun openFriendChats(peer: String?) {
+        if (!Settings.canDrawOverlays(this)) return
+        floatingChats?.let { it.select(peer); return }
+        view?.endTyping()
+        closeChat()
+        val panel = FloatingChatPanel(uiContext, peer, ::closeFriendChats, openAi = {
+            closeFriendChats()
+            openChat()
+        }, canReplay = { friendVisits?.canReplay() == true })
+        val lp = WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT,
+            (screenH * 0.64f).toInt().coerceAtMost(chatDp(420)),
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            PixelFormat.TRANSLUCENT).apply {
+            gravity = Gravity.BOTTOM
+            title = "Settai Chats"
+            @Suppress("DEPRECATION")
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            if (Build.VERSION.SDK_INT >= 30) fitInsetsTypes = WindowInsets.Type.ime() or WindowInsets.Type.systemBars()
+        }
+        try {
+            wm.addView(panel, lp)
+            floatingChats = panel
+        } catch (_: WindowManager.BadTokenException) {
+            panel.removeAllViews()
+        } catch (_: SecurityException) {
+            panel.removeAllViews()
+        }
+    }
+
+    private fun closeFriendChats() {
+        val panel = floatingChats ?: return
+        floatingChats = null
+        if (panel.isAttachedToWindow) wm.removeViewImmediate(panel)
+    }
+
+    // ---- Floating AI chat panel ----
 
     private var chatPanel: ChatPanelView? = null
 
     /** A focusable overlay window (so the keyboard works) docked at the bottom, above the keyboard. */
     override fun openChat() {
+        closeFriendChats()
         view?.endTyping()
         if (chatPanel != null) { chatPanel?.focusInput(); return }
         if (!Settings.canDrawOverlays(this)) return
@@ -433,6 +528,7 @@ class MonkeyOverlayService : Service(), OverlayHost {
     override fun placeWindow(x: Int, y: Int, w: Int, h: Int) {
         val lp = params ?: return
         val r = root ?: return
+        chatShortcut?.visibility = if (view?.showChatShortcut() == true && w >= chatDp(44) && h >= chatDp(44)) View.VISIBLE else View.GONE
         if (lp.x == x && lp.y == y && lp.width == w && lp.height == h) return
         lp.x = x; lp.y = y; lp.width = w; lp.height = h
         if (r.isAttachedToWindow) wm.updateViewLayout(r, lp)
@@ -529,6 +625,7 @@ class MonkeyOverlayService : Service(), OverlayHost {
         com.combo.monkeycompanion.agent.RoutineEvents.stop()
         com.combo.monkeycompanion.agent.Proactive.stop()
         showFx(null)
+        closeFriendChats()
         closeChat()
         if (screenReceiverOn) { unregisterReceiver(screenReceiver); screenReceiverOn = false }
         imeProbe?.let { if (it.isAttachedToWindow) runCatching { wm.removeView(it) } }

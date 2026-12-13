@@ -40,6 +40,8 @@ internal class VisitActorView(
     private val cloud = CloudBubble(density, 15 * density)
     private val head = FloatArray(2)
     private val script = VisitScript(message.text)
+    private val effect = if (message.kind.isAction) VisitActionEffects(message.kind, character.id) else null
+    private val automaticGoodbye = if (effect != null) VisitScript.WALK_MS + 6_200L else script.goodbyeAt
     private var lastWords = -1
     private var cloudWidth = -1
     private var started = -1L
@@ -75,7 +77,7 @@ internal class VisitActorView(
     fun sayGoodbye() {
         if (onDeparted == null) return
         val elapsed = if (started < 0) 0 else SystemClock.uptimeMillis() - started
-        requestedGoodbyeAt = minOf(elapsed, requestedGoodbyeAt ?: script.goodbyeAt)
+        requestedGoodbyeAt = minOf(elapsed, requestedGoodbyeAt ?: automaticGoodbye)
         invalidate()
     }
 
@@ -90,7 +92,7 @@ internal class VisitActorView(
         if (started < 0) started = now
         val elapsed = now - started
         val t = elapsed / 1_000f
-        val goodbyeAt = if (onDeparted != null) requestedGoodbyeAt ?: script.goodbyeAt else null
+        val goodbyeAt = if (onDeparted != null) requestedGoodbyeAt ?: automaticGoodbye else null
         val phase = script.phaseAt(elapsed, goodbyeAt)
         if (phase == VisitPhase.GONE) {
             if (!departed) {
@@ -114,6 +116,7 @@ internal class VisitActorView(
         val state = when {
             walking -> MonkeyState.WALK
             phase == VisitPhase.GOODBYE -> MonkeyState.WAVE
+            effect != null -> effect.state
             else -> MonkeyState.IDLE
         }
         val stateTime = when (phase) {
@@ -122,7 +125,7 @@ internal class VisitActorView(
             else -> t
         }
         character.fill(pose, state, t, stateTime, animation, wear)
-        val talking = phase == VisitPhase.GOODBYE || (phase == VisitPhase.MESSAGE && elapsed < script.spokenAt + VisitScript.WORD_MS)
+        val talking = phase == VisitPhase.GOODBYE || (effect == null && phase == VisitPhase.MESSAGE && elapsed < script.spokenAt + VisitScript.WORD_MS)
         if (talking) pose.mouthOpen = 0.2f + 0.37f * (1f + sin(t * 32f))
         val dt = if (lastFrame == 0L) 0.016f else ((now - lastFrame) / 1000f).coerceIn(0.001f, 0.05f)
         if (profile.anim.enabled) {
@@ -133,13 +136,17 @@ internal class VisitActorView(
         lastFrame = now
         rig.layout(pose, x, y, 0.64f * density * profile.drawScale, facing)
         renderer.draw(canvas, rig, pose, t)
-        if (!walking) drawCloud(canvas, elapsed, phase == VisitPhase.GOODBYE)
+        if (phase == VisitPhase.MESSAGE && effect != null) {
+            effect.draw(canvas, x, y, ((elapsed - VisitScript.WALK_MS) / 6_200f).coerceIn(0f, 1f), density)
+        } else if (!walking) {
+            drawCloud(canvas, elapsed, phase == VisitPhase.GOODBYE)
+        }
         if (!spoken && phase == VisitPhase.MESSAGE && elapsed >= script.spokenAt) {
             spoken = true
             contentDescription = "Visit from $senderName: ${message.text}"
             post { if (isAttachedToWindow && allowed()) onSpoken() }
         }
-        if (isShown) postInvalidateDelayed(if (walking || talking) 24 else 75)
+        if (isShown) postInvalidateDelayed(if (walking || talking || effect != null) 24 else 75)
     }
 
     private fun drawCloud(canvas: Canvas, elapsed: Long, goodbye: Boolean) {

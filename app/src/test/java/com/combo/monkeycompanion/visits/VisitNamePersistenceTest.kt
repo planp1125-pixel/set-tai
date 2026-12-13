@@ -40,14 +40,13 @@ class VisitNamePersistenceTest {
     }
 
     @Test
-    fun aFreshHomeReadsTheNameSavedWithNoServer() = runBlocking {
+    fun aReopenedClientReadsTheNameSavedWithNoServer() = runBlocking {
         val offline = VisitClient(context, serverAddress = "")
         offline.saveNameOnDevice("  Maya Rose  ")
         offline.syncName()
 
         val reopened = VisitClient(context, serverAddress = "")
         assertEquals("Maya Rose", reopened.savedName)
-        assertEquals("Maya Rose", FriendsHome(context, this).name)
         assertTrue(reopened.nameNeedsSync)
         assertFalse(reopened.registered)
     }

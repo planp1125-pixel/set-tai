@@ -4,7 +4,6 @@ import android.app.KeyguardManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
-import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -36,6 +35,9 @@ internal class VisitOverlay(
     isFullscreen: () -> Boolean,
     private val depart: () -> Boolean,
     private val returnHome: () -> Unit,
+    private val openChat: (String?) -> Unit,
+    private val unreadChanged: (Int) -> Unit,
+    private val popupOpen: () -> Boolean,
 ) {
     private val client = VisitClient(context)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -43,11 +45,13 @@ internal class VisitOverlay(
     private val handledLegacy = linkedSetOf<Long>()
     private val returnReceipts = client.pendingReturns().toMutableSet()
     private val outgoing = linkedMapOf<Long, Long>()
-    private var waiting: FloatingVisit? = null
-    private var active: FloatingVisit? = null
+    private var queue = emptyList<FloatingVisit>()
+    private var active: List<FloatingVisit>? = null
+    private var unread = 0
+    private var lastUnreadShown = -1
+    private var leftEnvelope = false
     private var actor: VisitActorView? = null
     private var afterDeparture: (() -> Unit)? = null
-    private var spoken = false
     private var window: View? = null
     private var presentation = VisitPresentation.HIDDEN
     private var nextPollAt = 0L
@@ -74,41 +78,57 @@ internal class VisitOverlay(
         val wasAway = outgoing.isNotEmpty()
         outgoing.values.removeAll { it <= SystemClock.elapsedRealtime() }
         if (wasAway && outgoing.isEmpty()) returnHome()
-        if (!client.overlayEnabled || !client.registered) {
-            if (outgoing.isNotEmpty()) {
-                outgoing.clear()
-                returnHome()
-            }
+        if (!client.registered) {
             hide()
             return
         }
-        val situation = screen.situation(checkForInterruption = active != null || waiting != null)
-        pollIfDue(lookForVisitors = situation.unlocked && !situation.inboxOpen && active == null)
-        if (!situation.unlocked || situation.inboxOpen) {
+        if (!client.overlayEnabled && outgoing.isNotEmpty()) {
+            outgoing.clear()
+            returnHome()
+        }
+        val hasEnvelope = leftEnvelope && unread > 0
+        val situation = screen.situation(checkForInterruption = active != null || queue.isNotEmpty() || hasEnvelope)
+        val inbox = situation.inboxOpen || popupOpen()
+        val notifications = !situation.unlocked || !client.overlayEnabled
+        pollIfDue(lookForVisitors = !notifications && !inbox && active == null, notify = notifications)
+        if (notifications || inbox) {
             suspendVisit()
-            if (situation.inboxOpen) waiting = null
+            if (inbox) queue = emptyList()
             showNothing()
             return
         }
-        when (visitPresentation(active != null || waiting != null, situation)) {
-            VisitPresentation.HIDDEN -> showNothing()
+        when (visitPresentation(active != null || queue.isNotEmpty() || hasEnvelope, situation)) {
+            VisitPresentation.HIDDEN -> if (leftEnvelope && unread > 0) envelope(touchable = true) else showNothing()
             VisitPresentation.KNOCK -> {
                 suspendVisit()
-                if (waiting != null) knock() else showNothing()
+                envelope(touchable = false)
             }
-            VisitPresentation.VISIT -> if (active == null) waiting?.let(::showVisitor)
+            VisitPresentation.VISIT -> if (active == null) {
+                val batch = nextVisitBatch(queue, System.currentTimeMillis())
+                if (batch.isNotEmpty()) showVisitor(batch)
+                else if (leftEnvelope && unread > 0) envelope(touchable = true)
+                else showNothing()
+            }
         }
     }
 
-    private fun pollIfDue(lookForVisitors: Boolean) {
-        if (checking || SystemClock.uptimeMillis() < nextPollAt ||
-            (!lookForVisitors && outgoing.isEmpty() && returnReceipts.isEmpty())) return
+    private fun pollIfDue(lookForVisitors: Boolean, notify: Boolean) {
+        if (checking || SystemClock.uptimeMillis() < nextPollAt) return
         checking = true
         scope.launch {
             try {
                 flushReturns()
                 refreshOutgoing()
                 if (lookForVisitors && active == null) checkInbox()
+                val home = client.syncChats()
+                val total = home.peers.sumOf { it.unread }
+                if (total > unread && !lookForVisitors && active == null) leftEnvelope = true
+                unread = total
+                if (total != lastUnreadShown) {
+                    lastUnreadShown = total
+                    unreadChanged(total)
+                }
+                if (notify) client.notifyUnread(home)
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
@@ -143,46 +163,32 @@ internal class VisitOverlay(
 
     private suspend fun checkInbox() {
         val incoming = client.floatingVisits()
-        if (!FriendVisitsActivity.visible && client.overlayEnabled && active == null) {
-            waiting = incoming.firstOrNull { it.message.id !in handledLegacy && it.message.id !in returnReceipts }
+        if (client.overlayEnabled && active == null) {
+            queue = incoming.filter { it.message.id !in handledLegacy && it.message.id !in returnReceipts }
         }
     }
 
-    private fun canDraw(): Boolean = client.overlayEnabled && client.registered &&
+    private fun canDraw(): Boolean = client.overlayEnabled && client.registered && !popupOpen() &&
         visitPresentation(true, screen.situation()) == VisitPresentation.VISIT
 
-    private fun showVisitor(delivery: FloatingVisit) {
+    fun canReplay(): Boolean =
+        visitPresentation(true, screen.situation(ignoreInbox = true)) == VisitPresentation.VISIT
+
+    private fun showVisitor(delivery: List<FloatingVisit>) {
         if (!canDraw()) return
         showNothing()
-        val message = delivery.message
-        val width = dp(276).coerceAtMost(context.resources.displayMetrics.widthPixels)
+        val first = delivery.first()
+        val message = if (delivery.size == 1) first.message else first.message.copy(
+            text = delivery.joinToString("\n") { it.message.text }
+        )
+        val width = dp(if (message.kind == VisitKind.CRACK) 340 else 276).coerceAtMost(context.resources.displayMetrics.widthPixels)
         val height = dp(265).coerceAtMost(context.resources.displayMetrics.heightPixels)
         val frame = FrameLayout(context)
-        val visitor = VisitActorView(context, message, delivery.senderName, allowed = ::canDraw, onSpoken = {
-            if (active === delivery) {
-                spoken = true
-                scope.launch {
-                    try {
-                        client.read(message.sender, message.id)
-                    } catch (cancel: CancellationException) {
-                        throw cancel
-                    } catch (_: Exception) {
-                        // An unacknowledged message stays available in the inbox.
-                    }
-                }
-            }
-        }, onDeparted = {
+        val visitor = VisitActorView(context, message, first.senderName, allowed = ::canDraw, onDeparted = {
             if (active === delivery) finishVisit(delivery)
         })
         visitor.setActions(
-            reply = {
-                leaveVisit(delivery) {
-                    context.startActivity(Intent(context, FriendVisitsActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                        .putExtra(FriendVisitsActivity.EXTRA_PEER, message.sender)
-                        .putExtra(FriendVisitsActivity.EXTRA_MESSAGE, message.id))
-                }
-            },
+            reply = { leaveVisit(delivery) { openChat(message.sender) } },
             heart = { sendHeart(delivery) },
             dismiss = { leaveVisit(delivery) }
         )
@@ -191,24 +197,24 @@ internal class VisitOverlay(
             text = "×"
             textSize = 21f
             gravity = Gravity.CENTER
-            setTextColor(Color.rgb(70, 35, 24))
+            setTextColor(Color.rgb(160, 92, 67))
             contentDescription = "Dismiss visit"
             setOnClickListener { leaveVisit(delivery) }
         }, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.END))
         if (attach(frame, width, height, VisitPresentation.VISIT, true)) {
             active = delivery
             actor = visitor
-            waiting = null
-            spoken = false
+            val ids = delivery.mapTo(hashSetOf()) { it.message.id }
+            queue = queue.filterNot { it.message.id in ids }
         }
     }
 
-    private fun sendHeart(delivery: FloatingVisit) {
+    private fun sendHeart(delivery: List<FloatingVisit>) {
         if (sendingHeart) return
         sendingHeart = true
         scope.launch {
             try {
-                client.send(delivery.message.sender, "", UUID.randomUUID().toString(), VisitKind.HEART)
+                client.send(delivery.first().message.sender, "", UUID.randomUUID().toString(), VisitKind.HEART)
                 if (active === delivery) leaveVisit(delivery)
                 Toast.makeText(context, "Heart sent", Toast.LENGTH_SHORT).show()
             } catch (cancel: CancellationException) {
@@ -221,58 +227,56 @@ internal class VisitOverlay(
         }
     }
 
-    private fun leaveVisit(delivery: FloatingVisit, after: (() -> Unit)? = null) {
+    private fun leaveVisit(delivery: List<FloatingVisit>, after: (() -> Unit)? = null) {
         if (active !== delivery) return
         if (after != null) afterDeparture = after
         actor?.sayGoodbye()
     }
 
-    private fun finishVisit(delivery: FloatingVisit) {
-        if (delivery.journey) {
-            returnReceipts += delivery.message.id
-            client.savePendingReturns(returnReceipts)
-        } else {
-            handledLegacy += delivery.message.id
-            if (handledLegacy.size > 120) handledLegacy.remove(handledLegacy.first())
+    private fun finishVisit(delivery: List<FloatingVisit>) {
+        for (visit in delivery) {
+            returnReceipts += visit.message.id
+            if (!visit.journey) handledLegacy += visit.message.id
         }
+        while (handledLegacy.size > 120) handledLegacy.remove(handledLegacy.first())
+        client.savePendingReturns(returnReceipts)
         val after = afterDeparture
         active = null
         actor = null
         afterDeparture = null
-        spoken = false
+        leftEnvelope = after == null
         nextPollAt = 0
-        try {
-            // The visible overlay still permits an explicitly requested reply to open on Android 15+.
-            after?.invoke()
-        } finally {
-            showNothing()
-        }
+        showNothing()
+        after?.invoke()
     }
 
     private fun suspendVisit() {
         val delivery = active ?: return
-        if (!spoken || delivery.journey) waiting = delivery
+        queue = delivery + queue
         active = null
         actor = null
         afterDeparture = null
-        spoken = false
     }
 
-    private fun knock() {
-        if (presentation == VisitPresentation.KNOCK) return
+    private var envelopeTouchable = false
+
+    private fun envelope(touchable: Boolean) {
+        if (presentation == VisitPresentation.KNOCK && envelopeTouchable == touchable) return
         showNothing()
-        val tab = View(context).apply {
+        val tab = TextView(context).apply {
+            text = "✉"
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
             background = GradientDrawable().apply {
-                setColor(Color.rgb(200, 120, 69))
-                cornerRadius = dp(8).toFloat()
+                setColor(Color.rgb(126, 51, 64))
+                cornerRadius = dp(12).toFloat()
             }
-            alpha = 0.82f
+            contentDescription = "Unread friend messages"
+            if (touchable) setOnClickListener { openChat(null) }
         }
-        if (attach(tab, dp(8), dp(38), VisitPresentation.KNOCK, false)) {
-            tab.animate().translationX(dp(4).toFloat()).setDuration(140).withEndAction {
-                tab.animate().translationX(0f).setDuration(220).start()
-            }.start()
-        }
+        envelopeTouchable = touchable
+        attach(tab, dp(36), dp(40), VisitPresentation.KNOCK, touchable)
     }
 
     private fun attach(view: View, width: Int, height: Int, mode: VisitPresentation, touchable: Boolean): Boolean {
@@ -301,12 +305,20 @@ internal class VisitOverlay(
         val view = window ?: return
         window = null
         presentation = VisitPresentation.HIDDEN
-        windows.removeViewImmediate(view)
+        if (view.isAttachedToWindow) windows.removeViewImmediate(view)
     }
 
     fun hide() {
         suspendVisit()
         showNothing()
+    }
+
+    fun screenOff() {
+        hide()
+        if (client.registered) {
+            nextPollAt = 0
+            pollIfDue(lookForVisitors = false, notify = true)
+        }
     }
 
     fun close() {
@@ -328,10 +340,10 @@ internal class VisitScreenProbe(
     private var foregroundGame = false
     private var fullscreen = false
 
-    fun situation(checkForInterruption: Boolean = true): VisitSituation {
+    fun situation(checkForInterruption: Boolean = true, ignoreInbox: Boolean = false): VisitSituation {
         val unlocked = context.getSystemService(PowerManager::class.java).isInteractive &&
             !context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
-        val inbox = FriendVisitsActivity.visible
+        val inbox = !ignoreInbox && (FriendVisitsActivity.visible || VisitChatPresence.reading)
         val call = visitAudioBusy(context)
         val overlayGame = inGame()
         if (checkForInterruption && unlocked && !inbox && !call && !overlayGame) scan()

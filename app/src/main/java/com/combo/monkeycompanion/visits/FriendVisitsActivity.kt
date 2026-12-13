@@ -4,42 +4,31 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.combo.monkeycompanion.ui.SCard
 import com.combo.monkeycompanion.ui.SNote
-import com.combo.monkeycompanion.ui.SPrimary
-import com.combo.monkeycompanion.ui.SSecondary
 import com.combo.monkeycompanion.ui.SettaiScreen
 import com.combo.monkeycompanion.ui.SettaiTheme
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import java.util.UUID
 
 /** Only forwards a validated invite. The visits screen and its reply extras are private. */
 class VisitLinkActivity : Activity() {
@@ -59,17 +48,24 @@ class VisitLinkActivity : Activity() {
 }
 
 class FriendVisitsActivity : ComponentActivity() {
-    private val client by lazy { VisitClient(this) }
-    private var started by mutableStateOf(false)
     private var requestedPeer by mutableStateOf<String?>(null)
-    private var requestedMessage = 0L
     private var requestedInvite by mutableStateOf<String?>(null)
     private var requestedSample by mutableStateOf(false)
+    private var intentRevision by mutableStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         receiveIntent(intent)
-        setContent { SettaiTheme(this) { VisitsScreen() } }
+        setContent {
+            SettaiTheme(this) {
+                if (requestedSample) SettaiScreen("Sample visits", onBack = ::finish) { DemoVisit() }
+                else key(intentRevision) {
+                    FriendChats(openAi = { startActivity(Intent(this, com.combo.monkeycompanion.ui.ChatActivity::class.java)) },
+                        modifier = Modifier.fillMaxSize().safeDrawingPadding().imePadding(),
+                        initialPeer = requestedPeer, inviteCode = requestedInvite, close = ::finish)
+                }
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -80,19 +76,9 @@ class FriendVisitsActivity : ComponentActivity() {
 
     private fun receiveIntent(intent: Intent) {
         requestedPeer = intent.getStringExtra(EXTRA_PEER)
-        requestedMessage = intent.getLongExtra(EXTRA_MESSAGE, 0)
         requestedInvite = intent.getStringExtra(EXTRA_INVITE)
         requestedSample = intent.getBooleanExtra(EXTRA_SAMPLE, false)
-    }
-
-    override fun onStart() {
-        super.onStart()
-        started = true
-    }
-
-    override fun onStop() {
-        started = false
-        super.onStop()
+        intentRevision++
     }
 
     override fun onResume() {
@@ -103,245 +89,6 @@ class FriendVisitsActivity : ComponentActivity() {
     override fun onPause() {
         visible = false
         super.onPause()
-    }
-
-    @Composable
-    private fun VisitsScreen() {
-        val scope = rememberCoroutineScope()
-        var enrolled by remember { mutableStateOf(client.registered) }
-        var savedName by remember { mutableStateOf(client.savedName) }
-        var home by remember { mutableStateOf<VisitHome?>(null) }
-        var busy by remember { mutableStateOf(false) }
-        var error by remember { mutableStateOf("") }
-        var showDemo by remember { mutableStateOf(false) }
-        LaunchedEffect(requestedSample) {
-            if (requestedSample) { showDemo = true; requestedSample = false }
-        }
-        var selected by remember { mutableStateOf<VisitProfile?>(null) }
-        var focusReply by remember { mutableStateOf(false) }
-        var history by remember { mutableStateOf(VisitHistory(emptyList(), 0)) }
-        var position by remember { mutableStateOf(0) }
-        var shareOverlay by remember { mutableStateOf(client.overlayEnabled) }
-        var remove by remember { mutableStateOf<VisitProfile?>(null) }
-        var inviteInput by remember { mutableStateOf("") }
-
-        suspend fun refresh() {
-            client.syncName()
-            enrolled = client.registered
-            if (enrolled) home = client.home()
-            savedName = client.savedName
-        }
-        fun attempt(block: suspend () -> Unit) {
-            if (busy) return
-            busy = true
-            scope.launch {
-                error = ""
-                try {
-                    block()
-                } catch (cancel: CancellationException) {
-                    throw cancel
-                } catch (failure: Exception) {
-                    error = if (failure is java.net.UnknownHostException || failure is java.net.SocketTimeoutException) {
-                        "Couldn't reach the visit server. Check your connection and try again."
-                    } else failure.message ?: "The visit couldn't be completed."
-                } finally {
-                    busy = false
-                }
-            }
-        }
-
-        fun applyHistory(data: VisitHistory, preferred: Long = 0) {
-            history = data
-            position = data.messages.indexOfFirst { it.id == preferred }.takeIf { it >= 0 }
-                ?: data.messages.indexOfFirst { it.id == data.firstUnread }.takeIf { it >= 0 }
-                ?: data.messages.lastIndex.coerceAtLeast(0)
-        }
-
-        suspend fun openVisit(peer: VisitProfile, preferred: Long = 0, reply: Boolean = false) {
-            applyHistory(client.history(peer.handle), preferred)
-            focusReply = reply
-            selected = peer
-        }
-
-        suspend fun redeem(code: String) {
-            val friend = client.redeem(code)
-            inviteInput = ""
-            refresh()
-            openVisit(friend)
-        }
-
-        LaunchedEffect(savedName, started) {
-            if (started && client.configured && (client.registered || savedName != null)) {
-                while (true) {
-                    try {
-                        if (!busy) refresh()
-                    } catch (cancel: CancellationException) {
-                        throw cancel
-                    } catch (_: Exception) {
-                        if (home == null && enrolled) error = "Couldn't connect to the visit server."
-                    }
-                    delay(6_000)
-                }
-            }
-        }
-
-        LaunchedEffect(requestedPeer, home?.profile, busy) {
-            val handle = requestedPeer ?: return@LaunchedEffect
-            val peer = home?.peers?.firstOrNull { it.profile.handle == handle }
-            if (peer != null && !busy) {
-                val id = requestedMessage
-                requestedPeer = null
-                requestedMessage = 0
-                attempt { openVisit(peer.profile, id, reply = id != 0L) }
-            }
-        }
-
-        LaunchedEffect(requestedInvite, enrolled, busy) {
-            val code = requestedInvite ?: return@LaunchedEffect
-            if (enrolled && !busy) {
-                inviteInput = code
-                requestedInvite = null
-                attempt { redeem(code) }
-            }
-        }
-
-        fun closeVisit() {
-            showDemo = false
-            selected = null
-            focusReply = false
-        }
-        BackHandler(showDemo || selected != null) { closeVisit() }
-
-        SettaiScreen("Friend Visits", onBack = { if (showDemo || selected != null) closeVisit() else finish() }) {
-            if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
-            if (busy) SNote("Connecting…")
-            val account = home
-            val peer = selected
-            when {
-                showDemo -> DemoVisit()
-                peer != null && account != null -> key(peer.handle) {
-                    val peerName = account.peers.firstOrNull { it.profile.handle == peer.handle }?.profile ?: peer
-                    val displayed = history.messages.getOrNull(position)
-                    val focus = remember { FocusRequester() }
-                    val keyboard = LocalSoftwareKeyboardController.current
-                    fun reply() {
-                        focus.requestFocus()
-                        keyboard?.show()
-                    }
-                    LaunchedEffect(focusReply) {
-                        if (focusReply) {
-                            reply()
-                            focusReply = false
-                        }
-                    }
-                    fun sendQuick(kind: VisitKind) {
-                        attempt {
-                            val id = client.send(peer.handle, "", UUID.randomUUID().toString(), kind)
-                            applyHistory(client.history(peer.handle), id)
-                            refresh()
-                        }
-                    }
-                    VisitStage(peerName, displayed, position, history.messages.size,
-                        previous = { if (position > 0) position-- },
-                        next = { if (position < history.messages.lastIndex) position++ },
-                        reply = ::reply,
-                        heart = { sendQuick(VisitKind.HEART) },
-                        read = {
-                            if (displayed != null) scope.launch {
-                                try {
-                                    client.read(peer.handle, displayed.id)
-                                } catch (cancel: CancellationException) {
-                                    throw cancel
-                                } catch (_: Exception) {
-                                    // The message remains unread if acknowledgement fails.
-                                }
-                            }
-                        })
-                    val pending = (account.peers.firstOrNull { it.profile.handle == peer.handle }?.latest ?: 0L) >
-                        (history.messages.lastOrNull()?.id ?: 0L)
-                    if (pending) SSecondary("Load more messages") {
-                        attempt { applyHistory(client.history(peer.handle)) }
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        VisitKind.quick.forEach { kind ->
-                            TextButton(onClick = { sendQuick(kind) }, enabled = !busy) { Text(kind.label) }
-                        }
-                    }
-                    var draft by remember { mutableStateOf("") }
-                    var nonce by remember { mutableStateOf(UUID.randomUUID().toString()) }
-                    OutlinedTextField(draft, {
-                        draft = it.take(500)
-                        nonce = UUID.randomUUID().toString()
-                    }, label = { Text("Reply to ${peerName.displayName}") }, modifier = Modifier.fillMaxWidth().focusRequester(focus),
-                        enabled = !busy)
-                    if (draft.isNotBlank() && !busy) SPrimary("Send with my character") {
-                        attempt {
-                            val id = client.send(peer.handle, draft, nonce)
-                            draft = ""
-                            nonce = UUID.randomUUID().toString()
-                            applyHistory(client.history(peer.handle), id)
-                            refresh()
-                        }
-                    }
-                    TextButton(onClick = { remove = peer }) { Text("Disconnect ${peer.displayName}") }
-                }
-                !enrolled -> {
-                    SPrimary("Try a sample visit") { showDemo = true }
-                    SCard("Your display name") {
-                        var draft by remember(savedName) { mutableStateOf(savedName.orEmpty()) }
-                        VisitNameField(draft, { draft = it }, !busy)
-                        if (!busy && validVisitName(draft) && draft.trim() != savedName) {
-                            SPrimary("Save name") {
-                                attempt {
-                                    client.saveNameOnDevice(draft)
-                                    savedName = client.savedName
-                                }
-                            }
-                        }
-                        if (savedName != null) {
-                            SNote(if (client.configured) "Saved on this phone. Waiting to sync with Friends."
-                                else "Saved on this phone. Online Friends needs a configured server.")
-                        }
-                    }
-                }
-                account != null -> {
-                    SCard("Friends", "Visiting as ${savedName ?: account.profile.displayName}") {
-                        if (account.peers.isEmpty()) SNote("Invite a friend to start a visit.")
-                        account.peers.forEach { friend ->
-                            key(friend.profile.handle) { FriendMessageRow(friend) { attempt { openVisit(friend.profile) } } }
-                        }
-                    }
-                    SCard("Invites", "Each invite can be used by one friend within 24 hours.") {
-                        if (!busy) SPrimary("Invite a friend") {
-                            attempt {
-                                shareVisitInvite(this@FriendVisitsActivity, client.inviteLink())
-                            }
-                        }
-                        OutlinedTextField(inviteInput, { inviteInput = it.take(512) },
-                            label = { Text("Paste an invite link or code") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                        val code = visitInviteCode(inviteInput)
-                        if (code != null && !busy) SSecondary("Use invite") { attempt { redeem(code) } }
-                    }
-                    FloatingVisitsControls(shareOverlay) { enabled ->
-                        shareOverlay = enabled
-                        client.overlayEnabled = enabled
-                    }
-                }
-                else -> {
-                    SSecondary("Retry connection") { attempt { refresh() } }
-                    SSecondary("Try a sample visit") { showDemo = true }
-                }
-            }
-        }
-        remove?.let { person ->
-            AlertDialog(onDismissRequest = { remove = null }, title = { Text("Disconnect ${person.displayName}?") },
-                text = { Text("Their character can visit again after you reconnect with an invite.") },
-                confirmButton = { TextButton(onClick = {
-                    remove = null
-                    attempt { client.disconnect(person.handle); closeVisit(); refresh() }
-                }) { Text("Disconnect") } },
-                dismissButton = { TextButton(onClick = { remove = null }) { Text("Cancel") } })
-        }
     }
 
     companion object {

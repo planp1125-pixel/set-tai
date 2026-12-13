@@ -188,3 +188,39 @@ test("a read in the inbox does not complete a floating round trip", async (t) =>
   assert.deepEqual((await anu("visits/outgoing", { ids: [trip.id] })).pending, []);
   assert.deepEqual((await maya("visits/incoming")).visits, []);
 });
+
+test("actions use receiver choices and a rolling limit for each pair", async (t) => {
+  const { anu, maya, ravi } = setup(t);
+  let now = 59_900;
+  t.mock.method(Date, "now", () => now);
+  await anu("register", { handle: "anu", character: "monkey" });
+  await maya("register", { handle: "maya", character: "billa" });
+  await ravi("register", { handle: "ravi", character: "chittu" });
+  await maya("invites/redeem", await anu("invites", {}));
+  await ravi("invites/redeem", await anu("invites", {}));
+  const makeAction = (kind) => ({ character: "monkey", kind, nonce: randomUUID(), journey: true });
+
+  await maya("action-settings", { mode: "off", chosen: [] });
+  await anu("messages/maya", makeAction("crack"), 403);
+  await anu("messages/maya", { kind: "heart", character: "monkey", nonce: randomUUID() });
+  await maya("action-settings", { mode: "chosen", chosen: ["anu"] });
+  const first = makeAction("dance");
+  const sent = await anu("messages/maya", first);
+  await anu("messages/maya", makeAction("hug"));
+  await anu("messages/maya", makeAction("splash"));
+  assert.deepEqual(await anu("messages/maya", first), sent);
+  now = 60_100;
+  await anu("messages/maya", makeAction("nudge"), 429);
+  await anu("messages/ravi", makeAction("party"));
+  assert.equal((await maya("visits/incoming")).visits.find(({ id }) => id === sent.id).kind, "dance");
+
+  now += 60_000;
+  await anu("messages/maya", makeAction("sleep"));
+  assert.deepEqual((await maya("sync?after=" + sent.id)).messages.map(({ kind }) => kind),
+    ["hug", "splash", "sleep"]);
+  assert.deepEqual((await anu("sync")).messages.map(({ kind }) => kind),
+    ["heart", "dance", "hug", "splash", "party", "sleep"]);
+  await maya("visits/return", { id: sent.id });
+  assert.equal((await maya("visits/incoming")).visits.some(({ id }) => id === sent.id), false);
+  assert.equal((await maya("sync")).messages.some(({ id }) => id === sent.id), true);
+});

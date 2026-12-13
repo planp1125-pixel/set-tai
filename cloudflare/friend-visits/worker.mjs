@@ -7,6 +7,11 @@ const retention = 7 * 24 * 60 * minute;
 const inviteLifetime = 24 * 60 * minute;
 const invitePattern = /^[a-f0-9]{64}$/;
 const quickMessages = new Map([["nudge", "Nudge"], ["heart", "❤️"], ["safe", "Reached safely"]]);
+const actions = new Map([
+  ["dance", "💃 Dance"], ["crack", "⚡ Screen crack"], ["hug", "🤗 Hug"], ["kiss", "💋 Kiss"],
+  ["party", "🎉 Party"], ["splash", "💦 Splash"], ["power", "✨ Superpower"], ["sleep", "💤 Sleep"],
+  ["nudge", "👋 Nudge"]
+]);
 
 function json(value, status = 200) {
   return Response.json(value, { status, headers: { "Cache-Control": "no-store" } });
@@ -144,6 +149,8 @@ export class Visits {
         scope TEXT NOT NULL, subject TEXT NOT NULL, slot INTEGER NOT NULL, count INTEGER NOT NULL,
         PRIMARY KEY (scope, subject)
       );
+      CREATE TABLE IF NOT EXISTS action_settings (owner TEXT PRIMARY KEY, mode TEXT NOT NULL, chosen TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS messages_sender ON messages(sender, id);
     `);
     // Existing visits have a read cursor but no timestamp. Give those messages seven days from migration.
     const columns = new Set(this.rows("PRAGMA table_info(messages)").map(({ name }) => name));
@@ -297,12 +304,12 @@ export class Visits {
 
   floatingVisits(me) {
     return this.rows(`
-      SELECT m.id, m.sender, m.character, m.body, m.kind, m.appearance, m.wardrobe, m.journey,
+      SELECT m.id, m.sender, m.recipient, m.character, m.body, m.sent, m.kind, m.appearance, m.wardrobe, m.journey, m.read_at,
              COALESCE(p.display_name, p.handle) AS sender_name
       FROM messages m JOIN profiles p ON p.handle = m.sender
       JOIN links l ON l.low = MIN(m.sender, m.recipient) AND l.high = MAX(m.sender, m.recipient) AND l.accepted = 1
       WHERE m.recipient = ? AND (
-        (m.journey = 1 AND m.returned_at IS NULL) OR (m.journey = 0 AND m.read_at IS NULL)
+        m.returned_at IS NULL AND (m.journey = 1 OR m.read_at IS NULL)
       ) ORDER BY m.id LIMIT 24
     `, me);
   }
@@ -321,10 +328,32 @@ export class Visits {
 
   returnVisit(me, id) {
     requireValue(Number.isSafeInteger(id) && id > 0 && this.rows(
-      "SELECT 1 FROM messages WHERE recipient = ? AND id = ? AND journey = 1", me, id
+      "SELECT 1 FROM messages WHERE recipient = ? AND id = ?", me, id
     ).length, 404, "This visit is no longer available.");
     this.sql.exec("UPDATE messages SET returned_at = ? WHERE id = ? AND returned_at IS NULL", Date.now(), id);
     return {};
+  }
+
+  sync(me, after) {
+    requireValue(Number.isSafeInteger(after) && after >= 0, 400, "Invalid message cursor.");
+    return { messages: this.rows(`
+      SELECT m.id, m.sender, m.recipient, m.character, m.body, m.sent, m.kind, m.appearance, m.wardrobe, m.read_at
+      FROM messages m WHERE m.id > ? AND (m.sender = ? OR m.recipient = ?)
+      ORDER BY m.id LIMIT 100
+    `, after, me, me) };
+  }
+
+  actionSettings(me) {
+    const [saved] = this.rows("SELECT mode, chosen FROM action_settings WHERE owner = ?", me);
+    return saved ? { mode: saved.mode, chosen: JSON.parse(saved.chosen) } : { mode: "everyone", chosen: [] };
+  }
+
+  saveActionSettings(me, { mode, chosen }) {
+    requireValue(["everyone", "chosen", "off"].includes(mode) && Array.isArray(chosen) && chosen.length <= 100 &&
+      chosen.every((peer) => typeof peer === "string" && handlePattern.test(peer)), 400, "Invalid action settings.");
+    this.sql.exec(`INSERT INTO action_settings VALUES (?, ?, ?) ON CONFLICT(owner) DO UPDATE
+      SET mode = excluded.mode, chosen = excluded.chosen`, me, mode, JSON.stringify([...new Set(chosen)]));
+    return this.actionSettings(me);
   }
 
   conversation(me, peer, method, action, body) {
@@ -348,8 +377,8 @@ export class Visits {
     }
     if (method === "POST" && !action) {
       const kind = body.kind ?? "text";
-      requireValue(kind === "text" || quickMessages.has(kind), 400, "Unknown message kind.");
-      const text = kind === "text" ? (typeof body.text === "string" ? body.text.trim() : "") : quickMessages.get(kind);
+      requireValue(kind === "text" || quickMessages.has(kind) || actions.has(kind), 400, "Unknown message kind.");
+      const text = kind === "text" ? (typeof body.text === "string" ? body.text.trim() : "") : (quickMessages.get(kind) ?? actions.get(kind));
       requireValue(text.length >= 1 && text.length <= 500, 400, "Messages can be up to 500 characters.");
       requireValue(typeof body.nonce === "string" && uuidPattern.test(body.nonce), 400, "Invalid message ID.");
       const { character, appearance, wardrobe } = this.avatar(body);
@@ -359,6 +388,15 @@ export class Visits {
         return { id: existing.id, journey: existing.journey === 1 };
       }
       this.limit("send", me, 60, minute);
+      if (actions.has(kind)) {
+        const settings = this.actionSettings(peer);
+        requireValue(settings.mode === "everyone" || (settings.mode === "chosen" && settings.chosen.includes(me)),
+          403, "This friend has turned off actions from you.");
+        // Use a rolling window so the limit applies across minute boundaries.
+        const [recent] = this.rows("SELECT COUNT(*) AS sent FROM messages WHERE sender = ? AND recipient = ? AND sent > ? AND kind IN (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          me, peer, Date.now() - minute, ...actions.keys());
+        requireValue(recent.sent < 3, 429, "You can send this friend up to 3 actions per minute.");
+      }
       return this.storage.transactionSync(() => {
         if (body.keep_profile !== true) this.sql.exec("UPDATE profiles SET character = ?, appearance = ?, wardrobe = ? WHERE handle = ?",
           character, appearance, wardrobe, me);
@@ -376,7 +414,8 @@ export class Visits {
       const token = request.headers.get("Authorization")?.replace(/^Bearer /, "");
       requireValue(token && tokenPattern.test(token), 401, "A Settai account is required.");
       const hash = await tokenHash(token);
-      const path = new URL(request.url).pathname;
+      const url = new URL(request.url);
+      const path = url.pathname;
       const method = request.method;
       const body = method === "POST" ? await readJson(request) : {};
       if (method === "POST" && path === "/v1/register") {
@@ -388,6 +427,11 @@ export class Visits {
       if (method === "GET" && path === "/v1/home") {
         await this.scheduleCleanup();
         return json({ profile: this.profile(me), peers: this.peers(me) });
+      }
+      if (method === "GET" && path === "/v1/sync") return json(this.sync(me, Number(url.searchParams.get("after") ?? 0)));
+      if (path === "/v1/action-settings") {
+        if (method === "GET") return json(this.actionSettings(me));
+        if (method === "POST") return json(this.saveActionSettings(me, body));
       }
       if (method === "GET" && path === "/v1/visits/incoming") return json({ visits: this.floatingVisits(me) });
       if (method === "POST" && path === "/v1/visits/outgoing") return json({ pending: this.pendingJourneys(me, body.ids) });
