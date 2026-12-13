@@ -23,8 +23,9 @@ class StudioEntryTest {
 
         val create = Intent(context, CompanionStudioActivity::class.java)
             .putExtra(CompanionStudioActivity.EXTRA_CREATE, true)
+        // Exercise draft persistence through pause without attaching the continuously animated stage.
         Robolectric.buildActivity(CompanionStudioActivity::class.java, create)
-            .setup().pause().stop().destroy()
+            .create().start().resume().pause().stop().destroy()
 
         assertEquals(known, CustomCompanionRegistry.allSpecs())
         assertEquals(before, CustomCompanionStore.activeSpec(context))
