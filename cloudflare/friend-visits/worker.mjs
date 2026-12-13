@@ -1,4 +1,5 @@
 import { ownerPage } from "./owner-page.mjs";
+import { verifyGoogleIdToken, GoogleTokenError } from "./google-auth.mjs";
 
 const handlePattern = /^[a-z0-9_]{3,24}$/;
 const tokenPattern = /^[a-f0-9]{64}$/;
@@ -147,6 +148,9 @@ export class Visits {
     this.storage = state.storage;
     this.sql = state.storage.sql;
     this.ownerKey = env.OWNER_STATS_KEY;
+    // v10.56 Google sign-in: GOOGLE_CLIENT_ID = the OAuth *web* client ID(s) the app asks tokens for (comma-separated)
+    this.googleClientIds = String(env.GOOGLE_CLIENT_ID ?? "").split(",").map((v) => v.trim()).filter(Boolean);
+    this.verifyGoogle = env.verifyGoogle ?? ((token) => verifyGoogleIdToken(token, this.googleClientIds));
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS profiles (
         handle TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, character TEXT NOT NULL
@@ -192,6 +196,9 @@ export class Visits {
       CREATE TABLE IF NOT EXISTS pair_days (
         low TEXT NOT NULL, high TEXT NOT NULL, day INTEGER NOT NULL, mask INTEGER NOT NULL,
         PRIMARY KEY(low, high, day)
+      );
+      CREATE TABLE IF NOT EXISTS google_accounts (
+        sub TEXT PRIMARY KEY, handle TEXT NOT NULL UNIQUE, linked INTEGER NOT NULL
       );
       CREATE TABLE IF NOT EXISTS invite_counts (
         day INTEGER PRIMARY KEY, created INTEGER NOT NULL DEFAULT 0, used INTEGER NOT NULL DEFAULT 0
@@ -277,6 +284,45 @@ export class Visits {
       400, "Invalid character appearance.");
     requireValue(wardrobe == null || (typeof wardrobe === "string" && wardrobe.length <= 300), 400, "Invalid wardrobe.");
     return { character, appearance, wardrobe };
+  }
+
+  // ---- v10.56 Google sign-in: link this account, or bring it back on a new phone ----
+  async googleClaims(body) {
+    requireValue(typeof body.id_token === "string", 400, "A Google sign-in token is required.");
+    try {
+      return await this.verifyGoogle(body.id_token);
+    } catch (error) {
+      if (error instanceof GoogleTokenError) throw new RequestError(401, "Google sign-in couldn’t be verified. Try again.");
+      throw error;
+    }
+  }
+
+  googleLinked(me) {
+    return this.rows("SELECT 1 FROM google_accounts WHERE handle = ?", me).length > 0;
+  }
+
+  async linkGoogle(me, body) {
+    this.limit("google", me, 10, 60 * minute);
+    const { sub } = await this.googleClaims(body);
+    const [owner] = this.rows("SELECT handle FROM google_accounts WHERE sub = ?", sub);
+    requireValue(!owner || owner.handle === me, 409, "This Google account is already linked to another Settai account.");
+    this.storage.transactionSync(() => {
+      this.sql.exec("DELETE FROM google_accounts WHERE handle = ?", me);
+      this.sql.exec("INSERT INTO google_accounts (sub, handle, linked) VALUES (?, ?, ?)", sub, me, Date.now());
+    });
+    return { profile: this.profile(me), google: true };
+  }
+
+  /** A new phone signs in with Google: the linked account moves to this phone (the old phone is signed out). */
+  async restoreWithGoogle(hash, body, ip) {
+    this.limit("google-restore", ip, 20, 60 * minute);
+    const { sub } = await this.googleClaims(body);
+    const [link] = this.rows("SELECT handle FROM google_accounts WHERE sub = ?", sub);
+    requireValue(link, 404, "No Settai account is linked to this Google account yet.");
+    const [current] = this.rows("SELECT handle FROM profiles WHERE token_hash = ?", hash);
+    requireValue(!current || current.handle === link.handle, 409, "This phone already has a different Settai account.");
+    this.sql.exec("UPDATE profiles SET token_hash = ?, active_at = ? WHERE handle = ?", hash, Date.now(), link.handle);
+    return { profile: this.profile(link.handle), google: true };
   }
 
   register(hash, body, ip) {
@@ -516,9 +562,10 @@ export class Visits {
     const [invites] = this.rows(`SELECT COALESCE(SUM(CASE WHEN day = ? THEN created ELSE 0 END), 0) AS invites_today,
       COALESCE(SUM(used), 0) AS invites_used FROM invite_counts`, day);
     const [reports] = this.rows("SELECT COUNT(*) AS reports_today FROM reports WHERE day = ?", day);
+    const [google] = this.rows("SELECT COUNT(*) AS users_with_google FROM google_accounts");
     const colleges = this.rows(`SELECT SUBSTR(college, 1, 16) AS college_id, COUNT(*) AS users FROM profiles
       WHERE college IS NOT NULL GROUP BY college ORDER BY college_id`);
-    return { ...users, ...traffic, ...requests, ...invites, ...reports, users_per_college_code: colleges };
+    return { ...users, ...traffic, ...requests, ...invites, ...reports, ...google, users_per_college_code: colleges };
   }
 
   async createInvite(me) {
@@ -688,6 +735,9 @@ export class Visits {
       if (method === "POST" && path === "/v1/register") {
         return json(this.register(hash, body, request.headers.get("CF-Connecting-IP") ?? "local"));
       }
+      if (method === "POST" && path === "/v1/google/restore") {
+        return json(await this.restoreWithGoogle(hash, body, request.headers.get("CF-Connecting-IP") ?? "local"));
+      }
       const [account] = this.rows("SELECT handle, active_at FROM profiles WHERE token_hash = ?", hash);
       requireValue(account, 401, "This account is not available on this server.");
       const me = account.handle;
@@ -695,9 +745,10 @@ export class Visits {
       if (account.active_at == null || dayAt(account.active_at) !== dayAt(now)) {
         this.sql.exec("UPDATE profiles SET active_at = ? WHERE handle = ?", now, me);
       }
+      if (method === "POST" && path === "/v1/google/link") return json(await this.linkGoogle(me, body));
       if (method === "GET" && path === "/v1/home") {
         await this.scheduleCleanup();
-        return json({ profile: this.profile(me), peers: this.peers(me) });
+        return json({ profile: this.profile(me), peers: this.peers(me), google: this.googleLinked(me) });
       }
       if (method === "GET" && path === "/v1/sync") return json(this.sync(me, Number(url.searchParams.get("after") ?? 0)));
       if (path === "/v1/discovery") {

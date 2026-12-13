@@ -48,6 +48,25 @@ class VisitClientTest {
     }
 
     @Test
+    fun googleLinkAndRestoreSendTheIdTokenToPrivateRoutes() = runBlocking {
+        val calls = ArrayList<Pair<Request, JSONObject>>()
+        val api = api { request ->
+            calls += request to (if (request.method == "POST") request.bodyJson() else JSONObject())
+            when (request.url.encodedPath) {
+                "/v1/google/link" -> 200 to """{"profile":{"handle":"anu","character":"monkey"},"google":true}"""
+                "/v1/google/restore" -> 200 to """{"profile":{"handle":"anu","character":"monkey","display_name":"Anu"},"google":true}"""
+                "/v1/home" -> 200 to """{"profile":{"handle":"anu","character":"monkey"},"peers":[],"google":true}"""
+                else -> 404 to """{"error":"Unknown route"}"""
+            }
+        }
+        assertTrue(api.linkGoogle("google.jwt.token"))
+        assertEquals("Anu", api.restoreGoogle("google.jwt.token").displayName)
+        assertTrue(api.home().google)
+        assertTrue(calls.filter { it.first.method == "POST" }.all { it.second.getString("id_token") == "google.jwt.token" })
+        assertTrue(calls.all { (request, _) -> request.header("Authorization") == "Bearer $secret" })
+    }
+
+    @Test
     fun sendsQuickKindAndPreservesVisitorAppearance() = runBlocking {
         val api = api { request ->
             when (request.method) {

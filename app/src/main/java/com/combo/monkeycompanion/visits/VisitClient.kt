@@ -55,7 +55,7 @@ internal enum class VisitStatus(val wire: String, val label: String) {
         fun fromWire(value: String?) = entries.firstOrNull { it.wire == value }
     }
 }
-internal data class VisitHome(val profile: VisitProfile, val peers: List<VisitPeer>)
+internal data class VisitHome(val profile: VisitProfile, val peers: List<VisitPeer>, val google: Boolean = false)
 internal data class VisitMessage(
     val id: Long, val sender: String, val character: String, val text: String,
     val kind: VisitKind = VisitKind.TEXT, val appearance: String? = null, val wardrobe: String? = null,
@@ -137,8 +137,15 @@ internal class VisitApi(
         val result = call("home")
         return VisitHome(result.getJSONObject("profile").profile(), result.getJSONArray("peers").objects().map {
             VisitPeer(it.profile(), it.getInt("unread"), it.optLong("latest"), it.stringOrNull("preview"), it.optLong("preview_at"), it.optInt("streak"))
-        })
+        }, result.optBoolean("google", false))
     }
+
+    /** v10.56: link this account to the Google account behind [idToken]. */
+    suspend fun linkGoogle(idToken: String): Boolean = call("google/link", JSONObject().put("id_token", idToken)).optBoolean("google")
+
+    /** v10.56: a new phone takes over the account linked to this Google account. */
+    suspend fun restoreGoogle(idToken: String): VisitProfile =
+        call("google/restore", JSONObject().put("id_token", idToken)).getJSONObject("profile").profile()
 
     suspend fun invite(): String = call("invites", JSONObject()).getString("code").also {
         require(invitePattern.matches(it)) { "Invalid invite from the server." }
@@ -326,7 +333,27 @@ internal class VisitClient(
         // A newer local edit may have arrived while the request was in flight. The next sync will pick it up.
     }
 
+    /** v10.56: true once this account is linked to Google (so it can come back on a new phone). */
+    val googleLinked: Boolean get() = preferences.getBoolean("google:$endpoint", false)
+
+    suspend fun linkGoogle(idToken: String) {
+        val linked = api.linkGoogle(idToken)
+        preferences.edit().putBoolean("google:$endpoint", linked).apply()
+    }
+
+    /** v10.56: sign this phone in to the account linked with Google (new phone / reinstall). */
+    suspend fun restoreWithGoogle(idToken: String): VisitProfile = avatarLock.withLock {
+        val profile = api.restoreGoogle(idToken)
+        preferences.edit().putString("endpoint", endpoint).putString("display_name", profile.displayName)
+            .putString("local_display_name", profile.displayName).putBoolean("google:$endpoint", true).apply()
+        VisitNotifications.schedule(app)
+        lastAvatar = null
+        chatsChanged.update { it + 1 }
+        profile
+    }
+
     suspend fun home(): VisitHome = api.home().also {
+        preferences.edit().putBoolean("google:$endpoint", it.google).apply()
         if (savedName == null) preferences.edit().putString("display_name", it.profile.displayName).apply()
     }
 

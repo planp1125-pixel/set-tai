@@ -20,6 +20,10 @@ android {
         val visitServer = providers.gradleProperty("settaiVisitServer").orElse("").get()
         val serverLiteral = visitServer.replace("\\", "\\\\").replace("\"", "\\\"")
         buildConfigField("String", "FRIEND_VISIT_SERVER", "\"$serverLiteral\"")
+        // v10.56 Sign in with Google: the OAuth *web* client ID (Google Cloud console); empty = button hidden
+        val googleClient = providers.gradleProperty("settaiGoogleClientId").orElse("").get().trim()
+        require(googleClient.isEmpty() || Regex("[A-Za-z0-9._-]+").matches(googleClient)) { "settaiGoogleClientId looks wrong" }
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleClient\"")
         manifestPlaceholders["settaiVisitHost"] = runCatching {
             URI.create(visitServer.trim()).takeIf { it.scheme == "https" }?.host
         }.getOrNull() ?: "unconfigured.invalid"
@@ -86,6 +90,10 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // v10.56 Sign in with Google (Credential Manager)
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.18.1")
 }

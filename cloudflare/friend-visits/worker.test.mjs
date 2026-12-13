@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import worker, { Visits } from "./worker.mjs";
+import { verifyGoogleIdToken, GoogleTokenError } from "./google-auth.mjs";
 const day = 86_400_000;
 
 function setup(t) {
@@ -35,7 +36,11 @@ function setup(t) {
     }
   };
   const ownerKey = randomUUID().replaceAll("-", "") + randomUUID().replaceAll("-", "");
-  const visits = new Visits({ storage }, { OWNER_STATS_KEY: ownerKey });
+  const verifyGoogle = async (token) => {
+    if (!token.startsWith("google:")) throw new GoogleTokenError("bad token");
+    return { sub: token.slice(7), email: null };
+  };
+  const visits = new Visits({ storage }, { OWNER_STATS_KEY: ownerKey, verifyGoogle });
   const env = { OWNER_STATS_KEY: ownerKey, VISITS: { idFromName: (name) => name, get: () => visits } };
   function device(token) {
     return async (path, body, status = 200) => {
@@ -370,11 +375,57 @@ test("owner stats protect counts, separate actions, and status and streak stay b
   assert.equal(response.headers.get("Cache-Control"), "no-store");
   const { users_per_college_code: college, ...counts } = await response.json();
   assert.deepEqual(counts, {
-    users_total: 3, users_today: 1, active_today: 3, active_this_week: 3, messages_today: 2, actions_today: 1,
+    users_total: 3, users_today: 1, users_with_google: 0, active_today: 3, active_this_week: 3, messages_today: 2, actions_today: 1,
     requests_sent: 1, requests_accepted: 1, invites_today: 1, invites_used: 1, reports_today: 1
   });
   assert.deepEqual(college.map(group => group.users), [2]);
   assert.match(college[0].college_id, /^[0-9a-f]{16}$/);
   now += 2 * day;
   assert.equal((await anu("home")).peers.find(p => p.handle === "maya").streak, 0);
+});
+
+test("Google sign-in links an account and restores it on a new phone", async (t) => {
+  const { anu, maya, guest, device, stats, ownerKey } = setup(t);
+  await anu("register", { handle: "anu", character: "monkey" });
+  await maya("register", { handle: "maya", character: "billa" });
+  assert.equal((await anu("home")).google, false);
+  await anu("google/link", { id_token: "forged" }, 401);
+  assert.equal((await anu("google/link", { id_token: "google:111" })).google, true);
+  assert.equal((await anu("home")).google, true);
+  await maya("google/link", { id_token: "google:111" }, 409);
+
+  // a brand-new phone (never registered) restores anu's account; the old phone is signed out
+  await guest("google/restore", { id_token: "google:999" }, 404);
+  const restored = await guest("google/restore", { id_token: "google:111" });
+  assert.equal(restored.profile.handle, "anu");
+  assert.equal((await guest("home")).profile.handle, "anu");
+  await anu("home", undefined, 401);
+  // a phone that already has another account can't take it over
+  await maya("google/restore", { id_token: "google:111" }, 409);
+  const response = await stats(ownerKey);
+  assert.equal((await response.json()).users_with_google, 1);
+});
+
+test("verifyGoogleIdToken checks signature, issuer, audience and expiry", async () => {
+  const pair = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048,
+    publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
+  const jwk = { ...(await crypto.subtle.exportKey("jwk", pair.publicKey)), kid: "k1" };
+  const enc = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  const now = Date.now();
+  async function token(claims, kid = "k1", key = pair.privateKey) {
+    const head = enc({ alg: "RS256", kid, typ: "JWT" }) + "." + enc(claims);
+    const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(head));
+    return head + "." + Buffer.from(sig).toString("base64url");
+  }
+  const good = { iss: "https://accounts.google.com", aud: "web-client", sub: "12345", exp: now / 1000 + 600, iat: now / 1000 };
+  const opts = { keys: [jwk], now };
+  assert.equal((await verifyGoogleIdToken(await token(good), ["web-client"], opts)).sub, "12345");
+  for (const bad of [{ ...good, aud: "other-app" }, { ...good, iss: "evil.example" }, { ...good, exp: now / 1000 - 3600 }]) {
+    await assert.rejects(verifyGoogleIdToken(await token(bad), ["web-client"], opts), GoogleTokenError);
+  }
+  const other = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048,
+    publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
+  await assert.rejects(verifyGoogleIdToken(await token(good, "k1", other.privateKey), ["web-client"], opts), GoogleTokenError);
+  await assert.rejects(verifyGoogleIdToken(await token(good, "k9"), ["web-client"], opts), GoogleTokenError);
+  await assert.rejects(verifyGoogleIdToken(await token(good), [], opts), GoogleTokenError);
 });

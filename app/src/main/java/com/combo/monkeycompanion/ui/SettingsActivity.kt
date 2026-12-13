@@ -220,6 +220,7 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
         var error by remember { mutableStateOf(false) }
         var showBlocked by rememberSaveable { mutableStateOf(false) }
         var blockedOptions by remember { mutableStateOf<VisitProfile?>(null) }
+        var google by remember { mutableStateOf(client.googleLinked) }
         val scope = rememberCoroutineScope()
         fun attempt(task: suspend () -> Unit) {
             if (busy) return
@@ -231,6 +232,8 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
                     task()
                 } catch (cancel: CancellationException) {
                     throw cancel
+                } catch (_: com.combo.monkeycompanion.visits.GoogleSignIn.Cancelled) {
+                    // the person closed Google's sheet: nothing to report
                 } catch (failure: Exception) {
                     error = true
                     message = if (failure is java.io.IOException && failure !is VisitServerException)
@@ -265,6 +268,32 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
                     registered = client.registered
                     message = if (client.nameNeedsSync) "Name saved on this phone" else "Display name saved"
                     if (needsPermission) requestChatNotifications(this@SettingsActivity)
+                }
+            }
+            // v10.56 Sign in with Google: keeps your username and friends if you change or reset your phone
+            if (com.combo.monkeycompanion.visits.GoogleSignIn.available && client.configured) {
+                if (registered && google) {
+                    SNote("✓ Linked with Google. On a new phone, use “Restore with Google” to get your username and friends back.")
+                } else if (registered) {
+                    androidx.compose.material3.OutlinedButton(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
+                        attempt {
+                            client.linkGoogle(com.combo.monkeycompanion.visits.GoogleSignIn.idToken(this@SettingsActivity))
+                            google = client.googleLinked
+                            message = "Linked with Google"
+                        }
+                    }) { Text("Sign in with Google") }
+                    SNote("Keeps your username and friends safe if you change or reset your phone.")
+                } else {
+                    androidx.compose.material3.OutlinedButton(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
+                        attempt {
+                            val restored = client.restoreWithGoogle(com.combo.monkeycompanion.visits.GoogleSignIn.idToken(this@SettingsActivity))
+                            name = client.savedName
+                            registered = client.registered
+                            google = true
+                            message = "Welcome back, ${restored.displayName}"
+                        }
+                    }) { Text("Restore with Google") }
+                    SNote("Used Settai on another phone? Restore your username and friends.")
                 }
             }
             if (registered) {

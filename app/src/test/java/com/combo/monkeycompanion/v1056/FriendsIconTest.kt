@@ -19,12 +19,14 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
 
 /** v10.56: the friends chat icon is drawn on the character (top-left of the head) and opens the friend chats. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class FriendsIconTest {
     private val ctx = ApplicationProvider.getApplicationContext<android.app.Application>()
     private val bmp = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)

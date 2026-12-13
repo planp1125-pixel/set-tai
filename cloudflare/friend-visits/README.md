@@ -67,3 +67,20 @@ Activity counts include background requests from registered phones. Figures use 
 2. Keep profiles, discovery, requests, invites, and blocks in the directory Durable Object. Route accepted conversations to a Durable Object keyed by the sorted two account IDs. Store conversation writes, read receipts, expiry, and visit-return state together. Publish a small event to a recipient inbox index so phones can catch up without polling every pair. Check access at the directory before returning content and propagate block changes to the pair and index.
 3. Use a durable outbox with replay-safe event IDs for cross-object notifications and reconciliation. Aggregate counts separately from message content. Migrate by backfilling existing conversations with their stable IDs, then shadow-check pair reads and enable routing in a limited rollout. Keep the existing routing available for rollback until read receipts, deletes, and round trips match.
 4. Test both phones with the app in the background, a locked screen, unavailable FCM, expired tokens, duplicate and out-of-order delivery, and blocks during an in-flight visit. Measure push-to-render time before reducing poll frequency. Keep the existing companion and busy-screen rules during the rollout.
+
+### Sign in with Google (v10.56)
+
+Google sign-in lets a person keep their username and friends when they change or reset their phone. The app asks
+Google (Android Credential Manager) for an ID token; this Worker checks Google's signature, the audience and the expiry,
+then links the account to Google's stable account id (`sub`). No email or profile data is stored.
+
+1. In Google Cloud console (APIs & Services › Credentials) create an **OAuth client ID** of type **Web application**
+   (its ID is the one the app and Worker use) and one of type **Android** with package `com.combo.monkeycompanion`
+   and the SHA-1 of the signing certificate (printed by the CI "Collect APKs" step; for Play builds also the Play
+   App Signing SHA-1).
+2. Worker: `npx wrangler@4.158.0 secret put GOOGLE_CLIENT_ID` and paste the **web** client ID
+   (several IDs can be comma-separated).
+3. GitHub › Settings › Secrets and variables › Actions › Variables: `SETTAI_GOOGLE_CLIENT_ID` = the same web client ID.
+
+Routes: `POST /v1/google/link` (signed-in phone links its account) and `POST /v1/google/restore` (a new phone takes
+over the linked account; the old phone is signed out). `GET /v1/home` returns `google: true|false`.
