@@ -62,7 +62,7 @@ class VisitClientTest {
                 else -> 200 to """{"firstUnread":42,"messages":[{"id":42,"sender":"maya","character":"billa","body":"Reached safely","kind":"safe","wardrobe":"scarf;"}]}"""
             }
         }
-        assertEquals(42L, api.send("maya", "", "nonce", VisitKind.SAFE, VisitAppearance("billa", wardrobe = "scarf;")))
+        assertEquals(VisitSendResult(42, false), api.send("maya", "", "nonce", VisitKind.SAFE, VisitAppearance("billa", wardrobe = "scarf;")))
         val history = api.history("maya")
         assertEquals(42L, history.firstUnread)
         assertEquals(VisitMessage(42, "maya", "billa", "Reached safely", VisitKind.SAFE, wardrobe = "scarf;"),
@@ -100,6 +100,32 @@ class VisitClientTest {
         assertTrue(validVisitName(" Maya Rose "))
         assertTrue(!validVisitName("A"))
         assertTrue(!validVisitName("\u202eHidden"))
+    }
+
+    @Test
+    fun floatingJourneyUsesSeparateDeliveryAndReturnRoutes() = runBlocking {
+        val api = api { request ->
+            when (request.url.encodedPath) {
+                "/v1/messages/maya" -> {
+                    assertTrue(request.bodyJson().getBoolean("journey"))
+                    200 to """{"id":21,"journey":true}"""
+                }
+                "/v1/visits/incoming" -> 200 to """{"visits":[{"id":21,"sender":"maya","sender_name":"Maya","character":"billa","body":"Hi","journey":1}]}"""
+                "/v1/visits/outgoing" -> {
+                    assertEquals(21L, request.bodyJson().getJSONArray("ids").getLong(0))
+                    200 to """{"pending":[21]}"""
+                }
+                "/v1/visits/return" -> {
+                    assertEquals(21L, request.bodyJson().getLong("id"))
+                    200 to "{}"
+                }
+                else -> 404 to """{"error":"Unknown route"}"""
+            }
+        }
+        assertEquals(VisitSendResult(21, true), api.send("maya", "Hi", "nonce", VisitKind.TEXT, VisitAppearance("billa"), journey = true))
+        assertEquals(FloatingVisit(VisitMessage(21, "maya", "billa", "Hi"), "Maya", true), api.floatingVisits().single())
+        assertEquals(setOf(21L), api.pendingJourneys(listOf(21L)))
+        api.returnVisit(21L)
     }
 
     @Test

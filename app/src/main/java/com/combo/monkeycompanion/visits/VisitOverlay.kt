@@ -37,15 +37,19 @@ internal class VisitOverlay(
     private val windows: WindowManager,
     inGame: () -> Boolean,
     systemBarsVisible: () -> Boolean,
+    private val depart: () -> Boolean,
+    private val returnHome: () -> Unit,
 ) {
-    private data class Delivery(val peer: VisitPeer, val message: VisitMessage)
-
     private val client = VisitClient(context)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val screen = VisitScreenProbe(context, inGame, systemBarsVisible)
-    private val dismissedThrough = mutableMapOf<String, Long>()
-    private var waiting: Delivery? = null
-    private var active: Delivery? = null
+    private val handledLegacy = linkedSetOf<Long>()
+    private val returnReceipts = client.pendingReturns().toMutableSet()
+    private val outgoing = linkedMapOf<Long, Long>()
+    private var waiting: FloatingVisit? = null
+    private var active: FloatingVisit? = null
+    private var actor: VisitActorView? = null
+    private var afterDeparture: (() -> Unit)? = null
     private var spoken = false
     private var window: View? = null
     private var presentation = VisitPresentation.HIDDEN
@@ -62,35 +66,32 @@ internal class VisitOverlay(
         }
     }
 
+    fun noteOutgoing(id: Long) {
+        if (!client.overlayEnabled || id in outgoing || outgoing.size >= 30) return
+        if (outgoing.isEmpty() && !depart()) return
+        outgoing[id] = SystemClock.elapsedRealtime() + 120_000L
+        nextPollAt = 0
+    }
+
     private fun tick() {
+        val wasAway = outgoing.isNotEmpty()
+        outgoing.values.removeAll { it <= SystemClock.elapsedRealtime() }
+        if (wasAway && outgoing.isEmpty()) returnHome()
         if (!client.overlayEnabled || !client.registered) {
+            if (outgoing.isNotEmpty()) {
+                outgoing.clear()
+                returnHome()
+            }
             hide()
             return
         }
         val situation = screen.situation(checkForeground = active != null || waiting != null)
+        pollIfDue(lookForVisitors = situation.unlocked && !situation.inboxOpen && active == null)
         if (!situation.unlocked || situation.inboxOpen) {
             suspendVisit()
-            if (situation.inboxOpen) {
-                waiting = null
-                nextPollAt = 0
-            }
+            if (situation.inboxOpen) waiting = null
             showNothing()
             return
-        }
-        if (active == null && !checking && SystemClock.uptimeMillis() >= nextPollAt) {
-            checking = true
-            scope.launch {
-                try {
-                    checkInbox()
-                } catch (cancel: CancellationException) {
-                    throw cancel
-                } catch (_: Exception) {
-                    // A later poll can pick up the visit after the connection returns.
-                } finally {
-                    checking = false
-                    nextPollAt = SystemClock.uptimeMillis() + 8_000
-                }
-            }
         }
         when (visitPresentation(active != null || waiting != null, situation)) {
             VisitPresentation.HIDDEN -> showNothing()
@@ -102,77 +103,116 @@ internal class VisitOverlay(
         }
     }
 
-    private suspend fun checkInbox() {
-        val unread = client.home().peers.filter { it.unread > 0 }
-        dismissedThrough.keys.retainAll(unread.map { it.profile.handle }.toSet())
-        val peer = unread.lastOrNull { it.latest > (dismissedThrough[it.profile.handle] ?: 0L) }
-        val next = peer?.let {
-            val history = client.history(it.profile.handle)
-            history.messages.firstOrNull { message -> message.id == history.firstUnread }?.let { message ->
-                Delivery(peer, message)
+    private fun pollIfDue(lookForVisitors: Boolean) {
+        if (checking || SystemClock.uptimeMillis() < nextPollAt ||
+            (!lookForVisitors && outgoing.isEmpty() && returnReceipts.isEmpty())) return
+        checking = true
+        scope.launch {
+            try {
+                flushReturns()
+                refreshOutgoing()
+                if (lookForVisitors && active == null) checkInbox()
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                // A later poll can pick up the visit or acknowledge its return after reconnecting.
+            } finally {
+                checking = false
+                nextPollAt = SystemClock.uptimeMillis() + if (outgoing.isNotEmpty() || returnReceipts.isNotEmpty()) 2_500L else 5_000L
             }
         }
-        if (!FriendVisitsActivity.visible && client.overlayEnabled) waiting = next
+    }
+
+    private suspend fun flushReturns() {
+        for (id in returnReceipts.take(4)) {
+            try {
+                client.returnVisit(id)
+            } catch (failure: VisitServerException) {
+                if (failure.status != 404) throw failure
+            }
+            returnReceipts.remove(id)
+            client.savePendingReturns(returnReceipts)
+        }
+    }
+
+    private suspend fun refreshOutgoing() {
+        val ids = outgoing.keys.toList()
+        if (ids.isEmpty()) return
+        val pending = client.pendingJourneys(ids)
+        val wasAway = outgoing.isNotEmpty()
+        ids.filterNot(pending::contains).forEach(outgoing::remove)
+        if (wasAway && outgoing.isEmpty()) returnHome()
+    }
+
+    private suspend fun checkInbox() {
+        val incoming = client.floatingVisits()
+        if (!FriendVisitsActivity.visible && client.overlayEnabled && active == null) {
+            waiting = incoming.firstOrNull { it.message.id !in handledLegacy && it.message.id !in returnReceipts }
+        }
     }
 
     private fun canDraw(): Boolean = client.overlayEnabled && client.registered &&
         visitPresentation(true, screen.situation()) == VisitPresentation.VISIT
 
-    private fun showVisitor(delivery: Delivery) {
+    private fun showVisitor(delivery: FloatingVisit) {
         if (!canDraw()) return
         showNothing()
         val message = delivery.message
         val width = dp(276).coerceAtMost(context.resources.displayMetrics.widthPixels)
         val height = dp(265).coerceAtMost(context.resources.displayMetrics.heightPixels)
         val frame = FrameLayout(context)
-        val actor = VisitActorView(context, message, delivery.peer.profile.displayName, allowed = ::canDraw, onSpoken = {
+        val visitor = VisitActorView(context, message, delivery.senderName, allowed = ::canDraw, onSpoken = {
             if (active === delivery) {
                 spoken = true
                 scope.launch {
                     try {
-                        client.read(delivery.peer.profile.handle, message.id)
+                        client.read(message.sender, message.id)
                     } catch (cancel: CancellationException) {
                         throw cancel
                     } catch (_: Exception) {
-                        // It remains unread on the server when acknowledgement fails.
+                        // An unacknowledged message stays available in the inbox.
                     }
                 }
             }
+        }, onDeparted = {
+            if (active === delivery) finishVisit(delivery)
         })
-        actor.setActions(
+        visitor.setActions(
             reply = {
-                context.startActivity(Intent(context, FriendVisitsActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                    .putExtra(FriendVisitsActivity.EXTRA_PEER, delivery.peer.profile.handle)
-                    .putExtra(FriendVisitsActivity.EXTRA_MESSAGE, message.id))
-                finishVisit(delivery, skip = false)
+                leaveVisit(delivery) {
+                    context.startActivity(Intent(context, FriendVisitsActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                        .putExtra(FriendVisitsActivity.EXTRA_PEER, message.sender)
+                        .putExtra(FriendVisitsActivity.EXTRA_MESSAGE, message.id))
+                }
             },
             heart = { sendHeart(delivery) },
-            dismiss = { finishVisit(delivery, skip = true) }
+            dismiss = { leaveVisit(delivery) }
         )
-        frame.addView(actor, FrameLayout.LayoutParams(-1, -1))
+        frame.addView(visitor, FrameLayout.LayoutParams(-1, -1))
         frame.addView(TextView(context).apply {
             text = "×"
             textSize = 21f
             gravity = Gravity.CENTER
             setTextColor(Color.rgb(70, 35, 24))
             contentDescription = "Dismiss visit"
-            setOnClickListener { finishVisit(delivery, skip = true) }
+            setOnClickListener { leaveVisit(delivery) }
         }, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.END))
         if (attach(frame, width, height, VisitPresentation.VISIT, true)) {
             active = delivery
+            actor = visitor
             waiting = null
             spoken = false
         }
     }
 
-    private fun sendHeart(delivery: Delivery) {
+    private fun sendHeart(delivery: FloatingVisit) {
         if (sendingHeart) return
         sendingHeart = true
         scope.launch {
             try {
-                client.send(delivery.peer.profile.handle, "", UUID.randomUUID().toString(), VisitKind.HEART)
-                if (active === delivery) finishVisit(delivery, skip = false)
+                client.send(delivery.message.sender, "", UUID.randomUUID().toString(), VisitKind.HEART)
+                if (active === delivery) leaveVisit(delivery)
                 Toast.makeText(context, "Heart sent", Toast.LENGTH_SHORT).show()
             } catch (cancel: CancellationException) {
                 throw cancel
@@ -184,18 +224,40 @@ internal class VisitOverlay(
         }
     }
 
-    private fun finishVisit(delivery: Delivery, skip: Boolean) {
-        if (skip) dismissedThrough[delivery.peer.profile.handle] = delivery.peer.latest
+    private fun leaveVisit(delivery: FloatingVisit, after: (() -> Unit)? = null) {
+        if (active !== delivery) return
+        if (after != null) afterDeparture = after
+        actor?.sayGoodbye()
+    }
+
+    private fun finishVisit(delivery: FloatingVisit) {
+        if (delivery.journey) {
+            returnReceipts += delivery.message.id
+            client.savePendingReturns(returnReceipts)
+        } else {
+            handledLegacy += delivery.message.id
+            if (handledLegacy.size > 120) handledLegacy.remove(handledLegacy.first())
+        }
+        val after = afterDeparture
         active = null
+        actor = null
+        afterDeparture = null
         spoken = false
-        showNothing()
-        nextPollAt = SystemClock.uptimeMillis() + 1_500
+        nextPollAt = 0
+        try {
+            // The visible overlay still permits an explicitly requested reply to open on Android 15+.
+            after?.invoke()
+        } finally {
+            showNothing()
+        }
     }
 
     private fun suspendVisit() {
         val delivery = active ?: return
-        if (!spoken) waiting = delivery
+        if (!spoken || delivery.journey) waiting = delivery
         active = null
+        actor = null
+        afterDeparture = null
         spoken = false
     }
 
@@ -265,6 +327,7 @@ private class VisitScreenProbe(
     private var lastCheck = -1L
     private var scanFrom = 0L
     private var foregroundPackage: String? = null
+    private var foregroundActivity: String? = null
     private var launcherPackage: String? = null
     private var classification = VisitForeground.UNKNOWN
     private var classificationReadyAt = 0L
@@ -294,7 +357,7 @@ private class VisitScreenProbe(
         lastCheck = elapsed
         fullscreen = SettaiAccessibilityService.instance?.fullscreen() == true
         if (!ForegroundAppTracker.hasUsageAccess(context)) {
-            recordForeground(null, elapsed)
+            recordForeground(null, null, elapsed)
             scanFrom = 0
             return
         }
@@ -304,47 +367,55 @@ private class VisitScreenProbe(
                 ?.activityInfo?.packageName?.takeUnless { it == "android" }
         }
         val now = System.currentTimeMillis()
-        val from = scanFrom.takeIf { it in 1..now } ?: (now - 1_800_000)
+        val from = if (scanFrom in 1..now) maxOf(scanFrom - 750, now - 1_800_000) else now - 1_800_000
         scanFrom = now
         runCatching {
             val events = context.getSystemService(UsageStatsManager::class.java).queryEvents(from, now + 1)
             if (events == null) {
-                recordForeground(null, elapsed)
+                recordForeground(null, null, elapsed)
                 return
             }
             val event = UsageEvents.Event()
             var latest = foregroundPackage
+            var activity = foregroundActivity
             while (events.getNextEvent(event)) {
                 when (event.eventType) {
-                    UsageEvents.Event.ACTIVITY_RESUMED -> latest = event.packageName
-                    UsageEvents.Event.ACTIVITY_PAUSED -> if (latest == event.packageName) latest = null
+                    UsageEvents.Event.ACTIVITY_RESUMED -> {
+                        latest = event.packageName
+                        activity = event.className
+                    }
+                    UsageEvents.Event.ACTIVITY_PAUSED -> if (latest == event.packageName && activity == event.className) {
+                        latest = null
+                        activity = null
+                    }
                 }
             }
-            recordForeground(latest, elapsed)
+            recordForeground(latest, activity, elapsed)
         }.onFailure {
-            recordForeground(null, elapsed)
+            recordForeground(null, null, elapsed)
             scanFrom = 0
         }
     }
 
-    private fun recordForeground(packageName: String?, elapsed: Long) {
-        if (foregroundPackage == packageName) return
+    private fun recordForeground(packageName: String?, activityName: String?, elapsed: Long) {
+        if (foregroundPackage == packageName && foregroundActivity == activityName) return
         foregroundPackage = packageName
+        foregroundActivity = activityName
         classificationReadyAt = elapsed + 350
         classification = when (packageName) {
             null, context.packageName, "android", "com.android.systemui" -> VisitForeground.UNKNOWN
             launcherPackage -> VisitForeground.LAUNCHER
-            else -> classifyApp(packageName)
+            else -> classifyApp(packageName, activityName)
         }
     }
 
-    private fun classifyApp(packageName: String): VisitForeground = runCatching {
+    private fun classifyApp(packageName: String, activityName: String?): VisitForeground = runCatching {
         val app = context.packageManager.getApplicationInfo(packageName, 0)
-        when {
-            app.category == ApplicationInfo.CATEGORY_GAME || (app.flags and ApplicationInfo.FLAG_IS_GAME) != 0 -> VisitForeground.GAME
-            app.category != ApplicationInfo.CATEGORY_UNDEFINED -> VisitForeground.APP
-            else -> VisitForeground.UNKNOWN
-        }
+        val gameEngineActivity = activityName?.let {
+            it.startsWith("com.unity3d.") || it.startsWith("com.epicgames.") || it.startsWith("org.godotengine.")
+        } ?: false
+        if (app.category == ApplicationInfo.CATEGORY_GAME || (app.flags and ApplicationInfo.FLAG_IS_GAME) != 0 ||
+            gameEngineActivity) VisitForeground.GAME else VisitForeground.APP
     }.getOrDefault(VisitForeground.UNKNOWN)
 }
 

@@ -670,6 +670,7 @@ class MonkeyView(
 
     /** Hidden behind a screen edge with only the tab showing (overlay). Persists. */
     private var hiddenTab = false
+    private var friendTrip = false
     /** -1 left, 1 right, 2 bottom. */
     private var hideSide = 1
     /** Tab centre along its edge (y for sides, x for the bottom), screen px. */
@@ -3632,6 +3633,25 @@ class MonkeyView(
         hideAnim = 0f
     }
 
+    /** Use the real floating companion's edge animation without saving a hidden preference for the trip. */
+    internal fun startFriendTrip(): Boolean {
+        if (host == null || wp || !live || paused || hiddenTab || hideAnim >= 0f || dragging || powerOn || exiting) return false
+        friendTrip = true
+        hideToEdge(1, rest = true)
+        return true
+    }
+
+    internal fun finishFriendTrip() {
+        if (!friendTrip) return
+        if (!hiddenTab && hideAnim >= 0f) stepHide(0.43f)
+        if (hiddenTab) {
+            unhide()
+            entLine = "I’m back!"
+        } else {
+            friendTrip = false
+        }
+    }
+
     private fun stepHide(dt: Float) {
         if (hideAnim < 0f) return
         hideAnim += dt
@@ -3645,12 +3665,13 @@ class MonkeyView(
             saveHidden()
             controller.play(MonkeyState.HIDDEN)
             sinkX = 0f; sinkY = 0f
-            scheduleRestTimers()
+            if (!friendTrip) scheduleRestTimers()
             if (host != null && !wp) { com.combo.monkeycompanion.mind.MindHub.setVisible(false); scheduleMindBeat() }
         }
     }
 
     private fun saveHidden() {
+        if (friendTrip) return
         prefs.edit().putBoolean("hidden", hiddenTab).putBoolean("resting", hiddenTab && resting).putInt("hideSide", hideSide).putFloat("tabPos", tabPos).apply()
     }
 
@@ -3665,13 +3686,14 @@ class MonkeyView(
     /** Come out on our own (not asked by you). Returns false (and stays hidden) if you hid it. */
     private fun autoUnhide(): Boolean {
         if (!hiddenTab) return true
-        if (userHidden) return false
+        if (userHidden || friendTrip) return false
         unhide(); return true
     }
 
     /** Tab tapped / dragged out: peek and climb back onto the screen. */
     fun unhide() {
         if (!hiddenTab || host == null) return
+        friendTrip = false
         hiddenTab = false
         // v10.21.1: ask about notifications only once (one character, new ones, or after "Later" + an unlock)
         val hasUnread = com.combo.monkeycompanion.agent.NotifPromptGate.shouldAsk(newestNotif(), System.currentTimeMillis())

@@ -9,6 +9,7 @@ import com.combo.monkeycompanion.character.Character
 import com.combo.monkeycompanion.character.CharacterRegistry
 import com.combo.monkeycompanion.character.CustomCharacter
 import com.combo.monkeycompanion.character.CustomCompanionSpec
+import com.combo.monkeycompanion.overlay.MonkeyOverlayService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -53,6 +54,8 @@ private fun renderVisitCharacter(character: String, appearance: String?): Charac
         ?.let { CustomCharacter(it.copy(facePortraitBase64 = "", faceGridColors = emptyList(), torsoGridColors = emptyList())) }
         ?: CharacterRegistry.all.firstOrNull { it.id == character } ?: CharacterRegistry.byId("monkey")!!
 
+internal data class FloatingVisit(val message: VisitMessage, val senderName: String, val journey: Boolean)
+internal data class VisitSendResult(val id: Long, val journey: Boolean)
 internal data class VisitHistory(val messages: List<VisitMessage>, val firstUnread: Long)
 internal data class VisitAppearance(val character: String, val custom: String? = null, val wardrobe: String? = null)
 
@@ -89,7 +92,7 @@ internal fun visitInviteCode(value: String): String? {
 }
 
 /** HTTPS protocol shared by the inbox and the overlay. Redirects cannot forward session credentials. */
-internal class VisitServerException(message: String) : IOException(message)
+internal class VisitServerException(message: String, val status: Int) : IOException(message)
 
 internal class VisitApi(
     private val origin: HttpUrl, private val token: () -> String,
@@ -127,16 +130,29 @@ internal class VisitApi(
 
     suspend fun history(handle: String): VisitHistory {
         val result = call("messages/$handle")
-        return VisitHistory(result.getJSONArray("messages").objects().map {
-            VisitMessage(it.getLong("id"), it.getString("sender"), it.getString("character"), it.getString("body"),
-                VisitKind.fromWire(it.optString("kind")), it.stringOrNull("appearance"), it.stringOrNull("wardrobe"))
-        }, result.optLong("firstUnread"))
+        return VisitHistory(result.getJSONArray("messages").objects().map { it.message() }, result.optLong("firstUnread"))
     }
 
-    suspend fun send(handle: String, text: String, nonce: String, kind: VisitKind, appearance: VisitAppearance): Long =
-        call("messages/$handle", appearance.toJson().put("text", text).put("nonce", nonce).put("kind", kind.wire)
-            .put("keep_profile", true))
-            .getLong("id")
+    suspend fun send(
+        handle: String, text: String, nonce: String, kind: VisitKind, appearance: VisitAppearance, journey: Boolean = false,
+    ): VisitSendResult {
+        val result = call("messages/$handle", appearance.toJson().put("text", text).put("nonce", nonce)
+            .put("kind", kind.wire).put("keep_profile", true).put("journey", journey))
+        return VisitSendResult(result.getLong("id"), result.optBoolean("journey"))
+    }
+
+    suspend fun floatingVisits(): List<FloatingVisit> = call("visits/incoming").getJSONArray("visits").objects().map {
+        FloatingVisit(it.message(), it.getString("sender_name"), it.optInt("journey") == 1)
+    }
+
+    suspend fun pendingJourneys(ids: Collection<Long>): Set<Long> {
+        val pending = call("visits/outgoing", JSONObject().put("ids", JSONArray(ids))).getJSONArray("pending")
+        return List(pending.length()) { pending.getLong(it) }.toSet()
+    }
+
+    suspend fun returnVisit(id: Long) {
+        call("visits/return", JSONObject().put("id", id))
+    }
 
     suspend fun read(handle: String, id: Long) {
         call("messages/$handle/read", JSONObject().put("id", id))
@@ -153,10 +169,13 @@ internal class VisitApi(
                 } catch (_: org.json.JSONException) {
                     throw IOException("The server didn’t return a Friend Visits response.")
                 }
-                if (!response.isSuccessful) throw VisitServerException(result.optString("error", "Couldn’t reach Friend Visits."))
+                if (!response.isSuccessful) throw VisitServerException(result.optString("error", "Couldn’t reach Friend Visits."), response.code)
                 result
             }
         }
+
+    private fun JSONObject.message() = VisitMessage(getLong("id"), getString("sender"), getString("character"), getString("body"),
+        VisitKind.fromWire(optString("kind")), stringOrNull("appearance"), stringOrNull("wardrobe"))
 
     private fun JSONObject.profile(): VisitProfile {
         val handle = getString("handle")
@@ -240,8 +259,23 @@ internal class VisitClient(
     suspend fun redeem(code: String) = api.redeem(code)
     suspend fun disconnect(handle: String) = api.disconnect(handle)
     suspend fun history(handle: String) = api.history(handle)
-    suspend fun send(handle: String, text: String, nonce: String, kind: VisitKind = VisitKind.TEXT) =
-        api.send(handle, text, nonce, kind, selectedAppearance())
+    suspend fun send(handle: String, text: String, nonce: String, kind: VisitKind = VisitKind.TEXT): Long {
+        val result = api.send(handle, text, nonce, kind, selectedAppearance(),
+            journey = overlayEnabled && MonkeyOverlayService.running)
+        if (result.journey) MonkeyOverlayService.noteOutgoingVisit(app, result.id)
+        return result.id
+    }
+    suspend fun floatingVisits() = api.floatingVisits()
+    suspend fun pendingJourneys(ids: Collection<Long>) = api.pendingJourneys(ids)
+    suspend fun returnVisit(id: Long) = api.returnVisit(id)
+
+    fun pendingReturns(): Set<Long> = preferences.getStringSet("visit_returns:$endpoint", emptySet())
+        .orEmpty().mapNotNull(String::toLongOrNull).toSet()
+
+    fun savePendingReturns(ids: Set<Long>) {
+        preferences.edit().putStringSet("visit_returns:$endpoint", ids.map(Long::toString).toSet()).apply()
+    }
+
     suspend fun read(handle: String, id: Long) = api.read(handle, id)
 
     private fun selectedAppearance(): VisitAppearance {

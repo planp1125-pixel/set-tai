@@ -21,10 +21,22 @@ internal fun visitPresentation(pending: Boolean, situation: VisitSituation): Vis
     else -> VisitPresentation.KNOCK
 }
 
+internal enum class VisitPhase { ARRIVING, MESSAGE, GOODBYE, LEAVING, GONE }
+
 /** The renderer and overlay share the same point at which the entire message has been shown. */
 internal class VisitScript(private val text: String) {
     private val wordEnds = Regex("\\S+").findAll(text).map { it.range.last + 1 }.toList()
     val spokenAt = WALK_MS + (wordEnds.size - 1).coerceAtLeast(0) * WORD_MS
+    val goodbyeAt = spokenAt + 3_200L
+
+    fun phaseAt(elapsed: Long, departureAt: Long?): VisitPhase = when {
+        departureAt != null && elapsed >= departureAt + GOODBYE_MS + WALK_MS -> VisitPhase.GONE
+        departureAt != null && elapsed >= departureAt + GOODBYE_MS -> VisitPhase.LEAVING
+        departureAt != null && elapsed >= departureAt -> VisitPhase.GOODBYE
+        elapsed < WALK_MS -> VisitPhase.ARRIVING
+        else -> VisitPhase.MESSAGE
+    }
+
     fun wordsAt(elapsed: Long): Int = if (elapsed < WALK_MS) 0 else {
         (1 + ((elapsed - WALK_MS) / WORD_MS).toInt()).coerceAtMost(wordEnds.size)
     }
@@ -37,5 +49,6 @@ internal class VisitScript(private val text: String) {
     companion object {
         const val WALK_MS = 1_000L
         const val WORD_MS = 145L
+        const val GOODBYE_MS = 1_300L
     }
 }

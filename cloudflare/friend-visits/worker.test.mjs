@@ -162,3 +162,29 @@ test("home keeps the latest incoming message and updates the avatar independentl
   assert.equal(peers[1].wardrobe, "glasses;");
   assert.equal((await anu("messages/maya")).messages[0].character, "billa");
 });
+
+test("a read in the inbox does not complete a floating round trip", async (t) => {
+  const { anu, maya, ravi } = setup(t);
+  await anu("register", { handle: "anu", character: "monkey" });
+  await maya("register", { handle: "maya", character: "billa" });
+  await ravi("register", { handle: "ravi", character: "chittu" });
+  await maya("invites/redeem", await anu("invites", {}));
+  const send = { text: "On my way!", nonce: randomUUID(), character: "monkey", journey: true };
+  const trip = await anu("messages/maya", send);
+  assert.equal(trip.journey, true);
+  assert.deepEqual(await anu("messages/maya", { ...send, journey: false }), trip);
+  assert.deepEqual((await anu("visits/outgoing", { ids: [trip.id] })).pending, [trip.id]);
+  assert.deepEqual((await ravi("visits/outgoing", { ids: [trip.id] })).pending, []);
+  await maya("messages/anu/read", { id: trip.id });
+  assert.equal((await maya("messages/anu")).firstUnread, null);
+  const [incoming] = (await maya("visits/incoming")).visits;
+  assert.deepEqual([incoming.id, incoming.character, incoming.journey], [trip.id, "monkey", 1]);
+  assert.deepEqual((await anu("visits/outgoing", { ids: [trip.id] })).pending, [trip.id]);
+
+  await anu("visits/return", { id: trip.id }, 404);
+  await ravi("visits/return", { id: trip.id }, 404);
+  await maya("visits/return", { id: trip.id });
+  await maya("visits/return", { id: trip.id });
+  assert.deepEqual((await anu("visits/outgoing", { ids: [trip.id] })).pending, []);
+  assert.deepEqual((await maya("visits/incoming")).visits, []);
+});

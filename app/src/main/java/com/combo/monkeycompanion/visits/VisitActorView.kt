@@ -26,6 +26,7 @@ internal class VisitActorView(
     private val senderName: String,
     private val allowed: () -> Boolean = { true },
     private val onSpoken: () -> Unit = {},
+    private val onDeparted: (() -> Unit)? = null,
 ) : View(context) {
     private val density = resources.displayMetrics.density
     private val character = message.renderCharacter()
@@ -44,6 +45,8 @@ internal class VisitActorView(
     private var started = -1L
     private var lastFrame = 0L
     private var spoken = false
+    private var departed = false
+    private var requestedGoodbyeAt: Long? = null
     private var cloudTop = 0f
     private var cloudLeft = 0f
     private var scrollStartY = 0f
@@ -69,6 +72,13 @@ internal class VisitActorView(
         if (dismiss != null) ViewCompat.addAccessibilityAction(this, "Dismiss visit") { _, _ -> dismiss(); true }
     }
 
+    fun sayGoodbye() {
+        if (onDeparted == null) return
+        val elapsed = if (started < 0) 0 else SystemClock.uptimeMillis() - started
+        requestedGoodbyeAt = minOf(elapsed, requestedGoodbyeAt ?: script.goodbyeAt)
+        invalidate()
+    }
+
     override fun onDraw(canvas: Canvas) {
         if (!allowed()) {
             started = -1
@@ -80,26 +90,51 @@ internal class VisitActorView(
         if (started < 0) started = now
         val elapsed = now - started
         val t = elapsed / 1_000f
-        val walking = elapsed < VisitScript.WALK_MS
-        val talking = !walking && elapsed < script.spokenAt + VisitScript.WORD_MS
-        val progress = (elapsed.toFloat() / VisitScript.WALK_MS).coerceIn(0f, 1f)
+        val goodbyeAt = if (onDeparted != null) requestedGoodbyeAt ?: script.goodbyeAt else null
+        val phase = script.phaseAt(elapsed, goodbyeAt)
+        if (phase == VisitPhase.GONE) {
+            if (!departed) {
+                departed = true
+                post { if (isAttachedToWindow) onDeparted?.invoke() }
+            }
+            return
+        }
         val stand = width * 0.72f
-        val x = stand + (width + 42 * density - stand) * (1f - progress)
+        val edge = width + 42 * density
+        val leaving = phase == VisitPhase.LEAVING
+        val walking = phase == VisitPhase.ARRIVING || leaving
+        val x = when (phase) {
+            VisitPhase.ARRIVING -> edge + (stand - edge) * (elapsed.toFloat() / VisitScript.WALK_MS)
+            VisitPhase.LEAVING -> stand + (edge - stand) *
+                ((elapsed - checkNotNull(goodbyeAt) - VisitScript.GOODBYE_MS).toFloat() / VisitScript.WALK_MS)
+            else -> stand
+        }
         val y = height - 6 * density
-        val state = if (walking) MonkeyState.WALK else MonkeyState.IDLE
-        character.fill(pose, state, t, if (walking) t else t - 1f, animation, wear)
+        val facing = if (leaving) 1f else -1f
+        val state = when {
+            walking -> MonkeyState.WALK
+            phase == VisitPhase.GOODBYE -> MonkeyState.WAVE
+            else -> MonkeyState.IDLE
+        }
+        val stateTime = when (phase) {
+            VisitPhase.GOODBYE -> (elapsed - checkNotNull(goodbyeAt)) / 1_000f
+            VisitPhase.LEAVING -> (elapsed - checkNotNull(goodbyeAt) - VisitScript.GOODBYE_MS) / 1_000f
+            else -> t
+        }
+        character.fill(pose, state, t, stateTime, animation, wear)
+        val talking = phase == VisitPhase.GOODBYE || (phase == VisitPhase.MESSAGE && elapsed < script.spokenAt + VisitScript.WORD_MS)
         if (talking) pose.mouthOpen = 0.2f + 0.37f * (1f + sin(t * 32f))
         val dt = if (lastFrame == 0L) 0.016f else ((now - lastFrame) / 1000f).coerceIn(0.001f, 0.05f)
         if (profile.anim.enabled) {
-            spring.step(pose, dt, x, y, density, -1f, false)
+            spring.step(pose, dt, x, y, density, facing, false)
             renderer.anim = spring
             rig.squashPivot = spring.squashPivot
         }
         lastFrame = now
-        rig.layout(pose, x, y, 0.64f * density * profile.drawScale, -1f)
+        rig.layout(pose, x, y, 0.64f * density * profile.drawScale, facing)
         renderer.draw(canvas, rig, pose, t)
-        if (!walking) drawCloud(canvas, elapsed)
-        if (!spoken && elapsed >= script.spokenAt) {
+        if (!walking) drawCloud(canvas, elapsed, phase == VisitPhase.GOODBYE)
+        if (!spoken && phase == VisitPhase.MESSAGE && elapsed >= script.spokenAt) {
             spoken = true
             contentDescription = "Visit from $senderName: ${message.text}"
             post { if (isAttachedToWindow && allowed()) onSpoken() }
@@ -107,11 +142,11 @@ internal class VisitActorView(
         if (isShown) postInvalidateDelayed(if (walking || talking) 24 else 75)
     }
 
-    private fun drawCloud(canvas: Canvas, elapsed: Long) {
-        val count = script.wordsAt(elapsed)
+    private fun drawCloud(canvas: Canvas, elapsed: Long, goodbye: Boolean) {
+        val count = if (goodbye) -2 else script.wordsAt(elapsed)
         val textWidth = (width - 48 * density).toInt().coerceAtLeast(1)
         if (count != lastWords || textWidth != cloudWidth) {
-            cloud.setText(script.revealed(count), textWidth, maxViewH = 108 * density)
+            cloud.setText(if (goodbye) "Bye!" else script.revealed(count), textWidth, maxViewH = 108 * density)
             cloud.scrollBy(cloud.maxScroll)
             lastWords = count
             cloudWidth = textWidth

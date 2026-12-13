@@ -152,6 +152,8 @@ export class Visits {
       if (!profileColumns.has("display_name")) this.sql.exec("ALTER TABLE profiles ADD COLUMN display_name TEXT");
       if (!profileColumns.has("appearance")) this.sql.exec("ALTER TABLE profiles ADD COLUMN appearance TEXT");
       if (!profileColumns.has("wardrobe")) this.sql.exec("ALTER TABLE profiles ADD COLUMN wardrobe TEXT");
+      if (!columns.has("journey")) this.sql.exec("ALTER TABLE messages ADD COLUMN journey INTEGER NOT NULL DEFAULT 0");
+      if (!columns.has("returned_at")) this.sql.exec("ALTER TABLE messages ADD COLUMN returned_at INTEGER");
       if (!columns.has("kind")) this.sql.exec("ALTER TABLE messages ADD COLUMN kind TEXT NOT NULL DEFAULT 'text'");
       if (!columns.has("appearance")) this.sql.exec("ALTER TABLE messages ADD COLUMN appearance TEXT");
       if (!columns.has("wardrobe")) this.sql.exec("ALTER TABLE messages ADD COLUMN wardrobe TEXT");
@@ -293,6 +295,38 @@ export class Visits {
     return {};
   }
 
+  floatingVisits(me) {
+    return this.rows(`
+      SELECT m.id, m.sender, m.character, m.body, m.kind, m.appearance, m.wardrobe, m.journey,
+             COALESCE(p.display_name, p.handle) AS sender_name
+      FROM messages m JOIN profiles p ON p.handle = m.sender
+      JOIN links l ON l.low = MIN(m.sender, m.recipient) AND l.high = MAX(m.sender, m.recipient) AND l.accepted = 1
+      WHERE m.recipient = ? AND (
+        (m.journey = 1 AND m.returned_at IS NULL) OR (m.journey = 0 AND m.read_at IS NULL)
+      ) ORDER BY m.id LIMIT 24
+    `, me);
+  }
+
+  pendingJourneys(me, ids) {
+    requireValue(Array.isArray(ids) && ids.length <= 30 &&
+      ids.every((id) => Number.isSafeInteger(id) && id > 0), 400, "Invalid visit IDs.");
+    if (!ids.length) return [];
+    const placeholders = ids.map(() => "?").join(", ");
+    return this.rows(`
+      SELECT m.id FROM messages m
+      JOIN links l ON l.low = MIN(m.sender, m.recipient) AND l.high = MAX(m.sender, m.recipient) AND l.accepted = 1
+      WHERE m.sender = ? AND m.journey = 1 AND m.returned_at IS NULL AND m.id IN (${placeholders})
+    `, me, ...ids).map(({ id }) => id);
+  }
+
+  returnVisit(me, id) {
+    requireValue(Number.isSafeInteger(id) && id > 0 && this.rows(
+      "SELECT 1 FROM messages WHERE recipient = ? AND id = ? AND journey = 1", me, id
+    ).length, 404, "This visit is no longer available.");
+    this.sql.exec("UPDATE messages SET returned_at = ? WHERE id = ? AND returned_at IS NULL", Date.now(), id);
+    return {};
+  }
+
   conversation(me, peer, method, action, body) {
     requireValue(this.link(me, peer)?.accepted === 1, 403, "Connect with this friend first.");
     if (method === "GET" && !action) {
@@ -319,18 +353,19 @@ export class Visits {
       requireValue(text.length >= 1 && text.length <= 500, 400, "Messages can be up to 500 characters.");
       requireValue(typeof body.nonce === "string" && uuidPattern.test(body.nonce), 400, "Invalid message ID.");
       const { character, appearance, wardrobe } = this.avatar(body);
-      const [existing] = this.rows("SELECT id, recipient, body, kind FROM messages WHERE sender = ? AND nonce = ?", me, body.nonce);
+      const [existing] = this.rows("SELECT id, recipient, body, kind, journey FROM messages WHERE sender = ? AND nonce = ?", me, body.nonce);
       if (existing) {
         requireValue(existing.recipient === peer && existing.body === text && existing.kind === kind, 409, "This message ID is already used.");
-        return { id: existing.id };
+        return { id: existing.id, journey: existing.journey === 1 };
       }
       this.limit("send", me, 60, minute);
       return this.storage.transactionSync(() => {
         if (body.keep_profile !== true) this.sql.exec("UPDATE profiles SET character = ?, appearance = ?, wardrobe = ? WHERE handle = ?",
           character, appearance, wardrobe, me);
-        const [message] = this.rows(`INSERT INTO messages (sender, recipient, character, body, nonce, sent, kind, appearance, wardrobe)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, me, peer, character, text, body.nonce, Date.now(), kind, appearance, wardrobe);
-        return message;
+        const journey = body.journey === true;
+        const [message] = this.rows(`INSERT INTO messages (sender, recipient, character, body, nonce, sent, kind, appearance, wardrobe, journey)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, me, peer, character, text, body.nonce, Date.now(), kind, appearance, wardrobe, journey ? 1 : 0);
+        return { id: message.id, journey };
       });
     }
     throw new RequestError(404, "Unknown route.");
@@ -354,6 +389,9 @@ export class Visits {
         await this.scheduleCleanup();
         return json({ profile: this.profile(me), peers: this.peers(me) });
       }
+      if (method === "GET" && path === "/v1/visits/incoming") return json({ visits: this.floatingVisits(me) });
+      if (method === "POST" && path === "/v1/visits/outgoing") return json({ pending: this.pendingJourneys(me, body.ids) });
+      if (method === "POST" && path === "/v1/visits/return") return json(this.returnVisit(me, body.id));
       if (method === "POST" && path === "/v1/profile") return json(this.updateProfile(me, body));
       if (method === "POST" && path === "/v1/invites") {
         const invite = await this.createInvite(me);

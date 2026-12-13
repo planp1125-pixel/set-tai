@@ -101,7 +101,9 @@ class MonkeyOverlayService : Service(), OverlayHost {
         friendVisits = com.combo.monkeycompanion.visits.VisitOverlay(uiContext, wm,
             inGame = { smashPlaying || SlingGameHub.running || view?.isPlayingOverlayGame() == true ||
                 secondarySlots.any { it.slotView?.isPlayingOverlayGame() == true } },
-            systemBarsVisible = ::visitSystemBarsVisible)
+            systemBarsVisible = ::visitSystemBarsVisible,
+            depart = { view?.startFriendTrip() == true },
+            returnHome = { view?.finishFriendTrip() })
         // v10.38.25: every setting applies the moment you change it (no Save, no restart)
         getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE).registerOnSharedPreferenceChangeListener(settingsListener)
         val f = IntentFilter().apply {
@@ -132,6 +134,7 @@ class MonkeyOverlayService : Service(), OverlayHost {
             ACTION_SYNC_CREW -> syncCompanionWindows()
             ACTION_SMASH_HIDE -> setSmashHidden(true)
             ACTION_SMASH_SHOW -> setSmashHidden(false)
+            ACTION_FRIEND_TRIP -> intent.getLongExtra(EXTRA_VISIT_ID, 0).takeIf { it > 0 }?.let { friendVisits?.noteOutgoing(it) }
             ACTION_V5 -> {
                 syncCompanionWindows()
                 intent.getStringExtra("cmd")?.let { view?.v5Command(it) }
@@ -332,10 +335,13 @@ class MonkeyOverlayService : Service(), OverlayHost {
     }
 
     private fun visitSystemBarsVisible(): Boolean {
+        if (Build.VERSION.SDK_INT >= 30) {
+            val insets = wm.currentWindowMetrics.windowInsets
+            return insets.isVisible(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+        }
         val probe = imeProbe ?: return false
         val insets = ViewCompat.getRootWindowInsets(probe) ?: return false
-        val bars = WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars()
-        return insets.isVisible(bars)
+        return insets.isVisible(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars())
     }
 
     // ---- Floating chat panel ----
@@ -605,6 +611,15 @@ class MonkeyOverlayService : Service(), OverlayHost {
         const val ACTION_SYNC_CREW = "com.combo.monkeycompanion.SYNC_CREW"
         const val ACTION_SMASH_HIDE = "com.combo.monkeycompanion.SMASH_HIDE"
         const val ACTION_SMASH_SHOW = "com.combo.monkeycompanion.SMASH_SHOW"
+        private const val ACTION_FRIEND_TRIP = "com.combo.monkeycompanion.FRIEND_TRIP"
+        private const val EXTRA_VISIT_ID = "friend_visit_id"
+
+        internal fun noteOutgoingVisit(context: Context, id: Long) {
+            if (running) runCatching {
+                context.startService(Intent(context, MonkeyOverlayService::class.java)
+                    .setAction(ACTION_FRIEND_TRIP).putExtra(EXTRA_VISIT_ID, id))
+            }
+        }
 
         fun syncCrew(ctx: Context) {
             if (running) {

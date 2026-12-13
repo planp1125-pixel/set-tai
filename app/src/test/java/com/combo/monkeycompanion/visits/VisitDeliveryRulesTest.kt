@@ -36,6 +36,21 @@ class VisitDeliveryRulesTest {
     }
 
     @Test
+    fun floatingVisitSaysByeBeforeWalkingOut() {
+        val script = VisitScript("Hello there")
+        val bye = script.goodbyeAt
+        val leave = bye + VisitScript.GOODBYE_MS
+        val gone = leave + VisitScript.WALK_MS
+        assertEquals(VisitPhase.ARRIVING, script.phaseAt(0, bye))
+        assertEquals(VisitPhase.MESSAGE, script.phaseAt(script.spokenAt, bye))
+        assertEquals(VisitPhase.MESSAGE, script.phaseAt(bye - 1, bye))
+        assertEquals(VisitPhase.GOODBYE, script.phaseAt(bye, bye))
+        assertEquals(VisitPhase.LEAVING, script.phaseAt(leave, bye))
+        assertEquals(VisitPhase.GONE, script.phaseAt(gone, bye))
+        assertEquals(VisitPhase.MESSAGE, script.phaseAt(gone, null))
+    }
+
+    @Test
     fun walksFirstThenRevealsCompleteWordsAtAnEvenPace() {
         val script = VisitScript("I got\nhome. ❤️")
         val arrival = VisitScript.WALK_MS
