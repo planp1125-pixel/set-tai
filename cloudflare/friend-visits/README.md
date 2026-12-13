@@ -57,7 +57,7 @@ The phone keeps at most the last 90 days and 1,000 messages per friend. The exis
 
 ### Owner dashboard
 
-Set the Worker secret `OWNER_STATS_KEY` to a random key of at least 32 characters. Open `/owner` on the Worker and enter that key. For a programmatic read, send it in the Authorization header as a Bearer token to `GET /owner/stats`. Keep the key out of URLs and app builds.
+Set the Worker secret `OWNER_STATS_KEY` to a random key of at least 32 characters. Open `/owner` on the Worker and enter that key. For a programmatic read, send it in the Authorization header as a Bearer token to `GET /v1/owner/stats`. Keep the key out of URLs and app builds.
 
 Activity counts include background requests from registered phones. Figures use UTC, and “this week” includes today and the six previous UTC dates. Messages and animated actions have separate counts. New-user and invite event counts begin when this schema is enabled. The owner dashboard groups college users by a private-code fingerprint so the secret codes stay out of stats responses. Stats expose counts without profiles or message content.
 

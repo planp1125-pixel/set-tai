@@ -58,7 +58,7 @@ form.addEventListener("submit", async (event) => {
   results.hidden = true;
   error.textContent = "";
   try {
-    const response = await fetch("/owner/stats", { headers: { Authorization: "Bearer " + key.value.trim() }, cache: "no-store" });
+    const response = await fetch("/v1/owner/stats", { headers: { Authorization: "Bearer " + key.value.trim() }, cache: "no-store" });
     if (!response.ok) {
       error.textContent = response.status === 401 ? "Check your owner key." : "Stats are temporarily unavailable.";
       return;

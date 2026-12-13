@@ -50,7 +50,7 @@ function setup(t) {
     };
   }
   function stats(token = null) {
-    return worker.fetch(new Request("https://visits.example/owner/stats", {
+    return worker.fetch(new Request("https://visits.example/v1/owner/stats", {
       headers: token == null ? {} : { Authorization: "Bearer " + token }
     }), env);
   }

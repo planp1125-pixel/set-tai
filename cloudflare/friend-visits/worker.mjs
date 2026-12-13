@@ -18,7 +18,7 @@ const actions = new Map([
 const stages = new Set(["in_class", "exam", "free", "sleeping", "eating"]);
 const campusPattern = /^[a-z0-9-]{8,32}$/;
 const dayAt = (time = Date.now()) => Math.floor(time / dayMs);
-const internalStatsRoute = "/v1/_owner-stats";
+const ownerStatsRoute = "/v1/owner/stats";
 
 function json(value, status = 200) {
   return Response.json(value, { status, headers: { "Cache-Control": "no-store" } });
@@ -45,8 +45,8 @@ async function tokenHash(token) {
   return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-async function ownerAuthorized(request, key) {
-  const token = request.headers.get("Authorization")?.match(/^Bearer ([\x21-\x7e]{32,128})$/)?.[1];
+async function ownerAuthorized(authorization, key) {
+  const token = authorization?.match(/^Bearer ([\x21-\x7e]{32,128})$/)?.[1];
   if (!token || typeof key !== "string" || key.length < 32) return false;
   const [actual, expected] = await Promise.all([tokenHash(token), tokenHash(key)]);
   let difference = 0;
@@ -131,14 +131,11 @@ export default {
       } });
     }
     if (request.method === "GET" && path === "/owner") return ownerPage();
-    if (request.method === "GET" && path === "/owner/stats") {
-      if (!(await ownerAuthorized(request, env.OWNER_STATS_KEY))) return json({ error: "Owner key required." }, 401);
-      const internal = new Request(new URL(internalStatsRoute, request.url), {
-        headers: { Authorization: request.headers.get("Authorization") }
-      });
-      return env.VISITS.get(env.VISITS.idFromName("friend-visits")).fetch(internal);
+    if (path === ownerStatsRoute &&
+        !(await ownerAuthorized(request.headers.get("Authorization"), env.OWNER_STATS_KEY))) {
+      return json({ error: "Owner key required." }, 401);
     }
-    if (!path.startsWith("/v1/") || path === internalStatsRoute) {
+    if (!path.startsWith("/v1/")) {
       return json({ error: "Unknown route." }, 404);
     }
     return env.VISITS.get(env.VISITS.idFromName("friend-visits")).fetch(request);
@@ -680,8 +677,8 @@ export class Visits {
       const url = new URL(request.url);
       const path = url.pathname;
       const method = request.method;
-      if (method === "GET" && path === internalStatsRoute) {
-        requireValue(await ownerAuthorized(request, this.ownerKey), 401, "Owner key required.");
+      if (method === "GET" && path === ownerStatsRoute) {
+        requireValue(await ownerAuthorized(request.headers.get("Authorization"), this.ownerKey), 401, "Owner key required.");
         return json(this.stats());
       }
       const token = request.headers.get("Authorization")?.replace(/^Bearer /, "");
