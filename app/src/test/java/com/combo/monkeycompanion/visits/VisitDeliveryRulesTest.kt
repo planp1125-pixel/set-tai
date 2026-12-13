@@ -4,35 +4,25 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class VisitDeliveryRulesTest {
-    private val home = VisitSituation(unlocked = true, foreground = VisitForeground.SETTAI_HOME)
+    private val available = VisitSituation(unlocked = true)
 
     @Test
-    fun visitsSettaiHomeWithoutRequiringUsageAccessOrSystemBars() {
-        assertEquals(VisitPresentation.VISIT, visitPresentation(true, home))
-        assertEquals(VisitPresentation.VISIT, visitPresentation(true, home.copy(foreground = VisitForeground.LAUNCHER)))
+    fun visitsAnUnlockedScreenWithoutAnIdentifiedForegroundApp() {
+        assertEquals(VisitPresentation.VISIT, visitPresentation(true, available))
     }
 
     @Test
-    fun visitsRecognizedAppsWhileSystemBarsAreVisible() {
-        val app = home.copy(foreground = VisitForeground.APP, systemBarsVisible = true)
-        assertEquals(VisitPresentation.VISIT, visitPresentation(true, app))
-        assertEquals(VisitPresentation.KNOCK, visitPresentation(true, app.copy(systemBarsVisible = false)))
-    }
-
-    @Test
-    fun waitsAtTheEdgeDuringCallsFullscreenGamesAndUnknownApps() {
-        val app = home.copy(foreground = VisitForeground.APP, systemBarsVisible = true)
-        for (blocked in listOf(home.copy(call = true), home.copy(game = true), app.copy(fullscreen = true),
-            app.copy(foreground = VisitForeground.GAME), app.copy(foreground = VisitForeground.UNKNOWN))) {
+    fun waitsAtTheEdgeDuringCallsFullscreenAndGames() {
+        for (blocked in listOf(available.copy(call = true), available.copy(game = true), available.copy(fullscreen = true))) {
             assertEquals(VisitPresentation.KNOCK, visitPresentation(true, blocked))
         }
     }
 
     @Test
     fun staysHiddenWhileLockedOrWhenTheInboxIsOpen() {
-        assertEquals(VisitPresentation.HIDDEN, visitPresentation(true, home.copy(unlocked = false, call = true)))
-        assertEquals(VisitPresentation.HIDDEN, visitPresentation(true, home.copy(inboxOpen = true)))
-        assertEquals(VisitPresentation.HIDDEN, visitPresentation(false, home.copy(game = true)))
+        assertEquals(VisitPresentation.HIDDEN, visitPresentation(true, available.copy(unlocked = false, call = true)))
+        assertEquals(VisitPresentation.HIDDEN, visitPresentation(true, available.copy(inboxOpen = true)))
+        assertEquals(VisitPresentation.HIDDEN, visitPresentation(false, available.copy(game = true)))
     }
 
     @Test

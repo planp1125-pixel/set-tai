@@ -1,7 +1,6 @@
 package com.combo.monkeycompanion.visits
 
 internal enum class VisitPresentation { HIDDEN, KNOCK, VISIT }
-internal enum class VisitForeground { SETTAI_HOME, LAUNCHER, APP, GAME, UNKNOWN }
 
 internal data class VisitSituation(
     val unlocked: Boolean,
@@ -9,16 +8,12 @@ internal data class VisitSituation(
     val call: Boolean = false,
     val fullscreen: Boolean = false,
     val game: Boolean = false,
-    val foreground: VisitForeground = VisitForeground.UNKNOWN,
-    val systemBarsVisible: Boolean = false,
 )
 
 internal fun visitPresentation(pending: Boolean, situation: VisitSituation): VisitPresentation = when {
     !pending || !situation.unlocked || situation.inboxOpen -> VisitPresentation.HIDDEN
     situation.call || situation.fullscreen || situation.game -> VisitPresentation.KNOCK
-    situation.foreground == VisitForeground.SETTAI_HOME || situation.foreground == VisitForeground.LAUNCHER -> VisitPresentation.VISIT
-    situation.foreground == VisitForeground.APP && situation.systemBarsVisible -> VisitPresentation.VISIT
-    else -> VisitPresentation.KNOCK
+    else -> VisitPresentation.VISIT
 }
 
 internal enum class VisitPhase { ARRIVING, MESSAGE, GOODBYE, LEAVING, GONE }

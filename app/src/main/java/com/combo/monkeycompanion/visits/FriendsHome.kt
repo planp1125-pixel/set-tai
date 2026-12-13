@@ -273,7 +273,7 @@ internal fun FloatingVisitsControls(enabled: Boolean, onChange: (Boolean) -> Uni
     SSwitch("Floating friend visits", enabled, "Friends can walk in and deliver messages while your floating companion is running.", onChange)
     if (enabled && !usageGranted) {
         TextButton(onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }) {
-            Text("Allow Usage Access for visits outside Settai")
+            Text("Allow Usage Access to detect games (optional)")
         }
     }
 }

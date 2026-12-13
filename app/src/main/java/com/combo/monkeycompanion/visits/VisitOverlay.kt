@@ -6,7 +6,6 @@ import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
-import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
@@ -20,8 +19,6 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
 import com.combo.monkeycompanion.agent.ForegroundAppTracker
-import com.combo.monkeycompanion.agent.SettaiAccessibilityService
-import com.combo.monkeycompanion.ui.SettaiDesignActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,18 +28,18 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-/** Owned by the foreground overlay service. Unknown screen modes can only receive a silent edge knock. */
+/** Polls and renders from the floating companion service, independently of Settai's activities. */
 internal class VisitOverlay(
     private val context: Context,
     private val windows: WindowManager,
     inGame: () -> Boolean,
-    systemBarsVisible: () -> Boolean,
+    isFullscreen: () -> Boolean,
     private val depart: () -> Boolean,
     private val returnHome: () -> Unit,
 ) {
     private val client = VisitClient(context)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val screen = VisitScreenProbe(context, inGame, systemBarsVisible)
+    private val screen = VisitScreenProbe(context, inGame, isFullscreen)
     private val handledLegacy = linkedSetOf<Long>()
     private val returnReceipts = client.pendingReturns().toMutableSet()
     private val outgoing = linkedMapOf<Long, Long>()
@@ -85,7 +82,7 @@ internal class VisitOverlay(
             hide()
             return
         }
-        val situation = screen.situation(checkForeground = active != null || waiting != null)
+        val situation = screen.situation(checkForInterruption = active != null || waiting != null)
         pollIfDue(lookForVisitors = situation.unlocked && !situation.inboxOpen && active == null)
         if (!situation.unlocked || situation.inboxOpen) {
             suspendVisit()
@@ -318,53 +315,38 @@ internal class VisitOverlay(
     }
 }
 
-/** Visits use a conservative foreground check so full-screen or unclassified apps only get a knock. */
-private class VisitScreenProbe(
+/** Identify interruptions when possible. Usage Access only adds detection of games from other apps. */
+internal class VisitScreenProbe(
     private val context: Context,
     private val inGame: () -> Boolean,
-    private val systemBarsVisible: () -> Boolean,
+    private val isFullscreen: () -> Boolean,
 ) {
     private var lastCheck = -1L
     private var scanFrom = 0L
     private var foregroundPackage: String? = null
     private var foregroundActivity: String? = null
-    private var launcherPackage: String? = null
-    private var classification = VisitForeground.UNKNOWN
-    private var classificationReadyAt = 0L
+    private var foregroundGame = false
     private var fullscreen = false
 
-    fun situation(checkForeground: Boolean = true): VisitSituation {
+    fun situation(checkForInterruption: Boolean = true): VisitSituation {
         val unlocked = context.getSystemService(PowerManager::class.java).isInteractive &&
             !context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
         val inbox = FriendVisitsActivity.visible
         val call = visitAudioBusy(context)
-        val game = inGame()
-        val home = SettaiDesignActivity.visitHomeVisible
-        if (checkForeground && unlocked && !inbox && !call && !game && !home) scan()
-        val foreground = when {
-            !checkForeground -> VisitForeground.UNKNOWN
-            home -> VisitForeground.SETTAI_HOME
-            SystemClock.uptimeMillis() < classificationReadyAt -> VisitForeground.UNKNOWN
-            else -> classification
-        }
-        return VisitSituation(unlocked, inbox, call = call, fullscreen = !home && fullscreen, game = game,
-            foreground = foreground, systemBarsVisible = foreground == VisitForeground.APP && systemBarsVisible())
+        val overlayGame = inGame()
+        if (checkForInterruption && unlocked && !inbox && !call && !overlayGame) scan()
+        return VisitSituation(unlocked, inbox, call = call, fullscreen = fullscreen, game = overlayGame || foregroundGame)
     }
 
     private fun scan() {
         val elapsed = SystemClock.uptimeMillis()
         if (lastCheck >= 0 && elapsed - lastCheck < 200) return
         lastCheck = elapsed
-        fullscreen = SettaiAccessibilityService.instance?.fullscreen() == true
+        fullscreen = isFullscreen()
         if (!ForegroundAppTracker.hasUsageAccess(context)) {
-            recordForeground(null, null, elapsed)
+            recordForeground(null, null)
             scanFrom = 0
             return
-        }
-        if (launcherPackage == null) {
-            val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-            launcherPackage = context.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
-                ?.activityInfo?.packageName?.takeUnless { it == "android" }
         }
         val now = System.currentTimeMillis()
         val from = if (scanFrom in 1..now) maxOf(scanFrom - 750, now - 1_800_000) else now - 1_800_000
@@ -372,7 +354,8 @@ private class VisitScreenProbe(
         runCatching {
             val events = context.getSystemService(UsageStatsManager::class.java).queryEvents(from, now + 1)
             if (events == null) {
-                recordForeground(null, null, elapsed)
+                recordForeground(null, null)
+                scanFrom = 0
                 return
             }
             val event = UsageEvents.Event()
@@ -390,33 +373,31 @@ private class VisitScreenProbe(
                     }
                 }
             }
-            recordForeground(latest, activity, elapsed)
+            recordForeground(latest, activity)
         }.onFailure {
-            recordForeground(null, null, elapsed)
+            recordForeground(null, null)
             scanFrom = 0
         }
     }
 
-    private fun recordForeground(packageName: String?, activityName: String?, elapsed: Long) {
+    private fun recordForeground(packageName: String?, activityName: String?) {
         if (foregroundPackage == packageName && foregroundActivity == activityName) return
         foregroundPackage = packageName
         foregroundActivity = activityName
-        classificationReadyAt = elapsed + 350
-        classification = when (packageName) {
-            null, context.packageName, "android", "com.android.systemui" -> VisitForeground.UNKNOWN
-            launcherPackage -> VisitForeground.LAUNCHER
-            else -> classifyApp(packageName, activityName)
-        }
+        foregroundGame = packageName != null && packageName != context.packageName && isGame(packageName, activityName)
     }
 
-    private fun classifyApp(packageName: String, activityName: String?): VisitForeground = runCatching {
-        val app = context.packageManager.getApplicationInfo(packageName, 0)
+    private fun isGame(packageName: String, activityName: String?): Boolean {
         val gameEngineActivity = activityName?.let {
             it.startsWith("com.unity3d.") || it.startsWith("com.epicgames.") || it.startsWith("org.godotengine.")
-        } ?: false
-        if (app.category == ApplicationInfo.CATEGORY_GAME || (app.flags and ApplicationInfo.FLAG_IS_GAME) != 0 ||
-            gameEngineActivity) VisitForeground.GAME else VisitForeground.APP
-    }.getOrDefault(VisitForeground.UNKNOWN)
+        } == true
+        if (gameEngineActivity) return true
+        return runCatching {
+            val app = context.packageManager.getApplicationInfo(packageName, 0)
+            @Suppress("DEPRECATION")
+            app.category == ApplicationInfo.CATEGORY_GAME || (app.flags and ApplicationInfo.FLAG_IS_GAME) != 0
+        }.getOrDefault(false)
+    }
 }
 
 internal fun visitAudioBusy(context: Context): Boolean =

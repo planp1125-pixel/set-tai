@@ -101,7 +101,7 @@ class MonkeyOverlayService : Service(), OverlayHost {
         friendVisits = com.combo.monkeycompanion.visits.VisitOverlay(uiContext, wm,
             inGame = { smashPlaying || SlingGameHub.running || view?.isPlayingOverlayGame() == true ||
                 secondarySlots.any { it.slotView?.isPlayingOverlayGame() == true } },
-            systemBarsVisible = ::visitSystemBarsVisible,
+            isFullscreen = ::visitFullscreen,
             depart = { view?.startFriendTrip() == true },
             returnHome = { view?.finishFriendTrip() })
         // v10.38.25: every setting applies the moment you change it (no Save, no restart)
@@ -334,14 +334,19 @@ class MonkeyOverlayService : Service(), OverlayHost {
         runCatching { wm.addView(p, plp); imeProbe = p }
     }
 
-    private fun visitSystemBarsVisible(): Boolean {
+    private fun visitFullscreen(): Boolean {
+        // A missing inset source can also occur on the launcher. Only count bars that are known to be hidden.
         if (Build.VERSION.SDK_INT >= 30) {
             val insets = wm.currentWindowMetrics.windowInsets
-            return insets.isVisible(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+            return listOf(WindowInsets.Type.statusBars(), WindowInsets.Type.navigationBars()).all { type ->
+                insets.getInsetsIgnoringVisibility(type) != android.graphics.Insets.NONE && !insets.isVisible(type)
+            }
         }
         val probe = imeProbe ?: return false
         val insets = ViewCompat.getRootWindowInsets(probe) ?: return false
-        return insets.isVisible(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars())
+        return listOf(WindowInsetsCompat.Type.statusBars(), WindowInsetsCompat.Type.navigationBars()).all { type ->
+            insets.getInsetsIgnoringVisibility(type) != androidx.core.graphics.Insets.NONE && !insets.isVisible(type)
+        }
     }
 
     // ---- Floating chat panel ----

@@ -87,14 +87,22 @@ class FriendVisitsActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        visible = true
         started = true
     }
 
     override fun onStop() {
         started = false
-        visible = false
         super.onStop()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        visible = true
+    }
+
+    override fun onPause() {
+        visible = false
+        super.onPause()
     }
 
     @Composable
