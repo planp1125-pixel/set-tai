@@ -63,6 +63,7 @@ class MonkeyOverlayService : Service(), OverlayHost {
         override fun topInset(): Int = insetTop
         override fun bottomInset(): Int = insetBottom
         override fun openChat() = this@MonkeyOverlayService.openChat()
+        override fun openFriendChats() = this@MonkeyOverlayService.openFriendChats(null)
         override fun placeWindow(x: Int, y: Int, w: Int, h: Int) {
             val lp = slotParams ?: return
             val r = slotRoot ?: return
@@ -169,7 +170,7 @@ class MonkeyOverlayService : Service(), OverlayHost {
         }
         r.addView(edit, android.widget.FrameLayout.LayoutParams(1, 1))
         v.attachReplyField(edit)
-        addChatShortcut(r)
+        // v10.56: the friends chat icon is drawn by MonkeyView on the character (no separate view / X / badge)
         val lp = WindowManager.LayoutParams(
             v.boxW, v.boxH,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -360,53 +361,15 @@ class MonkeyOverlayService : Service(), OverlayHost {
     }
 
     private var floatingChats: FloatingChatPanel? = null
-    private var unreadBadge: TextView? = null
-    private var chatShortcut: View? = null
 
     private fun chatDp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
-    private fun addChatShortcut(root: FrameLayout) {
-        val button = FrameLayout(uiContext).apply {
-            contentDescription = "Chats"
-            setOnClickListener { openFriendChats(null) }
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-        }
-        val icon = object : View(uiContext) {
-            private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-            override fun onDraw(canvas: android.graphics.Canvas) {
-                val d = resources.displayMetrics.density
-                paint.color = Color.rgb(63, 48, 64)
-                canvas.drawCircle(width * 0.48f, height * 0.5f, 14 * d, paint)
-                paint.color = Color.WHITE
-                canvas.drawRoundRect(8 * d, 10 * d, 25 * d, 21 * d, 3 * d, 3 * d, paint)
-                val tail = android.graphics.Path().apply {
-                    moveTo(11 * d, 19 * d); lineTo(10 * d, 24 * d); lineTo(16 * d, 20 * d); close()
-                }
-                canvas.drawPath(tail, paint)
-                paint.color = Color.rgb(100, 79, 99)
-                for (i in 0..2) canvas.drawCircle((12 + i * 4) * d, 15.5f * d, 1.1f * d, paint)
-            }
-        }
-        button.addView(icon, FrameLayout.LayoutParams(chatDp(34), chatDp(34), Gravity.CENTER))
-        unreadBadge = TextView(uiContext).apply {
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.rgb(206, 45, 69)) }
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            textSize = 9f
-            visibility = View.GONE
-        }
-        button.addView(unreadBadge, FrameLayout.LayoutParams(chatDp(19), chatDp(19), Gravity.TOP or Gravity.END))
-        root.addView(button, FrameLayout.LayoutParams(chatDp(44), chatDp(44), Gravity.TOP or Gravity.START))
-        chatShortcut = button
-    }
-
     private fun updateChatBadge(unread: Int) {
-        unreadBadge?.apply {
-            text = if (unread > 99) "99+" else unread.toString()
-            visibility = if (unread > 0) View.VISIBLE else View.GONE
-        }
-        chatShortcut?.contentDescription = if (unread == 0) "Chats" else "Chats, $unread unread"
+        friendUnread = unread
+        view?.friendUnread = unread
+        view?.contentDescription = if (unread == 0) null else "Chats, $unread unread"
     }
+    private var friendUnread = 0
 
     private fun openFriendChats(peer: String?, safety: Boolean = false) {
         if (!Settings.canDrawOverlays(this)) return
@@ -417,12 +380,15 @@ class MonkeyOverlayService : Service(), OverlayHost {
             closeFriendChats()
             openChat()
         }, canReplay = { friendVisits?.canReplay() == true })
-        val lp = WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT,
-            (screenH * 0.64f).toInt().coerceAtMost(chatDp(420)),
+        // v10.56: a cloud, not half the screen: ~90% wide, at most 55% tall, lifted off the bottom; outside tap closes it
+        val lp = WindowManager.LayoutParams((screenW * 0.9f).toInt(),
+            (screenH * 0.55f).toInt().coerceAtMost(chatDp(440)),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             PixelFormat.TRANSLUCENT).apply {
-            gravity = Gravity.BOTTOM
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            y = chatDp(28)
             title = "Settai Chats"
             @Suppress("DEPRECATION")
             softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
@@ -449,6 +415,8 @@ class MonkeyOverlayService : Service(), OverlayHost {
     private var chatPanel: ChatPanelView? = null
 
     /** A focusable overlay window (so the keyboard works) docked at the bottom, above the keyboard. */
+    override fun openFriendChats() = openFriendChats(null)
+
     override fun openChat() {
         closeFriendChats()
         view?.endTyping()
@@ -529,7 +497,6 @@ class MonkeyOverlayService : Service(), OverlayHost {
     override fun placeWindow(x: Int, y: Int, w: Int, h: Int) {
         val lp = params ?: return
         val r = root ?: return
-        chatShortcut?.visibility = if (view?.showChatShortcut() == true && w >= chatDp(44) && h >= chatDp(44)) View.VISIBLE else View.GONE
         if (lp.x == x && lp.y == y && lp.width == w && lp.height == h) return
         lp.x = x; lp.y = y; lp.width = w; lp.height = h
         if (r.isAttachedToWindow) wm.updateViewLayout(r, lp)

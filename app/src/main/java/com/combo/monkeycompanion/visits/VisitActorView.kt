@@ -72,7 +72,13 @@ internal class VisitActorView(
             performLongClick()
         }
         if (dismiss != null) ViewCompat.addAccessibilityAction(this, "Dismiss visit") { _, _ -> dismiss(); true }
+        onDismiss = dismiss
     }
+
+    /** v10.56: no floating × any more: swipe the visitor toward the screen edge to send it home. */
+    private var onDismiss: (() -> Unit)? = null
+    private var swipeStartX = 0f
+    private var swiping = false
 
     fun sayGoodbye() {
         if (onDeparted == null) return
@@ -173,8 +179,22 @@ internal class VisitActorView(
                 cloudGesture = cloud.scrollable && cloud.inText(event.x - cloudLeft, event.y - cloudTop)
                 scrollStartY = event.y
                 scrollLastY = event.y
+                swipeStartX = event.x
+                swiping = false
             }
-            MotionEvent.ACTION_MOVE -> if (cloudGesture) {
+            MotionEvent.ACTION_MOVE -> if (!cloudGesture && onDismiss != null) {
+                val dx = event.x - swipeStartX
+                if (!swiping && dx > touchSlop * 2 && abs(dx) > abs(event.y - scrollStartY)) {
+                    swiping = true
+                    cancelLongPress()
+                    isPressed = false
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                }
+                if (swiping) {
+                    if (dx > 56 * density) { swiping = false; onDismiss?.invoke() }
+                    return true
+                }
+            } else if (cloudGesture) {
                 if (!scrolling && abs(event.y - scrollStartY) > touchSlop) {
                     scrolling = true
                     cancelLongPress()
@@ -188,7 +208,11 @@ internal class VisitActorView(
                     return true
                 }
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (scrolling) {
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (swiping) {
+                swiping = false
+                parent?.requestDisallowInterceptTouchEvent(false)
+                return true
+            } else if (scrolling) {
                 scrolling = false
                 parent?.requestDisallowInterceptTouchEvent(false)
                 return true

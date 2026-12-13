@@ -99,6 +99,8 @@ interface OverlayHost {
     fun screenHeight(): Int
     fun placeWindow(x: Int, y: Int, w: Int, h: Int)
     fun openChat() {}
+    /** v10.56: the friends chat icon on the character was tapped (the service opens the friend chats popup). */
+    fun openFriendChats() {}
     /** Status-bar / navigation-bar heights, so Settai hangs below the status bar and walks above the nav bar. */
     fun topInset(): Int = 0
     fun bottomInset(): Int = 0
@@ -5689,6 +5691,7 @@ class MonkeyView(
         if (!showOn) {   // v10.22: during the drama the heart and chat button go with the character (hidden)
             if ((chatBtnUntil > 0f || hintUntil > 0f) && !chatFabOn) drawChatBtn(canvas)
             drawChatFab(canvas)
+            drawFriendsIcon(canvas)   // v10.56
             drawFriendHeart(canvas)   // v10.19
         }
         if (notifCardOpen) {
@@ -7648,9 +7651,11 @@ class MonkeyView(
                     when (which) {
                         1 -> if (hypot(e.x - fabLX, e.y - fabLY) <= chatFabR + 18 * d) tapChatFab()
                         2 -> if (hypot(e.x - micLX, e.y - micLY) <= chatFabR + 18 * d) speakChatFab()
+                        3 -> if (hypot(e.x - frLX, e.y - frLY) <= chatFabR + 18 * d) { debugFriendsOpened++; host?.openFriendChats() }
                     }
+                    frPress = 0f
                 }
-                MotionEvent.ACTION_CANCEL -> { fabPressing = false; fabWhich = 0; chatFab.hold(false); micFab.hold(false) }
+                MotionEvent.ACTION_CANCEL -> { fabPressing = false; fabWhich = 0; frPress = 0f; chatFab.hold(false); micFab.hold(false) }
             }
             invalidate(); return true
         }
@@ -7750,6 +7755,13 @@ class MonkeyView(
                     // v10.29: pressed state on touch-down; chat opens on release
                     tracking = false; chatBtnUntil = 0f; fabPressing = true; fabWhich = 1
                     chatFab.hold(true)
+                    performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    if (!running && live && !paused) start()
+                    invalidate()
+                    return true
+                }
+                if (friendsIconHit(e.x, e.y)) {
+                    tracking = false; chatBtnUntil = 0f; fabPressing = true; fabWhich = 3; frPress = 1f
                     performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                     if (!running && live && !paused) start()
                     invalidate()
@@ -8114,6 +8126,8 @@ class MonkeyView(
     private val chatFab = com.combo.monkeycompanion.brain.FloatButton()
     private val micFab = com.combo.monkeycompanion.brain.FloatButton()
     private val chatFabR get() = 15f * d
+    /** v10.56: floating buttons are never drawn fainter than this (the 0.18 idle fade was invisible on white screens). */
+    private val FAB_MIN_VISIBLE = 0.55f
     /** v10.11: finger target radius (21 dp = a 42 dp touch target, bigger than the 30 dp button). */
     private val chatFabTouchR get() = chatFabR + 6f * d
     private var chatFabOn = false
@@ -8145,6 +8159,7 @@ class MonkeyView(
     /** The RIGHT mic button's centre in this view (tests). */
     fun debugMicFab(out: FloatArray) { out[0] = micLX; out[1] = micLY }
     var debugChatOpened = 0; private set
+    var debugFriendsOpened = 0; private set
 
     private fun chatFabWanted(): Boolean {
         if (host == null || wp || hiddenTab || exiting || powerOn || silent || typing || chatOpen || quitAsk || notifCardOpen || hideAnim >= 0f) return false
@@ -8264,18 +8279,93 @@ class MonkeyView(
 
     private fun drawOneFab(canvas: Canvas, lx: Float, ly: Float, fab: com.combo.monkeycompanion.brain.FloatButton, pressing: Boolean, icon: String) {
         val r = chatFabR * (1f - 0.18f * fab.press)
-        val a = (255 * fab.alpha).toInt()
+        // v10.56: resting buttons stay faint but readable on white AND black screens (floor + dark rim + soft shadow)
+        val a = (255 * fabVisible(fab.alpha)).toInt()
         val pk = if (pressing) 1f else 0f
         val fill = Color.rgb((0xE8 + (0x9A - 0xE8) * pk).toInt(), (0x8A + (0x4A - 0x8A) * pk).toInt(), (0x2E + (0x0C - 0x2E) * pk).toInt())
-        btnPaint.style = Paint.Style.FILL; btnPaint.color = fill; btnPaint.alpha = (a * 0.25f).toInt()
-        canvas.drawCircle(lx, ly, r * 1.35f, btnPaint)
-        btnPaint.alpha = a; canvas.drawCircle(lx, ly, r, btnPaint)
-        btnPaint.style = Paint.Style.STROKE; btnPaint.strokeWidth = 1.6f * d; btnPaint.color = Color.WHITE; btnPaint.alpha = a
-        canvas.drawCircle(lx, ly, r, btnPaint)
+        fabBase(canvas, lx, ly, r, fill, a)
         btnText.alpha = a; btnText.textSize = 14 * d * (1f - 0.18f * fab.press)
         canvas.drawText(icon, lx, ly - (btnText.descent() + btnText.ascent()) / 2, btnText)
         btnText.alpha = 255; btnText.textSize = 17 * d; btnPaint.alpha = 255
     }
+
+    /** v10.56: the opacity a floating button is drawn with: its own fade, never below [FAB_MIN_VISIBLE]. */
+    private fun fabVisible(alpha: Float) = max(alpha, FAB_MIN_VISIBLE)
+
+    /** v10.56: shadow, coloured disc, white ring and a thin dark rim: readable on any wallpaper. */
+    private fun fabBase(canvas: Canvas, x: Float, y: Float, r: Float, fill: Int, a: Int) {
+        btnPaint.style = Paint.Style.FILL
+        btnPaint.color = Color.BLACK; btnPaint.alpha = (a * 0.22f).toInt()
+        canvas.drawCircle(x, y + 1.5f * d, r * 1.12f, btnPaint)
+        btnPaint.color = fill; btnPaint.alpha = a; canvas.drawCircle(x, y, r, btnPaint)
+        btnPaint.style = Paint.Style.STROKE
+        btnPaint.strokeWidth = 1.6f * d; btnPaint.color = Color.WHITE; btnPaint.alpha = a
+        canvas.drawCircle(x, y, r, btnPaint)
+        btnPaint.strokeWidth = 1.3f * d; btnPaint.color = Color.rgb(0x3A, 0x26, 0x2E); btnPaint.alpha = a
+        canvas.drawCircle(x, y, r + 1.3f * d, btnPaint)
+        btnPaint.alpha = 255
+    }
+
+    // ---- v10.56 friends chat icon: drawn on the character (top-left of the head), unread badge on it ----
+    /** Unread friend messages (set by the overlay service); shown as a red badge on the friends icon. */
+    var friendUnread = 0
+        set(v) { if (field != v) { field = v; invalidate() } }
+    private var friendsOn = false
+    private var frLX = Float.NaN; private var frLY = Float.NaN
+    private var frPress = 0f
+    val debugFriendsIconVisible get() = friendsOn
+    fun debugFriendsIcon(out: FloatArray) { out[0] = frLX; out[1] = frLY }
+
+    private fun friendsIconWanted(): Boolean = host != null && !wp && showChatShortcut() && hideAnim < 0f && !powerOn &&
+        !chatOpen && !quitAsk && !notifCardOpen && !showOn && !climber.active && !fabQuiet &&
+        controller.state != MonkeyState.ENTRANCE && controller.state != MonkeyState.HIDDEN
+
+    /** Top-left of the head box (proportional to the button size), kept inside the visible window. */
+    private fun placeFriendsIcon() {
+        val r = chatFabR
+        faceRectView(fabFace)
+        if (fabFace.isEmpty || fabFace.left.isNaN()) { frLX = Float.NaN; return }
+        var x = fabFace.left - r * 0.35f
+        var y = fabFace.top + r * 0.15f
+        val sw = sw(); val sh = (host?.screenHeight() ?: height).toFloat()
+        val l = max(0f, -winX.toFloat()); val t = max(0f, -winY.toFloat())
+        val rr = min(winW.toFloat(), sw - winX); val b = min(winH.toFloat(), sh - winY)
+        x = x.coerceIn(l + r + 1f, max(l + r + 1f, rr - r - 1f)); y = y.coerceIn(t + r + 1f, max(t + r + 1f, b - r - 1f))
+        frLX = x; frLY = y
+    }
+
+    private fun friendsIconHit(x: Float, y: Float) = friendsOn && !frLX.isNaN() && hypot(x - frLX, y - frLY) <= chatFabTouchR
+
+    private fun drawFriendsIcon(canvas: Canvas) {
+        friendsOn = friendsIconWanted()
+        if (!friendsOn) return
+        if (!(fabPressing && fabWhich == 3)) placeFriendsIcon()
+        if (frLX.isNaN()) return
+        val pressing = fabPressing && fabWhich == 3
+        val r = chatFabR * (1f - 0.18f * frPress)
+        val a = (255 * fabVisible(if (pressing) 1f else com.combo.monkeycompanion.brain.FloatButton.IDLE_ALPHA)).toInt()
+        fabBase(canvas, frLX, frLY, r, if (pressing) Color.rgb(0x3E, 0x2C, 0x5C) else Color.rgb(0x6B, 0x4E, 0x9C), a)
+        // two little friends (heads + shoulders), drawn, so it looks the same on every phone
+        btnPaint.style = Paint.Style.FILL; btnPaint.color = Color.WHITE; btnPaint.alpha = a
+        for (sx in floatArrayOf(-0.32f, 0.3f)) {
+            val cx = frLX + sx * r; val k = if (sx < 0) 0.92f else 1f
+            canvas.drawCircle(cx, frLY - 0.22f * r * k, 0.2f * r * k, btnPaint)
+            fabOval.set(cx - 0.34f * r * k, frLY + 0.05f * r, cx + 0.34f * r * k, frLY + 0.62f * r)
+            canvas.drawArc(fabOval, 180f, 180f, true, btnPaint)
+        }
+        if (friendUnread > 0) {   // the unread badge sits ON the icon
+            val bx = frLX + r * 0.78f; val by = frLY - r * 0.78f; val br = r * 0.52f
+            btnPaint.color = Color.rgb(0xD8, 0x2C, 0x44); btnPaint.alpha = 255; canvas.drawCircle(bx, by, br, btnPaint)
+            btnPaint.style = Paint.Style.STROKE; btnPaint.strokeWidth = 1.2f * d; btnPaint.color = Color.WHITE; canvas.drawCircle(bx, by, br, btnPaint)
+            btnPaint.style = Paint.Style.FILL
+            val txt = if (friendUnread > 9) "9+" else friendUnread.toString()
+            val old = btnText.textSize; btnText.textSize = br * 1.15f; btnText.alpha = 255
+            canvas.drawText(txt, bx, by - (btnText.descent() + btnText.ascent()) / 2, btnText)
+            btnText.textSize = old
+        }
+        btnPaint.alpha = 255
+    }
+    private val fabOval = RectF()
 
     // ---- v10.19 friendship heart: faint like the chat button, fills red with the level, glows on a level-up ----
     private var heartOn = false

@@ -204,22 +204,8 @@ internal class VisitOverlay(
             dismiss = { leaveVisit(delivery) }
         )
         frame.addView(visitor, FrameLayout.LayoutParams(-1, -1))
-        frame.addView(TextView(context).apply {
-            text = "×"
-            textSize = 21f
-            gravity = Gravity.CENTER
-            setTextColor(Color.rgb(160, 92, 67))
-            contentDescription = "Dismiss visit"
-            setOnClickListener { leaveVisit(delivery) }
-        }, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.END))
-        frame.addView(TextView(context).apply {
-            text = "⋯"
-            textSize = 21f
-            gravity = Gravity.CENTER
-            setTextColor(Color.rgb(160, 92, 67))
-            contentDescription = "Friend options"
-            setOnClickListener { leaveVisit(delivery) { openSafety(message.sender) } }
-        }, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.START))
+        // v10.56: no floating × / ⋯ beside the visitor (they looked detached): swipe it away to dismiss,
+        // tap to reply, long-press for a heart; Block / Report live in the friend's ⋮ menu in the chat.
         if (attach(frame, width, height, VisitPresentation.VISIT, true)) {
             active = delivery
             actor = visitor
