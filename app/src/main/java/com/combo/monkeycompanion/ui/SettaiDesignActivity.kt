@@ -278,7 +278,7 @@ class SettaiDesignActivity : ComponentActivity() {
             }) { padding ->
                 if (page == 0) {
                     FriendChats(openAi = { open(ChatActivity::class.java) }, modifier = Modifier.fillMaxSize().padding(padding).imePadding(),
-                        openAppSettings = { lastPage = 0; page = 4 })
+                        openAppSettings = { lastPage = 0; page = 4 }, homeStage = true)
                 } else LazyColumn(modifier = Modifier.fillMaxSize().padding(padding),
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 22.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)) {

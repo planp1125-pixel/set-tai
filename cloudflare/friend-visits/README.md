@@ -46,3 +46,24 @@ The Worker holds messages and invite state in a SQLite-backed Durable Object. An
 node --test cloudflare/friend-visits/worker.test.mjs
 ./gradlew :app:testFullDebugUnitTest --tests '*GoldenTraceTest' --tests '*Visit*Test'
 ```
+
+### Discovery, status, and safety
+
+Choose a username in **Chats → Settings → Username and who can find me**. Exact username search starts invite-only. Selecting **Everyone** opts into exact search and, if a college code is set, the same-code list. Share college codes privately. Search and college results show a public name and character preview. Status is shared with accepted friends. A streak counts consecutive UTC days when both friends sent at least one non-action message and can stay active until the end of the following day.
+
+Requests require approval and are limited to 10 per UTC day per sender. Declining prevents the same account from sending another request for seven days. An invite still connects the two accounts when the recipient chooses **Connect**. Blocking stops both directions, removes the connection, and cancels pending visits and requests. Unblocking allows a new connection. Reports store a reason category with the account IDs. Chat messages are excluded from reports.
+
+The phone keeps at most the last 90 days and 1,000 messages per friend. The existing seven-day server cleanup begins when a message is read.
+
+### Owner dashboard
+
+Set the Worker secret `OWNER_STATS_KEY` to a random key of at least 32 characters. Open `/owner` on the Worker and enter that key. For a programmatic read, send it in the Authorization header as a Bearer token to `GET /owner/stats`. Keep the key out of URLs and app builds.
+
+Activity counts include background requests from registered phones. Figures use UTC, and “this week” includes today and the six previous UTC dates. Messages and animated actions have separate counts. New-user and invite event counts begin when this schema is enabled. The owner dashboard groups college users by a private-code fingerprint so the secret codes stay out of stats responses. Stats expose counts without profiles or message content.
+
+### Plan for push and pair storage
+
+1. Add an opt-in Android Firebase Messaging client and an authenticated device-token registry. Keep the existing Worker queues while introducing FCM. Send a wake-up event with a conversation and event ID and fetch the message over the existing authenticated HTTPS channel. The app can queue an overlay with a running companion or post a private Android notification when locked or off. Handle token rotation, deduplicate retries, and keep the existing poll and scheduled job for missed pushes.
+2. Keep profiles, discovery, requests, invites, and blocks in the directory Durable Object. Route accepted conversations to a Durable Object keyed by the sorted two account IDs. Store conversation writes, read receipts, expiry, and visit-return state together. Publish a small event to a recipient inbox index so phones can catch up without polling every pair. Check access at the directory before returning content and propagate block changes to the pair and index.
+3. Use a durable outbox with replay-safe event IDs for cross-object notifications and reconciliation. Aggregate counts separately from message content. Migrate by backfilling existing conversations with their stable IDs, then shadow-check pair reads and enable routing in a limited rollout. Keep the existing routing available for rollback until read receipts, deletes, and round trips match.
+4. Test both phones with the app in the background, a locked screen, unavailable FCM, expired tokens, duplicate and out-of-order delivery, and blocks during an in-flight visit. Measure push-to-render time before reducing poll frequency. Keep the existing companion and busy-screen rules during the rollout.

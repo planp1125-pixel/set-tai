@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import worker, { Visits } from "./worker.mjs";
+const day = 86_400_000;
 
 function setup(t) {
   const database = new DatabaseSync(":memory:");
@@ -33,8 +34,9 @@ function setup(t) {
       }
     }
   };
-  const visits = new Visits({ storage });
-  const env = { VISITS: { idFromName: (name) => name, get: () => visits } };
+  const ownerKey = randomUUID().replaceAll("-", "") + randomUUID().replaceAll("-", "");
+  const visits = new Visits({ storage }, { OWNER_STATS_KEY: ownerKey });
+  const env = { OWNER_STATS_KEY: ownerKey, VISITS: { idFromName: (name) => name, get: () => visits } };
   function device(token) {
     return async (path, body, status = 200) => {
       const response = await worker.fetch(new Request("https://visits.example/v1/" + path, {
@@ -47,7 +49,12 @@ function setup(t) {
       return data;
     };
   }
-  return { anu: device("a"), maya: device("b"), ravi: device("c"), guest: device("d"),
+  function stats(token = null) {
+    return worker.fetch(new Request("https://visits.example/owner/stats", {
+      headers: token == null ? {} : { Authorization: "Bearer " + token }
+    }), env);
+  }
+  return { device, stats, ownerKey, anu: device("a"), maya: device("b"), ravi: device("c"), guest: device("d"),
     async runAlarm() { alarmTime = null; await visits.alarm(); },
     alarmAt: () => alarmTime };
 }
@@ -96,7 +103,7 @@ test("one-time invites connect multiple friends without a public search", async 
 test("alarm deletes messages seven days from their first read and preserves unread messages", async (t) => {
   const { anu, maya, runAlarm, alarmAt } = setup(t);
   t.mock.method(Date, "now", () => now);
-  const day = 86_400_000;
+
   let now = 10 * day;
   await anu("register", { handle: "anu", character: "monkey" });
   await maya("register", { handle: "maya", character: "billa" });
@@ -223,4 +230,151 @@ test("actions use receiver choices and a rolling limit for each pair", async (t)
   await maya("visits/return", { id: sent.id });
   assert.equal((await maya("visits/incoming")).visits.some(({ id }) => id === sent.id), false);
   assert.equal((await maya("sync")).messages.some(({ id }) => id === sent.id), true);
+});
+
+test("exact usernames, private profiles, and opt-in college discovery reveal only public appearance", async (t) => {
+  const { anu, maya, ravi } = setup(t);
+  await anu("register", { handle: "anu", character: "monkey" });
+  await maya("register", { handle: "maya", character: "billa",
+    appearance: JSON.stringify({ facePortraitBase64: "", skinColor: 1000, analysisSummary: "private text" }) });
+  await ravi("register", { handle: "ravi", character: "chittu" });
+  await anu("discovery", { username: "Anu_12", discoverable: true, college_code: "group-w2qx8fyv" });
+  await maya("discovery", { username: "MAYA_12", discoverable: false, college_code: "group-w2qx8fyv" });
+  assert.equal((await anu("search?username=maya_12")).profile, null);
+  await anu("requests", { peer: "maya" }, 404);
+  assert.deepEqual((await anu("college")).peers, []);
+  await maya("discovery", { username: "maya_12", discoverable: true });
+  await ravi("discovery", { username: "Maya_12", discoverable: true }, 409);
+  await ravi("discovery", { username: "ravi_12", discoverable: true, college_code: "group-separate" });
+  assert.equal((await anu("search?username=may")).profile, null);
+  const found = (await anu("search?username=Maya_12")).profile;
+  assert.deepEqual(Object.keys(found).sort(), ["appearance", "character", "display_name", "handle", "username"]);
+  assert.deepEqual(JSON.parse(found.appearance), { facePortraitBase64: "", skinColor: 1000 });
+  assert.deepEqual((await anu("college")).peers.map((p) => p.username), ["maya_12"]);
+  await maya("discovery", { username: "maya_12", discoverable: false });
+  assert.deepEqual((await anu("college")).peers, []);
+  assert.equal((await maya("discovery")).has_college, true);
+});
+
+test("only the recipient can accept or decline, and only acceptance opens the conversation", async (t) => {
+  const { anu, maya, ravi } = setup(t);
+  for (const [handle, device] of [["anu", anu], ["maya", maya], ["ravi", ravi]]) {
+    await device("register", { handle, character: "monkey" });
+    await device("discovery", { username: handle, discoverable: true });
+  }
+  const request = await anu("requests", { peer: "maya" });
+  assert.equal((await maya("requests", { peer: "anu" })).incoming, true);
+  assert.equal((await anu("requests", { peer: "maya" })).id, request.id);
+  await anu("requests/respond", { id: request.id, accept: true }, 404);
+  await anu("messages/maya", { kind: "dance", character: "monkey", nonce: randomUUID() }, 403);
+  assert.equal((await maya("requests")).requests[0].incoming, true);
+  assert.equal((await maya("requests/respond", { id: request.id, accept: true })).state, "accepted");
+  assert.deepEqual((await anu("requests")).requests, []);
+  await anu("messages/maya", { character: "monkey", text: "Hello", nonce: randomUUID() });
+  assert.equal((await maya("home")).peers.length, 1);
+
+  const declined = await ravi("requests", { peer: "maya" });
+  await maya("requests/respond", { id: declined.id, accept: false });
+  await maya("requests/respond", { id: declined.id, accept: true }, 409);
+  await ravi("requests", { peer: "maya" }, 429);
+  await maya("messages/ravi", undefined, 403);
+});
+
+test("request retries count once and each account has a ten-request UTC-day limit", async (t) => {
+  const { anu, device } = setup(t);
+  let now = 20 * day;
+  t.mock.method(Date, "now", () => now);
+  await anu("register", { handle: "anu", character: "monkey" });
+  for (const [index, token] of [..."0123456789e"].entries()) {
+    const peer = device(token);
+    const handle = "peer_" + index;
+    await peer("register", { handle, character: "billa" });
+    await peer("discovery", { username: handle, discoverable: true });
+  }
+  for (let i = 0; i < 10; i++) {
+    const request = await anu("requests", { peer: "peer_" + i });
+    assert.equal((await anu("requests", { peer: "peer_" + i })).id, request.id);
+  }
+  await anu("requests", { peer: "peer_10" }, 429);
+  now += day;
+  await anu("requests", { peer: "peer_10" });
+});
+
+test("block hides the pair both ways, cancels a queued visit, and requires reconnect after unblock", async (t) => {
+  const { anu, maya } = setup(t);
+  for (const [handle, device] of [["anu", anu], ["maya", maya]]) {
+    await device("register", { handle, character: "monkey" });
+    await device("discovery", { username: handle, discoverable: true, college_code: "same-class-7a1q" });
+  }
+  await maya("invites/redeem", await anu("invites", {}));
+  const oldInvite = await maya("invites", {});
+  const msg = { character: "monkey", kind: "dance", nonce: randomUUID(), journey: true };
+  const trip = await maya("messages/anu", msg);
+  await anu("friends/maya/report", { reason: "harassment" });
+  await anu("friends/maya/block", {});
+  assert.deepEqual((await anu("blocks")).peers.map(p => p.handle), ["maya"]);
+  assert.deepEqual((await maya("blocks")).peers, []);
+  assert.equal((await maya("search?username=anu")).profile, null);
+  assert.deepEqual((await anu("college")).peers, []);
+  assert.deepEqual((await maya("home")).peers, []);
+  assert.deepEqual((await anu("visits/incoming")).visits, []);
+  assert.deepEqual((await maya("visits/outgoing", { ids: [trip.id] })).pending, []);
+  assert.deepEqual((await anu("sync")).messages, []);
+  await maya("messages/anu", msg, 403);
+  await maya("requests", { peer: "anu" }, 404);
+  await anu("invites/redeem", oldInvite, 404);
+  await maya("friends/anu/unblock", {});
+  await maya("requests", { peer: "anu" }, 404);
+  await anu("friends/maya/unblock", {});
+  await maya("messages/anu", { ...msg, nonce: randomUUID() }, 403);
+  const pending = await maya("requests", { peer: "anu" });
+  await anu("requests/respond", { id: pending.id, accept: true });
+  assert.deepEqual((await anu("visits/incoming")).visits, []);
+});
+
+test("owner stats protect counts, separate actions, and status and streak stay between accepted friends", async (t) => {
+  const { anu, maya, ravi, stats, ownerKey } = setup(t);
+  let now = 50 * day + 100;
+  t.mock.method(Date, "now", () => now);
+  await anu("register", { handle: "anu", character: "monkey" });
+  await maya("register", { handle: "maya", character: "billa" });
+  for (const [handle, device] of [["anu", anu], ["maya", maya]]) {
+    await device("discovery", { username: handle, discoverable: true, college_code: "group-8210x" });
+  }
+  const firstInvite = await anu("invites", {});
+  const pending = await anu("requests", { peer: "maya" });
+  await maya("requests/respond", { id: pending.id, accept: true });
+  await maya("status", { status: "in_class" });
+  assert.equal((await anu("search?username=maya")).profile.status, undefined);
+  const send = text => ({ character: "monkey", text, nonce: randomUUID() });
+  await anu("messages/maya", send("sample private text"));
+  await maya("messages/anu", send("hello"));
+  assert.equal((await anu("home")).peers[0].streak, 1);
+  now += day - 50;
+  await ravi("register", { handle: "ravi", character: "chittu" });
+  await ravi("invites/redeem", firstInvite);
+  await anu("invites", {});
+  await anu("messages/maya", send("second day"));
+  assert.equal((await anu("home")).peers[0].streak, 1);
+  await maya("messages/anu", send("second reply"));
+  await maya("messages/anu", { ...send(""), kind: "dance" });
+  await ravi("friends/anu/report", { reason: "other" });
+  await ravi("friends/anu/report", { reason: "spam" });
+  const friend = (await anu("home")).peers.find(p => p.handle === "maya");
+  assert.deepEqual([friend.status, friend.streak], ["in_class", 2]);
+  assert.equal((await stats()).status, 401);
+  assert.equal((await stats("a".repeat(64))).status, 401);
+  await anu("_owner-stats", undefined, 404);
+  const response = await stats(ownerKey);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("Cache-Control"), "no-store");
+  const { users_per_college_code: college, ...counts } = await response.json();
+  assert.deepEqual(counts, {
+    users_total: 3, users_today: 1, active_today: 3, active_this_week: 3, messages_today: 2, actions_today: 1,
+    requests_sent: 1, requests_accepted: 1, invites_today: 1, invites_used: 1, reports_today: 1
+  });
+  assert.deepEqual(college.map(group => group.users), [2]);
+  assert.match(college[0].college_id, /^[0-9a-f]{16}$/);
+  now += 2 * day;
+  assert.equal((await anu("home")).peers.find(p => p.handle === "maya").streak, 0);
 });

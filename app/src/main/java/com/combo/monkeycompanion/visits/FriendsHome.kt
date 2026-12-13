@@ -61,7 +61,7 @@ internal fun VisitNameField(value: String, change: (String) -> Unit, enabled: Bo
 }
 
 @Composable
-internal fun FriendMessageRow(friend: VisitPeer, open: () -> Unit) {
+internal fun FriendMessageRow(friend: VisitPeer, safety: ((VisitProfile) -> Unit)? = null, open: () -> Unit) {
     val profile = friend.profile
     Surface(onClick = open, color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(20.dp),
         modifier = Modifier.fillMaxWidth()) {
@@ -79,6 +79,7 @@ internal fun FriendMessageRow(friend: VisitPeer, open: () -> Unit) {
                 if (friend.previewAt > 0) Text(chatTime(friend.previewAt), style = MaterialTheme.typography.labelSmall)
                 if (friend.unread > 0) Badge { Text(friend.unread.toString()) }
             }
+            if (safety != null) PeerOptions(profile, safety)
         }
     }
 }

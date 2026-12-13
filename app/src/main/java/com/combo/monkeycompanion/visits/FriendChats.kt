@@ -55,6 +55,8 @@ internal fun FriendChats(
     openAppSettings: (() -> Unit)? = null,
     active: Boolean = true,
     canReplay: (() -> Boolean)? = null,
+    homeStage: Boolean = false,
+    initialSafety: Boolean = false,
 ) {
     val context = LocalContext.current
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
@@ -64,7 +66,16 @@ internal fun FriendChats(
     val revision by VisitClient.chatsChanged.collectAsState()
     var home by remember { mutableStateOf<VisitHome?>(null) }
     var selected by remember(initialPeer) { mutableStateOf(initialPeer) }
-    var screen by remember(inviteCode) { mutableStateOf(if (inviteCode != null) "invite" else "") }
+    var screen by remember(inviteCode, initialPeer, initialSafety) {
+        mutableStateOf(when {
+            inviteCode != null -> "invite"
+            initialSafety -> "safety"
+            else -> ""
+        })
+    }
+    var safetyPeer by remember { mutableStateOf<VisitProfile?>(null) }
+    var safetyReturn by remember { mutableStateOf("") }
+    var notice by remember { mutableStateOf<String?>(null) }
     var savedName by remember { mutableStateOf(client.savedName) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -106,9 +117,25 @@ internal fun FriendChats(
         }
     }
 
+    fun openSafety(profile: VisitProfile) {
+        safetyPeer = profile
+        safetyReturn = screen
+        notice = null
+        screen = "safety"
+    }
+
+    fun socialPage(page: String) {
+        notice = null
+        screen = if (client.registered) page else "invite"
+    }
+
     fun back() {
         error = null
+        notice = null
         when {
+            screen == "safety" -> { screen = safetyReturn; safetyPeer = null; safetyReturn = "" }
+            screen in setOf("find", "requests") -> screen = ""
+            screen in setOf("privacy", "blocked") -> screen = "settings"
             screen.isNotEmpty() -> screen = ""
             selected != null -> selected = null
             else -> close?.invoke()
@@ -135,6 +162,11 @@ internal fun FriendChats(
                 Text(when (screen) {
                     "invite" -> "Invite a friend"
                     "settings" -> "Chat settings"
+                    "find" -> "Find friends"
+                    "requests" -> "Requests"
+                    "privacy" -> "Discovery settings"
+                    "blocked" -> "Blocked accounts"
+                    "safety" -> (safetyPeer ?: friend)?.displayName ?: "Friend options"
                     else -> friend?.displayName ?: "Chats"
                 }, Modifier.weight(1f).padding(horizontal = 6.dp), style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -142,63 +174,103 @@ internal fun FriendChats(
                     TextButton(onClick = { screen = "invite" }) { Text("Invite a friend") }
                     IconButton(onClick = { screen = "settings" }) { Icon(Icons.Default.Settings, "Settings") }
                 }
-                if (friend != null && screen.isEmpty() && !compact) {
-                    IconButton(onClick = { screen = "settings" }) { Icon(Icons.Default.Settings, "Chat settings") }
+                if (friend != null && screen.isEmpty()) {
+                    PeerOptions(friend, ::openSafety)
                 }
             }
             HorizontalDivider()
             error?.let { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.error) }
+            notice?.let { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.primary) }
 
             when {
                 screen.isNotEmpty() -> Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
                     .padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     val profile = home?.profile
-                    if (screen == "invite") {
-                        var invite by remember(inviteCode) { mutableStateOf(inviteCode.orEmpty()) }
-                        if (!client.registered) SetChatName(savedName, busy) { name ->
-                            attempt {
-                                val first = !client.registered
-                                client.saveNameOnDevice(name)
-                                savedName = client.savedName
-                                client.syncName()
-                                if (first && client.registered && Build.VERSION.SDK_INT >= 33 && context is Activity &&
-                                    context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                                    requestChatNotifications(context)
+                    when (screen) {
+                        "find" -> FindFriends(client, busy, ::attempt, request = { person ->
+                            attempt { notice = client.requestFriend(person.handle) }
+                        }, safety = ::openSafety, privacy = { screen = "privacy" })
+                        "requests" -> FriendRequests(client, busy, ::attempt,
+                            changed = { home = client.syncChats(); notice = "Friend added" }, safety = ::openSafety)
+                        "privacy" -> DiscoverySettings(client, busy, ::attempt)
+                        "blocked" -> BlockedFriends(client, busy, ::attempt, ::openSafety)
+                        "safety" -> {
+                            val person = safetyPeer ?: friend
+                            if (person == null) Text("Loading friend options…") else {
+                                FriendSafety(person, person.handle in client.locallyBlocked(), busy,
+                                    block = {
+                                        attempt {
+                                            client.block(person.handle, true)
+                                            if (selected == person.handle) selected = null
+                                            home = client.cachedChats() ?: home
+                                            back()
+                                            notice = "Account blocked"
+                                        }
+                                    },
+                                    report = { reason ->
+                                        attempt {
+                                            client.report(person.handle, reason)
+                                            back()
+                                            notice = "Report sent"
+                                        }
+                                    })
+                                if (!compact && friend?.handle == person.handle) {
+                                    TextButton(enabled = !busy, onClick = { screen = "settings" }) { Text("Chat settings") }
                                 }
-                                refresh++
                             }
                         }
-                        Button(onClick = { attempt { shareVisitInvite(context, client.inviteLink()) } },
-                            enabled = client.registered && !busy) { Text("Share invite link") }
-                        OutlinedTextField(invite, { invite = it.take(512) }, label = { Text("Paste invite link or code") },
-                            modifier = Modifier.fillMaxWidth(), singleLine = true)
-                        val code = visitInviteCode(invite)
-                        if (code != null) Button(enabled = client.registered && !busy, onClick = {
-                            attempt {
-                                val newFriend = client.redeem(code)
-                                home = client.syncChats()
-                                selected = newFriend.handle
-                                screen = ""
+                        "invite" -> {
+                            var invite by remember(inviteCode) { mutableStateOf(inviteCode.orEmpty()) }
+                            if (!client.registered) SetChatName(savedName, busy) { name ->
+                                attempt {
+                                    val first = !client.registered
+                                    client.saveNameOnDevice(name)
+                                    savedName = client.savedName
+                                    client.syncName()
+                                    if (first && client.registered && Build.VERSION.SDK_INT >= 33 && context is Activity &&
+                                        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                                        requestChatNotifications(context)
+                                    }
+                                    refresh++
+                                }
                             }
-                        }) { Text("Connect") }
-                    } else {
-                        SetChatName(savedName ?: profile?.displayName, busy) { name ->
-                            attempt { client.saveNameOnDevice(name); savedName = client.savedName; client.syncName(); refresh++ }
+                            Button(onClick = { attempt { shareVisitInvite(context, client.inviteLink()) } },
+                                enabled = client.registered && !busy) { Text("Share invite link") }
+                            OutlinedTextField(invite, { invite = it.take(512) }, label = { Text("Paste invite link or code") },
+                                modifier = Modifier.fillMaxWidth(), singleLine = true)
+                            val code = visitInviteCode(invite)
+                            if (code != null) Button(enabled = client.registered && !busy, onClick = {
+                                attempt {
+                                    val newFriend = client.redeem(code)
+                                    home = client.syncChats()
+                                    selected = newFriend.handle
+                                    screen = ""
+                                }
+                            }) { Text("Connect") }
                         }
-                        var floating by remember { mutableStateOf(client.overlayEnabled) }
-                        FloatingVisitsControls(floating) { client.overlayEnabled = it; floating = it }
-                        TextButton(onClick = { requestChatNotifications(context) }) { Text("Message notifications") }
-                        if (profile != null) ActionSettings(client, home?.peers.orEmpty(), busy, ::attempt)
-                        if (openAppSettings != null) TextButton(onClick = openAppSettings) { Text("All Settai settings") }
-                        if (friend != null) {
-                            var confirming by remember(friend.handle) { mutableStateOf(false) }
-                            TextButton(onClick = { confirming = true }, enabled = !busy) { Text("Disconnect ${friend.displayName}") }
-                            if (confirming) AlertDialog(onDismissRequest = { confirming = false }, title = { Text("Disconnect ${friend.displayName}?") },
-                                confirmButton = { TextButton(onClick = {
-                                    confirming = false
-                                    attempt { client.disconnect(friend.handle); home = client.syncChats(); selected = null; screen = "" }
-                                }) { Text("Disconnect") } },
-                                dismissButton = { TextButton(onClick = { confirming = false }) { Text("Cancel") } })
+                        else -> {
+                            SetChatName(savedName ?: profile?.displayName, busy) { name ->
+                                attempt { client.saveNameOnDevice(name); savedName = client.savedName; client.syncName(); refresh++ }
+                            }
+                            var floating by remember { mutableStateOf(client.overlayEnabled) }
+                            FloatingVisitsControls(floating) { client.overlayEnabled = it; floating = it }
+                            TextButton(onClick = { requestChatNotifications(context) }) { Text("Message notifications") }
+                            if (profile != null) {
+                                TextButton(onClick = { screen = "privacy" }) { Text("Username and who can find me") }
+                                TextButton(onClick = { screen = "blocked" }) { Text("Blocked accounts") }
+                                ActionSettings(client, home?.peers.orEmpty(), busy, ::attempt)
+                            }
+                            if (openAppSettings != null) TextButton(onClick = openAppSettings) { Text("All Settai settings") }
+                            if (friend != null) {
+                                var confirming by remember(friend.handle) { mutableStateOf(false) }
+                                TextButton(onClick = { confirming = true }, enabled = !busy) { Text("Disconnect ${friend.displayName}") }
+                                if (confirming) AlertDialog(onDismissRequest = { confirming = false }, title = { Text("Disconnect ${friend.displayName}?") },
+                                    confirmButton = { TextButton(onClick = {
+                                        confirming = false
+                                        attempt { client.disconnect(friend.handle); home = client.syncChats(); selected = null; screen = "" }
+                                    }) { Text("Disconnect") } },
+                                    dismissButton = { TextButton(onClick = { confirming = false }) { Text("Cancel") } })
+                            }
                         }
                     }
                 }
@@ -209,12 +281,34 @@ internal fun FriendChats(
                     if (home != null) Text("This friend is unavailable.") else Text("Loading chat…")
                 }
                 else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 6.dp)) {
+                    if (homeStage) {
+                        item("stage") {
+                            HomeStage(home?.profile, !busy) { status ->
+                                if (!client.registered) screen = "invite" else attempt {
+                                    client.setStatus(status)
+                                    home = home?.let { it.copy(profile = it.profile.copy(status = status)) }
+                                    home = client.syncChats()
+                                }
+                            }
+                        }
+                        item("friend-stage") {
+                            FriendsOnStage(home?.peers.orEmpty(), open = { selected = it.handle; notice = null }, safety = ::openSafety)
+                        }
+                        item("social-tabs") {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { socialPage("find") }) { Text("Find friends") }
+                                OutlinedButton(onClick = { socialPage("requests") }) { Text("Requests") }
+                            }
+                            HorizontalDivider(Modifier.padding(horizontal = 14.dp))
+                        }
+                    }
                     item("ai") {
                         val character = CharacterRegistry.current
-                        FriendMessageRow(VisitPeer(VisitProfile("ai", character.id, "${character.name} (AI)"), 0, 0, "Companion chat"), openAi)
+                        FriendMessageRow(VisitPeer(VisitProfile("ai", character.id, "${character.name} (AI)"), 0, 0, "Companion chat"), open = openAi)
                     }
                     items(home?.peers.orEmpty(), key = { it.profile.handle }) { peer ->
-                        FriendMessageRow(peer) { error = null; selected = peer.profile.handle }
+                        FriendMessageRow(peer, safety = ::openSafety) { error = null; notice = null; selected = peer.profile.handle }
                     }
                     if (home?.peers.isNullOrEmpty()) item {
                         Text(if (compact) "Invite friends from Chats in Settai." else "Invite a friend to start chatting.",

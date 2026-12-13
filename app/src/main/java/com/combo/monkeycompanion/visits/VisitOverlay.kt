@@ -36,6 +36,7 @@ internal class VisitOverlay(
     private val depart: () -> Boolean,
     private val returnHome: () -> Unit,
     private val openChat: (String?) -> Unit,
+    private val openSafety: (String) -> Unit,
     private val unreadChanged: (Int) -> Unit,
     private val popupOpen: () -> Boolean,
 ) {
@@ -86,6 +87,12 @@ internal class VisitOverlay(
             outgoing.clear()
             returnHome()
         }
+        val blocked = client.locallyBlocked()
+        if (blocked.isNotEmpty()) {
+            queue = queue.filterNot { it.message.sender in blocked }
+            val visitor = active?.firstOrNull()?.message?.sender
+            if (visitor != null && visitor in blocked) dropActiveVisit()
+        }
         val hasEnvelope = leftEnvelope && unread > 0
         val situation = screen.situation(checkForInterruption = active != null || queue.isNotEmpty() || hasEnvelope)
         val inbox = situation.inboxOpen || popupOpen()
@@ -121,6 +128,10 @@ internal class VisitOverlay(
                 refreshOutgoing()
                 if (lookForVisitors && active == null) checkInbox()
                 val home = client.syncChats()
+                val connected = home.peers.mapTo(hashSetOf()) { it.profile.handle }
+                queue = queue.filter { it.message.sender in connected }
+                val visitor = active?.firstOrNull()?.message?.sender
+                if (visitor != null && visitor !in connected) dropActiveVisit()
                 val total = home.peers.sumOf { it.unread }
                 if (total > unread && !lookForVisitors && active == null) leftEnvelope = true
                 unread = total
@@ -175,9 +186,9 @@ internal class VisitOverlay(
         visitPresentation(true, screen.situation(ignoreInbox = true)) == VisitPresentation.VISIT
 
     private fun showVisitor(delivery: List<FloatingVisit>) {
-        if (!canDraw()) return
-        showNothing()
         val first = delivery.first()
+        if (!canDraw() || first.message.sender in client.locallyBlocked()) return
+        showNothing()
         val message = if (delivery.size == 1) first.message else first.message.copy(
             text = delivery.joinToString("\n") { it.message.text }
         )
@@ -201,6 +212,14 @@ internal class VisitOverlay(
             contentDescription = "Dismiss visit"
             setOnClickListener { leaveVisit(delivery) }
         }, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.END))
+        frame.addView(TextView(context).apply {
+            text = "⋯"
+            textSize = 21f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(160, 92, 67))
+            contentDescription = "Friend options"
+            setOnClickListener { leaveVisit(delivery) { openSafety(message.sender) } }
+        }, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.START))
         if (attach(frame, width, height, VisitPresentation.VISIT, true)) {
             active = delivery
             actor = visitor
@@ -248,6 +267,13 @@ internal class VisitOverlay(
         nextPollAt = 0
         showNothing()
         after?.invoke()
+    }
+
+    private fun dropActiveVisit() {
+        active = null
+        actor = null
+        afterDeparture = null
+        showNothing()
     }
 
     private fun suspendVisit() {

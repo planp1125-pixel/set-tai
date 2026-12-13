@@ -24,6 +24,7 @@ import com.combo.monkeycompanion.ui.SettaiDesignTokens
 internal class FloatingChatPanel(
     context: Context,
     initialPeer: String?,
+    initialSafety: Boolean,
     private val close: () -> Unit,
     openAi: () -> Unit,
     canReplay: () -> Boolean,
@@ -33,6 +34,7 @@ internal class FloatingChatPanel(
     override val lifecycle get() = life
     override val savedStateRegistry get() = state.savedStateRegistry
     private var peer by mutableStateOf(initialPeer)
+    private var safety by mutableStateOf(initialSafety)
     private val content = ComposeView(context)
 
     init {
@@ -44,7 +46,7 @@ internal class FloatingChatPanel(
         content.setContent {
             MaterialTheme(colorScheme = SettaiDesignTokens.scheme(ThemeSkin.isDark(context))) {
                 FriendChats(openAi = openAi, modifier = Modifier.fillMaxSize(), compact = true, initialPeer = peer,
-                    close = close, canReplay = canReplay)
+                    close = close, canReplay = canReplay, initialSafety = safety)
             }
         }
         addView(content, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
@@ -60,7 +62,10 @@ internal class FloatingChatPanel(
         super.onDetachedFromWindow()
     }
 
-    fun select(handle: String?) { peer = handle }
+    fun select(handle: String?, showSafety: Boolean) {
+        peer = handle
+        safety = showSafety
+    }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode != KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event)

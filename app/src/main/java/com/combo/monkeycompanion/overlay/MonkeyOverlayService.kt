@@ -109,7 +109,8 @@ class MonkeyOverlayService : Service(), OverlayHost {
             isFullscreen = ::visitFullscreen,
             depart = { view?.startFriendTrip() == true },
             returnHome = { view?.finishFriendTrip() },
-            openChat = ::openFriendChats,
+            openChat = { openFriendChats(it) },
+            openSafety = { openFriendChats(it, safety = true) },
             unreadChanged = ::updateChatBadge,
             popupOpen = { floatingChats != null })
         // v10.38.25: every setting applies the moment you change it (no Save, no restart)
@@ -407,12 +408,12 @@ class MonkeyOverlayService : Service(), OverlayHost {
         chatShortcut?.contentDescription = if (unread == 0) "Chats" else "Chats, $unread unread"
     }
 
-    private fun openFriendChats(peer: String?) {
+    private fun openFriendChats(peer: String?, safety: Boolean = false) {
         if (!Settings.canDrawOverlays(this)) return
-        floatingChats?.let { it.select(peer); return }
+        floatingChats?.let { it.select(peer, safety); return }
         view?.endTyping()
         closeChat()
-        val panel = FloatingChatPanel(uiContext, peer, ::closeFriendChats, openAi = {
+        val panel = FloatingChatPanel(uiContext, peer, safety, ::closeFriendChats, openAi = {
             closeFriendChats()
             openChat()
         }, canReplay = { friendVisits?.canReplay() == true })

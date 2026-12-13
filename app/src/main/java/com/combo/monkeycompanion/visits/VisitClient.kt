@@ -36,13 +36,25 @@ import java.util.concurrent.TimeUnit
 
 internal data class VisitProfile(
     val handle: String, val character: String, val displayName: String = handle,
-    val appearance: String? = null, val wardrobe: String? = null
+    val appearance: String? = null, val wardrobe: String? = null,
+    val username: String? = null, val status: VisitStatus? = null,
 ) {
     fun renderCharacter() = renderVisitCharacter(character, appearance)
 }
 internal data class VisitPeer(
     val profile: VisitProfile, val unread: Int, val latest: Long, val preview: String? = null, val previewAt: Long = 0,
+    val streak: Int = 0,
 )
+internal data class VisitDiscovery(val username: String = "", val discoverable: Boolean = false, val hasCollege: Boolean = false)
+internal data class VisitRequest(val id: Long, val incoming: Boolean, val profile: VisitProfile)
+internal enum class VisitStatus(val wire: String, val label: String) {
+    IN_CLASS("in_class", "In class"), EXAM("exam", "Exam mode"), FREE("free", "Free"),
+    SLEEPING("sleeping", "Sleeping"), EATING("eating", "Eating");
+
+    companion object {
+        fun fromWire(value: String?) = entries.firstOrNull { it.wire == value }
+    }
+}
 internal data class VisitHome(val profile: VisitProfile, val peers: List<VisitPeer>)
 internal data class VisitMessage(
     val id: Long, val sender: String, val character: String, val text: String,
@@ -124,7 +136,7 @@ internal class VisitApi(
     suspend fun home(): VisitHome {
         val result = call("home")
         return VisitHome(result.getJSONObject("profile").profile(), result.getJSONArray("peers").objects().map {
-            VisitPeer(it.profile(), it.getInt("unread"), it.optLong("latest"), it.stringOrNull("preview"), it.optLong("preview_at"))
+            VisitPeer(it.profile(), it.getInt("unread"), it.optLong("latest"), it.stringOrNull("preview"), it.optLong("preview_at"), it.optInt("streak"))
         })
     }
 
@@ -139,13 +151,57 @@ internal class VisitApi(
         call("friends/$handle/remove", JSONObject())
     }
 
+    suspend fun discovery(draft: VisitDiscovery? = null, collegeCode: String? = null): VisitDiscovery {
+        val body = draft?.let {
+            JSONObject().put("username", it.username).put("discoverable", it.discoverable).put("college_code", collegeCode)
+        }
+        val result = call("discovery", body)
+        return VisitDiscovery(result.stringOrNull("username").orEmpty(), result.optBoolean("discoverable"), result.optBoolean("has_college"))
+    }
+
+    suspend fun findUser(username: String): VisitProfile? =
+        call("search", query = "username" to username).optJSONObject("profile")?.profile()
+
+    suspend fun college(): List<VisitProfile> = call("college").getJSONArray("peers").objects().map { it.profile() }
+
+    suspend fun requests(): List<VisitRequest> = call("requests").getJSONArray("requests").objects().map {
+        VisitRequest(it.getLong("id"), it.getBoolean("incoming"), it.getJSONObject("profile").profile())
+    }
+
+    suspend fun requestFriend(handle: String): String {
+        val result = call("requests", JSONObject().put("peer", handle))
+        return when {
+            result.optBoolean("connected") -> "Already friends"
+            result.optBoolean("incoming") -> "They sent you a request. Check Requests."
+            else -> "Request sent"
+        }
+    }
+
+    suspend fun respondFriend(id: Long, accept: Boolean) {
+        call("requests/respond", JSONObject().put("id", id).put("accept", accept))
+    }
+
+    suspend fun setStatus(status: VisitStatus) {
+        call("status", JSONObject().put("status", status.wire))
+    }
+
+    suspend fun blocks(): List<VisitProfile> = call("blocks").getJSONArray("peers").objects().map { it.profile() }
+
+    suspend fun block(handle: String, blocked: Boolean) {
+        call("friends/$handle/${if (blocked) "block" else "unblock"}", JSONObject())
+    }
+
+    suspend fun report(handle: String, reason: String) {
+        call("friends/$handle/report", JSONObject().put("reason", reason))
+    }
+
     suspend fun history(handle: String): VisitHistory {
         val result = call("messages/$handle")
         return VisitHistory(result.getJSONArray("messages").objects().map { it.message() }, result.optLong("firstUnread"))
     }
 
     suspend fun messagesAfter(after: Long): List<VisitMessage> =
-        call("sync", after = after).getJSONArray("messages").objects().map { it.message() }
+        call("sync", query = "after" to after.toString()).getJSONArray("messages").objects().map { it.message() }
 
     suspend fun actionSettings(settings: VisitActionSettings? = null): VisitActionSettings {
         val body = settings?.let { JSONObject().put("mode", it.mode).put("chosen", JSONArray(it.chosen)) }
@@ -179,10 +235,10 @@ internal class VisitApi(
         call("messages/$handle/read", JSONObject().put("id", id))
     }
 
-    private suspend fun call(route: String, body: JSONObject? = null, after: Long? = null): JSONObject =
+    private suspend fun call(route: String, body: JSONObject? = null, query: Pair<String, String>? = null): JSONObject =
         withContext(Dispatchers.IO) {
             val url = origin.newBuilder().addPathSegments("v1/$route").apply {
-                if (after != null) addQueryParameter("after", after.toString())
+                query?.let { addQueryParameter(it.first, it.second) }
             }.build()
             val builder = Request.Builder().url(url).header("Authorization", "Bearer ${token()}")
             if (body != null) builder.post(body.toString().toRequestBody(jsonType))
@@ -204,7 +260,7 @@ internal class VisitApi(
     private fun JSONObject.profile(): VisitProfile {
         val handle = getString("handle")
         return VisitProfile(handle, getString("character"), stringOrNull("display_name") ?: handle,
-            stringOrNull("appearance"), stringOrNull("wardrobe"))
+            stringOrNull("appearance"), stringOrNull("wardrobe"), stringOrNull("username"), VisitStatus.fromWire(stringOrNull("status")))
     }
     private fun JSONObject.stringOrNull(key: String) = if (isNull(key)) null else getString(key)
     private fun JSONArray.objects() = List(length()) { getJSONObject(it) }
@@ -334,6 +390,33 @@ internal class VisitClient(
     suspend fun inviteLink(): String = "$endpoint/invite#${api.invite()}"
     suspend fun redeem(code: String) = api.redeem(code)
     suspend fun disconnect(handle: String) = api.disconnect(handle)
+    suspend fun discovery(draft: VisitDiscovery? = null, collegeCode: String? = null) = api.discovery(draft, collegeCode)
+    suspend fun findUser(username: String) = api.findUser(username)
+    suspend fun college() = api.college()
+    suspend fun requests() = api.requests()
+    suspend fun requestFriend(handle: String) = api.requestFriend(handle)
+    suspend fun respondFriend(id: Long, accept: Boolean) = api.respondFriend(id, accept)
+    suspend fun report(handle: String, reason: String) = api.report(handle, reason)
+    suspend fun setStatus(status: VisitStatus) = api.setStatus(status)
+    suspend fun blocks() = chatSyncLock.withLock {
+        api.blocks().also { accounts ->
+            preferences.edit().putStringSet("blocks:$endpoint", accounts.map { it.handle }.toSet()).apply()
+        }
+    }
+
+    fun locallyBlocked(): Set<String> = preferences.getStringSet("blocks:$endpoint", emptySet()).orEmpty()
+
+    suspend fun block(handle: String, blocked: Boolean) = chatSyncLock.withLock {
+        api.block(handle, blocked)
+        val peers = locallyBlocked()
+        preferences.edit().putStringSet("blocks:$endpoint", if (blocked) peers + handle else peers - handle).apply()
+        if (blocked) {
+            withContext(Dispatchers.IO) { archive.hidePeer(handle) }
+            VisitNotifications.clear(app, handle)
+            chatsChanged.update { it + 1 }
+        }
+    }
+
     suspend fun history(handle: String) = api.history(handle)
     suspend fun send(handle: String, text: String, nonce: String, kind: VisitKind = VisitKind.TEXT): Long {
         val avatar = selectedAppearance()

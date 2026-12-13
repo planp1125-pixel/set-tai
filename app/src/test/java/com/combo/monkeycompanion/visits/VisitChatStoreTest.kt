@@ -13,6 +13,7 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class VisitChatStoreTest {
+    private val now = 20_000_000_000L
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val account = VisitProfile("mine", "monkey", "My name")
     private val asha = VisitProfile("asha", "billa", "Asha")
@@ -35,7 +36,7 @@ class VisitChatStoreTest {
         val path = File(context.cacheDir, "persistent-chats.db").path
         context.deleteDatabase(path)
         try {
-            VisitChatStore(context, path).use { archive ->
+            VisitChatStore(context, path) { now }.use { archive ->
                 seed(archive)
                 val first = message(1, "asha", "mine")
                 archive.savePage("mine", listOf(first, message(2, "asha", "mine"), message(3, "mine", "asha")))
@@ -44,7 +45,7 @@ class VisitChatStoreTest {
                 archive.savePage("mine", listOf(first))
                 assertEquals(1, archive.home()!!.peers.first().unread)
             }
-            VisitChatStore(context, path).use { archive ->
+            VisitChatStore(context, path) { now }.use { archive ->
                 archive.savePage("mine", emptyList())
                 assertEquals(listOf(1L, 2L, 3L), archive.thread("asha").map { it.id })
                 assertEquals(3L, archive.cursor())
@@ -60,11 +61,25 @@ class VisitChatStoreTest {
         }
     }
 
+    @Test
+    fun keepsOnlyTheNewestThousandPerFriendAndExpiresHistoryAfterNinetyDays() = usingArchive { archive ->
+        val expired = message(1, "asha", "mine").copy(sent = now - 91 * 86_400_000L)
+        val retained = message(2, "zoya", "mine").copy(sent = now - 90 * 86_400_000L)
+        val ashaMessages = (3L..1_007L).map { message(it, "asha", "mine") }
+        archive.savePage("mine", listOf(ashaMessages.first()))
+        archive.markRead("asha", ashaMessages.first().id)
+        archive.savePage("mine", listOf(expired, retained) + ashaMessages)
+        assertEquals((8L..1_007L).toList(), archive.thread("asha").map { it.id })
+        assertEquals(listOf(2L), archive.thread("zoya").map { it.id })
+        assertEquals(1_007L, archive.cursor())
+        assertEquals(listOf(3L to "asha"), archive.pendingReads())
+    }
+
     private fun usingArchive(block: (VisitChatStore) -> Unit) {
         val path = File(context.cacheDir, "test-chats.db").path
         context.deleteDatabase(path)
         try {
-            VisitChatStore(context, path).use { seed(it); block(it) }
+            VisitChatStore(context, path) { now }.use { seed(it); block(it) }
         } finally {
             context.deleteDatabase(path)
         }
@@ -74,5 +89,5 @@ class VisitChatStoreTest {
         listOf(VisitPeer(zoya, 0, 0), VisitPeer(asha, 0, 0))))
 
     private fun message(id: Long, from: String, to: String) =
-        VisitMessage(id, from, "monkey", "Message $id", sent = id * 1000, recipient = to)
+        VisitMessage(id, from, "monkey", "Message $id", sent = now - 2_000_000 + id * 1000, recipient = to)
 }
