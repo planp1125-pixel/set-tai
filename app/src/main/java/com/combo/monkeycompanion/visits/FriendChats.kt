@@ -17,7 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -52,7 +52,6 @@ internal fun FriendChats(
     initialPeer: String? = null,
     inviteCode: String? = null,
     close: (() -> Unit)? = null,
-    openAppSettings: (() -> Unit)? = null,
     active: Boolean = true,
     canReplay: (() -> Boolean)? = null,
     homeStage: Boolean = false,
@@ -73,6 +72,7 @@ internal fun FriendChats(
             else -> ""
         })
     }
+    var findReturn by remember { mutableStateOf("") }
     var safetyPeer by remember { mutableStateOf<VisitProfile?>(null) }
     var safetyReturn by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf<String?>(null) }
@@ -134,8 +134,7 @@ internal fun FriendChats(
         notice = null
         when {
             screen == "safety" -> { screen = safetyReturn; safetyPeer = null; safetyReturn = "" }
-            screen in setOf("find", "requests") -> screen = ""
-            screen in setOf("privacy", "blocked") -> screen = "settings"
+            screen == "find" -> screen = findReturn
             screen.isNotEmpty() -> screen = ""
             selected != null -> selected = null
             else -> close?.invoke()
@@ -153,26 +152,25 @@ internal fun FriendChats(
         shape = if (compact) RoundedCornerShape(22.dp) else RoundedCornerShape(0.dp),
         tonalElevation = if (compact) 6.dp else 0.dp) {
         Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 10.dp),
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 if (screen.isNotEmpty() || selected != null || close != null) {
-                    TextButton(onClick = ::back) { Text(if (screen.isEmpty() && selected == null && compact) "Close" else "‹ Back") }
+                    if (screen.isEmpty() && selected == null && compact) TextButton(onClick = ::back) { Text("Close") }
+                    else IconButton(onClick = ::back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 }
                 if (friend != null && screen.isEmpty()) ChatAvatar(friend, animated = true, modifier = Modifier.size(47.dp))
                 Text(when (screen) {
                     "invite" -> "Invite a friend"
-                    "settings" -> "Chat settings"
+                    "disconnect" -> "Disconnect friend"
                     "find" -> "Find friends"
                     "requests" -> "Requests"
-                    "privacy" -> "Discovery settings"
-                    "blocked" -> "Blocked accounts"
                     "safety" -> (safetyPeer ?: friend)?.displayName ?: "Friend options"
                     else -> friend?.displayName ?: "Chats"
                 }, Modifier.weight(1f).padding(horizontal = 6.dp), style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (selected == null && screen.isEmpty() && !compact) {
-                    TextButton(onClick = { screen = "invite" }) { Text("Invite a friend") }
-                    IconButton(onClick = { screen = "settings" }) { Icon(Icons.Default.Settings, "Settings") }
+                    TextButton(onClick = { socialPage("requests") }) { Text("Requests") }
+                    FilledTonalButton(onClick = { screen = "invite"; notice = null }) { Text("Invite") }
                 }
                 if (friend != null && screen.isEmpty()) {
                     PeerOptions(friend, ::openSafety)
@@ -185,15 +183,15 @@ internal fun FriendChats(
             when {
                 screen.isNotEmpty() -> Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
                     .padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    val profile = home?.profile
                     when (screen) {
                         "find" -> FindFriends(client, busy, ::attempt, request = { person ->
                             attempt { notice = client.requestFriend(person.handle) }
-                        }, safety = ::openSafety, privacy = { screen = "privacy" })
+                        }, safety = ::openSafety, privacy = {
+                            context.startActivity(Intent(context, com.combo.monkeycompanion.ui.SettingsActivity::class.java)
+                                .putExtra("settai_settings_section", "profile"))
+                        })
                         "requests" -> FriendRequests(client, busy, ::attempt,
                             changed = { home = client.syncChats(); notice = "Friend added" }, safety = ::openSafety)
-                        "privacy" -> DiscoverySettings(client, busy, ::attempt)
-                        "blocked" -> BlockedFriends(client, busy, ::attempt, ::openSafety)
                         "safety" -> {
                             val person = safetyPeer ?: friend
                             if (person == null) Text("Loading friend options…") else {
@@ -215,7 +213,7 @@ internal fun FriendChats(
                                         }
                                     })
                                 if (!compact && friend?.handle == person.handle) {
-                                    TextButton(enabled = !busy, onClick = { screen = "settings" }) { Text("Chat settings") }
+                                    TextButton(enabled = !busy, onClick = { screen = "disconnect" }) { Text("Disconnect friend") }
                                 }
                             }
                         }
@@ -238,6 +236,11 @@ internal fun FriendChats(
                                 enabled = client.registered && !busy) { Text("Share invite link") }
                             OutlinedTextField(invite, { invite = it.take(512) }, label = { Text("Paste invite link or code") },
                                 modifier = Modifier.fillMaxWidth(), singleLine = true)
+                            if (client.registered) TextButton(enabled = !busy, onClick = {
+                                findReturn = "invite"
+                                screen = "find"
+                                notice = null
+                            }) { Text("Find friends by username or college") }
                             val code = visitInviteCode(invite)
                             if (code != null) Button(enabled = client.registered && !busy, onClick = {
                                 attempt {
@@ -248,19 +251,7 @@ internal fun FriendChats(
                                 }
                             }) { Text("Connect") }
                         }
-                        else -> {
-                            SetChatName(savedName ?: profile?.displayName, busy) { name ->
-                                attempt { client.saveNameOnDevice(name); savedName = client.savedName; client.syncName(); refresh++ }
-                            }
-                            var floating by remember { mutableStateOf(client.overlayEnabled) }
-                            FloatingVisitsControls(floating) { client.overlayEnabled = it; floating = it }
-                            TextButton(onClick = { requestChatNotifications(context) }) { Text("Message notifications") }
-                            if (profile != null) {
-                                TextButton(onClick = { screen = "privacy" }) { Text("Username and who can find me") }
-                                TextButton(onClick = { screen = "blocked" }) { Text("Blocked accounts") }
-                                ActionSettings(client, home?.peers.orEmpty(), busy, ::attempt)
-                            }
-                            if (openAppSettings != null) TextButton(onClick = openAppSettings) { Text("All Settai settings") }
+                        "disconnect" -> {
                             if (friend != null) {
                                 var confirming by remember(friend.handle) { mutableStateOf(false) }
                                 TextButton(onClick = { confirming = true }, enabled = !busy) { Text("Disconnect ${friend.displayName}") }
@@ -294,14 +285,6 @@ internal fun FriendChats(
                         item("friend-stage") {
                             FriendsOnStage(home?.peers.orEmpty(), open = { selected = it.handle; notice = null }, safety = ::openSafety)
                         }
-                        item("social-tabs") {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = { socialPage("find") }) { Text("Find friends") }
-                                OutlinedButton(onClick = { socialPage("requests") }) { Text("Requests") }
-                            }
-                            HorizontalDivider(Modifier.padding(horizontal = 14.dp))
-                        }
                     }
                     item("ai") {
                         val character = CharacterRegistry.current
@@ -321,7 +304,7 @@ internal fun FriendChats(
 }
 
 @Composable
-private fun SetChatName(saved: String?, busy: Boolean, save: (String) -> Unit) {
+internal fun SetChatName(saved: String?, busy: Boolean, save: (String) -> Unit) {
     var draft by remember(saved) { mutableStateOf(saved.orEmpty()) }
     VisitNameField(draft, { draft = it }, !busy)
     if (draft.trim() != saved && validVisitName(draft)) {
@@ -330,7 +313,7 @@ private fun SetChatName(saved: String?, busy: Boolean, save: (String) -> Unit) {
 }
 
 @Composable
-private fun ActionSettings(client: VisitClient, peers: List<VisitPeer>, busy: Boolean, attempt: (suspend () -> Unit) -> Unit) {
+internal fun ActionSettings(client: VisitClient, peers: List<VisitPeer>, busy: Boolean, attempt: (suspend () -> Unit) -> Unit) {
     var saved by remember { mutableStateOf<VisitActionSettings?>(null) }
     var draft by remember { mutableStateOf<VisitActionSettings?>(null) }
     LaunchedEffect(client) {
@@ -419,15 +402,23 @@ private fun ChatThread(
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            VisitKind.quick.forEach { kind -> AssistChip(onClick = { sendKind(kind) }, label = { Text(kind.label) }, enabled = !busy) }
+        var actionsOpen by remember { mutableStateOf(false) }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                VisitKind.quick.forEach { kind ->
+                    AssistChip(onClick = { sendKind(kind) }, label = { Text(kind.label) }, enabled = !busy)
+                }
+            }
+            TextButton(onClick = { actionsOpen = !actionsOpen }) { Text(if (actionsOpen) "Close" else "Actions") }
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            VisitKind.actions.forEach { kind -> AssistChip(onClick = { sendKind(kind) }, label = { Text(kind.actionLabel) }, enabled = !busy) }
+        if (actionsOpen) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            VisitKind.actions.forEach { kind ->
+                AssistChip(onClick = { actionsOpen = false; sendKind(kind) },
+                    label = { Text(kind.actionLabel) }, enabled = !busy)
+            }
         }
-        Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(draft, { draft = it.take(500); nonce = UUID.randomUUID().toString() },
                 modifier = Modifier.weight(1f), placeholder = { Text("Message") }, maxLines = 3, enabled = !busy)
             TextButton(enabled = draft.isNotBlank() && !busy, onClick = {
@@ -445,7 +436,9 @@ internal fun ChatAvatar(profile: VisitProfile, modifier: Modifier, animated: Boo
         key(profile.character, profile.appearance, profile.wardrobe, animated) {
             AndroidView(factory = { context ->
                 val who = if (profile.handle == "ai") CharacterRegistry.current else profile.renderCharacter()
-                CharacterPreviewView(context, who, animated = animated, wardrobeOverride = Wear(who).apply { decode(profile.wardrobe) })
+                val wear = if (profile.handle == "ai") CharacterRegistry.wear(who)
+                    else Wear(who).apply { decode(profile.wardrobe) }
+                CharacterPreviewView(context, who, animated = animated, wardrobeOverride = wear)
             }, modifier = Modifier.fillMaxSize())
         }
     }
@@ -454,7 +447,7 @@ internal fun ChatAvatar(profile: VisitProfile, modifier: Modifier, animated: Boo
 internal fun chatTime(sent: Long): String =
     android.text.format.DateUtils.getRelativeTimeSpanString(sent, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS).toString()
 
-private fun requestChatNotifications(context: Context) {
+internal fun requestChatNotifications(context: Context) {
     if (Build.VERSION.SDK_INT >= 33 && context is Activity &&
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
         context.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 419)

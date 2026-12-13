@@ -100,6 +100,9 @@ object CustomCompanionStore {
         return save(ctx, newSpec)
     }
 
+    fun isSaved(ctx: Context, id: String): Boolean =
+        ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).contains("spec_$id")
+
     fun activeSpec(ctx: Context): CustomCompanionSpec {
         init(ctx)
         val p = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

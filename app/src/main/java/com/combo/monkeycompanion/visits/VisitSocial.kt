@@ -1,11 +1,9 @@
 package com.combo.monkeycompanion.visits
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
@@ -22,23 +20,26 @@ import com.combo.monkeycompanion.character.CharacterRegistry
 internal fun HomeStage(profile: VisitProfile?, enabled: Boolean, change: (VisitStatus) -> Unit) {
     val character = CharacterRegistry.current
     val thisCompanion = VisitProfile("ai", character.id, character.name)
-    Surface(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),
-        shape = RoundedCornerShape(26.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                ChatAvatar(thisCompanion, Modifier.size(90.dp), animated = true)
-                Column(Modifier.weight(1f)) {
-                    Text(character.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    val status = profile?.status?.label
-                    Text(status ?: if (profile == null) "Set a display name to share your status" else "Pick a status for friends",
-                        style = MaterialTheme.typography.bodyMedium)
+    var pickingStatus by remember { mutableStateOf(false) }
+    Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            ChatAvatar(thisCompanion, Modifier.size(62.dp), animated = true)
+            Text(character.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Box {
+                OutlinedButton(onClick = { pickingStatus = true }, enabled = enabled) {
+                    Text(profile?.status?.label ?: "Set status")
                 }
-            }
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (status in VisitStatus.entries) FilterChip(
-                    selected = profile?.status == status, onClick = { change(status) }, enabled = enabled,
-                    label = { Text(status.label) }
-                )
+                DropdownMenu(expanded = pickingStatus, onDismissRequest = { pickingStatus = false }) {
+                    VisitStatus.entries.forEach { status ->
+                        DropdownMenuItem(text = { Text(status.label) }, onClick = {
+                            pickingStatus = false
+                            change(status)
+                        })
+                    }
+                }
             }
         }
     }
@@ -47,16 +48,16 @@ internal fun HomeStage(profile: VisitProfile?, enabled: Boolean, change: (VisitS
 @Composable
 internal fun FriendsOnStage(peers: List<VisitPeer>, open: (VisitProfile) -> Unit, safety: (VisitProfile) -> Unit) {
     if (peers.isEmpty()) return
-    Text("Friends", Modifier.padding(start = 16.dp, top = 8.dp, bottom = 6.dp),
+    Text("Friends", Modifier.padding(start = 16.dp, top = 4.dp, bottom = 4.dp),
         style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-    LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(peers, key = { it.profile.handle }) { peer ->
             val profile = peer.profile
-            Surface(Modifier.width(132.dp), color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(20.dp)) {
+            Surface(Modifier.width(116.dp), color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(20.dp)) {
                 Box {
-                    Column(Modifier.fillMaxWidth().clickable { open(profile) }.padding(start = 8.dp, end = 8.dp, top = 12.dp, bottom = 11.dp),
+                    Column(Modifier.fillMaxWidth().clickable { open(profile) }.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        ChatAvatar(profile, Modifier.size(54.dp))
+                        ChatAvatar(profile, Modifier.size(42.dp))
                         Text(profile.displayName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(profile.status?.label ?: "No status", style = MaterialTheme.typography.bodySmall)
                         Text(if (peer.streak == 1) "1-day streak" else "${peer.streak}-day streak",

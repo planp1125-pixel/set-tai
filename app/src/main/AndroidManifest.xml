@@ -83,7 +83,6 @@
 
 
         <activity android:name=".ui.CareToolsActivity" android:exported="false" android:label="Care tools" />
-        <activity android:name=".ui.BrainActivity" android:exported="false" android:label="Give a brain" android:launchMode="singleTop" />
         <activity android:name=".ui.GoogleVoiceActivity" android:exported="false" android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity android:name=".ui.AttachActivity" android:exported="false" android:excludeFromRecents="true" android:noHistory="false"
@@ -98,7 +97,7 @@
         <activity
             android:name=".ui.SettingsActivity"
             android:exported="false"
-            android:label="Brain &amp; settings" />
+            android:label="Settings" />
 
         <service
             android:name=".overlay.MonkeyOverlayService"

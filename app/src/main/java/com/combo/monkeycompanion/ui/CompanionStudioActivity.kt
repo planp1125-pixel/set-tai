@@ -569,6 +569,15 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
 
     private fun dp(v: Int) = (v * d).toInt()
 
+    private val creating: Boolean get() = intent.getBooleanExtra(EXTRA_CREATE, false)
+
+    @Suppress("DEPRECATION")
+    override fun onRetainCustomNonConfigurationInstance(): Any? = if (creating) draft else null
+
+    private fun autosave(spec: CustomCompanionSpec) {
+        if (!creating) CustomCompanionStore.save(this, spec)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ChatHub.init(this)
@@ -580,9 +589,13 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
 
         // v10.38.22: "Open Creator Studio" on a character opens THAT character (custom ids), not always the first one.
         val asked = intent?.getStringExtra("character")
-        draft = asked?.let { CustomCompanionRegistry.specById(it) } ?: CustomCompanionStore.activeSpec(this)
-        originalSpec = draft
-        previewChar = CustomCompanionRegistry.register(draft)
+        @Suppress("DEPRECATION")
+        val retained = lastCustomNonConfigurationInstance as? CustomCompanionSpec
+        val startingSpec = if (creating) CustomCompanionSpec(id = "custom_${java.util.UUID.randomUUID().toString().replace("-", "").take(24)}", name = "Companion")
+            else CustomCompanionRegistry.specById(asked) ?: CustomCompanionStore.activeSpec(this)
+        draft = retained ?: startingSpec
+        originalSpec = startingSpec.copy(id = draft.id)
+        previewChar = if (creating) CustomCharacter(draft) else CustomCompanionRegistry.register(draft)
         rebuildUI()
     }
 
@@ -603,7 +616,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
         draft = spec
         draftRevision++
         previewChar.updateSpec(spec)
-        CustomCompanionStore.save(this, spec)
+        autosave(spec)
         stageView?.refreshSpec()
     }
 
@@ -625,7 +638,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
         draft = newDraft
         draftRevision++
         previewChar.updateSpec(draft)
-        CustomCompanionStore.save(this, draft)
+        autosave(draft)
         // v10.38.22: editing a character never makes it the main one by itself (only "Save & use" does).
         if (ChatHub.settings.characterId == draft.id) ChatHub.settings.applyCharacter()
         stageView?.refreshSpec()
@@ -633,7 +646,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
     }
 
     override fun onPause() {
-        CustomCompanionStore.save(this, draft)
+        autosave(draft)
         // v10.38.22: editing a character never makes it the main one by itself (only "Save & use" does).
         if (ChatHub.settings.characterId == draft.id) ChatHub.settings.applyCharacter()
         com.combo.monkeycompanion.overlay.MonkeyOverlayService.syncCrew(this)
@@ -660,7 +673,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
             }
             uiHandler.post {
                 photoProgress = null
-                CustomCompanionStore.save(this, res.spec)
+                autosave(res.spec)
                 lastUploadedPhoto = res.portraitBitmap
                 updateDraft(res.spec, rebuild = true)
                 stageView?.uploadedPhotoThumb = res.portraitBitmap
@@ -696,7 +709,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                     androidx.compose.material3.OutlinedTextField(value = name, onValueChange = { v ->
                         name = v
                         val t = v.trim()
-                        if (t.isNotBlank()) { draft = draft.copy(name = t); previewChar.updateSpec(draft); CustomCompanionStore.save(this@CompanionStudioActivity, draft) }
+                        if (t.isNotBlank()) { draft = draft.copy(name = t); previewChar.updateSpec(draft); autosave(draft) }
                     }, singleLine = true, label = { androidx.compose.material3.Text("Name") })
                     androidx.compose.material3.Text("We guessed ${draft.gender.label}, ${draft.ageGroup.shortLabel}. Change it if it's wrong:",
                         style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
@@ -781,7 +794,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                     val portraitBmp = stage.uploadedPhotoThumb ?: CustomCompanionStore.getOrDecodeBitmap(draft.id, draft.facePortraitBase64)
                     if (portraitBmp != null) {
                         val synced = PhotoCompanionAnalyzer.rescanFromAdjustedMesh(portraitBmp, previewChar.spec)
-                        CustomCompanionStore.save(this@CompanionStudioActivity, synced)
+                        autosave(synced)
                         updateDraft(synced)
                         stage.refreshSpec()
                         Toast.makeText(this@CompanionStudioActivity, "Copied face shape and colours", Toast.LENGTH_SHORT).show()
@@ -789,7 +802,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                 }) { androidx.compose.material3.Text("Copy from photo") }
                 androidx.compose.material3.OutlinedButton(onClick = {
                     val nextSpec = previewChar.spec.copy(faceMesh = com.combo.monkeycompanion.character.FaceLandmarkMesh())
-                    CustomCompanionStore.save(this@CompanionStudioActivity, nextSpec)
+                    autosave(nextSpec)
                     updateDraft(nextSpec)
                     stage.refreshSpec()
                 }) { androidx.compose.material3.Text("Reset face") }
@@ -808,8 +821,8 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                 uploadedPhotoThumb = lastUploadedPhoto
                 splitCompareMode = true; zoomLevel = 3.5f; showFaceMesh = true; moveMeshMode = true
                 selectedMeshFeature = stageView?.selectedMeshFeature ?: MeshFeatureTarget.WHOLE_MESH
-                onMeshAdjusted = { nextMesh -> pushUndo(); draft = draft.copy(faceMesh = nextMesh); CustomCompanionStore.save(this@CompanionStudioActivity, draft); stageView?.refreshSpec() }
-                onResampledSpec = { nextSpec -> draft = nextSpec; CustomCompanionStore.save(this@CompanionStudioActivity, draft); stageView?.refreshSpec() }
+                onMeshAdjusted = { nextMesh -> pushUndo(); draft = draft.copy(faceMesh = nextMesh); autosave(draft); stageView?.refreshSpec() }
+                onResampledSpec = { nextSpec -> draft = nextSpec; autosave(draft); stageView?.refreshSpec() }
             }
         }
         val atOpen = androidx.compose.runtime.remember { draft }
@@ -873,11 +886,11 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
             it.onMeshAdjusted = { nextMesh ->
                 pushUndo()
                 draft = draft.copy(faceMesh = nextMesh)
-                CustomCompanionStore.save(this@CompanionStudioActivity, draft)
+                autosave(draft)
             }
             it.onResampledSpec = { nextSpec ->
                 draft = nextSpec
-                CustomCompanionStore.save(this@CompanionStudioActivity, draft)
+                autosave(draft)
             }
         }
         stageView = st
@@ -942,9 +955,9 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                                 androidx.compose.material3.DropdownMenuItem(text = { androidx.compose.material3.Text("Discard all changes") }, onClick = { menuOpen = false; discardAsk = true })
                                 androidx.compose.material3.DropdownMenuItem(text = { androidx.compose.material3.Text("Export character") }, onClick = { menuOpen = false; exportCharacter() })
                                 androidx.compose.material3.DropdownMenuItem(text = { androidx.compose.material3.Text("Import character") }, onClick = { menuOpen = false; promptImportCharacter() })
-                                androidx.compose.material3.DropdownMenuItem(text = { androidx.compose.material3.Text("Open diary") }, onClick = {
+                                if (!creating) androidx.compose.material3.DropdownMenuItem(text = { androidx.compose.material3.Text("Open diary") }, onClick = {
                                     menuOpen = false
-                                    CustomCompanionStore.save(this@CompanionStudioActivity, draft)
+                                    autosave(draft)
                                     startActivity(Intent(this@CompanionStudioActivity, DiaryActivity::class.java).putExtra("character", draft.id))
                                 })
                             }
@@ -958,7 +971,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                         androidx.compose.ui.Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
                         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)
                     ) {
-                        androidx.compose.material3.OutlinedButton(onClick = { saveAndUse(asNew = true) },
+                        if (!creating) androidx.compose.material3.OutlinedButton(onClick = { saveAndUse(asNew = true) },
                             modifier = androidx.compose.ui.Modifier.weight(1f).heightIn(min = 48.dp)) { androidx.compose.material3.Text("Save as new") }
                         androidx.compose.material3.Button(onClick = { saveAndUse(asNew = false) },
                             modifier = androidx.compose.ui.Modifier.weight(1.4f).heightIn(min = 48.dp)) { androidx.compose.material3.Text("Save & use") }
@@ -1086,7 +1099,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                     if (t.isNotBlank() && t != draft.name) {
                         draft = draft.copy(name = t)
                         previewChar.updateSpec(draft)
-                        CustomCompanionStore.save(this@CompanionStudioActivity, draft)
+                        autosave(draft)
                         stageView?.invalidate()
                     }
                 },
@@ -1200,20 +1213,14 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                 onEnergy = { updateDraft(draft.copy(energy = it)) },
                 onBoldness = { updateDraft(draft.copy(boldness = it)) },
                 onDiary = {
-                    CustomCompanionStore.save(this@CompanionStudioActivity, draft)
+                    autosave(draft)
                     startActivity(Intent(this@CompanionStudioActivity, DiaryActivity::class.java).putExtra("character", draft.id))
                 })
         }
         StudioBrainControls(
             enabled = ChatHub.isBrainEnabled(),
             status = ChatHub.giveBrainStatusLine(),
-            onConfigure = {
-                GiveBrainDialog.show(
-                    act = this@CompanionStudioActivity,
-                    onChanged = { rebuildUI() },
-                    onRunAiPhotoModel = { runAiBrainPhotoModeling() }
-                )
-            },
+            onConfigure = ::openBrainSettings,
             onToggle = {
                 ChatHub.setBrainEnabled(!ChatHub.isBrainEnabled())
                 rebuildUI()
@@ -1222,10 +1229,19 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
         )
     }
 
+    override fun onResume() {
+        super.onResume()
+        draftRevision++
+    }
+
+    private fun openBrainSettings() {
+        startActivity(Intent(this, SettingsActivity::class.java).putExtra("settai_settings_section", "brain"))
+    }
+
     private fun runAiBrainPhotoModeling() {
         if (!ChatHub.isBrainEnabled()) {
-            Toast.makeText(this, "🔒 AI Brain is OFF! Tap '🧠 Give Brain' first to enable AI modeling.", Toast.LENGTH_LONG).show()
-            GiveBrainDialog.show(this, onChanged = { rebuildUI() }, onRunAiPhotoModel = { runAiBrainPhotoModeling() })
+            Toast.makeText(this, "Choose an AI provider before modeling your companion.", Toast.LENGTH_LONG).show()
+            openBrainSettings()
             return
         }
         val portraitBmp = stageView?.uploadedPhotoThumb ?: lastUploadedPhoto ?: CustomCompanionStore.getOrDecodeBitmap(draft.id, draft.facePortraitBase64)
@@ -1262,7 +1278,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
     }
 
     private fun exportCharacter() {
-        CustomCompanionStore.save(this, draft)
+        autosave(draft)
         val json = CustomCompanionStore.exportToJson(draft)
         val dir = File(filesDir, "companions").apply { mkdirs() }
         val file = File(dir, "${draft.name.lowercase().replace(Regex("[^a-z0-9]+"), "_")}.settai.json")
@@ -1337,6 +1353,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
     }
 
     companion object {
+        const val EXTRA_CREATE = "settai_studio_create"
         private const val REQ_PICK_PHOTO = 901
         private const val REQ_IMPORT_SETTAI = 902
 

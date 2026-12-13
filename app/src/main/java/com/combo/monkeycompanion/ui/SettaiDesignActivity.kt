@@ -3,28 +3,20 @@ package com.combo.monkeycompanion.ui
 import com.combo.monkeycompanion.visits.FriendChats
 import com.combo.monkeycompanion.visits.VisitClient
 import androidx.compose.runtime.saveable.rememberSaveable
-import android.Manifest
-import android.content.pm.PackageManager
-import android.net.Uri
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
-import android.os.Build
-import android.app.AlertDialog
-import android.app.TimePickerDialog
-import com.combo.monkeycompanion.brain.CareTools
-import com.combo.monkeycompanion.agent.ToolStore
 import com.combo.monkeycompanion.overlay.CompanionSize
 import com.combo.monkeycompanion.wallpaper.SettaiWallpaperService
-import com.combo.monkeycompanion.wallpaper.SpotsEditorActivity
-import com.combo.monkeycompanion.wallpaper.WallpaperPrefs
 import android.widget.Toast
 import android.os.Handler
 import android.os.Looper
 import com.combo.monkeycompanion.fun5.PairActivity
 import com.combo.monkeycompanion.smash.SmashActivity
 import android.provider.Settings
+import com.combo.monkeycompanion.character.Character
 import com.combo.monkeycompanion.character.CharacterRegistry
+import com.combo.monkeycompanion.character.CustomCompanionStore
 import com.combo.monkeycompanion.ai.ChatHub
 import com.combo.monkeycompanion.mind.MindHub
 import com.combo.monkeycompanion.world.Population
@@ -34,11 +26,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Face
-import androidx.compose.material.icons.filled.AddCircle
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
@@ -46,8 +41,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -55,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -64,11 +60,13 @@ import androidx.compose.ui.unit.sp
  */
 class SettaiDesignActivity : ComponentActivity() {
     companion object {
+        const val ACTION_CHARACTER_SIZE = "com.combo.monkeycompanion.CHARACTER_SIZE"
+
         /** Home-screen "Bring back" shortcut (moved here from the removed old main screen in v10.38.23). */
         const val ACTION_BRING_BACK = "com.combo.monkeycompanion.BRING_BACK"
-
     }
     private var firstPage = 0
+    private var openMainDetails by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -77,12 +75,16 @@ class SettaiDesignActivity : ComponentActivity() {
             if (!navigation.contains("compose_welcome_dismissed") && VisitClient(this).savedName == null) firstPage = 1
             navigation.edit().putBoolean("first_chat_launch_done", true).apply()
         }
+        openMainDetails = intent?.action == ACTION_CHARACTER_SIZE
+        if (openMainDetails) firstPage = 1
         setContent { DesignApp() }
         bringBack(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        openMainDetails = intent.action == ACTION_CHARACTER_SIZE
+        setIntent(intent)
         bringBack(intent)
     }
 
@@ -97,70 +99,12 @@ class SettaiDesignActivity : ComponentActivity() {
     private fun open(type: Class<out Activity>) = startActivity(Intent(this, type))
     private fun settings(section: String) = startActivity(Intent(this, SettingsActivity::class.java).putExtra("settai_settings_section", section))
     private fun characterDiary(id: String) = startActivity(Intent(this, DiaryActivity::class.java).putExtra("character", id))
-    private fun wardrobe() = startActivity(Intent(this, WardrobeActivity::class.java).putExtra("character", CharacterRegistry.current.id))
     private fun setSize(character: String, size: Float) {
         if (CompanionSize.get(this, character) == size) return
         CompanionSize.set(this, character, size)
         if (MonkeyOverlayService.running) {
             MonkeyOverlayService.stop(this)
             Handler(mainLooper).postDelayed({ MonkeyOverlayService.start(this) }, 600L)
-        }
-    }
-    private fun wallpaper() {
-        if (MonkeyOverlayService.running) MonkeyOverlayService.stop(this)
-        runCatching { startActivity(SettaiWallpaperService.chooserIntent(this)) }
-            .onFailure { runCatching { startActivity(Intent(android.app.WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER)) } }
-    }
-    private var bgPickerOpen by mutableStateOf(false)
-    private fun wallpaperBackground() { bgPickerOpen = true }
-
-    @Composable
-    private fun WallpaperBackgroundDialog() {
-        val colors = intArrayOf(0xFF2E5E4E.toInt(), 0xFF1E2A44.toInt(), 0xFFE9D8B4.toInt(), 0xFF3A2A4A.toInt())
-        val names = listOf("Soft jungle", "Deep green", "Night blue", "Warm sand", "Dusk purple", "My own image…")
-        androidx.compose.material3.AlertDialog(onDismissRequest = { bgPickerOpen = false },
-            title = { Text("Wallpaper background") },
-            text = {
-                Column {
-                    names.forEachIndexed { index, n ->
-                        TextButton(onClick = {
-                            bgPickerOpen = false
-                            when (index) {
-                                0 -> WallpaperPrefs.setBackground(this@SettaiDesignActivity, WallpaperPrefs.BG_JUNGLE)
-                                in 1..4 -> WallpaperPrefs.setBackground(this@SettaiDesignActivity, WallpaperPrefs.BG_COLOR, color = colors[index - 1])
-                                else -> {
-                                    @Suppress("DEPRECATION")
-                                    startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), 52)
-                                }
-                            }
-                        }, modifier = Modifier.fillMaxWidth()) { Text(n, modifier = Modifier.fillMaxWidth()) }
-                    }
-                }
-            },
-            confirmButton = {}, dismissButton = { TextButton(onClick = { bgPickerOpen = false }) { Text("Cancel") } })
-    }
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
-        val uri = data?.data ?: return
-        if (requestCode == 52 && resultCode == RESULT_OK) {
-            runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            WallpaperPrefs.setBackground(this, WallpaperPrefs.BG_IMAGE, image = uri.toString())
-        }
-    }
-    private fun editTool(tool: CareTools.Tool, refresh: () -> Unit) {
-        val st = ToolStore.get(this, tool)
-        when (tool.kind) {
-            CareTools.Kind.INTERVAL -> {
-                val opts = listOf(30, 60, 90, 120)
-                AlertDialog.Builder(this).setTitle(tool.label).setItems(opts.map { "Every $it min" }.toTypedArray()) { _, i ->
-                    ToolStore.put(this, tool, st.copy(value = opts[i], lastFiredMs = System.currentTimeMillis())); refresh()
-                }.show()
-            }
-            CareTools.Kind.DAILY -> TimePickerDialog(this, { _, h, m ->
-                ToolStore.put(this, tool, st.copy(value = h * 60 + m)); refresh()
-            }, st.value / 60, st.value % 60, false).show()
-            else -> Toast.makeText(this, CareTools.describe(tool, st), Toast.LENGTH_SHORT).show()
         }
     }
     private fun syncActiveCrew() { if (MonkeyOverlayService.running) MonkeyOverlayService.syncCrew(this) }
@@ -207,25 +151,39 @@ class SettaiDesignActivity : ComponentActivity() {
     @Composable
     private fun DesignApp() {
         var page by rememberSaveable { mutableIntStateOf(firstPage) }
+        val sizeShortcut = intent?.action == ACTION_CHARACTER_SIZE
         var selectedCharacter by remember { mutableStateOf(CharacterRegistry.current.id) }
         var crewMode by remember { mutableStateOf(Population.Mode.of(MindHub.neighbourMode)) }
         var partnerPicker by remember { mutableIntStateOf(0) }
         var partnerOne by remember { mutableStateOf(MindHub.customPartner1Id) }
         var partnerTwo by remember { mutableStateOf(MindHub.customPartner2Id) }
         var theme by remember { mutableStateOf(ThemeSkin.mode(this)) }
-        var search by remember { mutableStateOf("") }
-        var exploreCategory by remember { mutableStateOf("All") }
-        var settingsPanel by remember { mutableStateOf("main") }
-        var characterDetails by remember { mutableStateOf<String?>(null) }
-        var characterTab by remember { mutableIntStateOf(0) }
-        var lastPage by remember { mutableIntStateOf(0) }
-        BackHandler(enabled = characterDetails != null || settingsPanel != "main" || partnerPicker != 0 || page != 0) {
+        var characterDetails by rememberSaveable {
+            mutableStateOf(CharacterRegistry.current.id.takeIf { openMainDetails })
+        }
+        var detailPanel by rememberSaveable { mutableStateOf<String?>(null) }
+        var managingCrew by rememberSaveable { mutableStateOf(false) }
+        var funExpanded by rememberSaveable { mutableStateOf(false) }
+        var galleryRevision by remember { mutableIntStateOf(0) }
+        val (mine, builtIn) = remember(galleryRevision) {
+            CharacterRegistry.allWithCustom.filter { it.id != "chittu" }
+                .partition { CustomCompanionStore.isSaved(this@SettaiDesignActivity, it.id) }
+        }
+        LaunchedEffect(openMainDetails) {
+            if (openMainDetails) {
+                page = 1
+                detailPanel = null
+                characterDetails = CharacterRegistry.current.id
+                openMainDetails = false
+            }
+        }
+        BackHandler(enabled = characterDetails != null || partnerPicker != 0 || managingCrew || page != 0) {
             when {
-                characterDetails != null -> characterDetails = null
+                detailPanel != null -> detailPanel = null
+                characterDetails != null -> if (sizeShortcut) finish() else characterDetails = null
                 partnerPicker != 0 -> partnerPicker = 0
-                page == 4 && settingsPanel in listOf("appearance", "wallpaper") -> settingsPanel = "display"
-                page == 4 && settingsPanel != "main" -> settingsPanel = "main"
-                else -> { page = if (page == lastPage) 0 else lastPage; lastPage = 0; settingsPanel = "main" }
+                managingCrew -> managingCrew = false
+                else -> page = 0
             }
         }
         var overlayRunning by remember { mutableStateOf(MonkeyOverlayService.running) }
@@ -236,6 +194,8 @@ class SettaiDesignActivity : ComponentActivity() {
         DisposableEffect(lifecycleOwner) {
             val observer = LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_RESUME) {
+                    galleryRevision++
+                    theme = ThemeSkin.mode(this@SettaiDesignActivity)
                     overlayRunning = MonkeyOverlayService.running
                     if (overlayRunning) { launchPending = false; launchMessage = "Companion is active" }
                     overlayAllowed = Settings.canDrawOverlays(this@SettaiDesignActivity)
@@ -253,11 +213,6 @@ class SettaiDesignActivity : ComponentActivity() {
             ThemeSkin.LIGHT -> false
             else -> ThemeSkin.isDark(this)
         }
-        val bg = if (dark) Color(0xFF171719) else Color(0xFFF1F1F1)
-        val surface = if (dark) Color(0xFF27272A) else Color.White
-        val ink = if (dark) Color(0xFFF3F3F3) else Color(0xFF282828)
-        val muted = if (dark) Color(0xFFB0B0B0) else Color(0xFF777777)
-        val primary = if (dark) Color(0xFFE05A64) else Color(0xFFB73540)
         LaunchedEffect(launchPending) {
             if (launchPending) {
                 kotlinx.coroutines.delay(1800)
@@ -266,43 +221,79 @@ class SettaiDesignActivity : ComponentActivity() {
                 launchMessage = if (overlayRunning) "Companion started" else "Could not confirm startup. Check permissions."
             }
         }
-        MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = primary, onPrimary = Color(0xFF171719), background = bg, surface = surface, onSurface = ink) else lightColorScheme(primary = primary, onPrimary = Color.White, background = bg, surface = surface, onSurface = ink)) {
-            if (bgPickerOpen) WallpaperBackgroundDialog()
-            Scaffold(containerColor = bg, bottomBar = {
-                NavigationBar(containerColor = surface) {
+        MaterialTheme(colorScheme = SettaiDesignTokens.scheme(dark)) {
+            val surface = MaterialTheme.colorScheme.surfaceContainerLow
+            val ink = MaterialTheme.colorScheme.onSurface
+            val muted = MaterialTheme.colorScheme.onSurfaceVariant
+            Scaffold(bottomBar = {
+                if (characterDetails == null) NavigationBar {
                     listOf(
-                        "Chats" to Icons.Filled.Home,
-                        "Characters" to Icons.Filled.Face,
-                        "Create" to Icons.Filled.AddCircle,
-                        "Explore" to Icons.Filled.Search,
-                        "Settings" to Icons.Filled.Settings,
-                    ).forEachIndexed { index, (label, icon) ->
-                        NavigationBarItem(selected = page == index, onClick = { lastPage = page; page = index; partnerPicker = 0; settingsPanel = "main"; characterDetails = null },
-                            icon = { Icon(icon, contentDescription = null) },
-                            label = { Text(label) })
+                        0 to ("Chats" to Icons.Filled.Email),
+                        1 to ("Characters" to Icons.Filled.Face),
+                        4 to ("Me" to Icons.Filled.Person),
+                    ).forEach { (destination, tab) ->
+                        val (label, icon) = tab
+                        NavigationBarItem(selected = page == destination, onClick = {
+                            if (page != destination) {
+                                page = destination
+                                partnerPicker = 0
+                                managingCrew = false
+                                characterDetails = null
+                                detailPanel = null
+                            }
+                        }, icon = { Icon(icon, contentDescription = null) }, label = { Text(label) })
                     }
                 }
             }) { padding ->
                 if (page == 0) {
-                    FriendChats(openAi = { open(ChatActivity::class.java) }, modifier = Modifier.fillMaxSize().padding(padding).imePadding(),
-                        openAppSettings = { lastPage = 0; page = 4 }, homeStage = true)
+                    FriendChats(openAi = { open(ChatActivity::class.java) },
+                        modifier = Modifier.fillMaxSize().padding(padding).imePadding(), homeStage = true)
                 } else LazyColumn(modifier = Modifier.fillMaxSize().padding(padding),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 22.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    item {
-                        Text(when(page) { 1 -> "Characters"; 2 -> "Create something"; 3 -> "Explore Set-Tai"; else -> "Settings" },
-                            fontSize = 29.sp, fontWeight = FontWeight.Bold, color = ink)
-                        if (page != 0) {
-                            Spacer(Modifier.height(4.dp))
-                            Text(when(page) { 1 -> "Find your perfect companion"; 2 -> "Stories, looks and characters"; 3 -> "Everything, easy to find"; else -> "Make Set-Tai yours" },
-                                color = muted, fontSize = 14.sp)
-                        }
-                    }
-                    when (page) {
-                        1 -> {
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (page == 1) {
+                        if (characterDetails == null && !managingCrew) {
+                            item { Text("Characters", style = MaterialTheme.typography.headlineMedium) }
                             item {
-                                Text("Choose who lives on your screen. Your memories and settings stay with you.", color = muted, fontSize = 14.sp)
+                                Card(onClick = {
+                                    startActivity(Intent(this@SettaiDesignActivity, CompanionStudioActivity::class.java)
+                                        .putExtra(CompanionStudioActivity.EXTRA_CREATE, true))
+                                }, modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        Icon(Icons.Filled.Add, contentDescription = null)
+                                        Text("Create your own", style = MaterialTheme.typography.titleMedium)
+                                    }
+                                }
                             }
+                            if (mine.isNotEmpty()) {
+                                item { Heading("My characters", ink) }
+                                characterGrid(mine, selectedCharacter, mine = true) { characterDetails = it }
+                            }
+                            item { Heading("All characters", ink) }
+                            characterGrid(builtIn, selectedCharacter, mine = false) { characterDetails = it }
+                            item { DestinationRow("Manage companions") { managingCrew = true } }
+                            item {
+                                DestinationRow("Fun", "Games and shows", expanded = funExpanded) {
+                                    funExpanded = !funExpanded
+                                }
+                            }
+                            if (funExpanded) item {
+                                Column {
+                                    DestinationRow("Mini-games") { v5("games") }
+                                    DestinationRow("Slingshot game") { slingGame() }
+                                    if (com.combo.monkeycompanion.brain.Distribution.screenCapture)
+                                        DestinationRow("Screen Smash") { screenSmash() }
+                                    DestinationRow("Shows") { open(ShowsActivity::class.java) }
+                                    DestinationRow("Start a skit") { v5("skit") }
+                                    DestinationRow("Record a 5-second clip") { v5("clip") }
+                                    DestinationRow("Two Phones", "Connect over Wi-Fi") { open(PairActivity::class.java) }
+                                }
+                            }
+                        }
+                        if (managingCrew) {
+                            item { TextButton(onClick = { managingCrew = false; partnerPicker = 0 }) { Text("Back to Characters") } }
                             item {
                                 Panel(surface) {
                                     Heading("Companions on screen", ink)
@@ -366,388 +357,152 @@ class SettaiDesignActivity : ComponentActivity() {
                                     }
                                 }
                             }
-                            if (characterDetails != null) {
-                                item {
-                                    val selected = CharacterRegistry.allWithCustom.firstOrNull { it.id == characterDetails }
-                                    if (selected != null) {
-                                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                            TextButton(onClick = { characterDetails = null }) { Text("‹ All characters") }
-                                            Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                                                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                    AndroidView(factory = { ctx -> CharacterPreviewView(ctx, selected) },
-                                                        modifier = Modifier.size(100.dp, 124.dp))
-                                                    Spacer(Modifier.width(16.dp))
-                                                    Column {
-                                                        Text(selected.name, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                                                        Text(selected.tagline, fontSize = 12.sp)
-                                                        if (selected.id == selectedCharacter) Text(if (overlayRunning) "Main character · on screen" else "Main character", color = MaterialTheme.colorScheme.primary)
-                                                    }
-                                                }
+                        }
+                        if (characterDetails != null) {
+                            item {
+                                val selected = CharacterRegistry.allWithCustom.firstOrNull { it.id == characterDetails }
+                                if (selected != null) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        val backLabel = when {
+                                            detailPanel != null -> selected.name
+                                            sizeShortcut -> "Settings"
+                                            else -> "Characters"
+                                        }
+                                        IconButton(onClick = {
+                                            when {
+                                                detailPanel != null -> detailPanel = null
+                                                sizeShortcut -> finish()
+                                                else -> characterDetails = null
                                             }
-                                            val tabs = listOf("Main", "Behaviour", "Brain & AI", "Diary", "Appearance", "Skills")
-                                            ScrollableTabRow(selectedTabIndex = characterTab, edgePadding = 0.dp) {
-                                                tabs.forEachIndexed { index, title ->
-                                                    Tab(selected = characterTab == index, onClick = { characterTab = index },
-                                                        text = { Text(title) })
-                                                }
+                                        }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to $backLabel") }
+                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                            key(selected.id) {
+                                                AndroidView(factory = { ctx -> CharacterPreviewView(ctx, selected) },
+                                                    modifier = Modifier.size(88.dp, 96.dp))
                                             }
-                                            when (characterTab) {
-                                                0 -> {
-                                                    val isMain = selectedCharacter == selected.id
-                                                    var size by remember(selected.id) {
-                                                        mutableFloatStateOf(CompanionSize.get(this@SettaiDesignActivity, selected.id))
-                                                    }
-                                                    Button(onClick = {
-                                                        ChatHub.settings.characterId = selected.id
-                                                        ChatHub.settings.applyCharacter()
-                                                        selectedCharacter = selected.id
-                                                        syncActiveCrew()
-                                                    }, enabled = !isMain, modifier = Modifier.fillMaxWidth()) {
-                                                        Text(if (isMain) "✓ Main character" else "Make my main character")
-                                                    }
-                                                    Text("Companion size", color = muted)
-                                                    Slider(value = size, onValueChange = { size = it },
-                                                        onValueChangeFinished = { setSize(selected.id, size) }, valueRange = 0.8f..1.6f)
-                                                    Button(onClick = {
-                                                        if (!overlayRunning && overlayAllowed) {
-                                                            launchPending = true
-                                                            launchMessage = ""
-                                                        }
-                                                        summon()
-                                                        if (overlayRunning) { overlayRunning = false; launchMessage = "" }
-                                                    }, enabled = isMain && !launchPending, modifier = Modifier.fillMaxWidth()) {
-                                                        Text(if (overlayRunning) "Stop companion" else if (launchPending) "Starting…" else "Start companion")
-                                                    }
-                                                    if (isMain && !overlayAllowed) Text("Android will ask you to allow the companion over other apps.", color = muted)
-                                                    if (launchMessage.isNotBlank()) Text(launchMessage, color = muted, fontSize = 13.sp)
-                                                    OutlinedButton(onClick = { open(CareToolsActivity::class.java) }, modifier = Modifier.fillMaxWidth()) {
-                                                        Text("Care tools")
-                                                    }
-                                                }
-                                                1 -> {
-                                                    Text("Behaviour & personality", fontWeight = FontWeight.Bold, fontSize = 19.sp)
-                                                    CharacterBehaviourPanel(characterId = selected.id)
-                                                    OutlinedButton(onClick = { characterTab = 3 }, modifier = Modifier.fillMaxWidth()) { Text("View character memories") }
-                                                }
-                                                2 -> {
-                                                    Text("Brain & AI", fontWeight = FontWeight.Bold, fontSize = 19.sp)
-                                                    Text("AI provider, model and connection settings are currently shared across companions. Character-specific brain profiles are not yet implemented.", color = muted)
-                                                    Button(onClick = { settings("brain") }, modifier = Modifier.fillMaxWidth()) { Text("Open shared Brain & AI settings") }
-                                                }
-                                                3 -> {
-                                                    Text("Diary & memories", fontWeight = FontWeight.Bold, fontSize = 19.sp)
-                                                    CharacterMemoryPanel(characterId = selected.id)
-                                                    CharacterDiaryTimeline(characterId = selected.id)
-                                                    OutlinedButton(onClick = { characterDiary(selected.id) }, modifier = Modifier.fillMaxWidth()) { Text("Add memory / rule in full diary") }
-                                                }
-                                                4 -> {
-                                                    Text("Appearance", fontWeight = FontWeight.Bold, fontSize = 19.sp)
-                                                    Text("Choose how this companion looks. Wardrobe options depend on the character.", color = muted)
-                                                    Button(onClick = { startActivity(Intent(this@SettaiDesignActivity, WardrobeActivity::class.java).putExtra("character", selected.id)) }, modifier = Modifier.fillMaxWidth()) { Text("Open wardrobe") }
-                                                    if (selected.id.startsWith("custom_")) OutlinedButton(onClick = {
-                                                        startActivity(Intent(this@SettaiDesignActivity, CompanionStudioActivity::class.java).putExtra("character", selected.id))
-                                                    }, modifier = Modifier.fillMaxWidth()) { Text("Edit ${selected.name} in Creator Studio") }
-                                                    else Text("${selected.name} is a built-in character: change its look with the wardrobe. Creator Studio is for characters you make yourself.", color = muted, fontSize = 12.sp)
-                                                }
-                                                5 -> {
-                                                    Text("Skills & powers", fontWeight = FontWeight.Bold, fontSize = 19.sp)
-                                                    Text("Manage abilities and permissions. Some power settings currently apply to the whole app.", color = muted)
-                                                    Button(onClick = { open(SkillsActivity::class.java) }, modifier = Modifier.fillMaxWidth()) { Text("Open skills") }
-                                                    OutlinedButton(onClick = { settings("superpowers") }, modifier = Modifier.fillMaxWidth()) { Text("Shared power settings") }
-                                                }
+                                            Column(Modifier.weight(1f)) {
+                                                Text(selected.name, style = MaterialTheme.typography.headlineMedium)
+                                                Text(if (selected.id == selectedCharacter) "Main character" else selected.tagline, color = muted)
                                             }
                                         }
-                                    }
-                                }
-                            } else {
-                            item { Heading("Character gallery", ink) }
-                            items(CharacterRegistry.allWithCustom.filter { it.id != "chittu" }, key = { it.id }) { character ->
-                                Surface(
-                                    onClick = {
-                                        // Opening details does not activate the character.
-                                        characterDetails = character.id
-                                        characterTab = 0
-                                    },
-                                    color = if (selectedCharacter == character.id) MaterialTheme.colorScheme.primaryContainer else surface,
-                                    shape = RoundedCornerShape(20.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(modifier = Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        AndroidView(
-                                            factory = { ctx -> CharacterPreviewView(ctx, character) },
-                                            update = { if (it.who.id != character.id) it.who = character; it.picked = selectedCharacter == character.id },
-                                            modifier = Modifier.size(width = 88.dp, height = 112.dp)
-                                        )
-                                        Spacer(Modifier.width(12.dp))
-                                        Column(Modifier.weight(1f)) {
-                                            Text(if (character.id == "billa") "Billa & Chittu" else character.name, fontWeight = FontWeight.Bold, color = ink)
-                                            Text(character.tagline, color = muted, fontSize = 12.sp)
+                                        when (detailPanel) {
+                                            null -> {
+                                                val isMain = selectedCharacter == selected.id
+                                                var size by remember(selected.id) {
+                                                    mutableFloatStateOf(CompanionSize.get(this@SettaiDesignActivity, selected.id))
+                                                }
+                                                if (!isMain) OutlinedButton(onClick = {
+                                                    ChatHub.settings.characterId = selected.id
+                                                    ChatHub.settings.applyCharacter()
+                                                    selectedCharacter = selected.id
+                                                    syncActiveCrew()
+                                                }, modifier = Modifier.fillMaxWidth()) {
+                                                    Text("Make my main character")
+                                                }
+                                                Text("Companion size", color = muted)
+                                                Slider(value = size, onValueChange = { size = it },
+                                                    onValueChangeFinished = { setSize(selected.id, size) }, valueRange = 0.8f..1.6f)
+                                                Button(onClick = {
+                                                    if (!overlayRunning && overlayAllowed) {
+                                                        launchPending = true
+                                                        launchMessage = ""
+                                                    }
+                                                    summon()
+                                                    if (overlayRunning) { overlayRunning = false; launchMessage = "" }
+                                                }, enabled = isMain && !launchPending, modifier = Modifier.fillMaxWidth()) {
+                                                    Text(if (overlayRunning) "Stop companion" else if (launchPending) "Starting…" else "Start companion")
+                                                }
+                                                if (isMain && !overlayAllowed) Text("Android will ask you to allow the companion over other apps.", color = muted)
+                                                if (launchMessage.isNotBlank()) Text(launchMessage, color = muted, fontSize = 13.sp)
+                                                DestinationRow("Outfits") {
+                                                    startActivity(Intent(this@SettaiDesignActivity, WardrobeActivity::class.java)
+                                                        .putExtra("character", selected.id))
+                                                }
+                                                if (selected.id.startsWith("custom_")) DestinationRow("Edit in Studio") {
+                                                    startActivity(Intent(this@SettaiDesignActivity, CompanionStudioActivity::class.java)
+                                                        .putExtra("character", selected.id))
+                                                }
+                                                DestinationRow("Powers") { detailPanel = "powers" }
+                                                DestinationRow("Care") { detailPanel = "care" }
+                                                DestinationRow("Behaviour") { detailPanel = "behaviour" }
+                                                DestinationRow("Diary") { detailPanel = "diary" }
+                                            }
+                                            "behaviour" -> CharacterBehaviourPanel(characterId = selected.id)
+                                            "diary" -> {
+                                                CharacterMemoryPanel(characterId = selected.id)
+                                                CharacterDiaryTimeline(characterId = selected.id)
+                                                DestinationRow("Open diary") { characterDiary(selected.id) }
+                                            }
+                                            "care" -> {
+                                                DestinationRow("Care tools") { open(CareToolsActivity::class.java) }
+                                                DestinationRow("Daily routines") { open(RoutinesActivity::class.java) }
+                                                DestinationRow("Focus and study") { v5("focus") }
+                                                DestinationRow("Calm breathing") { v5("breathe") }
+                                                DestinationRow("Night campfire") { v5("campfire") }
+                                                DestinationRow("Screen hug") { v5("comfort_hug") }
+                                                DestinationRow("Cheer-up sign") { v5("comfort_sign") }
+                                                DestinationRow("Filter coffee") { v5("comfort_coffee") }
+                                            }
+                                            "powers" -> {
+                                                DestinationRow("Skills") { open(SkillsActivity::class.java) }
+                                                DestinationRow("Power settings") { settings("superpowers") }
+                                                DestinationRow("Use superpower") { usePowerNow() }
+                                            }
                                         }
-                                        if (selectedCharacter == character.id) Text("✓", color = MaterialTheme.colorScheme.primary, fontSize = 22.sp)
-                                    }
-                                }
-                            }
-                            if (CharacterRegistry.current.wardrobe.isNotEmpty()) {
-                                item { Feature("Wardrobe", "Dress your current companion", "✿", surface, ink, muted) { wardrobe() } }
-                            }
-                            item { Feature("Make your own", "Create a companion in Character Studio", "✦", surface, ink, muted) { page = 2 } }
-                            }
-                        }
-                        2 -> {
-                            item { Feature("Character Studio", "Design and customise a companion", "✿", surface, ink, muted) { open(CompanionStudioActivity::class.java) } }
-                            item { Feature("Shows", "Create, edit and play your stories", "▶", surface, ink, muted) { open(ShowsActivity::class.java) } }
-                        }
-                        3 -> {
-                            item {
-                                OutlinedTextField(
-                                    value = search,
-                                    onValueChange = { search = it },
-                                    label = { Text("Search features") },
-                                    placeholder = { Text("Try chat, skills or care") },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(18.dp)
-                                )
-                            }
-                            item {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                                    listOf("All", "Connect", "Play & Shows", "Focus & Care", "Skills & Powers").forEach { category ->
-                                        FilterChip(
-                                            selected = exploreCategory == category,
-                                            onClick = { exploreCategory = category },
-                                            label = { Text(category) }
-                                        )
-                                    }
-                                }
-                            }
-                            val activities = listOf(
-                                Triple("Friend chats", "Connect", "Send your character to a friend over the internet"),
-                                Triple("Chat", "Connect", "Talk with your companion"),
-                                Triple("Skills", "Skills & Powers", "Discover abilities and actions"),
-                                Triple("Diary", "Focus & Care", "Moments and memories"),
-                                Triple("Focus / Study Buddy", "Focus & Care", "Focus companion for study"),
-                                Triple("Calm Breathing", "Focus & Care", "Breathe with your companion"),
-                                Triple("Night Campfire", "Focus & Care", "A calm evening together"),
-                                Triple("Screen Hug", "Focus & Care", "Glass knock and comfort hug"),
-                                Triple("Cheer-up Sign", "Focus & Care", "A little encouragement"),
-                                Triple("Filter Coffee", "Focus & Care", "Coffee with your companion"),
-                                Triple("Mini-games", "Play & Shows", "Play together"),
-                                Triple("Slingshot Game", "Play & Shows", "Sling your character at a moving friend"),
-                                Triple("Screen Smash", "Play & Shows", "Smash the previous screen"),
-                                Triple("Record a 5s Clip", "Play & Shows", "Capture a shareable clip"),
-                                Triple("Two Phones", "Connect", "Connect companions on Wi-Fi"),
-                                Triple("Shows", "Play & Shows", "Create and watch companion stories"),
-                                Triple("Start a Skit", "Play & Shows", "Watch an improvised skit"),
-                                Triple("Use Superpower", "Skills & Powers", "Trigger your chosen power")
-                            ).filter { com.combo.monkeycompanion.brain.Distribution.screenCapture || it.first != "Screen Smash" }   // v10.52: not in the Play build
-                            val matching = activities.filter { (title, category, description) ->
-                                (exploreCategory == "All" || exploreCategory == category) &&
-                                    (search.isBlank() || listOf(title, category, description).any { it.contains(search.trim(), ignoreCase = true) })
-                            }
-                            if (matching.isEmpty()) {
-                                item {
-                                    Panel(surface) {
-                                        Text("No matching features", fontWeight = FontWeight.SemiBold, color = ink)
-                                        Text("Try another keyword or choose All.", color = muted)
-                                        TextButton(onClick = { search = ""; exploreCategory = "All" }) { Text("Clear filters") }
-                                    }
-                                }
-                            }
-                            items(matching, key = { it.first }) { (title, _, description) ->
-                                Feature(title, description, when(title) {
-                                    "Chat" -> "◉"
-                                    "Skills" -> "✦"
-                                    "Diary" -> "▤"
-                                    "World & Care" -> "☼"
-                                    "Shows" -> "▶"
-                                    else -> "☷"
-                                }, surface, ink, muted) {
-                                    when (title) {
-                                        "Friend chats" -> open(com.combo.monkeycompanion.visits.FriendVisitsActivity::class.java)
-                                        "Chat" -> open(ChatActivity::class.java)
-                                        "Skills" -> open(SkillsActivity::class.java)
-                                        "Shows" -> open(ShowsActivity::class.java)
-                                        "Diary" -> characterDiary(selectedCharacter)
-                                        "Focus / Study Buddy" -> v5("focus")
-                                        "Calm Breathing" -> v5("breathe")
-                                        "Night Campfire" -> v5("campfire")
-                                        "Screen Hug" -> v5("comfort_hug")
-                                        "Cheer-up Sign" -> v5("comfort_sign")
-                                        "Filter Coffee" -> v5("comfort_coffee")
-                                        "Mini-games" -> v5("games")
-                                        "Slingshot Game" -> slingGame()
-                                        "Screen Smash" -> screenSmash()
-                                        "Record a 5s Clip" -> v5("clip")
-                                        "Two Phones" -> open(PairActivity::class.java)
-                                        "Start a Skit" -> v5("skit")
-                                        "Use Superpower" -> usePowerNow()
                                     }
                                 }
                             }
                         }
-                        else -> {
-                            if (settingsPanel != "main") {
-                                item {
-                                    TextButton(onClick = { settingsPanel = if (settingsPanel in listOf("appearance", "wallpaper")) "display" else "main" }) { Text("‹ Back") }
-                                    Heading(when(settingsPanel) {
-                                        "appearance" -> "Appearance"
-                                        "display" -> "Display & Overlay"
-                                        "about" -> "About Set-Tai"
-                                        "brain" -> "Brain & AI"
-                                        "touch" -> "Touch & Motion"
-                                        "personality" -> "Personality & Behaviour"
-                                        "personality-memory" -> "Personality & memory"
-                                        "buddy" -> "Buddy & moments"
-                                        "habits" -> "Daily habits"
-                                        "superpowers" -> "Superpowers"
-                                        "phone" -> "Phone powers"
-                                        "wallpaper" -> "Wallpaper"
-                                        "permissions" -> "Permissions & Battery"
-                                        else -> "Settings"
-                                    }, ink)
+                    } else {
+                        item { Text("Me", style = MaterialTheme.typography.headlineMedium) }
+                        item {
+                            val character = CharacterRegistry.current
+                            val name = remember(galleryRevision) { VisitClient(this@SettaiDesignActivity).savedName }
+                            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                AndroidView(factory = { CharacterPreviewView(it, character) }, update = { if (it.who.id != character.id) it.who = character }, modifier = Modifier.size(68.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(name ?: "Your profile", style = MaterialTheme.typography.titleLarge)
+                                    Text(character.name, color = muted)
                                 }
                             }
-                            if (settingsPanel == "main") {
-                                item { Heading("App-wide preferences", ink) }
-                                item { Text("Character personality, memories and appearance are managed under Characters.", color = muted, fontSize = 13.sp) }
-                                item { Feature("AI Engine & Providers", "Shared AI model, cloud connections and offline brain", "✧", surface, ink, muted) { settings("brain") } }
-                                item { Feature("Chat & Voice", "Speak replies out loud, word-by-word talking, talking speed", "♪", surface, ink, muted) { settings("chat") } }
-                                item { Feature("Buddy & Moments", "When your character pipes up, and phone moments", "☺", surface, ink, muted) { settings("buddy") } }
-                                item { Feature("Personality & Memory", "Random quips, how much chat it remembers, clear history", "✎", surface, ink, muted) { settings("personality") } }
-                                item { Feature("Habits & Extras", "Shake & tilt, friendship heart, daily hello, goodnight, festivals, weather", "★", surface, ink, muted) { settings("habits") } }
-                                item { Feature("Display & Overlay", "App theme, live wallpaper and climbing spots", "◐", surface, ink, muted) { settingsPanel = "display" } }
-                                item { Feature("Touch & Physics", "App-wide touch, motion and reaction defaults", "♡", surface, ink, muted) { settings("touch") } }
-                                item { Feature("Performance & Battery", "Rest behaviour and battery saver", "◉", surface, ink, muted) { settings("touch") } }
-                                item { Feature("Permissions & Privacy", "Overlay, notifications and phone access", "♢", surface, ink, muted) { settingsPanel = "permissions" } }
-                                item { Feature("Phone integrations", "Shared phone capabilities and actions", "▤", surface, ink, muted) { settings("phone") } }
-                                item { Feature("About Set-Tai", "Version and application information", "ⓘ", surface, ink, muted) { settingsPanel = "about" } }
-                            }
-                            if (settingsPanel == "display") {
-                                item { Feature("App appearance", "Theme and display colours", "◐", surface, ink, muted) { settingsPanel = "appearance" } }
-                                item { Feature("Live wallpaper", "Wallpaper and climbing spots", "☼", surface, ink, muted) { settingsPanel = "wallpaper" } }
-                            }
-                            if (settingsPanel == "about") {
-                                item { Panel(surface) {
-                                    // v10.54: the real version (it said v10.38.11 for months), the offline brain, and 7 taps for the developer switch
-                                    val ctx = this@SettaiDesignActivity
-                                    var taps by remember { mutableStateOf(0) }
-                                    Text("Set-Tai v${com.combo.monkeycompanion.BuildConfig.VERSION_NAME}", color = ink, fontSize = 22.sp, fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.clickable {
-                                            taps++
-                                            if (taps == 7) {
-                                                val s = com.combo.monkeycompanion.ai.ChatHub.settings
-                                                s.devChatGpt = !s.devChatGpt
-                                                android.widget.Toast.makeText(ctx, if (s.devChatGpt) "Developer: Sign in with ChatGPT shown" else "Developer: Sign in with ChatGPT hidden", android.widget.Toast.LENGTH_SHORT).show()
-                                                taps = 0
-                                            }
-                                        })
-                                    Text("Build ${com.combo.monkeycompanion.BuildConfig.VERSION_CODE} · ${com.combo.monkeycompanion.BuildConfig.FLAVOR}", color = muted, fontSize = 12.sp)
-                                    Text("Offline brain: " + (com.combo.monkeycompanion.mind.RustMind.version ?: "not available"), color = muted, fontSize = 12.sp)
-                                    // v10.55.7: say plainly whether the ChatGPT sign-in is offered, and offer it right here (no hunting for the brain page)
-                                    val hub = com.combo.monkeycompanion.ai.ChatHub
-                                    val offered = taps >= 0 && hub.chatGptOffered()
-                                    val signedIn = com.combo.monkeycompanion.ai.ChatGptAuth.signedIn
-                                    Text("ChatGPT sign-in: " + when {
-                                        signedIn -> "signed in"
-                                        offered -> "shown"
-                                        else -> "hidden (developer switch " + (if (runCatching { hub.settings.devChatGpt }.getOrDefault(false)) "on" else "off") + ")"
-                                    }, color = muted, fontSize = 12.sp)
-                                    if (offered && !signedIn) androidx.compose.material3.Button(onClick = {
-                                        android.widget.Toast.makeText(ctx, "Opening ChatGPT… sign in, tap Allow, then come back.", android.widget.Toast.LENGTH_LONG).show()
-                                        com.combo.monkeycompanion.ai.ChatGptAuth.signIn(ctx) { err ->
-                                            ctx.runOnUiThread {
-                                                if (err == null) hub.chooseBrain(com.combo.monkeycompanion.ai.ChatHub.BrainChoice.CHATGPT)
-                                                android.widget.Toast.makeText(ctx, err ?: "Connected to ChatGPT", android.widget.Toast.LENGTH_LONG).show()
-                                                taps = 0
-                                            }
-                                        }
-                                    }) { Text("Sign in with ChatGPT") }
-                                    Text("Living companions for your screen", color = muted)
-                                    Text("Character preferences are under Characters; shared app controls are here.", color = muted, fontSize = 12.sp)
-                                } }
-                            }
-                            if (settingsPanel == "wallpaper") {
-                                item { Feature("Set as Live Wallpaper", "Move your companion into the wallpaper", "☼", surface, ink, muted) { wallpaper() } }
-                                item { Feature("Edit Climbing Spots", "Where your companion climbs", "✿", surface, ink, muted) { open(SpotsEditorActivity::class.java) } }
-                                item { Feature("Wallpaper Background", "Choose colours or your own picture", "◐", surface, ink, muted) { wallpaperBackground() } }
-                            }
-                            if (settingsPanel == "permissions") {
-                                item {
-                                    Panel(surface) {
-                                        Heading("Display over other apps", ink)
-                                        Text(if (Settings.canDrawOverlays(this@SettaiDesignActivity)) "Allowed" else "Permission required to show your companion", color = muted)
-                                        Spacer(Modifier.height(12.dp))
-                                        OutlinedButton(onClick = {
-                                            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")))
-                                        }) { Text("Manage overlay permission") }
-                                    }
-                                }
-                                item {
-                                    Panel(surface) {
-                                        Heading("Notifications", ink)
-                                        Text("Manage notifications for the running companion.", color = muted)
-                                        OutlinedButton(onClick = {
-                                            startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
-                                        }) { Text("Notification settings") }
-                                    }
-                                }
-                                item {
-                                    Panel(surface) {
-                                        Heading("Notification summary access", ink)
-                                        Text("Allow notification listener access for What You Missed.", color = muted)
-                                        OutlinedButton(onClick = { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }) { Text("Notification access") }
-                                    }
-                                }
-                                if (Build.VERSION.SDK_INT >= 33) {
-                                    item {
-                                        Panel(surface) {
-                                            Heading("Post notifications", ink)
-                                            OutlinedButton(onClick = {
-                                                if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-                                                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 101)
-                                            }) { Text("Allow notifications") }
-                                        }
-                                    }
-                                }
-                                item {
-                                    Panel(surface) {
-                                        Heading("Keep Set-Tai awake", ink)
-                                        OutlinedButton(onClick = {
-                                            runCatching { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) }
-                                                .onFailure { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
-                                        }) { Text("Request battery exemption") }
-                                    }
-                                }
-                                item {
-                                    Panel(surface) {
-                                        Heading("Battery", ink)
-                                        Text("Manage battery restrictions if the companion stops unexpectedly.", color = muted)
-                                        OutlinedButton(onClick = {
-                                            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName")))
-                                        }) { Text("App battery settings") }
-                                    }
-                                }
-                            }
-                            if (settingsPanel == "appearance") {
-                            item {
-                                Panel(surface) {
-                                    Heading("Appearance", ink)
-                                    Text("App theme", color = muted, fontSize = 13.sp)
-                                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                        listOf(ThemeSkin.SYSTEM to "System", ThemeSkin.LIGHT to "Light", ThemeSkin.DARK to "Dark").forEachIndexed { index, choice ->
-                                            SegmentedButton(
-                                                selected = theme == choice.first,
-                                                onClick = { ThemeSkin.setMode(this@SettaiDesignActivity, choice.first); theme = choice.first },
-                                                shape = SegmentedButtonDefaults.itemShape(index, 3)
-                                            ) { Text(choice.second) }
-                                        }
-                                    }
-                                }
-                            }
+                            DestinationRow(if (name == null) "Set display name" else "Edit profile") { settings("profile") }
+                            DestinationRow("Settings") { open(SettingsActivity::class.java) }
+                            DestinationRow("About") { settings("about") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun LazyListScope.characterGrid(
+        characters: List<Character>, main: String, mine: Boolean, select: (String) -> Unit,
+    ) {
+        items(characters.chunked(2), key = { it.first().id }) { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (character in row) {
+                    val isMain = character.id == main
+                    Card(onClick = { select(character.id) }, modifier = Modifier.weight(1f),
+                        colors = CardDefaults.cardColors(containerColor = if (isMain)
+                            MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow)) {
+                        Column(Modifier.fillMaxWidth().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            AndroidView(factory = { CharacterPreviewView(it, character, animated = false) },
+                                update = { it.who = character }, modifier = Modifier.size(82.dp))
+                            Text(if (character.id == "billa") "Billa & Chittu" else character.name,
+                                style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Box(Modifier.heightIn(min = 18.dp)) {
+                                if (mine || isMain) Text(when {
+                                    mine && isMain -> "Mine · Main"
+                                    mine -> "Mine"
+                                    else -> "Main"
+                                }, style = MaterialTheme.typography.labelSmall)
                             }
                         }
                     }
                 }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }
@@ -762,18 +517,20 @@ class SettaiDesignActivity : ComponentActivity() {
         Text(value, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = color)
     }
 
-    @Composable
-    private fun Feature(title: String, subtitle: String, symbol: String, surface: Color, ink: Color, muted: Color, action: () -> Unit) {
-        Surface(onClick = action, color = surface, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
-            Row(modifier = Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(symbol, fontSize = 27.sp, color = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(16.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(title, fontWeight = FontWeight.SemiBold, color = ink)
-                    Text(subtitle, fontSize = 12.sp, color = muted)
-                }
-                Text("›", fontSize = 26.sp, color = muted)
-            }
-        }
-    }
+}
+
+@Composable
+internal fun DestinationRow(title: String, note: String? = null, expanded: Boolean? = null, action: () -> Unit) {
+    ListItem(
+        headlineContent = { Text(title) },
+        supportingContent = note?.let { { Text(it) } },
+        trailingContent = {
+            Icon(when (expanded) {
+                true -> Icons.Filled.KeyboardArrowUp
+                false -> Icons.Filled.KeyboardArrowDown
+                null -> Icons.AutoMirrored.Filled.KeyboardArrowRight
+            }, contentDescription = null)
+        },
+        modifier = Modifier.clickable(onClick = action),
+    )
 }
