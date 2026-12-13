@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
@@ -269,9 +270,15 @@ class SettaiDesignActivity : ComponentActivity() {
             if (bgPickerOpen) WallpaperBackgroundDialog()
             Scaffold(containerColor = bg, bottomBar = {
                 NavigationBar(containerColor = surface) {
-                    listOf("Chats", "Characters", "Create", "Explore").forEachIndexed { index, label ->
+                    listOf(
+                        "Chats" to Icons.Filled.Home,
+                        "Characters" to Icons.Filled.Face,
+                        "Create" to Icons.Filled.AddCircle,
+                        "Explore" to Icons.Filled.Search,
+                        "Settings" to Icons.Filled.Settings,
+                    ).forEachIndexed { index, (label, icon) ->
                         NavigationBarItem(selected = page == index, onClick = { lastPage = page; page = index; partnerPicker = 0; settingsPanel = "main"; characterDetails = null },
-                            icon = { Icon(listOf(Icons.Filled.Home, Icons.Filled.Face, Icons.Filled.AddCircle, Icons.Filled.Search)[index], contentDescription = label) },
+                            icon = { Icon(icon, contentDescription = null) },
                             label = { Text(label) })
                     }
                 }
