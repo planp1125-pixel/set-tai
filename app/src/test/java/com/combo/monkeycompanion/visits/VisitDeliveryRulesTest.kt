@@ -4,15 +4,28 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class VisitDeliveryRulesTest {
-    private val home = VisitSituation(unlocked = true, safeForeground = true)
+    private val home = VisitSituation(unlocked = true, foreground = VisitForeground.SETTAI_HOME)
+
+    @Test
+    fun visitsSettaiHomeWithoutRequiringUsageAccessOrSystemBars() {
+        assertEquals(VisitPresentation.VISIT, visitPresentation(true, home))
+        assertEquals(VisitPresentation.VISIT, visitPresentation(true, home.copy(foreground = VisitForeground.LAUNCHER)))
+    }
+
+    @Test
+    fun visitsRecognizedAppsWhileSystemBarsAreVisible() {
+        val app = home.copy(foreground = VisitForeground.APP, systemBarsVisible = true)
+        assertEquals(VisitPresentation.VISIT, visitPresentation(true, app))
+        assertEquals(VisitPresentation.KNOCK, visitPresentation(true, app.copy(systemBarsVisible = false)))
+    }
 
     @Test
     fun waitsAtTheEdgeDuringCallsFullscreenGamesAndUnknownApps() {
-        for (blocked in listOf(home.copy(call = true), home.copy(fullscreen = true),
-            home.copy(game = true), home.copy(safeForeground = false))) {
+        val app = home.copy(foreground = VisitForeground.APP, systemBarsVisible = true)
+        for (blocked in listOf(home.copy(call = true), home.copy(game = true), app.copy(fullscreen = true),
+            app.copy(foreground = VisitForeground.GAME), app.copy(foreground = VisitForeground.UNKNOWN))) {
             assertEquals(VisitPresentation.KNOCK, visitPresentation(true, blocked))
         }
-        assertEquals(VisitPresentation.VISIT, visitPresentation(true, home))
     }
 
     @Test

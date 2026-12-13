@@ -2,6 +2,7 @@ package com.combo.monkeycompanion.visits
 
 import android.content.Context
 import android.content.Intent
+import android.provider.Settings
 import android.view.View
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -39,8 +40,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.combo.monkeycompanion.agent.ForegroundAppTracker
 import com.combo.monkeycompanion.character.Wear
 import com.combo.monkeycompanion.ui.CharacterPreviewView
+import com.combo.monkeycompanion.ui.SSwitch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -72,6 +75,8 @@ internal class FriendsHome(private val context: Context, private val scope: Coro
     var name by mutableStateOf(client.savedName)
         private set
     var namePending by mutableStateOf(client.nameNeedsSync)
+        private set
+    var floatingVisits by mutableStateOf(client.overlayEnabled)
         private set
     var home by mutableStateOf<VisitHome?>(null)
         private set
@@ -119,6 +124,12 @@ internal class FriendsHome(private val context: Context, private val scope: Coro
         registered = client.registered
         name = client.savedName
         namePending = client.nameNeedsSync
+        floatingVisits = client.overlayEnabled
+    }
+
+    fun setFloatingVisitsEnabled(enabled: Boolean) {
+        client.overlayEnabled = enabled
+        floatingVisits = enabled
     }
 
     fun saveName(value: String, done: () -> Unit) = act(after = ::retry) {
@@ -218,6 +229,7 @@ private fun FriendsProfile(state: FriendsHome) {
                 if (state.home?.peers?.isEmpty() == true) {
                     Text("Your friends will appear here after they connect.", style = MaterialTheme.typography.bodySmall)
                 }
+                FloatingVisitsControls(state.floatingVisits, state::setFloatingVisitsEnabled)
             } else {
                 if (!state.configured) {
                     Text("Online Friends needs a configured server.", style = MaterialTheme.typography.bodySmall)
@@ -249,6 +261,20 @@ private fun FriendsProfile(state: FriendsHome) {
                     enabled = code != null && !state.busy) { Text("Connect") }
             },
             dismissButton = { TextButton(onClick = { useInvite = false }, enabled = !state.busy) { Text("Cancel") } })
+    }
+}
+
+@Composable
+internal fun FloatingVisitsControls(enabled: Boolean, onChange: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+    val usageGranted = remember(context, lifecycle) { ForegroundAppTracker.hasUsageAccess(context) }
+
+    SSwitch("Floating friend visits", enabled, "Friends can walk in and deliver messages while your floating companion is running.", onChange)
+    if (enabled && !usageGranted) {
+        TextButton(onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }) {
+            Text("Allow Usage Access for visits outside Settai")
+        }
     }
 }
 

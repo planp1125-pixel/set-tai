@@ -26,6 +26,8 @@ import androidx.core.app.NotificationCompat
 import com.combo.monkeycompanion.powers.LaunchGate
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.combo.monkeycompanion.R
 
 /**
@@ -96,7 +98,10 @@ class MonkeyOverlayService : Service(), OverlayHost {
         // v10.31: the notification (status bar + always-on display) icon follows the chosen character.
         com.combo.monkeycompanion.character.CharacterRegistry.onSelect = { android.os.Handler(mainLooper).post { sleepyNotification(false) } }
         addOverlay()
-        friendVisits = com.combo.monkeycompanion.visits.VisitOverlay(uiContext, wm) { smashPlaying }
+        friendVisits = com.combo.monkeycompanion.visits.VisitOverlay(uiContext, wm,
+            inGame = { smashPlaying || SlingGameHub.running || view?.isPlayingOverlayGame() == true ||
+                secondarySlots.any { it.slotView?.isPlayingOverlayGame() == true } },
+            systemBarsVisible = ::visitSystemBarsVisible)
         // v10.38.25: every setting applies the moment you change it (no Save, no restart)
         getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE).registerOnSharedPreferenceChangeListener(settingsListener)
         val f = IntentFilter().apply {
@@ -324,6 +329,13 @@ class MonkeyOverlayService : Service(), OverlayHost {
             softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         }
         runCatching { wm.addView(p, plp); imeProbe = p }
+    }
+
+    private fun visitSystemBarsVisible(): Boolean {
+        val probe = imeProbe ?: return false
+        val insets = ViewCompat.getRootWindowInsets(probe) ?: return false
+        val bars = WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars()
+        return insets.isVisible(bars)
     }
 
     // ---- Floating chat panel ----

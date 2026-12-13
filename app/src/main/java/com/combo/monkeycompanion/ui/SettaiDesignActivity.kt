@@ -65,6 +65,9 @@ class SettaiDesignActivity : ComponentActivity() {
     companion object {
         /** Home-screen "Bring back" shortcut (moved here from the removed old main screen in v10.38.23). */
         const val ACTION_BRING_BACK = "com.combo.monkeycompanion.BRING_BACK"
+
+        internal var visitHomeVisible = false
+            private set
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -104,7 +107,21 @@ class SettaiDesignActivity : ComponentActivity() {
     private var bgPickerOpen by mutableStateOf(false)
     /** v10.46: bumped when Home comes back, so the brain card shows the brain chosen on the brain screen. */
     private var homeRev by mutableStateOf(0)
-    override fun onResume() { super.onResume(); homeRev++ }
+    override fun onResume() {
+        super.onResume()
+        visitHomeVisible = hasWindowFocus()
+        homeRev++
+    }
+
+    override fun onPause() {
+        visitHomeVisible = false
+        super.onPause()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        visitHomeVisible = hasFocus && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+    }
     private fun wallpaperBackground() { bgPickerOpen = true }
 
     @Composable

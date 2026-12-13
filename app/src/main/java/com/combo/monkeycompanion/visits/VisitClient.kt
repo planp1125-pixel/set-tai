@@ -189,7 +189,7 @@ internal class VisitClient(
     }
 
     var overlayEnabled: Boolean
-        get() = preferences.getBoolean("overlay", false)
+        get() = preferences.getBoolean("overlay", true)
         set(value) { preferences.edit().putBoolean("overlay", value).apply() }
 
     // display_name is the last server-confirmed name. Older builds saved only that value.

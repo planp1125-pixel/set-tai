@@ -32,7 +32,7 @@ A side-by-side preview uses package `com.combo.monkeycompanion.visits` and its d
 
 Install the same build on two phones. Set your display name from **Home → Friends**, then choose **Invite a friend**. Display names can repeat and can be edited without changing your saved connections. Settai saves the name on the phone first and syncs it when the configured server is reachable. Your Friends list and current avatar are saved on the Worker. Share the link through WhatsApp. Opening the invite in Settai connects the two accounts after setup. An invite works once and expires after 24 hours. Try the three quick messages with one phone on mobile data and the other on Wi-Fi.
 
-Enable the Android overlay and **Visits over other apps** to test arrivals. Android Usage Access lets Settai confirm when the launcher is in front. While a call or another app is active, or the foreground is unknown, the visitor remains queued and its edge knock reveals no message. Android can suppress overlays on some protected screens.
+Start the floating companion and leave **Floating friend visits** enabled on Home. Friends can walk onto Settai Home right away. Android Usage Access lets arrivals work on the Android launcher and in recognized regular apps while the system bars are visible. During a call, game, or fullscreen activity, or when Settai cannot identify the foreground safely, the visitor waits at the edge without showing the message. Android can suppress overlays on some protected screens.
 
 ## Storage
 

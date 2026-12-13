@@ -3,7 +3,6 @@ package com.combo.monkeycompanion.visits
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
-import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -31,12 +30,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.combo.monkeycompanion.agent.ForegroundAppTracker
 import com.combo.monkeycompanion.ui.SCard
 import com.combo.monkeycompanion.ui.SNote
 import com.combo.monkeycompanion.ui.SPrimary
 import com.combo.monkeycompanion.ui.SSecondary
-import com.combo.monkeycompanion.ui.SSwitch
 import com.combo.monkeycompanion.ui.SettaiScreen
 import com.combo.monkeycompanion.ui.SettaiTheme
 import kotlinx.coroutines.CancellationException
@@ -317,15 +314,9 @@ class FriendVisitsActivity : ComponentActivity() {
                         val code = visitInviteCode(inviteInput)
                         if (code != null && !busy) SSecondary("Use invite") { attempt { redeem(code) } }
                     }
-                    SSwitch("Visits over other apps", shareOverlay,
-                        "A visitor walks in on the home screen. Elsewhere, it waits at the edge.") {
-                        shareOverlay = it
-                        client.overlayEnabled = it
-                    }
-                    if (shareOverlay && !ForegroundAppTracker.hasUsageAccess(this@FriendVisitsActivity)) {
-                        SSecondary("Allow usage access to recognize the home screen") {
-                            startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-                        }
+                    FloatingVisitsControls(shareOverlay) { enabled ->
+                        shareOverlay = enabled
+                        client.overlayEnabled = enabled
                     }
                 }
                 else -> {

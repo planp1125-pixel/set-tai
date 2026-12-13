@@ -32,6 +32,14 @@ class VisitNamePersistenceTest {
     }
 
     @Test
+    fun floatingVisitsAreOnByDefaultAndAnExplicitOffStaysOff() {
+        val client = VisitClient(context, serverAddress = "")
+        assertTrue(client.overlayEnabled)
+        client.overlayEnabled = false
+        assertFalse(VisitClient(context, serverAddress = "").overlayEnabled)
+    }
+
+    @Test
     fun aFreshHomeReadsTheNameSavedWithNoServer() = runBlocking {
         val offline = VisitClient(context, serverAddress = "")
         offline.saveNameOnDevice("  Maya Rose  ")

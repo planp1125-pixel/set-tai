@@ -235,6 +235,7 @@ class MonkeyView(
     }
     private val stage by lazy { com.combo.monkeycompanion.fun5.Stage(stageHost) }
     private val v5On get() = host != null && !wp
+    internal fun isPlayingOverlayGame() = v5On && stage.playing
 
     /** v5: games / clip from the app or chat. */
     fun v5Command(cmd: String) {
