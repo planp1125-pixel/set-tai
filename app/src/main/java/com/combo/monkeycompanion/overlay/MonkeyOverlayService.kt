@@ -27,6 +27,16 @@ import com.combo.monkeycompanion.powers.LaunchGate
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
+import androidx.core.view.doOnAttach
+import com.combo.monkeycompanion.character.CharacterRegistry
+import com.combo.monkeycompanion.mind.MindHub
+import com.combo.monkeycompanion.ui.PlayAction
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.core.view.WindowInsetsCompat
 import com.combo.monkeycompanion.R
 import com.combo.monkeycompanion.visits.FloatingChatPanel
@@ -122,6 +132,7 @@ class MonkeyOverlayService : Service(), OverlayHost {
         ContextCompat.registerReceiver(this, screenReceiver, f, ContextCompat.RECEIVER_NOT_EXPORTED)
         screenReceiverOn = true
         com.combo.monkeycompanion.agent.Proactive.start(this)   // v4.2 proactive buddy (event-driven)
+        view?.doOnAttach { activeOverlay.value = this }
     }
 
     private var screenReceiverOn = false
@@ -139,7 +150,7 @@ class MonkeyOverlayService : Service(), OverlayHost {
         when (intent?.action) {
             ACTION_STOP -> { stopSelf(); return START_NOT_STICKY }
             ACTION_DANCE -> { view?.controller?.dance(); secondarySlots.forEach { it.slotView?.controller?.dance() } }
-            ACTION_POWER -> { view?.usePower(explicit = true); secondarySlots.forEach { it.slotView?.usePower(explicit = true) } }
+            ACTION_POWER -> playPower()
             ACTION_CHAT -> openChat()
             ACTION_SYNC_CREW -> syncCompanionWindows()
             ACTION_SMASH_HIDE -> setSmashHidden(true)
@@ -197,7 +208,7 @@ class MonkeyOverlayService : Service(), OverlayHost {
         attachImeProbe()
         LaunchGate.overlayVisible = true
         syncCompanionWindows()
-        v.postDelayed({ v.controller.greet() }, 600)
+        v.postDelayed({ if (!requestedPlay) v.controller.greet() }, 600)
     }
 
     /**
@@ -225,11 +236,72 @@ class MonkeyOverlayService : Service(), OverlayHost {
         secondarySlots.forEach { it.slotView?.applySettingsNow() }
     }
 
+    private var requestedPlay = false
+    private var skitGuest: String? = null
+    private var guestPerforming = false
+
+    /** A user-launched activity waits for the real windows to attach and come out of their entrance. */
+    internal suspend fun preparePlay(action: PlayAction): Boolean {
+        val lead = view ?: return false
+        requestedPlay = true
+        var prepared = false
+        try {
+            if (action == PlayAction.SKIT && MindHub.activeCreatures().size == 1 && MindHub.skitRun == null) {
+                skitGuest = if (CharacterRegistry.current.id == "monkey") "devil" else "monkey"
+                syncCompanionWindows()
+            }
+            prepared = withTimeoutOrNull(6_000L) {
+                while (activeOverlay.value == this@MonkeyOverlayService) {
+                    val cast = if (action == PlayAction.SKIT) skitCastViews() else listOf(lead)
+                    cast.forEach { if (!it.playReady) it.wakeForPlay() }
+                    if ((action != PlayAction.SKIT || cast.size >= 2) && cast.all { it.playReady })
+                        return@withTimeoutOrNull true
+                    delay(50)
+                }
+                false
+            } == true
+            return prepared
+        } finally {
+            if (!prepared) releaseUnusedSkitGuest()
+        }
+    }
+
+    private fun skitCastViews(): List<MonkeyView> = listOfNotNull(view) + secondarySlots.mapNotNull { it.slotView }
+
+    internal fun playV5(command: String) {
+        view?.v5Command(command)
+    }
+
+    internal fun playPower() {
+        view?.usePower(explicit = true)
+        secondarySlots.forEach { it.slotView?.usePower(explicit = true) }
+    }
+
+    internal fun playSkit() {
+        val castIds = listOf(CharacterRegistry.current.id) + secondarySlots.map { it.charId }
+        val reason = MindHub.trySkit(force = true, onScreenCast = castIds)
+        guestPerforming = reason == null && skitGuest != null && MindHub.skitRun != null
+        if (reason != null) view?.sayInfo("No skit right now: $reason", 3200L)
+        releaseUnusedSkitGuest()
+    }
+
+    internal fun releaseUnusedSkitGuest() {
+        if (skitGuest == null || guestPerforming) return
+        skitGuest = null
+        if (activeOverlay.value === this) syncCompanionWindows()
+    }
+
+    override fun onFrame() {
+        if (!guestPerforming || MindHub.skitRun != null) return
+        guestPerforming = false
+        settingsHandler.post { releaseUnusedSkitGuest() }
+    }
+
     fun syncCompanionWindows() {
         val primary = view ?: return
         com.combo.monkeycompanion.mind.MindHub.init(this)
         val desiredIds = com.combo.monkeycompanion.mind.MindHub.activeCreatures()
-        val extraIds = desiredIds.drop(1)
+        val extraIds = (desiredIds + listOfNotNull(skitGuest)).distinct().drop(1)
 
         // Remove any secondary slots that are no longer in extraIds
         val toRemove = secondarySlots.filter { it.charId !in extraIds }
@@ -238,12 +310,14 @@ class MonkeyOverlayService : Service(), OverlayHost {
             secondarySlots.remove(slot)
         }
 
+        primary.updateMainCharacter()
         // Add any missing secondary slots
         for ((idx, cid) in extraIds.withIndex()) {
             if (secondarySlots.none { it.charId == cid }) {
                 val slot = SecondarySlot(cid, idx + 1)
                 val sv = MonkeyView(uiContext, slot).apply {
                     forcedCharacterId = cid
+                    skitGuestOnly = cid == skitGuest
                     keepScreenOn = false
                 }
                 val sr = OverlayRoot(uiContext) { sv.onOutsideOrBack() }.apply {
@@ -585,6 +659,8 @@ class MonkeyOverlayService : Service(), OverlayHost {
     }
 
     override fun onDestroy() {
+        if (activeOverlay.value === this) activeOverlay.value = null
+        if (guestPerforming) MindHub.skitRun = null
         friendVisits?.close()
         friendVisits = null
         runCatching { getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(settingsListener) }
@@ -711,6 +787,14 @@ class MonkeyOverlayService : Service(), OverlayHost {
         private const val NOTIF_ID = 42
 
         @Volatile var running = false; private set
+        private val activeOverlay = MutableStateFlow<MonkeyOverlayService?>(null)
+        internal val attachedOverlay = activeOverlay.asStateFlow()
+
+        internal suspend fun startWhenAttached(context: Context): MonkeyOverlayService? {
+            activeOverlay.value?.let { return it }
+            start(context)
+            return withTimeoutOrNull(6_000L) { activeOverlay.filterNotNull().first() }
+        }
 
         fun start(ctx: Context) {
             ContextCompat.startForegroundService(ctx, Intent(ctx, MonkeyOverlayService::class.java))

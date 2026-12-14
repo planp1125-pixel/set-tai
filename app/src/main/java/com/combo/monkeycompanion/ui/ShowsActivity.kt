@@ -3,10 +3,15 @@ package com.combo.monkeycompanion.ui
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
 import androidx.activity.compose.setContent
+import androidx.lifecycle.lifecycleScope
+import com.combo.monkeycompanion.overlay.MonkeyOverlayService
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,6 +42,7 @@ import com.combo.monkeycompanion.overlay.UserShows
  */
 class ShowsActivity : androidx.activity.ComponentActivity() {
     private val ui = Handler(Looper.getMainLooper())
+    private var launchingShow = false
     /** Tests: the last message shown (errors include the line number). */
     var lastMessage: String? = null; private set
     private var status by mutableStateOf("")
@@ -250,9 +256,26 @@ class ShowsActivity : androidx.activity.ComponentActivity() {
 
     private fun playLater(text: String) {
         UserShows.check(text)?.let { say(it); return }
-        val app = applicationContext
-        finish()
-        ui.postDelayed({ play(app, text)?.let { Toast.makeText(app, it, Toast.LENGTH_LONG).show() } }, 350L)
+        if (launchingShow) return
+        if (!android.provider.Settings.canDrawOverlays(this)) {
+            say("Allow Settai to display over other apps, then tap Play.")
+            startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            return
+        }
+        launchingShow = true
+        lifecycleScope.launch {
+            try {
+                if (MonkeyOverlayService.startWhenAttached(this@ShowsActivity) == null) {
+                    say("The companion couldn’t start. Try again.")
+                    return@launch
+                }
+                moveTaskToBack(true)
+                delay(350L)
+                play(applicationContext, text)?.let { say(it) }
+            } finally {
+                launchingShow = false
+            }
+        }
     }
 
     private fun say(m: String) {

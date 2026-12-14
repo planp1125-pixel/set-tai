@@ -1,6 +1,12 @@
 package com.combo.monkeycompanion.ui
 
 import com.combo.monkeycompanion.visits.FriendChats
+import com.combo.monkeycompanion.visits.FriendVisitsActivity
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.combo.monkeycompanion.visits.VisitClient
 import androidx.compose.runtime.saveable.rememberSaveable
 import android.app.Activity
@@ -10,14 +16,12 @@ import com.combo.monkeycompanion.overlay.CompanionSize
 import com.combo.monkeycompanion.wallpaper.SettaiWallpaperService
 import android.widget.Toast
 import android.os.Handler
-import android.os.Looper
 import com.combo.monkeycompanion.fun5.PairActivity
 import com.combo.monkeycompanion.smash.SmashActivity
 import android.provider.Settings
 import com.combo.monkeycompanion.character.Character
 import com.combo.monkeycompanion.character.CharacterRegistry
 import com.combo.monkeycompanion.character.CustomCompanionStore
-import com.combo.monkeycompanion.ai.ChatHub
 import com.combo.monkeycompanion.mind.MindHub
 import com.combo.monkeycompanion.world.Population
 import com.combo.monkeycompanion.overlay.MonkeyOverlayService
@@ -31,7 +35,10 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.AccountBox
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.ui.viewinterop.AndroidView
@@ -67,9 +74,18 @@ class SettaiDesignActivity : ComponentActivity() {
     }
     private var firstPage = 0
     private var openMainDetails by mutableStateOf(false)
+    private var overlayBusy by mutableStateOf(false)
+    private var selectedCharacter by mutableStateOf(CharacterRegistry.current.id)
+    private var pendingPermissionAction: String? = null
+    private val overlayPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val request = pendingPermissionAction
+        pendingPermissionAction = null
+        if (request != null && Settings.canDrawOverlays(this)) launchCompanionAction(request)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingPermissionAction = savedInstanceState?.getString("pending_companion_action")
         val navigation = getSharedPreferences("settai_v3", MODE_PRIVATE)
         if (!navigation.getBoolean("first_chat_launch_done", false)) {
             if (!navigation.contains("compose_welcome_dismissed") && VisitClient(this).savedName == null) firstPage = 1
@@ -79,6 +95,11 @@ class SettaiDesignActivity : ComponentActivity() {
         if (openMainDetails) firstPage = 1
         setContent { DesignApp() }
         bringBack(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("pending_companion_action", pendingPermissionAction)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -108,51 +129,89 @@ class SettaiDesignActivity : ComponentActivity() {
         }
     }
     private fun syncActiveCrew() { if (MonkeyOverlayService.running) MonkeyOverlayService.syncCrew(this) }
-    /** v10.38.24: a Home shortcut that needs the companion starts it first, then does the thing. */
-    private fun withCompanion(then: () -> Unit) {
-        if (MonkeyOverlayService.running) { then(); return }
-        if (!Settings.canDrawOverlays(this)) {
-            Toast.makeText(this, "Allow \"Display over other apps\" first", Toast.LENGTH_LONG).show()
-            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")))
-            return
-        }
-        MonkeyOverlayService.start(this)
-        Toast.makeText(this, "Starting your companion…", Toast.LENGTH_SHORT).show()
-        Handler(Looper.getMainLooper()).postDelayed({ if (MonkeyOverlayService.running) then() }, 1800L)
-    }
-    private fun v5(cmd: String) = withCompanion {
-        startService(Intent(this, MonkeyOverlayService::class.java)
-            .setAction(MonkeyOverlayService.ACTION_V5).putExtra("cmd", cmd))
-    }
-    private fun usePowerNow() = withCompanion {
-        startService(Intent(this, MonkeyOverlayService::class.java).setAction(MonkeyOverlayService.ACTION_POWER))
-    }
-    /** v10.40: the Slingshot game plays on top of whatever is on screen, with the selected character as the stone. */
-    private fun slingGame() {
-        if (!Settings.canDrawOverlays(this)) {
-            Toast.makeText(this, "Allow \"Display over other apps\" first", Toast.LENGTH_LONG).show()
-            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")))
-            return
-        }
-        com.combo.monkeycompanion.overlay.SlingGameHub.start(applicationContext)?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
-    }
-    private fun screenSmash() {
-        if (!com.combo.monkeycompanion.brain.Distribution.screenCapture) return
-        moveTaskToBack(true)
-        Handler(Looper.getMainLooper()).postDelayed({ SmashActivity.launch(applicationContext) }, 450L)
-    }
-    private fun summon() {
-        if (!Settings.canDrawOverlays(this)) {
-            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")))
-        } else if (MonkeyOverlayService.running) MonkeyOverlayService.stop(this)
-        else MonkeyOverlayService.start(this)
+    private fun openFriendsSection(section: String) {
+        startActivity(Intent(this, FriendVisitsActivity::class.java).putExtra(FriendVisitsActivity.EXTRA_SECTION, section))
     }
 
+    private fun launchCompanionAction(request: String) {
+        if (overlayBusy || pendingPermissionAction != null) return
+        if (!Settings.canDrawOverlays(this)) {
+            pendingPermissionAction = request
+            overlayPermission.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            return
+        }
+        overlayBusy = true
+        lifecycleScope.launch {
+            try {
+                val kind = request.substringBefore('/')
+                val option = request.substringAfter('/')
+                if (kind == "character") {
+                    MindHub.setCrew(this@SettaiDesignActivity, option, Population.Mode.of(MindHub.neighbourMode),
+                        MindHub.customPartner1Id, MindHub.customPartner2Id)
+                    selectedCharacter = CharacterRegistry.current.id
+                }
+                val overlay = MonkeyOverlayService.startWhenAttached(this@SettaiDesignActivity)
+                if (overlay == null) {
+                    toast("The companion couldn’t start. Try again.")
+                    return@launch
+                }
+                when (kind) {
+                    "character" -> overlay.syncCompanionWindows()
+                    "play" -> play(PlayAction.valueOf(option), overlay)
+                    "care" -> overlay.playV5(option)
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: IllegalStateException) {
+                toast("The companion couldn’t start. Open Settai and try again.")
+            } catch (_: SecurityException) {
+                toast("Allow Settai to display over other apps first.")
+            } finally {
+                overlayBusy = false
+            }
+        }
+    }
+
+    private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    private fun v5(cmd: String) = launchCompanionAction("care/$cmd")
+
+    private fun pickPlay(action: PlayAction) {
+        if (action.setup) lifecycleScope.launch { play(action, null) }
+        else launchCompanionAction("play/${action.name}")
+    }
+
+    private suspend fun play(action: PlayAction, overlay: MonkeyOverlayService?) {
+        try {
+            launchPlay(
+                action,
+                prepare = {
+                    (overlay?.preparePlay(action) == true).also { ready ->
+                        if (!ready) toast("The companion is busy. Try again in a moment.")
+                    }
+                },
+                background = { moveTaskToBack(true) },
+                openShows = { open(ShowsActivity::class.java) },
+                openTwoPhones = { open(PairActivity::class.java) },
+                showGames = { checkNotNull(overlay).playV5("games") },
+                startSlingshot = { com.combo.monkeycompanion.overlay.SlingGameHub.start(applicationContext)?.let(::toast) },
+                startSkit = { checkNotNull(overlay).playSkit() },
+                recordClip = { checkNotNull(overlay).playV5("clip") },
+                usePower = { checkNotNull(overlay).playPower() },
+                screenSmash = {
+                    if (com.combo.monkeycompanion.brain.Distribution.screenCapture)
+                        Handler(mainLooper).postDelayed({ SmashActivity.launch(applicationContext) }, 450L)
+                },
+            )
+        } finally {
+            overlay?.releaseUnusedSkitGuest()
+        }
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     private fun DesignApp() {
         var page by rememberSaveable { mutableIntStateOf(firstPage) }
         val sizeShortcut = intent?.action == ACTION_CHARACTER_SIZE
-        var selectedCharacter by remember { mutableStateOf(CharacterRegistry.current.id) }
         var crewMode by remember { mutableStateOf(Population.Mode.of(MindHub.neighbourMode)) }
         var partnerPicker by remember { mutableIntStateOf(0) }
         var partnerOne by remember { mutableStateOf(MindHub.customPartner1Id) }
@@ -163,7 +222,6 @@ class SettaiDesignActivity : ComponentActivity() {
         }
         var detailPanel by rememberSaveable { mutableStateOf<String?>(null) }
         var managingCrew by rememberSaveable { mutableStateOf(false) }
-        var funExpanded by rememberSaveable { mutableStateOf(false) }
         var galleryRevision by remember { mutableIntStateOf(0) }
         val (mine, builtIn) = remember(galleryRevision) {
             CharacterRegistry.allWithCustom.filter { it.id != "chittu" }
@@ -186,19 +244,29 @@ class SettaiDesignActivity : ComponentActivity() {
                 else -> page = 0
             }
         }
-        var overlayRunning by remember { mutableStateOf(MonkeyOverlayService.running) }
-        var launchPending by remember { mutableStateOf(false) }
-        var launchMessage by remember { mutableStateOf("") }
-        var overlayAllowed by remember { mutableStateOf(Settings.canDrawOverlays(this)) }
+        val overlay by MonkeyOverlayService.attachedOverlay.collectAsState()
         val lifecycleOwner = LocalLifecycleOwner.current
+        val lifecycle by lifecycleOwner.lifecycle.currentStateFlow.collectAsState()
+        val visits = remember { VisitClient(this) }
+        var requestCount by remember { mutableIntStateOf(0) }
+        LaunchedEffect(lifecycle) {
+            if (lifecycle != Lifecycle.State.RESUMED) return@LaunchedEffect
+            while (true) {
+                try {
+                    requestCount = if (visits.registered) visits.requests().count { it.incoming } else 0
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    // Keep the last count through a transient connection failure.
+                }
+                delay(20_000)
+            }
+        }
         DisposableEffect(lifecycleOwner) {
             val observer = LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_RESUME) {
                     galleryRevision++
                     theme = ThemeSkin.mode(this@SettaiDesignActivity)
-                    overlayRunning = MonkeyOverlayService.running
-                    if (overlayRunning) { launchPending = false; launchMessage = "Companion is active" }
-                    overlayAllowed = Settings.canDrawOverlays(this@SettaiDesignActivity)
                     selectedCharacter = CharacterRegistry.current.id
                     crewMode = Population.Mode.of(MindHub.neighbourMode)
                     partnerOne = MindHub.customPartner1Id
@@ -213,22 +281,39 @@ class SettaiDesignActivity : ComponentActivity() {
             ThemeSkin.LIGHT -> false
             else -> ThemeSkin.isDark(this)
         }
-        LaunchedEffect(launchPending) {
-            if (launchPending) {
-                kotlinx.coroutines.delay(1800)
-                overlayRunning = MonkeyOverlayService.running
-                launchPending = false
-                launchMessage = if (overlayRunning) "Companion started" else "Could not confirm startup. Check permissions."
-            }
-        }
         MaterialTheme(colorScheme = SettaiDesignTokens.scheme(dark)) {
             val surface = MaterialTheme.colorScheme.surfaceContainerLow
             val ink = MaterialTheme.colorScheme.onSurface
             val muted = MaterialTheme.colorScheme.onSurfaceVariant
-            Scaffold(bottomBar = {
+            Scaffold(topBar = {
+                TopAppBar(
+                    title = { Text(when (page) {
+                        1 -> "Characters"
+                        2 -> "Friends"
+                        3 -> "Play"
+                        4 -> "Me"
+                        else -> "Settai"
+                    }) },
+                    actions = {
+                        if (page == 0 || page == 2) TextButton(onClick = { openFriendsSection("invite") }) { Text("Invite") }
+                        IconButton(onClick = { openFriendsSection("requests") }) {
+                            BadgedBox(badge = {
+                                if (requestCount > 0) Badge(containerColor = MaterialTheme.colorScheme.error) {
+                                    Text(if (requestCount > 99) "99+" else requestCount.toString())
+                                }
+                            }) {
+                                Icon(Icons.Filled.Notifications,
+                                    if (requestCount == 0) "Requests" else "Requests, $requestCount pending")
+                            }
+                        }
+                    },
+                )
+            }, bottomBar = {
                 if (characterDetails == null) NavigationBar {
                     listOf(
-                        0 to ("Chats" to Icons.Filled.Email),
+                        0 to ("Home" to Icons.Filled.Home),
+                        2 to ("Friends" to Icons.Filled.AccountBox),
+                        3 to ("Play" to Icons.Filled.PlayArrow),
                         1 to ("Characters" to Icons.Filled.Face),
                         4 to ("Me" to Icons.Filled.Person),
                     ).forEach { (destination, tab) ->
@@ -241,19 +326,22 @@ class SettaiDesignActivity : ComponentActivity() {
                                 characterDetails = null
                                 detailPanel = null
                             }
-                        }, icon = { Icon(icon, contentDescription = null) }, label = { Text(label) })
+                        }, icon = { Icon(icon, contentDescription = null) },
+                            label = { Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) })
                     }
                 }
             }) { padding ->
-                if (page == 0) {
-                    FriendChats(openAi = { open(ChatActivity::class.java) },
-                        modifier = Modifier.fillMaxSize().padding(padding).imePadding(), homeStage = true)
+                if (page == 0 || page == 2) {
+                    key(page) {
+                        FriendChats(openAi = { open(ChatActivity::class.java) },
+                            modifier = Modifier.fillMaxSize().padding(padding).imePadding(),
+                            homeStage = page == 0, friendsOnly = page == 2, showRootHeader = false)
+                    }
                 } else LazyColumn(modifier = Modifier.fillMaxSize().padding(padding),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (page == 1) {
                         if (characterDetails == null && !managingCrew) {
-                            item { Text("Characters", style = MaterialTheme.typography.headlineMedium) }
                             item {
                                 Card(onClick = {
                                     startActivity(Intent(this@SettaiDesignActivity, CompanionStudioActivity::class.java)
@@ -273,24 +361,11 @@ class SettaiDesignActivity : ComponentActivity() {
                             }
                             item { Heading("All characters", ink) }
                             characterGrid(builtIn, selectedCharacter, mine = false) { characterDetails = it }
-                            item { DestinationRow("Manage companions") { managingCrew = true } }
-                            item {
-                                DestinationRow("Fun", "Games and shows", expanded = funExpanded) {
-                                    funExpanded = !funExpanded
-                                }
-                            }
-                            if (funExpanded) item {
-                                Column {
-                                    DestinationRow("Mini-games") { v5("games") }
-                                    DestinationRow("Slingshot game") { slingGame() }
-                                    if (com.combo.monkeycompanion.brain.Distribution.screenCapture)
-                                        DestinationRow("Screen Smash") { screenSmash() }
-                                    DestinationRow("Shows") { open(ShowsActivity::class.java) }
-                                    DestinationRow("Start a skit") { v5("skit") }
-                                    DestinationRow("Record a 5-second clip") { v5("clip") }
-                                    DestinationRow("Two Phones", "Connect over Wi-Fi") { open(PairActivity::class.java) }
-                                }
-                            }
+                            item { DestinationRow("Manage companions") {
+                                partnerOne = MindHub.customPartner1Id
+                                partnerTwo = MindHub.customPartner2Id
+                                managingCrew = true
+                            } }
                         }
                         if (managingCrew) {
                             item { TextButton(onClick = { managingCrew = false; partnerPicker = 0 }) { Text("Back to Characters") } }
@@ -388,33 +463,28 @@ class SettaiDesignActivity : ComponentActivity() {
                                         }
                                         when (detailPanel) {
                                             null -> {
-                                                val isMain = selectedCharacter == selected.id
+                                                val mode = companionButtonMode(overlay != null, selectedCharacter, selected.id)
                                                 var size by remember(selected.id) {
                                                     mutableFloatStateOf(CompanionSize.get(this@SettaiDesignActivity, selected.id))
                                                 }
-                                                if (!isMain) OutlinedButton(onClick = {
-                                                    ChatHub.settings.characterId = selected.id
-                                                    ChatHub.settings.applyCharacter()
-                                                    selectedCharacter = selected.id
-                                                    syncActiveCrew()
-                                                }, modifier = Modifier.fillMaxWidth()) {
-                                                    Text("Make my main character")
+                                                if (mode == CompanionButtonMode.ACTIVE) {
+                                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.SpaceBetween) {
+                                                        Text("On your screen now", style = MaterialTheme.typography.titleMedium)
+                                                        OutlinedButton(onClick = { MonkeyOverlayService.stop(this@SettaiDesignActivity) },
+                                                            enabled = !overlayBusy) { Text("Stop") }
+                                                    }
+                                                } else Button(onClick = { launchCompanionAction("character/${selected.id}") },
+                                                    enabled = !overlayBusy, modifier = Modifier.fillMaxWidth()) {
+                                                    Text(when {
+                                                        overlayBusy -> "Getting ready…"
+                                                        mode == CompanionButtonMode.SWITCH -> "Switch to ${selected.name}"
+                                                        else -> "Start with ${selected.name}"
+                                                    })
                                                 }
                                                 Text("Companion size", color = muted)
                                                 Slider(value = size, onValueChange = { size = it },
                                                     onValueChangeFinished = { setSize(selected.id, size) }, valueRange = 0.8f..1.6f)
-                                                Button(onClick = {
-                                                    if (!overlayRunning && overlayAllowed) {
-                                                        launchPending = true
-                                                        launchMessage = ""
-                                                    }
-                                                    summon()
-                                                    if (overlayRunning) { overlayRunning = false; launchMessage = "" }
-                                                }, enabled = isMain && !launchPending, modifier = Modifier.fillMaxWidth()) {
-                                                    Text(if (overlayRunning) "Stop companion" else if (launchPending) "Starting…" else "Start companion")
-                                                }
-                                                if (isMain && !overlayAllowed) Text("Android will ask you to allow the companion over other apps.", color = muted)
-                                                if (launchMessage.isNotBlank()) Text(launchMessage, color = muted, fontSize = 13.sp)
                                                 DestinationRow("Outfits") {
                                                     startActivity(Intent(this@SettaiDesignActivity, WardrobeActivity::class.java)
                                                         .putExtra("character", selected.id))
@@ -447,15 +517,26 @@ class SettaiDesignActivity : ComponentActivity() {
                                             "powers" -> {
                                                 DestinationRow("Skills") { open(SkillsActivity::class.java) }
                                                 DestinationRow("Power settings") { settings("superpowers") }
-                                                DestinationRow("Use superpower") { usePowerNow() }
+                                                DestinationRow("Use superpower") { pickPlay(PlayAction.POWER) }
                                             }
                                         }
                                     }
                                 }
                             }
                         }
+                    } else if (page == 3) {
+                        items(PlayAction.available(com.combo.monkeycompanion.brain.Distribution.screenCapture),
+                            key = { it.name }) { action ->
+                            Card(onClick = { pickPlay(action) }, enabled = !overlayBusy || action.setup,
+                                modifier = Modifier.fillMaxWidth()) {
+                                Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                    Icon(action.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Text(action.label, style = MaterialTheme.typography.titleMedium)
+                                }
+                            }
+                        }
                     } else {
-                        item { Text("Me", style = MaterialTheme.typography.headlineMedium) }
                         item {
                             val character = CharacterRegistry.current
                             val name = remember(galleryRevision) { VisitClient(this@SettaiDesignActivity).savedName }

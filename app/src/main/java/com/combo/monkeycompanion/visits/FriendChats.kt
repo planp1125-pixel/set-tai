@@ -56,6 +56,9 @@ internal fun FriendChats(
     canReplay: (() -> Boolean)? = null,
     homeStage: Boolean = false,
     initialSafety: Boolean = false,
+    initialSection: String? = null,
+    friendsOnly: Boolean = false,
+    showRootHeader: Boolean = true,
 ) {
     val context = LocalContext.current
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
@@ -65,10 +68,12 @@ internal fun FriendChats(
     val revision by VisitClient.chatsChanged.collectAsState()
     var home by remember { mutableStateOf<VisitHome?>(null) }
     var selected by remember(initialPeer) { mutableStateOf(initialPeer) }
-    var screen by remember(inviteCode, initialPeer, initialSafety) {
+    var screen by remember(inviteCode, initialPeer, initialSafety, initialSection) {
         mutableStateOf(when {
             inviteCode != null -> "invite"
             initialSafety -> "safety"
+            initialSection == "invite" -> "invite"
+            initialSection == "requests" -> if (client.registered) "requests" else "invite"
             else -> ""
         })
     }
@@ -135,7 +140,9 @@ internal fun FriendChats(
         when {
             screen == "safety" -> { screen = safetyReturn; safetyPeer = null; safetyReturn = "" }
             screen == "find" -> screen = findReturn
-            screen.isNotEmpty() -> screen = ""
+            screen.isNotEmpty() -> {
+                if (initialSection == screen && close != null) close() else screen = ""
+            }
             selected != null -> selected = null
             else -> close?.invoke()
         }
@@ -152,7 +159,8 @@ internal fun FriendChats(
         shape = if (compact) RoundedCornerShape(22.dp) else RoundedCornerShape(0.dp),
         tonalElevation = if (compact) 6.dp else 0.dp) {
         Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp),
+            if (showRootHeader || selected != null || screen.isNotEmpty() || close != null) Row(
+                Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 if (screen.isNotEmpty() || selected != null || close != null) {
                     if (screen.isEmpty() && selected == null && compact) TextButton(onClick = ::back) { Text("Close") }
@@ -286,12 +294,18 @@ internal fun FriendChats(
                             FriendsOnStage(home?.peers.orEmpty(), open = { selected = it.handle; notice = null }, safety = ::openSafety)
                         }
                     }
-                    item("ai") {
+                    if (!friendsOnly) item("ai") {
                         val character = CharacterRegistry.current
                         FriendMessageRow(VisitPeer(VisitProfile("ai", character.id, "${character.name} (AI)"), 0, 0, "Companion chat"), open = openAi)
                     }
                     items(home?.peers.orEmpty(), key = { it.profile.handle }) { peer ->
-                        FriendMessageRow(peer, safety = ::openSafety) { error = null; notice = null; selected = peer.profile.handle }
+                        val row = if (friendsOnly) peer.copy(
+                            preview = listOfNotNull(peer.profile.status?.label,
+                                peer.streak.takeIf { it > 0 }?.let { "$it-day streak" })
+                                .joinToString(" · ").ifEmpty { null },
+                            previewAt = 0,
+                        ) else peer
+                        FriendMessageRow(row, safety = ::openSafety) { error = null; notice = null; selected = peer.profile.handle }
                     }
                     if (home?.peers.isNullOrEmpty()) item {
                         Text(if (compact) "Invite friends from Chats in Settai." else "Invite a friend to start chatting.",

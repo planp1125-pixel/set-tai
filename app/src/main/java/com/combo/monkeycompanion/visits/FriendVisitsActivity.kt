@@ -51,6 +51,7 @@ class FriendVisitsActivity : ComponentActivity() {
     private var requestedPeer by mutableStateOf<String?>(null)
     private var requestedInvite by mutableStateOf<String?>(null)
     private var requestedSample by mutableStateOf(false)
+    private var requestedSection by mutableStateOf<String?>(null)
     private var intentRevision by mutableStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -62,7 +63,7 @@ class FriendVisitsActivity : ComponentActivity() {
                 else key(intentRevision) {
                     FriendChats(openAi = { startActivity(Intent(this, com.combo.monkeycompanion.ui.ChatActivity::class.java)) },
                         modifier = Modifier.fillMaxSize().safeDrawingPadding().imePadding(),
-                        initialPeer = requestedPeer, inviteCode = requestedInvite, close = ::finish)
+                        initialPeer = requestedPeer, inviteCode = requestedInvite, close = ::finish, initialSection = requestedSection)
                 }
             }
         }
@@ -78,6 +79,7 @@ class FriendVisitsActivity : ComponentActivity() {
         requestedPeer = intent.getStringExtra(EXTRA_PEER)
         requestedInvite = intent.getStringExtra(EXTRA_INVITE)
         requestedSample = intent.getBooleanExtra(EXTRA_SAMPLE, false)
+        requestedSection = intent.getStringExtra(EXTRA_SECTION)
         intentRevision++
     }
 
@@ -92,6 +94,7 @@ class FriendVisitsActivity : ComponentActivity() {
     }
 
     companion object {
+        internal const val EXTRA_SECTION = "visit_section"
         internal const val EXTRA_SAMPLE = "visit_sample"
         internal const val EXTRA_PEER = "visit_peer"
         internal const val EXTRA_MESSAGE = "visit_message"

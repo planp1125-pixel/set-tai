@@ -114,12 +114,12 @@ object MindHub {
     private var nextSkitGapMs = 3 * 60_000L
 
     /** Start a skit now (menu / app button) or periodically. Returns a reason when it can't. */
-    fun trySkit(force: Boolean, forceId: String? = null): String? {
+    fun trySkit(force: Boolean, forceId: String? = null, onScreenCast: List<String>? = null): String? {
         val st = runCatching { ChatHub.settings }.getOrNull()
         if (st != null && !st.skitsEnabled && !force) return "skits are off"
         if (skitRun != null) return "a skit is already playing"
         if (com.combo.monkeycompanion.overlay.ChaseShowHub.show != null) return "a chase show is on"
-        val all = activeCreatures()
+        val all = onScreenCast ?: activeCreatures()
         if (all.size < 2) return "pick Duo or Trio first"
         // Only characters whose window is really on screen can act.
         val crew = all.filter { com.combo.monkeycompanion.engine.skit.SkitBus.has(it) }

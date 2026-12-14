@@ -17,6 +17,7 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Debug
 import android.os.PowerManager
+import android.os.Looper
 import android.os.SystemClock
 import android.content.BroadcastReceiver
 import android.app.NotificationManager
@@ -236,7 +237,8 @@ class MonkeyView(
         }
     }
     private val stage by lazy { com.combo.monkeycompanion.fun5.Stage(stageHost) }
-    private val v5On get() = host != null && !wp
+    internal var skitGuestOnly = false
+    private val v5On get() = host != null && !wp && !skitGuestOnly
     internal fun isPlayingOverlayGame() = v5On && stage.playing
 
     /** v5: games / clip from the app or chat. */
@@ -2261,16 +2263,35 @@ class MonkeyView(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         goLive()
-        if (host != null && !wp) {
-            skitActorId = forcedCharacterId ?: character.id
-            skitActorId?.let { id -> ChaseShowHub.wakers[id] = { ui.post { if (!running && live && !paused) start() } } }
-            skitActorId?.let { id -> ChaseShowHub.where[id] = { showWho() } }
-            skitActorId?.let { id -> com.combo.monkeycompanion.engine.skit.SkitBus.register(id) { c -> if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) playSkitCue(c) else ui.post { playSkitCue(c) } } }
+        registerSkitActor()
+    }
+
+    private fun registerSkitActor() {
+        if (host == null || wp || !isAttachedToWindow) return
+        val id = forcedCharacterId ?: character.id
+        if (skitActorId == id) return
+        unregisterSkitActor()
+        skitActorId = id
+        ChaseShowHub.wakers[id] = { ui.post { if (!running && live && !paused) start() } }
+        ChaseShowHub.where[id] = { showWho() }
+        com.combo.monkeycompanion.engine.skit.SkitBus.register(id) { cue ->
+            if (Looper.myLooper() == Looper.getMainLooper()) playSkitCue(cue) else ui.post { playSkitCue(cue) }
         }
     }
+
+    private fun unregisterSkitActor() {
+        skitActorId?.let { id ->
+            com.combo.monkeycompanion.engine.skit.SkitBus.unregister(id)
+            ChaseShowHub.wakers.remove(id)
+            ChaseShowHub.where.remove(id)
+        }
+        skitActorId = null
+    }
+
     override fun onDetachedFromWindow() {
-        skitActorId?.let { com.combo.monkeycompanion.engine.skit.SkitBus.unregister(it); ChaseShowHub.wakers.remove(it); ChaseShowHub.where.remove(it) }; skitActorId = null
-        goDead(); super.onDetachedFromWindow()
+        unregisterSkitActor()
+        goDead()
+        super.onDetachedFromWindow()
     }
 
     // ---- v10.12 skits: this window acts out cues addressed to its character ----
@@ -2585,6 +2606,30 @@ class MonkeyView(
             .onFailure { sayInfo("Screen capture isn't available here 😅", 2500L) }
     }
 
+    internal val playReady: Boolean
+        get() = live && running && isAttachedToWindow && !paused && !hiddenTab && !friendTrip &&
+            !exiting && !dragging && !powerOn && entKind == EntKind.NONE &&
+            hideAnim < 0f && !controller.isAsleep
+
+    internal fun wakeForPlay() {
+        if (!live || paused || exiting || friendTrip) return
+        if (hiddenTab) unhide()
+        if (controller.isAsleep) {
+            restNap = false
+            controller.wakeUp(Lines.pick(Lines.POKED_AWAKE))
+        }
+        noteInteraction()
+        if (!running) start()
+    }
+
+    internal fun updateMainCharacter() {
+        if (forcedCharacterId == null && character.id != com.combo.monkeycompanion.character.CharacterRegistry.current.id) {
+            if (powerOn) endPower()
+            syncCharacter(greet = false)
+            invalidate()
+        }
+    }
+
     fun startSkitNow() {
         val why = com.combo.monkeycompanion.mind.MindHub.trySkit(force = true)
         if (why != null) sayInfo("No skit right now: $why 🎬", 3200L)
@@ -2602,6 +2647,10 @@ class MonkeyView(
     fun goLive() {
         if (live) return
         live = true
+        if (skitGuestOnly) {
+            if (!paused) start()
+            return
+        }
         ChatHub.addListener(this)
         if (host != null && !wp) com.combo.monkeycompanion.agent.Proactive.canShow = { canShowPipe() }
         com.combo.monkeycompanion.agent.ScreenAgent.addListener(drivingListener)
@@ -2659,7 +2708,7 @@ class MonkeyView(
 
     private fun scheduleMindBeat() {
         ui.removeCallbacks(mindBeatRunnable)
-        if (host == null || wp || !live || paused) return
+        if (host == null || wp || !live || paused || skitGuestOnly) return
         val m = com.combo.monkeycompanion.mind.MindHub.mind() ?: return
         if (hiddenTab) {
             // Zero heartbeats while hidden, except a single wake-up when its "banana break" ends so it can come back.
@@ -2673,7 +2722,7 @@ class MonkeyView(
     }
 
     private fun runMindBeat() {
-        if (host == null || wp || !live || paused) return
+        if (host == null || wp || !live || paused || skitGuestOnly) return
         val m = com.combo.monkeycompanion.mind.MindHub.mind() ?: return
         if (hiddenTab && !m.away) return
         com.combo.monkeycompanion.mind.MindHub.heartbeat()
@@ -2813,6 +2862,10 @@ class MonkeyView(
         if (!live) return
         live = false
         ui.removeCallbacksAndMessages(null)
+        if (skitGuestOnly) {
+            stop()
+            return
+        }
         ChatHub.removeListener(this)
         com.combo.monkeycompanion.agent.ScreenAgent.removeListener(drivingListener)
         if (v5On) { stage.stop(); ChatHub.localIntent = null }
@@ -2845,7 +2898,7 @@ class MonkeyView(
         paused = p
         if (v5On) { stage.setVisible(!p && !hiddenTab); if (p) stage.screenOff() }
         if (host != null && !wp) {
-            com.combo.monkeycompanion.mind.MindHub.setVisible(!p && !hiddenTab)
+            if (!skitGuestOnly) com.combo.monkeycompanion.mind.MindHub.setVisible(!p && !hiddenTab)
             scheduleMindBeat()
         }
         if (p) { stop(); EnergyMeter.mode = "paused (screen off / not visible): 0 fps" }
@@ -5531,7 +5584,7 @@ class MonkeyView(
     }
 
     /** v4.1: Settings switched the body: new renderer, off any wall (heroes don't climb). Memory and settings stay. */
-    private fun syncCharacter() {
+    private fun syncCharacter(greet: Boolean = true) {
         val c = forcedCharacterId?.let { com.combo.monkeycompanion.character.CharacterRegistry.byId(it) }
             ?: com.combo.monkeycompanion.character.CharacterRegistry.current
         if (!climbs && climber.active) climber.deactivate()
@@ -5541,9 +5594,10 @@ class MonkeyView(
         character = c
         renderer = c.newRenderer().also { it.wear = com.combo.monkeycompanion.character.CharacterRegistry.wear(c) }
         animEngine.reset()
+        registerSkitActor()
         if (!climbs && climber.active) climber.deactivate()
         if (!climbs && !canWalkScreenEdges && surf.climb) { surf = screenSurf(SK.FLOOR); my = ground(); clampToSurf() }
-        if (host != null && !hiddenTab && !controller.isAsleep) { controller.play(MonkeyState.WAVE, 2.2f); say(Lines.pick(Lines.HELLO), 3500L) }
+        if (greet && host != null && !hiddenTab && !controller.isAsleep) { controller.play(MonkeyState.WAVE, 2.2f); say(Lines.pick(Lines.HELLO), 3500L) }
     }
 
     /** Phone battery low: a line, or (Bolt) the suit's low-power droop with the real percentage. */
