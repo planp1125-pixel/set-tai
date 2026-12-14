@@ -247,3 +247,45 @@ internal fun FriendSafety(profile: VisitProfile, alreadyBlocked: Boolean, busy: 
         }
     }
 }
+
+/** v10.57: friends whose streak ends soon: a streak, and nothing exchanged for about a day. */
+internal fun streakEndingSoon(peer: VisitPeer, now: Long = System.currentTimeMillis()): Boolean =
+    peer.streak > 0 && peer.latest > 0 && now - peer.latest > 20 * 60 * 60_000L
+
+/** v10.57: what the bell counts: pending incoming requests + friends waiting with unread messages + streaks ending. */
+internal fun activityCount(home: VisitHome?, incomingRequests: Int): Int =
+    incomingRequests + (home?.peers.orEmpty().count { it.unread > 0 || streakEndingSoon(it) })
+
+/** v10.57 the bell's page: requests to answer, friends waiting for you, streaks about to end. */
+@Composable
+internal fun ActivityPage(
+    client: VisitClient, home: VisitHome?, busy: Boolean, attempt: (suspend () -> Unit) -> Unit,
+    changed: suspend () -> Unit, safety: (VisitProfile) -> Unit, open: (VisitProfile) -> Unit,
+) {
+    Text("Friend requests", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    FriendRequests(client, busy, attempt, changed, safety)
+    val waiting = home?.peers.orEmpty().filter { it.unread > 0 }
+    if (waiting.isNotEmpty()) {
+        HorizontalDivider()
+        Text("Waiting for you", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        waiting.forEach { peer ->
+            ListItem(headlineContent = { Text(peer.profile.displayName) },
+                supportingContent = { Text(peer.preview ?: "${peer.unread} new") },
+                leadingContent = { ChatAvatar(peer.profile, Modifier.size(42.dp)) },
+                trailingContent = { Text(if (peer.unread > 9) "9+" else peer.unread.toString(), color = MaterialTheme.colorScheme.error) },
+                modifier = Modifier.clickable { open(peer.profile) })
+        }
+    }
+    val ending = home?.peers.orEmpty().filter { streakEndingSoon(it) }
+    if (ending.isNotEmpty()) {
+        HorizontalDivider()
+        Text("Streaks ending soon", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        ending.forEach { peer ->
+            ListItem(headlineContent = { Text("🔥 ${peer.streak} days with ${peer.profile.displayName}") },
+                supportingContent = { Text("Send something today to keep it") },
+                leadingContent = { ChatAvatar(peer.profile, Modifier.size(42.dp)) },
+                modifier = Modifier.clickable { open(peer.profile) })
+        }
+    }
+    if (waiting.isEmpty() && ending.isEmpty()) Text("Nothing else new.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+}

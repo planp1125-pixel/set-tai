@@ -61,8 +61,13 @@ class CharacterPreviewView(
     var onMove: ((String) -> Unit)? = null
     private var lastMove = ""
 
+    /** v10.57: what the character is doing when not in demo mode (status pose on the Playground, reactions in chats). */
+    var state: MonkeyState = MonkeyState.IDLE
+        set(v) { if (field != v) { field = v; stateAt = SystemClock.uptimeMillis(); invalidate() } }
+    private var stateAt = SystemClock.uptimeMillis()
+
     private fun step(t: Float): Pair<MonkeyState, Float> {
-        if (!demo) return MonkeyState.IDLE to t
+        if (!demo) return state to (SystemClock.uptimeMillis() - stateAt) / 1000f
         val slot = (t / 3f).toInt() % MOVES.size
         val st = t - (t / 3f).toInt() * 3f
         val (name, state, gag) = MOVES[slot]

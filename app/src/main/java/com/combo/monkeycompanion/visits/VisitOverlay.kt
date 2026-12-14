@@ -55,6 +55,7 @@ internal class VisitOverlay(
     private var afterDeparture: (() -> Unit)? = null
     private var window: View? = null
     private var presentation = VisitPresentation.HIDDEN
+    private var lastRequestCheck = 0L
     private var nextPollAt = 0L
     private var checking = false
     private var sendingHeart = false
@@ -140,6 +141,11 @@ internal class VisitOverlay(
                     unreadChanged(total)
                 }
                 if (notify) client.notifyUnread(home)
+                // v10.57: friend requests also reach the phone's notifications (checked at most once a minute)
+                if (SystemClock.uptimeMillis() - lastRequestCheck > 60_000L) {
+                    lastRequestCheck = SystemClock.uptimeMillis()
+                    runCatching { client.notifyRequests() }
+                }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
@@ -355,7 +361,7 @@ internal class VisitScreenProbe(
     fun situation(checkForInterruption: Boolean = true, ignoreInbox: Boolean = false): VisitSituation {
         val unlocked = context.getSystemService(PowerManager::class.java).isInteractive &&
             !context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
-        val inbox = !ignoreInbox && (FriendVisitsActivity.visible || VisitChatPresence.reading)
+        val inbox = !ignoreInbox && (FriendVisitsActivity.visible || VisitChatPresence.reading || VisitChatPresence.browsing)
         val call = visitAudioBusy(context)
         val overlayGame = inGame()
         if (checkForInterruption && unlocked && !inbox && !call && !overlayGame) scan()

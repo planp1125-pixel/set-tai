@@ -130,6 +130,17 @@ class SettaiDesignActivity : ComponentActivity() {
         }
     }
     private fun syncActiveCrew() { if (MonkeyOverlayService.running) MonkeyOverlayService.syncCrew(this) }
+    /** v10.57: "ChatGPT", "Set-Tai Cloud", "Offline (Gemma)"… for the Brain card. */
+    private fun brainSummary(): String = runCatching {
+        when (com.combo.monkeycompanion.ai.ChatHub.brainChoice()) {
+            com.combo.monkeycompanion.ai.ChatHub.BrainChoice.CHATGPT -> "ChatGPT"
+            com.combo.monkeycompanion.ai.ChatHub.BrainChoice.CLOUD -> "Set-Tai Cloud"
+            com.combo.monkeycompanion.ai.ChatHub.BrainChoice.OWN_KEY -> "Your own API key"
+            com.combo.monkeycompanion.ai.ChatHub.BrainChoice.OFFLINE -> "Offline on this phone"
+            com.combo.monkeycompanion.ai.ChatHub.BrainChoice.NONE -> "Off: tap to give a brain"
+        }
+    }.getOrDefault("Tap to choose")
+
     private fun openFriendsSection(section: String) {
         startActivity(Intent(this, FriendVisitsActivity::class.java).putExtra(FriendVisitsActivity.EXTRA_SECTION, section))
     }
@@ -250,11 +261,15 @@ class SettaiDesignActivity : ComponentActivity() {
         val lifecycle by lifecycleOwner.lifecycle.currentStateFlow.collectAsState()
         val visits = remember { VisitClient(this) }
         var requestCount by remember { mutableIntStateOf(0) }
+        var bellCount by remember { mutableIntStateOf(0) }
         LaunchedEffect(lifecycle) {
             if (lifecycle != Lifecycle.State.RESUMED) return@LaunchedEffect
             while (true) {
                 try {
                     requestCount = if (visits.registered) visits.requests().count { it.incoming } else 0
+                    // v10.57: bell = requests + friends waiting with unread messages + streaks ending; Friends tab = requests
+                    bellCount = if (visits.registered) com.combo.monkeycompanion.visits.activityCount(visits.cachedChats(), requestCount) else 0
+                    if (visits.registered) visits.notifyRequests()
                 } catch (cancel: CancellationException) {
                     throw cancel
                 } catch (_: Exception) {
@@ -297,14 +312,14 @@ class SettaiDesignActivity : ComponentActivity() {
                     }) },
                     actions = {
                         if (page == 0 || page == 2) TextButton(onClick = { openFriendsSection("invite") }) { Text("Invite") }
-                        IconButton(onClick = { openFriendsSection("requests") }) {
+                        IconButton(onClick = { openFriendsSection("activity") }) {
                             BadgedBox(badge = {
-                                if (requestCount > 0) Badge(containerColor = MaterialTheme.colorScheme.error) {
-                                    Text(if (requestCount > 99) "99+" else requestCount.toString())
+                                if (bellCount > 0) Badge(containerColor = MaterialTheme.colorScheme.error) {
+                                    Text(if (bellCount > 99) "99+" else bellCount.toString())
                                 }
                             }) {
                                 Icon(Icons.Filled.Notifications,
-                                    if (requestCount == 0) "Requests" else "Requests, $requestCount pending")
+                                    if (bellCount == 0) "Activity" else "Activity, $bellCount new")
                             }
                         }
                     },
@@ -327,7 +342,11 @@ class SettaiDesignActivity : ComponentActivity() {
                                 characterDetails = null
                                 detailPanel = null
                             }
-                        }, icon = { Icon(icon, contentDescription = null) },
+                        }, icon = {
+                            if (destination == 2 && requestCount > 0) BadgedBox(badge = {
+                                Badge(containerColor = MaterialTheme.colorScheme.error) { Text(requestCount.coerceAtMost(99).toString()) }
+                            }) { Icon(icon, contentDescription = null) } else Icon(icon, contentDescription = null)
+                        },
                             label = { Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) })
                     }
                 }
@@ -549,8 +568,26 @@ class SettaiDesignActivity : ComponentActivity() {
                                     Text(character.name, color = muted)
                                 }
                             }
-                            DestinationRow(if (name == null) "Set display name" else "Edit profile") { settings("profile") }
-                            DestinationRow("Settings") { open(SettingsActivity::class.java) }
+                            if (visits.googleLinked) Text("✓ Linked with Google", color = muted, fontSize = 13.sp)
+                            Spacer(Modifier.height(8.dp))
+                            // v10.57: the brain, visible on its own card (it was hidden inside Settings)
+                            Card(onClick = { settings("brain") }, modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Text("🧠", fontSize = 26.sp)
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Brain", style = MaterialTheme.typography.titleMedium)
+                                        Text(remember(galleryRevision) { brainSummary() }, color = muted, fontSize = 13.sp)
+                                    }
+                                    TextButton(onClick = { settings("brain") }) { Text("Change") }
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            DestinationRow(if (name == null) "Set display name" else "Profile & privacy", "Name, username, Google, blocked") { settings("profile") }
+                            DestinationRow("Friends & visits", "Who can send actions, quiet times") { settings("visits") }
+                            DestinationRow("Companion", "Size, voice, sounds, tilt") { settings("companion") }
+                            DestinationRow("All settings") { open(SettingsActivity::class.java) }
                             DestinationRow("About") { settings("about") }
                         }
                     }

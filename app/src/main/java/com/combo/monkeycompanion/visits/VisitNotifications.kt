@@ -36,6 +36,25 @@ internal object VisitNotifications {
         context.getSystemService(NotificationManager::class.java).cancel(peer, jobId)
     }
 
+    /** v10.57: "Anu wants to be friends" — opens the Activity page to accept or decline. */
+    fun postRequest(context: Context, request: VisitRequest): Boolean {
+        val notifications = context.getSystemService(NotificationManager::class.java)
+        if (!notifications.areNotificationsEnabled()) return false
+        notifications.createNotificationChannel(NotificationChannel(channel, "Friend messages", NotificationManager.IMPORTANCE_DEFAULT))
+        val intent = Intent(context, FriendVisitsActivity::class.java)
+            .setData(android.net.Uri.fromParts("settai-request", request.id.toString(), null))
+            .putExtra(FriendVisitsActivity.EXTRA_SECTION, "activity")
+        val open = PendingIntent.getActivity(context, 1, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        notifications.notify("request:${request.id}", jobId, NotificationCompat.Builder(context, channel)
+            .setSmallIcon(R.mipmap.ic_launcher_monochrome)
+            .setContentTitle("${request.profile.displayName} wants to be friends")
+            .setContentText("Tap to accept or decline")
+            .setContentIntent(open).setAutoCancel(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setCategory(NotificationCompat.CATEGORY_SOCIAL).build())
+        return true
+    }
+
     fun post(context: Context, peer: VisitPeer): Boolean {
         val notifications = context.getSystemService(NotificationManager::class.java)
         if (!notifications.areNotificationsEnabled()) return false
@@ -68,6 +87,7 @@ class VisitMessageJob : JobService() {
             var retry = false
             try {
                 client.notifyUnread(client.syncChats())
+                client.notifyRequests()
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {

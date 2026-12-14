@@ -407,6 +407,20 @@ internal class VisitClient(
 
     fun scheduleNotifications() = VisitNotifications.schedule(app)
 
+    /** v10.57: a phone notification for every new incoming friend request (each request once). */
+    suspend fun notifyRequests() {
+        if (!registered) return
+        val incoming = api.requests().filter { it.incoming }
+        val key = "seen_requests:$endpoint"
+        val seen = preferences.getStringSet(key, emptySet()).orEmpty()
+        val fresh = incoming.filter { it.id.toString() !in seen }
+        val posted = fresh.filter { VisitNotifications.postRequest(app, it) }
+        if (posted.isNotEmpty() || seen.size > incoming.size) {
+            val keep = incoming.map { it.id.toString() }.filter { it in seen } + posted.map { it.id.toString() }
+            preferences.edit().putStringSet(key, keep.toSet()).apply()
+        }
+    }
+
     private suspend fun syncAvatar() = avatarLock.withLock {
         if (!registered) return@withLock
         val avatar = selectedAppearance()

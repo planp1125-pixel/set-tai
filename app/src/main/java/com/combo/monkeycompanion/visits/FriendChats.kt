@@ -19,6 +19,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,9 +43,14 @@ import java.util.UUID
 
 internal object VisitChatPresence {
     private var readers = 0
+    private var browsers = 0
     val reading get() = readers > 0
+    /** v10.57: Home (Playground) or Friends is on screen: messages show there (cloud / chat stage), not as overlay visits. */
+    val browsing get() = browsers > 0
     fun enter() { readers++ }
     fun leave() { readers = (readers - 1).coerceAtLeast(0) }
+    fun enterBrowsing() { browsers++ }
+    fun leaveBrowsing() { browsers = (browsers - 1).coerceAtLeast(0) }
 }
 
 @Composable
@@ -74,6 +83,7 @@ internal fun FriendChats(
             initialSafety -> "safety"
             initialSection == "invite" -> "invite"
             initialSection == "requests" -> if (client.registered) "requests" else "invite"
+            initialSection == "activity" -> if (client.registered) "activity" else "invite"
             else -> ""
         })
     }
@@ -85,6 +95,10 @@ internal fun FriendChats(
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
+    // v10.57: Home shows the Playground; a toggle switches to the plain list (remembered on this phone)
+    val prefs = remember(context) { context.getSharedPreferences("settai_friend_visits", 0) }
+    var listMode by remember { mutableStateOf(prefs.getBoolean("home_list", false)) }
+    LaunchedEffect(listMode) { prefs.edit().putBoolean("home_list", listMode).apply() }
     val friend = home?.peers?.firstOrNull { it.profile.handle == selected }?.profile
 
     fun attempt(task: suspend () -> Unit) {
@@ -106,6 +120,14 @@ internal fun FriendChats(
     }
 
     LaunchedEffect(revision) { if (client.registered) home = client.cachedChats() ?: home }
+    var incomingRequests by remember { mutableIntStateOf(0) }
+    LaunchedEffect(visible, friendsOnly) {
+        if (!visible || !friendsOnly || !client.registered) return@LaunchedEffect
+        while (true) {
+            runCatching { incomingRequests = client.requests().count { it.incoming } }
+            delay(20_000)
+        }
+    }
     LaunchedEffect(visible, refresh) {
         if (!visible) return@LaunchedEffect
         VisitClient.queueAvatarSync(context)
@@ -150,6 +172,11 @@ internal fun FriendChats(
 
     if (!compact) BackHandler(screen.isNotEmpty() || selected != null) { back() }
     val reading = visible && friend != null && screen.isEmpty()
+    val browsing = visible && !compact
+    DisposableEffect(browsing) {
+        if (browsing) VisitChatPresence.enterBrowsing()
+        onDispose { if (browsing) VisitChatPresence.leaveBrowsing() }
+    }
     DisposableEffect(reading) {
         if (reading) VisitChatPresence.enter()
         onDispose { if (reading) VisitChatPresence.leave() }
@@ -172,6 +199,7 @@ internal fun FriendChats(
                     "disconnect" -> "Disconnect friend"
                     "find" -> "Find friends"
                     "requests" -> "Requests"
+                    "activity" -> "Activity"
                     "safety" -> (safetyPeer ?: friend)?.displayName ?: "Friend options"
                     else -> friend?.displayName ?: "Chats"
                 }, Modifier.weight(1f).padding(horizontal = 6.dp), style = MaterialTheme.typography.titleLarge,
@@ -200,6 +228,9 @@ internal fun FriendChats(
                         })
                         "requests" -> FriendRequests(client, busy, ::attempt,
                             changed = { home = client.syncChats(); notice = "Friend added" }, safety = ::openSafety)
+                        "activity" -> ActivityPage(client, home, busy, ::attempt,
+                            changed = { home = client.syncChats(); notice = "Friend added" }, safety = ::openSafety,
+                            open = { screen = ""; selected = it.handle })
                         "safety" -> {
                             val person = safetyPeer ?: friend
                             if (person == null) Text("Loading friend options…") else {
@@ -274,12 +305,31 @@ internal fun FriendChats(
                     }
                 }
                 friend != null -> key(friend.handle) {
-                    ChatThread(client, friend, visible, busy, ::attempt, Modifier.weight(1f), canReplay)
+                    ChatThread(client, friend, visible, busy, ::attempt, Modifier.weight(1f), canReplay, compact)
                 }
                 selected != null -> Box(Modifier.fillMaxSize().padding(16.dp)) {
                     if (home != null) Text("This friend is unavailable.") else Text("Loading chat…")
                 }
+                homeStage && !listMode -> Column(Modifier.weight(1f)) {
+                    PlaygroundToggle(listMode) { listMode = it }
+                    Playground(home, client.registered, !busy, openAi = openAi,
+                        open = { error = null; notice = null; selected = it.handle },
+                        send = { friend, kind ->
+                            val id = UUID.randomUUID().toString()
+                            attempt { client.send(friend.handle, "", id, kind); notice = "${kind.icon} sent to ${friend.displayName}" }
+                        },
+                        setStatus = { status ->
+                            attempt {
+                                client.setStatus(status)
+                                home = home?.let { it.copy(profile = it.profile.copy(status = status)) }
+                                home = client.syncChats()
+                            }
+                        },
+                        invite = { if (client.registered) { findReturn = ""; screen = "find" } else screen = "invite" },
+                        safety = ::openSafety, modifier = Modifier.fillMaxSize())
+                }
                 else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 6.dp)) {
+                    if (homeStage) item("toggle") { PlaygroundToggle(listMode) { listMode = it } }
                     if (homeStage) {
                         item("stage") {
                             HomeStage(home?.profile, !busy) { status ->
@@ -292,6 +342,19 @@ internal fun FriendChats(
                         }
                         item("friend-stage") {
                             FriendsOnStage(home?.peers.orEmpty(), open = { selected = it.handle; notice = null }, safety = ::openSafety)
+                        }
+                    }
+                    if (friendsOnly) item("friends-top") {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { if (client.registered) { findReturn = ""; screen = "find" } else screen = "invite" },
+                                modifier = Modifier.fillMaxWidth()) { Text("🔍  Search a username to add a friend") }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilledTonalButton(onClick = { socialPage("requests") }, modifier = Modifier.weight(1f)) {
+                                    Text(if (incomingRequests > 0) "Requests ($incomingRequests)" else "Requests")
+                                }
+                                OutlinedButton(onClick = { screen = "invite"; notice = null }, modifier = Modifier.weight(1f)) { Text("Invite by link") }
+                            }
+                            Text("My friends", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         }
                     }
                     if (!friendsOnly) item("ai") {
@@ -358,7 +421,7 @@ internal fun ActionSettings(client: VisitClient, peers: List<VisitPeer>, busy: B
 @Composable
 private fun ChatThread(
     client: VisitClient, peer: VisitProfile, visible: Boolean, busy: Boolean,
-    attempt: (suspend () -> Unit) -> Unit, modifier: Modifier, canReplay: (() -> Boolean)?,
+    attempt: (suspend () -> Unit) -> Unit, modifier: Modifier, canReplay: (() -> Boolean)?, compact: Boolean = false,
 ) {
     val revision by VisitClient.chatsChanged.collectAsState()
     var messages by remember { mutableStateOf<List<VisitMessage>>(emptyList()) }
@@ -377,6 +440,24 @@ private fun ChatThread(
                 // Local read state and the pending server receipt survive an offline reply.
             }
         }
+    }
+    // v10.57 comic chat: both characters stand on a stage under the messages and react to the newest one
+    var friendState by remember(peer.handle) { mutableStateOf(peer.status.pose()) }
+    var myState by remember(peer.handle) { mutableStateOf(com.combo.monkeycompanion.brain.MonkeyState.IDLE) }
+    var lastSeen by remember(peer.handle) { mutableStateOf(-1L) }
+    LaunchedEffect(messages) {
+        val newest = messages.lastOrNull() ?: return@LaunchedEffect
+        if (lastSeen == -1L) { lastSeen = newest.id; return@LaunchedEffect }   // opening the chat: no replay of history
+        if (newest.id == lastSeen) return@LaunchedEffect
+        lastSeen = newest.id
+        val incoming = newest.sender == peer.handle
+        if (incoming) {
+            friendState = newest.reaction()
+            if (newest.kind.isAction && visible) replay = newest   // an action sent while I'm here plays right here
+        } else myState = newest.reaction()
+        delay(3_500)
+        friendState = peer.status.pose()
+        myState = com.combo.monkeycompanion.brain.MonkeyState.IDLE
     }
     fun sendKind(kind: VisitKind) {
         val actionNonce = UUID.randomUUID().toString()
@@ -403,8 +484,10 @@ private fun ChatThread(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (incoming) Arrangement.Start else Arrangement.End) {
                     if (incoming) ChatAvatar(VisitProfile(peer.handle, message.character, peer.displayName, message.appearance, message.wardrobe),
                         modifier = Modifier.padding(end = 6.dp).size(34.dp))
-                    Surface(Modifier.widthIn(max = 310.dp).weight(1f, fill = false), shape = RoundedCornerShape(14.dp),
-                        color = if (incoming) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.primaryContainer) {
+                    Surface(Modifier.widthIn(max = 310.dp).weight(1f, fill = false), shape = RoundedCornerShape(20.dp),
+                        shadowElevation = if (incoming) 1.dp else 0.dp,
+                        color = if (message.kind.isAction) MaterialTheme.colorScheme.tertiaryContainer
+                            else if (incoming) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.primaryContainer) {
                         Column(Modifier.padding(horizontal = 12.dp, vertical = 7.dp)) {
                             Text(if (message.kind.isAction) "${if (incoming) peer.displayName else "You"} sent ${message.kind.actionLabel}" else message.text)
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -414,6 +497,18 @@ private fun ChatThread(
                         }
                     }
                 }
+            }
+        }
+        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 24.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+            val stage = if (compact) 72.dp else 104.dp
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                LivingCharacter(peer, friendState, Modifier.size(stage))
+                Text(peer.displayName, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                LivingCharacter(VisitProfile("me", CharacterRegistry.current.id, "You"), myState, Modifier.size(stage), me = true)
+                Text("You", style = MaterialTheme.typography.labelSmall)
             }
         }
         var actionsOpen by remember { mutableStateOf(false) }
@@ -433,6 +528,9 @@ private fun ChatThread(
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (LocalActivityResultRegistryOwner.current != null) SpeechToText(enabled = !busy) { heard ->
+                draft = (if (draft.isBlank()) heard else "$draft $heard").take(500); nonce = UUID.randomUUID().toString()
+            }
             OutlinedTextField(draft, { draft = it.take(500); nonce = UUID.randomUUID().toString() },
                 modifier = Modifier.weight(1f), placeholder = { Text("Message") }, maxLines = 3, enabled = !busy)
             TextButton(enabled = draft.isNotBlank() && !busy, onClick = {
@@ -469,4 +567,33 @@ internal fun requestChatNotifications(context: Context) {
         context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
             .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
     }
+}
+
+/** v10.57: Playground / List switch at the top of Home. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun PlaygroundToggle(list: Boolean, change: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Your friends", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        SingleChoiceSegmentedButtonRow {
+            SegmentedButton(selected = !list, onClick = { change(false) }, shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text("Playground") }
+            SegmentedButton(selected = list, onClick = { change(true) }, shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text("List") }
+        }
+    }
+}
+
+/** v10.57: the mic turns speech into text in the box (no audio is stored or sent). */
+@Composable
+private fun SpeechToText(enabled: Boolean, heard: (String) -> Unit) {
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        result.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            ?.takeIf { it.isNotBlank() }?.let(heard)
+    }
+    IconButton(enabled = enabled, onClick = {
+        runCatching {
+            launcher.launch(Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Say your message"))
+        }
+    }) { Text("🎤") }
 }
