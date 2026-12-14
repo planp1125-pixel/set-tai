@@ -2459,6 +2459,7 @@ class MonkeyView(
 
     // ---- v10.13 first-time demo + 7 daily tips ----
     private var onb: com.combo.monkeycompanion.brain.Onboarding.Run? = null
+    private var manualPlayRequested = false
     val debugOnboardingStep get() = onb?.index ?: -1
     private val onbSkip get() = com.combo.monkeycompanion.agent.QuickChip("menu", "Skip ✕", "onb_skip")
     private val onbTick = object : Runnable {
@@ -2472,7 +2473,7 @@ class MonkeyView(
 
     fun startOnboarding(force: Boolean) {
         if (host == null || wp || forcedCharacterId != null) return
-        if (!force && prefs.getBoolean("onbDone", false)) return
+        if (!force && (manualPlayRequested || prefs.getBoolean("onbDone", false))) return
         prefs.edit().putBoolean("onbDone", true).apply()   // runs once, even if skipped or interrupted
         if (prefs.getLong("installDay", -1L) < 0) prefs.edit().putLong("installDay", java.time.LocalDate.now().toEpochDay()).apply()
         onb = com.combo.monkeycompanion.brain.Onboarding.Run()
@@ -2610,6 +2611,16 @@ class MonkeyView(
         get() = live && running && isAttachedToWindow && !paused && !hiddenTab && !friendTrip &&
             !exiting && !dragging && !powerOn && entKind == EntKind.NONE &&
             hideAnim < 0f && !controller.isAsleep
+
+    internal fun startManualPlay() {
+        manualPlayRequested = true
+        if (onb != null) {
+            onb = null
+            ui.removeCallbacks(onbTick)
+            bubbleOn = false
+        }
+        wakeForPlay()
+    }
 
     internal fun wakeForPlay() {
         if (!live || paused || exiting || friendTrip) return

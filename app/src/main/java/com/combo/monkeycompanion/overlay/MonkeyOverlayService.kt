@@ -244,6 +244,7 @@ class MonkeyOverlayService : Service(), OverlayHost {
     internal suspend fun preparePlay(action: PlayAction): Boolean {
         val lead = view ?: return false
         requestedPlay = true
+        lead.startManualPlay()
         var prepared = false
         try {
             if (action == PlayAction.SKIT && MindHub.activeCreatures().size == 1 && MindHub.skitRun == null) {

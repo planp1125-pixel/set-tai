@@ -11,6 +11,7 @@ import com.combo.monkeycompanion.visits.VisitClient
 import androidx.compose.runtime.saveable.rememberSaveable
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import com.combo.monkeycompanion.overlay.CompanionSize
 import com.combo.monkeycompanion.wallpaper.SettaiWallpaperService

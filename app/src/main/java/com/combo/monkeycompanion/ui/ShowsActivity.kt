@@ -265,7 +265,8 @@ class ShowsActivity : androidx.activity.ComponentActivity() {
         launchingShow = true
         lifecycleScope.launch {
             try {
-                if (MonkeyOverlayService.startWhenAttached(this@ShowsActivity) == null) {
+                val overlay = MonkeyOverlayService.startWhenAttached(this@ShowsActivity)
+                if (overlay == null || !overlay.preparePlay(PlayAction.SHOWS)) {
                     say("The companion couldn’t start. Try again.")
                     return@launch
                 }
