@@ -27,6 +27,7 @@ internal class VisitActorView(
     private val allowed: () -> Boolean = { true },
     private val onSpoken: () -> Unit = {},
     private val onDeparted: (() -> Unit)? = null,
+    private val onStage: Boolean = false,
 ) : View(context) {
     private val density = resources.displayMetrics.density
     private val character = message.renderCharacter()
@@ -99,7 +100,9 @@ internal class VisitActorView(
         val elapsed = now - started
         val t = elapsed / 1_000f
         val goodbyeAt = if (onDeparted != null) requestedGoodbyeAt ?: automaticGoodbye else null
-        val phase = script.phaseAt(elapsed, goodbyeAt)
+        val phase = if (onStage) {
+            if (elapsed >= 6_200L) VisitPhase.GONE else VisitPhase.MESSAGE
+        } else script.phaseAt(elapsed, goodbyeAt)
         if (phase == VisitPhase.GONE) {
             if (!departed) {
                 departed = true
@@ -107,7 +110,7 @@ internal class VisitActorView(
             }
             return
         }
-        val stand = width * 0.72f
+        val stand = width * (if (onStage) 0.5f else 0.72f)
         val edge = width + 42 * density
         val leaving = phase == VisitPhase.LEAVING
         val walking = phase == VisitPhase.ARRIVING || leaving
@@ -140,10 +143,11 @@ internal class VisitActorView(
             rig.squashPivot = spring.squashPivot
         }
         lastFrame = now
-        rig.layout(pose, x, y, 0.64f * density * profile.drawScale, facing)
+        val scale = 0.64f * density * profile.drawScale
+        rig.layout(pose, x, y, if (onStage) minOf(scale, y * 0.94f / MonkeyRig.HEIGHT) else scale, facing)
         renderer.draw(canvas, rig, pose, t)
         if (phase == VisitPhase.MESSAGE && effect != null) {
-            effect.draw(canvas, x, y, ((elapsed - VisitScript.WALK_MS) / 6_200f).coerceIn(0f, 1f), density)
+            effect.draw(canvas, x, y, ((elapsed - (if (onStage) 0L else VisitScript.WALK_MS)) / 6_200f).coerceIn(0f, 1f), density)
         } else if (!walking) {
             drawCloud(canvas, elapsed, phase == VisitPhase.GOODBYE)
         }

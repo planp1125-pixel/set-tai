@@ -43,9 +43,10 @@ internal data class VisitProfile(
 }
 internal data class VisitPeer(
     val profile: VisitProfile, val unread: Int, val latest: Long, val preview: String? = null, val previewAt: Long = 0,
-    val streak: Int = 0,
+    val streak: Int = 0, val streakEndsAt: Long? = null, val missedVisits: Int = 0, val unreadPreview: String? = null,
 )
 internal data class VisitDiscovery(val username: String = "", val discoverable: Boolean = false, val hasCollege: Boolean = false)
+internal data class VisitAcceptance(val id: Long, val profile: VisitProfile, val acceptedAt: Long)
 internal data class VisitRequest(val id: Long, val incoming: Boolean, val profile: VisitProfile)
 internal enum class VisitStatus(val wire: String, val label: String) {
     IN_CLASS("in_class", "In class"), EXAM("exam", "Exam mode"), FREE("free", "Free"),
@@ -60,6 +61,7 @@ internal data class VisitMessage(
     val id: Long, val sender: String, val character: String, val text: String,
     val kind: VisitKind = VisitKind.TEXT, val appearance: String? = null, val wardrobe: String? = null,
     val sent: Long = 0, val recipient: String = "", val read: Boolean = false,
+    val delivery: VisitDelivery = VisitDelivery.PENDING,
 ) {
     fun renderCharacter(): Character = renderVisitCharacter(character, appearance)
 }
@@ -136,7 +138,8 @@ internal class VisitApi(
     suspend fun home(): VisitHome {
         val result = call("home")
         return VisitHome(result.getJSONObject("profile").profile(), result.getJSONArray("peers").objects().map {
-            VisitPeer(it.profile(), it.getInt("unread"), it.optLong("latest"), it.stringOrNull("preview"), it.optLong("preview_at"), it.optInt("streak"))
+            VisitPeer(it.profile(), it.getInt("unread"), it.optLong("latest"), it.stringOrNull("preview"), it.optLong("preview_at"), it.optInt("streak"),
+                if (it.has("streak_ends_at")) it.optLong("streak_ends_at") else null)
         }, result.optBoolean("google", false))
     }
 
@@ -174,6 +177,11 @@ internal class VisitApi(
     suspend fun requests(): List<VisitRequest> = call("requests").getJSONArray("requests").objects().map {
         VisitRequest(it.getLong("id"), it.getBoolean("incoming"), it.getJSONObject("profile").profile())
     }
+
+    suspend fun acceptedRequests(): List<VisitAcceptance> =
+        call("activity").getJSONArray("accepted").objects().map {
+            VisitAcceptance(it.getLong("id"), it.getJSONObject("profile").profile(), it.getLong("accepted_at"))
+        }
 
     suspend fun requestFriend(handle: String): String {
         val result = call("requests", JSONObject().put("peer", handle))
@@ -368,18 +376,20 @@ internal class VisitClient(
             withContext(Dispatchers.IO) { archive.savePage(account.profile.handle, messages) }
             if (messages.size < 100) break
         }
-        flushReadReceipts()
         chatsChanged.update { it + 1 }
+        flushReadReceipts()
+        tryFlushReturns()
         checkNotNull(cachedChats())
     }
 
     suspend fun cachedThread(handle: String): List<VisitMessage> = withContext(Dispatchers.IO) { archive.thread(handle) }
 
     suspend fun markChatRead(handle: String, through: Long) {
-        withContext(Dispatchers.IO) { archive.markRead(handle, through) }
+        presentationLock.withLock { withContext(Dispatchers.IO) { archive.markRead(handle, through) } }
         chatsChanged.update { it + 1 }
         VisitNotifications.clear(app, handle)
         flushReadReceipts()
+        tryFlushReturns()
     }
 
     private suspend fun flushReadReceipts() {
@@ -396,28 +406,107 @@ internal class VisitClient(
 
     suspend fun actionSettings(settings: VisitActionSettings? = null) = api.actionSettings(settings)
 
-    suspend fun notifyUnread(home: VisitHome) {
+    suspend fun notifyUnread(home: VisitHome) = presentationLock.withLock {
+        if (!VisitNotifications.canPostMessages(app)) return@withLock
         withContext(Dispatchers.IO) {
             for (peer in home.peers.filter { it.unread > 0 }) {
-                val last = archive.unnotified(peer.profile.handle).lastOrNull() ?: continue
-                if (VisitNotifications.post(app, peer)) archive.notified(peer.profile.handle, last)
+                val ids = archive.pendingIncoming(peer.profile.handle)
+                if (ids.isNotEmpty() && VisitNotifications.post(app, peer)) {
+                    archive.claim(ids, VisitDelivery.NOTIFICATION)
+                }
             }
         }
+        tryFlushReturns()
     }
 
     fun scheduleNotifications() = VisitNotifications.schedule(app)
 
-    /** v10.57: a phone notification for every new incoming friend request (each request once). */
-    suspend fun notifyRequests() {
-        if (!registered) return
-        val incoming = api.requests().filter { it.incoming }
+    /** A stable Android tag and the shared lock keep concurrent polls from posting twice. */
+    suspend fun notifyRequests(requests: List<VisitRequest>? = null) = requestLock.withLock {
+        if (!registered) return@withLock
+        val incoming = (requests ?: api.requests()).filter { it.incoming }
         val key = "seen_requests:$endpoint"
         val seen = preferences.getStringSet(key, emptySet()).orEmpty()
-        val fresh = incoming.filter { it.id.toString() !in seen }
-        val posted = fresh.filter { VisitNotifications.postRequest(app, it) }
-        if (posted.isNotEmpty() || seen.size > incoming.size) {
-            val keep = incoming.map { it.id.toString() }.filter { it in seen } + posted.map { it.id.toString() }
-            preferences.edit().putStringSet(key, keep.toSet()).apply()
+        val current = incoming.map { it.id.toString() }.toSet()
+        (seen - current).mapNotNull(String::toLongOrNull).forEach { VisitNotifications.clearRequest(app, it) }
+        val posted = incoming.filter { it.id.toString() !in seen && VisitNotifications.postRequest(app, it) }
+        preferences.edit().putStringSet(key, (seen intersect current) + posted.map { it.id.toString() }).apply()
+    }
+
+    suspend fun acceptedRequests(): List<VisitAcceptance> = try {
+        api.acceptedRequests()
+    } catch (error: VisitServerException) {
+        if (error.status == 404) emptyList() else throw error
+    }
+
+    private val acceptancesKey get() = "activity_seen_acceptances:$endpoint"
+
+    fun unseenAcceptances(events: List<VisitAcceptance>): Int {
+        val seen = preferences.getStringSet(acceptancesKey, emptySet()).orEmpty()
+        return events.count { it.id.toString() !in seen }
+    }
+
+    fun seeAcceptances(events: List<VisitAcceptance>) {
+        preferences.edit().putStringSet(acceptancesKey, events.mapTo(mutableSetOf()) { it.id.toString() }).apply()
+    }
+
+    /** Advertise a pending visit on Home or in a banner, then release the sender's round trip. */
+    suspend fun presentInApp(home: VisitHome, except: String? = null, showAll: Boolean = false): VisitPeer? = presentationLock.withLock {
+        withContext(Dispatchers.IO) {
+            var newest: VisitPeer? = null
+            for (peer in home.peers.filter { it.unread > 0 && it.profile.handle != except }) {
+                val ids = archive.pendingIncoming(peer.profile.handle)
+                if (archive.claim(ids, VisitDelivery.IN_APP).isNotEmpty()) {
+                    if (newest == null) newest = peer
+                    if (!showAll) break
+                }
+            }
+            newest
+        }
+    }
+
+    suspend fun claimStage(id: Long): Boolean = presentationLock.withLock {
+        withContext(Dispatchers.IO) { archive.claim(listOf(id), VisitDelivery.STAGE).isNotEmpty() }
+    }
+
+    suspend fun pendingOverlay(incoming: List<FloatingVisit>): List<FloatingVisit> = withContext(Dispatchers.IO) {
+        incoming.filter { archive.delivery(it.message.id) == VisitDelivery.PENDING }
+    }
+
+    suspend fun claimOverlay(incoming: List<FloatingVisit>, returnAfter: Long): List<FloatingVisit> = presentationLock.withLock {
+        withContext(Dispatchers.IO) {
+            val claimed = archive.claim(incoming.map { it.message.id }, VisitDelivery.OVERLAY, returnAfter)
+            incoming.filter { it.message.id in claimed }
+        }
+    }
+
+    suspend fun finishOverlay(ids: List<Long>, missed: Boolean, attached: Boolean = true) = withContext(Dispatchers.IO) {
+        archive.finishOverlay(ids, missed, attached)
+    }
+
+    private suspend fun tryFlushReturns() {
+        try {
+            flushReturns()
+        } catch (_: IOException) {
+            // The durable receipts can be retried after reconnecting.
+        }
+    }
+
+    private suspend fun flushReturns() = returnLock.withLock {
+        val key = "visit_returns:$endpoint"
+        val legacy = preferences.getStringSet(key, emptySet()).orEmpty().mapNotNull(String::toLongOrNull)
+        val pending = withContext(Dispatchers.IO) { archive.pendingReturns() }
+        for (id in (legacy + pending).distinct().take(24)) {
+            try {
+                api.returnVisit(id)
+            } catch (failure: VisitServerException) {
+                if (failure.status != 404) throw failure
+            }
+            withContext(Dispatchers.IO) { archive.confirmReturn(id) }
+            if (id in legacy) {
+                val remaining = preferences.getStringSet(key, emptySet()).orEmpty() - id.toString()
+                preferences.edit().putStringSet(key, remaining).apply()
+            }
         }
     }
 
@@ -436,7 +525,10 @@ internal class VisitClient(
     suspend fun college() = api.college()
     suspend fun requests() = api.requests()
     suspend fun requestFriend(handle: String) = api.requestFriend(handle)
-    suspend fun respondFriend(id: Long, accept: Boolean) = api.respondFriend(id, accept)
+    suspend fun respondFriend(id: Long, accept: Boolean) = requestLock.withLock {
+        api.respondFriend(id, accept)
+        VisitNotifications.clearRequest(app, id)
+    }
     suspend fun report(handle: String, reason: String) = api.report(handle, reason)
     suspend fun setStatus(status: VisitStatus) = api.setStatus(status)
     suspend fun blocks() = chatSyncLock.withLock {
@@ -480,14 +572,6 @@ internal class VisitClient(
     }
     suspend fun floatingVisits() = api.floatingVisits()
     suspend fun pendingJourneys(ids: Collection<Long>) = api.pendingJourneys(ids)
-    suspend fun returnVisit(id: Long) = api.returnVisit(id)
-
-    fun pendingReturns(): Set<Long> = preferences.getStringSet("visit_returns:$endpoint", emptySet())
-        .orEmpty().mapNotNull(String::toLongOrNull).toSet()
-
-    fun savePendingReturns(ids: Set<Long>) {
-        preferences.edit().putStringSet("visit_returns:$endpoint", ids.map(Long::toString).toSet()).apply()
-    }
 
     suspend fun read(handle: String, id: Long) = api.read(handle, id)
 
@@ -522,6 +606,9 @@ internal class VisitClient(
         private val tokenLock = Any()
         private val avatarLock = Mutex()
         private val chatSyncLock = Mutex()
+        private val presentationLock = Mutex()
+        private val requestLock = Mutex()
+        private val returnLock = Mutex()
         val chatsChanged = MutableStateFlow(0L)
         private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private var lastAvatar: Pair<String, VisitAppearance>? = null

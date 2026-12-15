@@ -6,6 +6,7 @@ import android.os.PowerManager
 import android.os.Process
 import androidx.test.core.app.ApplicationProvider
 import com.combo.monkeycompanion.agent.ForegroundAppTracker
+import com.combo.monkeycompanion.powers.LaunchGate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Before
@@ -37,6 +38,19 @@ class VisitScreenProbeTest {
     fun floatingServiceCanDeliverWhileSettaiIsClosedAndUsageAccessIsOff() {
         val probe = VisitScreenProbe(context, inGame = { false }, isFullscreen = { false })
         assertEquals(VisitPresentation.VISIT, visitPresentation(true, probe.situation()))
+    }
+
+    @Test
+    fun anInAppTabSuppressesFloatingVisitsButAllowsChatStagePlayback() {
+        val probe = VisitScreenProbe(context, inGame = { false }, isFullscreen = { false })
+        val previous = LaunchGate.foregroundActivities
+        LaunchGate.foregroundActivities = 1
+        try {
+            assertEquals(VisitPresentation.HIDDEN, visitPresentation(true, probe.situation()))
+            assertEquals(VisitPresentation.VISIT, visitPresentation(true, probe.situation(ignoreInbox = true)))
+        } finally {
+            LaunchGate.foregroundActivities = previous
+        }
     }
 
     @Test

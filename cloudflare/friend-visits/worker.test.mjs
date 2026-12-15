@@ -275,6 +275,10 @@ test("only the recipient can accept or decline, and only acceptance opens the co
   assert.equal((await maya("requests")).requests[0].incoming, true);
   assert.equal((await maya("requests/respond", { id: request.id, accept: true })).state, "accepted");
   assert.deepEqual((await anu("requests")).requests, []);
+  const activity = (await anu("activity")).accepted;
+  assert.deepEqual(activity.map(event => [event.id, event.profile.handle]), [[request.id, "maya"]]);
+  assert.ok(activity[0].accepted_at > 0);
+  assert.deepEqual((await maya("activity")).accepted, []);
   await anu("messages/maya", { character: "monkey", text: "Hello", nonce: randomUUID() });
   assert.equal((await maya("home")).peers.length, 1);
 
@@ -283,6 +287,9 @@ test("only the recipient can accept or decline, and only acceptance opens the co
   await maya("requests/respond", { id: declined.id, accept: true }, 409);
   await ravi("requests", { peer: "maya" }, 429);
   await maya("messages/ravi", undefined, 403);
+  assert.deepEqual((await ravi("activity")).accepted, []);
+  await maya("friends/anu/block", {});
+  assert.deepEqual((await anu("activity")).accepted, []);
 });
 
 test("request retries count once and each account has a ten-request UTC-day limit", async (t) => {
@@ -360,13 +367,15 @@ test("owner stats protect counts, separate actions, and status and streak stay b
   await ravi("invites/redeem", firstInvite);
   await anu("invites", {});
   await anu("messages/maya", send("second day"));
-  assert.equal((await anu("home")).peers[0].streak, 1);
+  const yesterdayStreak = (await anu("home")).peers.find(p => p.handle === "maya");
+  assert.equal(yesterdayStreak.streak, 1);
+  assert.equal(yesterdayStreak.streak_ends_at, (Math.floor(now / day) + 1) * day);
   await maya("messages/anu", send("second reply"));
   await maya("messages/anu", { ...send(""), kind: "dance" });
   await ravi("friends/anu/report", { reason: "other" });
   await ravi("friends/anu/report", { reason: "spam" });
   const friend = (await anu("home")).peers.find(p => p.handle === "maya");
-  assert.deepEqual([friend.status, friend.streak], ["in_class", 2]);
+  assert.deepEqual([friend.status, friend.streak, friend.streak_ends_at], ["in_class", 2, 0]);
   assert.equal((await stats()).status, 401);
   assert.equal((await stats("a".repeat(64))).status, 401);
   await anu("_owner-stats", undefined, 404);

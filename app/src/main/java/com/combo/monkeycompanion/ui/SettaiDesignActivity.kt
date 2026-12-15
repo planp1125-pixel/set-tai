@@ -8,6 +8,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.combo.monkeycompanion.visits.VisitClient
+import com.combo.monkeycompanion.visits.VisitChatPresence
+import com.combo.monkeycompanion.visits.VisitPeer
+import com.combo.monkeycompanion.visits.FriendVisitBanner
+import com.combo.monkeycompanion.visits.activityCount
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.runtime.saveable.rememberSaveable
 import android.app.Activity
 import android.content.Intent
@@ -262,14 +271,47 @@ class SettaiDesignActivity : ComponentActivity() {
         val visits = remember { VisitClient(this) }
         var requestCount by remember { mutableIntStateOf(0) }
         var bellCount by remember { mutableIntStateOf(0) }
+        var username by remember { mutableStateOf<String?>(null) }
+        var banner by remember(page) { mutableStateOf<VisitPeer?>(null) }
+        val bannerTab = page != 0 && page != 2
+        DisposableEffect(lifecycle, bannerTab) {
+            VisitChatPresence.mainBanner = lifecycle == Lifecycle.State.RESUMED && bannerTab
+            onDispose { VisitChatPresence.mainBanner = false }
+        }
+        LaunchedEffect(lifecycle, page) {
+            if (lifecycle != Lifecycle.State.RESUMED || !bannerTab) return@LaunchedEffect
+            while (true) {
+                if (visits.registered) {
+                    try {
+                        val snapshot = visits.syncChats()
+                        visits.presentInApp(snapshot)?.let { banner = it }
+                        if (page == 4) username = snapshot.profile.username
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (_: Exception) {
+                        if (page == 4) username = visits.cachedChats()?.profile?.username ?: username
+                    }
+                }
+                delay(6_000)
+            }
+        }
+        LaunchedEffect(banner) {
+            if (banner != null) {
+                delay(5_000)
+                banner = null
+            }
+        }
         LaunchedEffect(lifecycle) {
             if (lifecycle != Lifecycle.State.RESUMED) return@LaunchedEffect
             while (true) {
                 try {
-                    requestCount = if (visits.registered) visits.requests().count { it.incoming } else 0
-                    // v10.57: bell = requests + friends waiting with unread messages + streaks ending; Friends tab = requests
-                    bellCount = if (visits.registered) com.combo.monkeycompanion.visits.activityCount(visits.cachedChats(), requestCount) else 0
-                    if (visits.registered) visits.notifyRequests()
+                    val requests = if (visits.registered) visits.requests() else emptyList()
+                    requestCount = requests.count { it.incoming }
+                    if (visits.registered) {
+                        visits.notifyRequests(requests)
+                        bellCount = activityCount(visits.cachedChats(), requestCount)
+                        bellCount += visits.unseenAcceptances(visits.acceptedRequests())
+                    } else bellCount = 0
                 } catch (cancel: CancellationException) {
                     throw cancel
                 } catch (_: Exception) {
@@ -302,27 +344,36 @@ class SettaiDesignActivity : ComponentActivity() {
             val ink = MaterialTheme.colorScheme.onSurface
             val muted = MaterialTheme.colorScheme.onSurfaceVariant
             Scaffold(topBar = {
-                TopAppBar(
-                    title = { Text(when (page) {
-                        1 -> "Characters"
-                        2 -> "Friends"
-                        3 -> "Play"
-                        4 -> "Me"
-                        else -> "Settai"
-                    }) },
-                    actions = {
-                        IconButton(onClick = { openFriendsSection("activity") }) {
-                            BadgedBox(badge = {
-                                if (bellCount > 0) Badge(containerColor = MaterialTheme.colorScheme.error) {
-                                    Text(if (bellCount > 99) "99+" else bellCount.toString())
+                Column {
+                    TopAppBar(
+                        title = { Text(when (page) {
+                            1 -> "Characters"
+                            2 -> "Friends"
+                            3 -> "Play"
+                            4 -> "Me"
+                            else -> "Settai"
+                        }) },
+                        actions = {
+                            IconButton(onClick = { openFriendsSection("activity") }) {
+                                BadgedBox(badge = {
+                                    if (bellCount > 0) Badge(containerColor = MaterialTheme.colorScheme.error) {
+                                        Text(if (bellCount > 99) "99+" else bellCount.toString())
+                                    }
+                                }) {
+                                    Icon(Icons.Filled.Notifications,
+                                        if (bellCount == 0) "Notifications" else "Notifications, $bellCount new")
                                 }
-                            }) {
-                                Icon(Icons.Filled.Notifications,
-                                    if (bellCount == 0) "Notifications" else "Notifications, $bellCount new")
                             }
+                        },
+                    )
+                    banner?.let { peer ->
+                        FriendVisitBanner(peer) {
+                            banner = null
+                            startActivity(Intent(this@SettaiDesignActivity, FriendVisitsActivity::class.java)
+                                .putExtra(FriendVisitsActivity.EXTRA_PEER, peer.profile.handle))
                         }
-                    },
-                )
+                    }
+                }
             }, bottomBar = {
                 if (characterDetails == null) NavigationBar {
                     listOf(
@@ -355,7 +406,7 @@ class SettaiDesignActivity : ComponentActivity() {
                         FriendChats(openAi = { open(ChatActivity::class.java) },
                             modifier = Modifier.fillMaxSize().padding(padding).imePadding(),
                             homeStage = page == 0, friendsOnly = page == 2, showRootHeader = false,
-                            openFriendsTab = { page = 2 })
+                            openFriendsTab = { page = 2 }, changeBrain = { settings("brain") })
                     }
                 } else LazyColumn(modifier = Modifier.fillMaxSize().padding(padding),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
@@ -565,7 +616,7 @@ class SettaiDesignActivity : ComponentActivity() {
                                 AndroidView(factory = { CharacterPreviewView(it, character) }, update = { if (it.who.id != character.id) it.who = character }, modifier = Modifier.size(68.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(name ?: "Your profile", style = MaterialTheme.typography.titleLarge)
-                                    Text(character.name, color = muted)
+                                    Text(username?.let { "@$it" } ?: character.name, color = muted)
                                 }
                             }
                             if (visits.googleLinked) Text("✓ Linked with Google", color = muted, fontSize = 13.sp)
@@ -584,11 +635,13 @@ class SettaiDesignActivity : ComponentActivity() {
                                 }
                             }
                             Spacer(Modifier.height(8.dp))
-                            DestinationRow(if (name == null) "Set display name" else "Profile & privacy", "Name, username, Google, blocked") { settings("profile") }
-                            DestinationRow("Friends & visits", "Who can send actions, quiet times") { settings("visits") }
-                            DestinationRow("Companion", "Size, voice, sounds, tilt") { settings("companion") }
-                            DestinationRow("All settings") { open(SettingsActivity::class.java) }
-                            DestinationRow("About") { settings("about") }
+                            DestinationRow(if (name == null) "Set display name" else "Profile & privacy",
+                                "Name, username, Google, blocked", icon = Icons.Filled.Person) { settings("profile") }
+                            DestinationRow("Friends & visits", "Actions and notifications", icon = Icons.Filled.Favorite) { settings("visits") }
+                            DestinationRow("Companion", "Size, voice, sounds, tilt", icon = Icons.Filled.Face) { settings("companion") }
+                            DestinationRow("Storage & data", icon = Icons.Filled.List) { settings("storage") }
+                            DestinationRow("All settings", icon = Icons.Filled.Settings) { open(SettingsActivity::class.java) }
+                            DestinationRow("About", icon = Icons.Filled.Info) { settings("about") }
                         }
                     }
                 }
@@ -639,8 +692,11 @@ class SettaiDesignActivity : ComponentActivity() {
 }
 
 @Composable
-internal fun DestinationRow(title: String, note: String? = null, expanded: Boolean? = null, action: () -> Unit) {
+internal fun DestinationRow(
+    title: String, note: String? = null, expanded: Boolean? = null, icon: ImageVector? = null, action: () -> Unit,
+) {
     ListItem(
+        leadingContent = icon?.let { { Icon(it, contentDescription = null) } },
         headlineContent = { Text(title) },
         supportingContent = note?.let { { Text(it) } },
         trailingContent = {

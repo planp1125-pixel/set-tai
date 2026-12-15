@@ -9,6 +9,11 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
+internal enum class VisitDelivery(val value: Int) {
+    PENDING(0), IN_APP(1), NOTIFICATION(2), STAGE(3), OVERLAY(4);
+    val canPlayOnStage get() = this == PENDING || this == IN_APP || this == NOTIFICATION
+}
+
 internal data class VisitActionSettings(val mode: String = "everyone", val chosen: Set<String> = emptySet())
 
 internal fun orderChats(peers: List<VisitPeer>): List<VisitPeer> = peers.sortedWith(
@@ -22,7 +27,7 @@ internal fun updateChatRow(peer: VisitPeer, latest: VisitMessage?, unread: Int):
 
 /** The local archive has its own retention window, independent of server cleanup. */
 internal class VisitChatStore(context: Context, path: String, private val now: () -> Long = System::currentTimeMillis) :
-    SQLiteOpenHelper(context, path, null, 2) {
+    SQLiteOpenHelper(context, path, null, 3) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE snapshot (id INTEGER PRIMARY KEY CHECK(id = 1), profile TEXT, peers TEXT, cursor INTEGER NOT NULL DEFAULT 0)")
         db.execSQL("INSERT INTO snapshot (id) VALUES (1)")
@@ -30,12 +35,17 @@ internal class VisitChatStore(context: Context, path: String, private val now: (
             id INTEGER PRIMARY KEY, peer TEXT NOT NULL, sender TEXT NOT NULL, recipient TEXT NOT NULL,
             character TEXT NOT NULL, body TEXT NOT NULL, kind TEXT NOT NULL, appearance TEXT, wardrobe TEXT,
             sent INTEGER NOT NULL, incoming INTEGER NOT NULL, seen INTEGER NOT NULL,
-            notified INTEGER NOT NULL DEFAULT 0
+            delivery INTEGER NOT NULL DEFAULT 0, missed INTEGER NOT NULL DEFAULT 0
         )""")
         db.execSQL("CREATE INDEX by_peer ON messages(peer, id)")
         db.execSQL("CREATE INDEX by_unread ON messages(incoming, seen, peer)")
         db.execSQL("CREATE INDEX by_sent ON messages(sent)")
         db.execSQL("CREATE TABLE read_outbox (id INTEGER PRIMARY KEY, peer TEXT NOT NULL)")
+        createReturnOutbox(db)
+    }
+
+    private fun createReturnOutbox(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE return_outbox (id INTEGER PRIMARY KEY, due INTEGER NOT NULL)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -49,10 +59,20 @@ internal class VisitChatStore(context: Context, path: String, private val now: (
             }
             for (peer in peers) pruneCount(db, peer)
         }
+        if (oldVersion < 3) {
+            db.execSQL("ALTER TABLE messages ADD COLUMN delivery INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE messages ADD COLUMN missed INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("UPDATE messages SET delivery = ? WHERE seen = 1", arrayOf(VisitDelivery.STAGE.value))
+            db.execSQL("UPDATE messages SET delivery = ?, missed = 1 WHERE seen = 0 AND notified = 1",
+                arrayOf(VisitDelivery.NOTIFICATION.value))
+            createReturnOutbox(db)
+        }
     }
 
     fun saveHome(home: VisitHome) {
-        val peers = JSONArray(home.peers.map { it.profile.json().put("streak", it.streak) })
+        val peers = JSONArray(home.peers.map {
+            it.profile.json().put("streak", it.streak).put("streak_ends_at", it.streakEndsAt)
+        })
         writableDatabase.execSQL("UPDATE snapshot SET profile = ?, peers = ? WHERE id = 1",
             arrayOf(home.profile.json().toString(), peers.toString()))
     }
@@ -87,9 +107,17 @@ internal class VisitChatStore(context: Context, path: String, private val now: (
             val latest = db.rawQuery("SELECT $fields FROM messages WHERE peer = ? ORDER BY id DESC LIMIT 1", arrayOf(peer.handle)).use {
                 if (it.moveToFirst()) it.message() else null
             }
-            val unread = db.rawQuery("SELECT COUNT(*) FROM messages WHERE peer = ? AND incoming = 1 AND seen = 0",
-                arrayOf(peer.handle)).use { it.moveToFirst(); it.getInt(0) }
-            updateChatRow(VisitPeer(peer, 0, 0, streak = saved.optInt("streak")), latest, unread)
+            val unread = db.rawQuery("SELECT COUNT(*), COALESCE(SUM(missed), 0) FROM messages WHERE peer = ? AND incoming = 1 AND seen = 0",
+                arrayOf(peer.handle)).use { it.moveToFirst(); it.getInt(0) to it.getInt(1) }
+            val unreadPreview = db.rawQuery("SELECT kind, body FROM messages WHERE peer = ? AND incoming = 1 AND seen = 0 ORDER BY id DESC LIMIT 1",
+                arrayOf(peer.handle)).use {
+                if (!it.moveToFirst()) null else VisitKind.fromWire(it.getString(0)).let { kind ->
+                    if (kind.isAction) kind.actionLabel else it.getString(1)
+                }
+            }
+            updateChatRow(VisitPeer(peer, 0, 0, streak = saved.optInt("streak"),
+                streakEndsAt = if (saved.isNull("streak_ends_at")) null else saved.getLong("streak_ends_at"),
+                missedVisits = unread.second, unreadPreview = unreadPreview), latest, unread.first)
         }
         return VisitHome(profile, orderChats(rows))
     }
@@ -146,13 +174,73 @@ internal class VisitChatStore(context: Context, path: String, private val now: (
         val incoming = message.recipient == owner
         val peer = if (incoming) message.sender else message.recipient
         val seen = if (!incoming || message.read) 1 else 0
-        execSQL("""INSERT OR IGNORE INTO messages (id, peer, sender, recipient, character, body, kind, appearance, wardrobe, sent, incoming, seen)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        execSQL("""INSERT OR IGNORE INTO messages (id, peer, sender, recipient, character, body, kind, appearance, wardrobe, sent, incoming, seen, delivery)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             arrayOf<Any?>(message.id, peer, message.sender, message.recipient, message.character, message.text, message.kind.wire,
-                message.appearance, message.wardrobe, message.sent, if (incoming) 1 else 0, seen))
+                message.appearance, message.wardrobe, message.sent, if (incoming) 1 else 0, seen,
+                if (seen == 1) VisitDelivery.STAGE.value else VisitDelivery.PENDING.value))
         execSQL("UPDATE messages SET body = ?, sent = ?, seen = MAX(seen, ?) WHERE id = ?",
             arrayOf<Any>(message.text, message.sent, seen, message.id))
     }
+
+    fun delivery(id: Long): VisitDelivery? = readableDatabase.rawQuery(
+        "SELECT delivery FROM messages WHERE id = ? AND incoming = 1", arrayOf(id.toString())
+    ).use { if (it.moveToFirst()) VisitDelivery.entries[it.getInt(0)] else null }
+
+    fun pendingIncoming(peer: String): List<Long> = readableDatabase.rawQuery(
+        "SELECT id FROM messages WHERE incoming = 1 AND seen = 0 AND delivery = 0 AND peer = ? ORDER BY id",
+        arrayOf(peer)
+    ).use { buildList { while (it.moveToNext()) add(it.getLong(0)) } }
+
+    /** Reserve that presentation and the return receipt together. Stage can consume an earlier preview. */
+    fun claim(ids: List<Long>, destination: VisitDelivery, due: Long = now()): Set<Long> {
+        if (ids.isEmpty()) return emptySet()
+        val db = writableDatabase
+        val prior = if (destination == VisitDelivery.STAGE) "delivery IN (0, 1, 2)" else "delivery = 0"
+        val claimed = mutableSetOf<Long>()
+        db.beginTransaction()
+        try {
+            db.compileStatement("UPDATE messages SET delivery = ?, missed = MAX(missed, ?) WHERE id = ? AND incoming = 1 AND $prior").use { update ->
+                update.bindLong(1, destination.value.toLong())
+                update.bindLong(2, if (destination == VisitDelivery.NOTIFICATION) 1 else 0)
+                for (id in ids) {
+                    update.bindLong(3, id)
+                    if (update.executeUpdateDelete() == 0) continue
+                    claimed += id
+                    db.execSQL("INSERT OR IGNORE INTO return_outbox VALUES (?, ?)", arrayOf(id, due))
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return claimed
+    }
+
+    fun finishOverlay(ids: List<Long>, missed: Boolean, attached: Boolean) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            for (id in ids) {
+                if (attached) {
+                    if (missed) db.execSQL("UPDATE messages SET missed = 1 WHERE id = ?", arrayOf(id))
+                    db.execSQL("UPDATE return_outbox SET due = ? WHERE id = ?", arrayOf(now(), id))
+                } else {
+                    db.execSQL("UPDATE messages SET delivery = 0 WHERE id = ? AND delivery = 4", arrayOf(id))
+                    db.execSQL("DELETE FROM return_outbox WHERE id = ?", arrayOf(id))
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun pendingReturns(): List<Long> = readableDatabase.rawQuery(
+        "SELECT id FROM return_outbox WHERE due <= ? ORDER BY id LIMIT 64", arrayOf(now().toString())
+    ).use { buildList { while (it.moveToNext()) add(it.getLong(0)) } }
+
+    fun confirmReturn(id: Long) = writableDatabase.execSQL("DELETE FROM return_outbox WHERE id = ?", arrayOf(id))
 
     fun markRead(peer: String, through: Long) {
         val db = writableDatabase
@@ -160,6 +248,11 @@ internal class VisitChatStore(context: Context, path: String, private val now: (
         db.beginTransaction()
         try {
             db.execSQL("INSERT OR IGNORE INTO read_outbox SELECT id, peer FROM messages WHERE $match", arrayOf<Any>(peer, through))
+            val pendingText = "$match AND delivery = 0 AND kind IN ('text', 'heart', 'safe')"
+            db.execSQL("INSERT OR IGNORE INTO return_outbox SELECT id, ? FROM messages WHERE $pendingText",
+                arrayOf<Any>(now(), peer, through))
+            db.execSQL("UPDATE messages SET delivery = ? WHERE $pendingText",
+                arrayOf<Any>(VisitDelivery.STAGE.value, peer, through))
             db.execSQL("UPDATE messages SET seen = 1 WHERE $match", arrayOf<Any>(peer, through))
             db.setTransactionSuccessful()
         } finally {
@@ -174,15 +267,6 @@ internal class VisitChatStore(context: Context, path: String, private val now: (
 
     fun confirmRead(id: Long) = writableDatabase.execSQL("DELETE FROM read_outbox WHERE id = ?", arrayOf(id))
 
-    fun unnotified(peer: String): List<Long> = readableDatabase.rawQuery(
-        "SELECT id FROM messages WHERE incoming = 1 AND seen = 0 AND notified = 0 AND peer = ? ORDER BY id",
-        arrayOf(peer)
-    ).use { buildList { while (it.moveToNext()) add(it.getLong(0)) } }
-
-    fun notified(peer: String, through: Long) = writableDatabase.execSQL(
-        "UPDATE messages SET notified = 1 WHERE incoming = 1 AND peer = ? AND id <= ?", arrayOf<Any>(peer, through)
-    )
-
     private fun VisitProfile.json() = JSONObject().put("handle", handle).put("name", displayName)
         .put("character", character).put("appearance", appearance).put("wardrobe", wardrobe)
         .put("username", username).put("status", status?.wire)
@@ -192,10 +276,10 @@ internal class VisitChatStore(context: Context, path: String, private val now: (
         optString("username").ifEmpty { null }, VisitStatus.fromWire(optString("status")))
 
     private fun android.database.Cursor.message() = VisitMessage(getLong(0), getString(1), getString(2), getString(3),
-        VisitKind.fromWire(getString(4)), getString(5), getString(6), getLong(7), getString(8), getInt(9) != 0)
+        VisitKind.fromWire(getString(4)), getString(5), getString(6), getLong(7), getString(8), getInt(9) != 0, VisitDelivery.entries[getInt(10)])
 
     companion object {
-        private const val fields = "id, sender, character, body, kind, appearance, wardrobe, sent, recipient, seen"
+        private const val fields = "id, sender, character, body, kind, appearance, wardrobe, sent, recipient, seen, delivery"
         private val stores = mutableMapOf<String, VisitChatStore>()
 
         @Synchronized

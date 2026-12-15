@@ -18,6 +18,9 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
 import com.combo.monkeycompanion.agent.ForegroundAppTracker
+import com.combo.monkeycompanion.powers.LaunchGate
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,8 +46,6 @@ internal class VisitOverlay(
     private val client = VisitClient(context)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val screen = VisitScreenProbe(context, inGame, isFullscreen)
-    private val handledLegacy = linkedSetOf<Long>()
-    private val returnReceipts = client.pendingReturns().toMutableSet()
     private val outgoing = linkedMapOf<Long, Long>()
     private var queue = emptyList<FloatingVisit>()
     private var active: List<FloatingVisit>? = null
@@ -58,6 +59,7 @@ internal class VisitOverlay(
     private var lastRequestCheck = 0L
     private var nextPollAt = 0L
     private var checking = false
+    private var claiming = false
     private var sendingHeart = false
 
     init {
@@ -97,7 +99,7 @@ internal class VisitOverlay(
         val hasEnvelope = leftEnvelope && unread > 0
         val situation = screen.situation(checkForInterruption = active != null || queue.isNotEmpty() || hasEnvelope)
         val inbox = situation.inboxOpen || popupOpen()
-        val notifications = !situation.unlocked || !client.overlayEnabled
+        val notifications = !situation.unlocked || (!inbox && !client.overlayEnabled)
         pollIfDue(lookForVisitors = !notifications && !inbox && active == null, notify = notifications)
         if (notifications || inbox) {
             suspendVisit()
@@ -111,7 +113,7 @@ internal class VisitOverlay(
                 suspendVisit()
                 envelope(touchable = false)
             }
-            VisitPresentation.VISIT -> if (active == null) {
+            VisitPresentation.VISIT -> if (active == null && !claiming) {
                 val batch = nextVisitBatch(queue, System.currentTimeMillis())
                 if (batch.isNotEmpty()) showVisitor(batch)
                 else if (leftEnvelope && unread > 0) envelope(touchable = true)
@@ -125,16 +127,21 @@ internal class VisitOverlay(
         checking = true
         scope.launch {
             try {
-                flushReturns()
-                refreshOutgoing()
-                if (lookForVisitors && active == null) checkInbox()
                 val home = client.syncChats()
+                refreshOutgoing()
+                val current = screen.situation(checkForInterruption = false)
+                if (lookForVisitors && active == null && current.unlocked && !current.inboxOpen && !popupOpen()) checkInbox()
+                if (!VisitChatPresence.browsing && !VisitChatPresence.mainBanner && !popupOpen() && LaunchGate.foregroundActivities > 0 &&
+                    screen.situation(checkForInterruption = false).unlocked) {
+                    client.presentInApp(home)?.let {
+                        Toast.makeText(context, "New Settai message from ${it.profile.displayName}", Toast.LENGTH_SHORT).show()
+                    }
+                }
                 val connected = home.peers.mapTo(hashSetOf()) { it.profile.handle }
                 queue = queue.filter { it.message.sender in connected }
                 val visitor = active?.firstOrNull()?.message?.sender
                 if (visitor != null && visitor !in connected) dropActiveVisit()
                 val total = home.peers.sumOf { it.unread }
-                if (total > unread && !lookForVisitors && active == null) leftEnvelope = true
                 unread = total
                 if (total != lastUnreadShown) {
                     lastUnreadShown = total
@@ -152,20 +159,8 @@ internal class VisitOverlay(
                 // A later poll can pick up the visit or acknowledge its return after reconnecting.
             } finally {
                 checking = false
-                nextPollAt = SystemClock.uptimeMillis() + if (outgoing.isNotEmpty() || returnReceipts.isNotEmpty()) 2_500L else 5_000L
+                nextPollAt = SystemClock.uptimeMillis() + if (outgoing.isNotEmpty()) 2_500L else 5_000L
             }
-        }
-    }
-
-    private suspend fun flushReturns() {
-        for (id in returnReceipts.take(4)) {
-            try {
-                client.returnVisit(id)
-            } catch (failure: VisitServerException) {
-                if (failure.status != 404) throw failure
-            }
-            returnReceipts.remove(id)
-            client.savePendingReturns(returnReceipts)
         }
     }
 
@@ -181,7 +176,7 @@ internal class VisitOverlay(
     private suspend fun checkInbox() {
         val incoming = client.floatingVisits()
         if (client.overlayEnabled && active == null) {
-            queue = incoming.filter { it.message.id !in handledLegacy && it.message.id !in returnReceipts }
+            queue = client.pendingOverlay(incoming)
         }
     }
 
@@ -191,9 +186,33 @@ internal class VisitOverlay(
     fun canReplay(): Boolean =
         visitPresentation(true, screen.situation(ignoreInbox = true)) == VisitPresentation.VISIT
 
-    private fun showVisitor(delivery: List<FloatingVisit>) {
+    private fun showVisitor(batch: List<FloatingVisit>) {
+        if (!canDraw() || batch.first().message.sender in client.locallyBlocked()) return
+        claiming = true
+        scope.launch {
+            var delivery = emptyList<FloatingVisit>()
+            var attached = false
+            try {
+                val text = batch.joinToString("\n") { it.message.text }
+                val end = maxOf(VisitScript(text).goodbyeAt, VisitScript.WALK_MS + 6_200)
+                val timeout = end + VisitScript.GOODBYE_MS + VisitScript.WALK_MS + 5_000
+                withContext(NonCancellable) {
+                    delivery = client.claimOverlay(batch, System.currentTimeMillis() + timeout)
+                }
+                val candidates = batch.mapTo(hashSetOf()) { it.message.id }
+                queue = queue.filterNot { it.message.id in candidates }
+                if (delivery.isNotEmpty() && canDraw()) attached = drawVisitor(delivery)
+            } finally {
+                if (!attached && delivery.isNotEmpty()) withContext(NonCancellable) {
+                    client.finishOverlay(delivery.map { it.message.id }, missed = false, attached = false)
+                }
+                claiming = false
+            }
+        }
+    }
+
+    private fun drawVisitor(delivery: List<FloatingVisit>): Boolean {
         val first = delivery.first()
-        if (!canDraw() || first.message.sender in client.locallyBlocked()) return
         showNothing()
         val message = if (delivery.size == 1) first.message else first.message.copy(
             text = delivery.joinToString("\n") { it.message.text }
@@ -217,7 +236,9 @@ internal class VisitOverlay(
             actor = visitor
             val ids = delivery.mapTo(hashSetOf()) { it.message.id }
             queue = queue.filterNot { it.message.id in ids }
+            return true
         }
+        return false
     }
 
     private fun sendHeart(delivery: List<FloatingVisit>) {
@@ -245,13 +266,8 @@ internal class VisitOverlay(
     }
 
     private fun finishVisit(delivery: List<FloatingVisit>) {
-        for (visit in delivery) {
-            returnReceipts += visit.message.id
-            if (!visit.journey) handledLegacy += visit.message.id
-        }
-        while (handledLegacy.size > 120) handledLegacy.remove(handledLegacy.first())
-        client.savePendingReturns(returnReceipts)
         val after = afterDeparture
+        scope.launch { client.finishOverlay(delivery.map { it.message.id }, missed = after == null) }
         active = null
         actor = null
         afterDeparture = null
@@ -262,18 +278,18 @@ internal class VisitOverlay(
     }
 
     private fun dropActiveVisit() {
-        active = null
-        actor = null
-        afterDeparture = null
+        suspendVisit(missed = false)
         showNothing()
     }
 
-    private fun suspendVisit() {
+    private fun suspendVisit(missed: Boolean = true) {
         val delivery = active ?: return
-        queue = delivery + queue
+        scope.launch { client.finishOverlay(delivery.map { it.message.id }, missed) }
         active = null
         actor = null
         afterDeparture = null
+        if (missed) leftEnvelope = true
+        nextPollAt = 0
     }
 
     private var envelopeTouchable = false
@@ -361,7 +377,7 @@ internal class VisitScreenProbe(
     fun situation(checkForInterruption: Boolean = true, ignoreInbox: Boolean = false): VisitSituation {
         val unlocked = context.getSystemService(PowerManager::class.java).isInteractive &&
             !context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
-        val inbox = !ignoreInbox && (FriendVisitsActivity.visible || VisitChatPresence.reading || VisitChatPresence.browsing)
+        val inbox = !ignoreInbox && (LaunchGate.foregroundActivities > 0 || FriendVisitsActivity.visible || VisitChatPresence.reading || VisitChatPresence.browsing)
         val call = visitAudioBusy(context)
         val overlayGame = inGame()
         if (checkForInterruption && unlocked && !inbox && !call && !overlayGame) scan()

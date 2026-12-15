@@ -6,8 +6,8 @@ import org.junit.Test
 
 /** v10.57: status poses, chat reactions, streak warnings and what the bell counts. */
 class PlaygroundRulesTest {
-    private fun peer(handle: String, unread: Int = 0, latest: Long = 0, streak: Int = 0) =
-        VisitPeer(VisitProfile(handle, "monkey"), unread, latest, streak = streak)
+    private fun peer(handle: String, unread: Int = 0, at: Long = 0, streak: Int = 0, endsAt: Long? = null) =
+        VisitPeer(VisitProfile(handle, "monkey"), unread, 42, previewAt = at, streak = streak, streakEndsAt = endsAt)
 
     @Test fun statusesShowAsPoses() {
         assertEquals(MonkeyState.SLEEP, VisitStatus.SLEEPING.pose())
@@ -27,13 +27,15 @@ class PlaygroundRulesTest {
 
     @Test fun bellCountsRequestsWaitingFriendsAndEndingStreaks() {
         val now = System.currentTimeMillis()
-        val waiting = peer("anu", unread = 2, latest = now)
-        val ending = peer("maya", latest = now - 22 * 3_600_000L, streak = 5)
-        val fine = peer("ravi", latest = now - 3_600_000L, streak = 3)
+        val waiting = peer("anu", unread = 2, at = now)
+        val ending = peer("maya", at = now - 22 * 3_600_000L, streak = 5)
+        val fine = peer("ravi", at = now - 22 * 3_600_000L, streak = 3, endsAt = 0)
         assertTrue(streakEndingSoon(ending, now))
         assertFalse(streakEndingSoon(fine, now))
         val home = VisitHome(VisitProfile("me", "mermaid"), listOf(waiting, ending, fine))
-        assertEquals(1 + 2, activityCount(home, incomingRequests = 1))
+        assertEquals(4, activityCount(home, incomingRequests = 1, unseenAcceptances = 1))
+        assertFalse(streakEndingSoon(ending.copy(streakEndsAt = now), now))
+        assertTrue(streakEndingSoon(ending.copy(streakEndsAt = now + 3_600_000), now))
         assertEquals(0, activityCount(null, 0))
     }
 

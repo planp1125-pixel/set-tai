@@ -3,12 +3,17 @@ package com.combo.monkeycompanion.visits
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,6 +29,8 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,6 +96,8 @@ internal fun LivingCharacter(profile: VisitProfile, state: MonkeyState, modifier
     }
 }
 
+private val playgroundActions = listOf(VisitKind.HEART, VisitKind.DANCE, VisitKind.CRACK, VisitKind.NUDGE, VisitKind.SAFE)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun Playground(
@@ -96,6 +105,7 @@ internal fun Playground(
     registered: Boolean,
     enabled: Boolean,
     openAi: () -> Unit,
+    changeBrain: (() -> Unit)? = null,
     open: (VisitProfile) -> Unit,
     send: (VisitProfile, VisitKind) -> Unit,
     setStatus: (VisitStatus) -> Unit,
@@ -106,6 +116,7 @@ internal fun Playground(
     val peers = home?.peers.orEmpty()
     val tiles = remember { mutableStateMapOf<String, Rect>() }
     var wheelFor by remember { mutableStateOf<VisitProfile?>(null) }
+    var quickAction by remember { mutableStateOf<VisitKind?>(null) }
     var dragAt by remember { mutableStateOf<Offset?>(null) }
     var overTile by remember { mutableStateOf<String?>(null) }
     var rootAt by remember { mutableStateOf(Offset.Zero) }
@@ -128,6 +139,7 @@ internal fun Playground(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("💬", style = MaterialTheme.typography.titleSmall)
                         Text("Talk to ${companion.name} (AI)", style = MaterialTheme.typography.labelLarge)
+                        AiChatMenu(changeBrain)
                     }
                 }
                 if (peers.isEmpty()) {
@@ -156,34 +168,43 @@ internal fun Playground(
             // the "You" card: my character (drag me onto a friend), status, hint
             Surface(Modifier.fillMaxWidth().padding(12.dp).shadow(6.dp, RoundedCornerShape(28.dp)),
                 shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surface) {
-                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    val me = home?.profile ?: VisitProfile("me", CharacterRegistry.current.id, "You")
-                    Box(Modifier.size(84.dp).pointerInput(peers) {
-                        detectDragGestures(
-                            onDragStart = { start -> dragAt = start },
-                            onDragEnd = {
-                                val target = overTile?.let { h -> peers.firstOrNull { it.profile.handle == h }?.profile }
-                                dragAt = null; overTile = null
-                                if (target != null) wheelFor = target
-                            },
-                            onDragCancel = { dragAt = null; overTile = null },
-                            onDrag = { change, amount ->
-                                change.consume()
-                                val now = (dragAt ?: Offset.Zero) + amount
-                                dragAt = now
-                                val inRoot = now + myCardAt
-                                overTile = tiles.entries.firstOrNull { it.value.contains(inRoot) }?.key
-                            })
-                    }.onGloballyPositioned { myCardAt = it.positionInRoot() }) {
-                        if (dragAt == null) LivingCharacter(me, MonkeyState.WAVE, Modifier.fillMaxSize(), me = true)
+                Column(Modifier.padding(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        val me = home?.profile ?: VisitProfile("me", CharacterRegistry.current.id, "You")
+                        Box(Modifier.size(84.dp).pointerInput(peers) {
+                            detectDragGestures(
+                                onDragStart = { start -> dragAt = start },
+                                onDragEnd = {
+                                    val target = overTile?.let { h -> peers.firstOrNull { it.profile.handle == h }?.profile }
+                                    dragAt = null; overTile = null
+                                    if (target != null) wheelFor = target
+                                },
+                                onDragCancel = { dragAt = null; overTile = null },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    val now = (dragAt ?: Offset.Zero) + amount
+                                    dragAt = now
+                                    val inRoot = now + myCardAt
+                                    overTile = tiles.entries.firstOrNull { it.value.contains(inRoot) }?.key
+                                })
+                        }.onGloballyPositioned { myCardAt = it.positionInRoot() }) {
+                            if (dragAt == null) LivingCharacter(me, MonkeyState.WAVE, Modifier.fillMaxSize(), me = true)
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("You · ${CharacterRegistry.current.name}", style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(if (peers.isEmpty()) "Your friends will appear above" else "Drag me onto a friend to send",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            StatusChip(home?.profile?.status, enabled && registered, setStatus)
+                        }
                     }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("You · ${CharacterRegistry.current.name}", style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(if (peers.isEmpty()) "Your friends will appear above" else "Drag me onto a friend to send",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        StatusChip(home?.profile?.status, enabled && registered, setStatus)
+                    if (peers.isNotEmpty()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        playgroundActions.forEach { action ->
+                            IconButton(onClick = { quickAction = action }, enabled = enabled) {
+                                Text(action.glyph(), modifier = Modifier.clearAndSetSemantics { contentDescription = action.label })
+                            }
+                        }
                     }
                 }
             }
@@ -198,6 +219,20 @@ internal fun Playground(
                     MonkeyState.DRAGGED, Modifier.fillMaxSize(), me = true)
             }
         }
+    }
+
+    quickAction?.let { action ->
+        AlertDialog(onDismissRequest = { quickAction = null }, title = { Text("Send ${action.label.lowercase()}") },
+            text = {
+                LazyColumn(Modifier.heightIn(max = 280.dp)) {
+                    items(peers, key = { it.profile.handle }) { peer ->
+                        ListItem(headlineContent = { Text(peer.profile.displayName) },
+                            leadingContent = { ChatAvatar(peer.profile, Modifier.size(36.dp)) },
+                            modifier = Modifier.clickable { quickAction = null; send(peer.profile, action) })
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { quickAction = null }) { Text("Cancel") } })
     }
 
     wheelFor?.let { friend ->
@@ -220,7 +255,7 @@ private fun FriendTile(peer: VisitPeer, pad: Color, highlighted: Boolean, modifi
                 Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
                     Row(Modifier.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(peer.preview ?: "New message", style = MaterialTheme.typography.bodySmall, maxLines = 1,
+                        Text(peer.unreadPreview ?: "New message", style = MaterialTheme.typography.bodySmall, maxLines = 1,
                             overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 104.dp))
                         Box(Modifier.size(20.dp).background(MaterialTheme.colorScheme.error, CircleShape), contentAlignment = Alignment.Center) {
                             Text(if (peer.unread > 9) "9+" else peer.unread.toString(), color = MaterialTheme.colorScheme.onError,
@@ -262,6 +297,24 @@ internal fun StatusChip(status: VisitStatus?, enabled: Boolean, change: (VisitSt
     }
 }
 
+private fun VisitKind.glyph() = when (this) {
+    VisitKind.HEART -> "❤️"
+    VisitKind.SAFE -> "🏠"
+    else -> emoji
+}
+
+@Composable
+internal fun AiChatMenu(changeBrain: (() -> Unit)?) {
+    if (changeBrain == null) return
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "AI chat options") }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(text = { Text("Change brain") }, onClick = { menu = false; changeBrain() })
+        }
+    }
+}
+
 /** The quick actions for one friend: hearts, dances, cracks… one tap sends it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -269,7 +322,7 @@ internal fun ActionWheel(friend: VisitProfile, enabled: Boolean, close: () -> Un
     AlertDialog(onDismissRequest = close, confirmButton = { TextButton(onClick = close) { Text("Cancel") } },
         title = { Text("Send to ${friend.displayName}") },
         text = {
-            val kinds = VisitKind.quick + VisitKind.actions
+            val kinds = playgroundActions
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 kinds.chunked(3).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -277,7 +330,7 @@ internal fun ActionWheel(friend: VisitProfile, enabled: Boolean, close: () -> Un
                             Surface(onClick = { pick(kind) }, enabled = enabled, shape = RoundedCornerShape(16.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.weight(1f)) {
                                 Column(Modifier.padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(kind.icon, style = MaterialTheme.typography.titleLarge)
+                                    Text(kind.glyph(), style = MaterialTheme.typography.titleLarge)
                                     Text(kind.label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }

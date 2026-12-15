@@ -44,6 +44,7 @@ import java.util.UUID
 internal object VisitChatPresence {
     private var readers = 0
     private var browsers = 0
+    var mainBanner = false
     val reading get() = readers > 0
     /** v10.57: Home (Playground) or Friends is on screen: messages show there (cloud / chat stage), not as overlay visits. */
     val browsing get() = browsers > 0
@@ -69,6 +70,7 @@ internal fun FriendChats(
     friendsOnly: Boolean = false,
     showRootHeader: Boolean = true,
     openFriendsTab: (() -> Unit)? = null,
+    changeBrain: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
@@ -91,6 +93,7 @@ internal fun FriendChats(
     var safetyPeer by remember { mutableStateOf<VisitProfile?>(null) }
     var safetyReturn by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf<String?>(null) }
+    var banner by remember { mutableStateOf<VisitPeer?>(null) }
     var savedName by remember { mutableStateOf(client.savedName) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -126,7 +129,13 @@ internal fun FriendChats(
         while (true) {
             try {
                 client.syncName()
-                if (client.registered) home = client.syncChats()
+                if (client.registered) {
+                    val snapshot = client.syncChats()
+                    home = snapshot
+                    val onPlayground = homeStage && !listMode && selected == null && screen.isEmpty()
+                    val arrived = client.presentInApp(snapshot, selected.takeIf { screen.isEmpty() }, showAll = onPlayground)
+                    if (!onPlayground && arrived != null) banner = arrived
+                }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
@@ -134,6 +143,10 @@ internal fun FriendChats(
             }
             delay(6_000)
         }
+    }
+
+    LaunchedEffect(banner) {
+        if (banner != null) { delay(5_000); banner = null }
     }
 
     fun openSafety(profile: VisitProfile) {
@@ -203,7 +216,7 @@ internal fun FriendChats(
                     "disconnect" -> "Disconnect friend"
                     "find" -> "Find friends"
                     "requests" -> "Requests"
-                    "activity" -> "Notifications"
+                    "activity" -> "Activity"
                     "safety" -> (safetyPeer ?: friend)?.displayName ?: "Friend options"
                     else -> friend?.displayName ?: "Chats"
                 }, Modifier.weight(1f).padding(horizontal = 6.dp), style = MaterialTheme.typography.titleLarge,
@@ -217,6 +230,9 @@ internal fun FriendChats(
                 }
             }
             HorizontalDivider()
+            banner?.let { peer ->
+                FriendVisitBanner(peer) { banner = null; screen = ""; selected = peer.profile.handle }
+            }
             error?.let { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.error) }
             notice?.let { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.primary) }
 
@@ -316,7 +332,7 @@ internal fun FriendChats(
                 }
                 homeStage && !listMode -> Column(Modifier.weight(1f)) {
                     PlaygroundToggle(listMode) { listMode = it }
-                    Playground(home, client.registered, !busy, openAi = openAi,
+                    Playground(home, client.registered, !busy, openAi = openAi, changeBrain = changeBrain,
                         open = { error = null; notice = null; selected = it.handle },
                         send = { friend, kind ->
                             val id = UUID.randomUUID().toString()
@@ -358,7 +374,7 @@ internal fun FriendChats(
                     }
                     if (!friendsOnly) item("ai") {
                         val character = CharacterRegistry.current
-                        FriendMessageRow(VisitPeer(VisitProfile("ai", character.id, "${character.name} (AI)"), 0, 0, "Companion chat"), open = openAi)
+                        FriendMessageRow(VisitPeer(VisitProfile("ai", character.id, "${character.name} (AI)"), 0, 0, "Companion chat"), extra = { AiChatMenu(changeBrain) }, open = openAi)
                     }
                     items(home?.peers.orEmpty(), key = { it.profile.handle }) { peer ->
                         val row = if (friendsOnly) peer.copy(
@@ -452,7 +468,24 @@ private fun ChatThread(
     var friendState by remember(peer.handle) { mutableStateOf(peer.status.pose()) }
     var myState by remember(peer.handle) { mutableStateOf(com.combo.monkeycompanion.brain.MonkeyState.IDLE) }
     var lastSeen by remember(peer.handle) { mutableStateOf(-1L) }
-    LaunchedEffect(messages) {
+    val context = LocalContext.current
+    val probe = remember(context) { VisitScreenProbe(context, { false }, { false }) }
+    val canPlay by rememberUpdatedState<() -> Boolean> {
+        visible && (canReplay?.invoke() ?: (visitPresentation(true, probe.situation(ignoreInbox = true)) == VisitPresentation.VISIT))
+    }
+    LaunchedEffect(visible, replay?.id, messages) {
+        if (!visible || replay != null) return@LaunchedEffect
+        val pending = messages.filter { it.sender == peer.handle && it.kind.isAction && it.delivery.canPlayOnStage }
+        if (pending.isEmpty()) return@LaunchedEffect
+        while (!canPlay()) delay(300)
+        for (action in pending) {
+            if (kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                client.claimStage(action.id).also { if (it) replay = action }
+            }) break
+        }
+    }
+    LaunchedEffect(messages, visible) {
+        if (!visible) return@LaunchedEffect
         val newest = messages.lastOrNull() ?: return@LaunchedEffect
         if (lastSeen == -1L) { lastSeen = newest.id; return@LaunchedEffect }   // opening the chat: no replay of history
         if (newest.id == lastSeen) return@LaunchedEffect
@@ -460,7 +493,6 @@ private fun ChatThread(
         val incoming = newest.sender == peer.handle
         if (incoming) {
             friendState = newest.reaction()
-            if (newest.kind.isAction && visible) replay = newest   // an action sent while I'm here plays right here
         } else myState = newest.reaction()
         delay(3_500)
         friendState = peer.status.pose()
@@ -471,19 +503,6 @@ private fun ChatThread(
         attempt { client.send(peer.handle, "", actionNonce, kind) }
     }
     Column(modifier.fillMaxWidth()) {
-        val playing = replay
-        if (playing != null) {
-            key(playing.id) {
-                val context = LocalContext.current
-                val probe = remember(context) { VisitScreenProbe(context, { false }, { false }) }
-                AndroidView(factory = { ctx ->
-                    VisitActorView(ctx, playing, if (playing.sender == peer.handle) peer.displayName else "You",
-                        allowed = { visible && (canReplay?.invoke() ?:
-                            (visitPresentation(true, probe.situation(ignoreInbox = true)) == VisitPresentation.VISIT)) },
-                        onDeparted = { replay = null }).apply { setOnClickListener { replay = null } }
-                }, modifier = Modifier.fillMaxWidth().height(175.dp))
-            }
-        }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), reverseLayout = true,
             contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             items(messages.asReversed(), key = { it.id }) { message ->
@@ -506,15 +525,22 @@ private fun ChatThread(
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 24.dp, vertical = 4.dp),
+        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 12.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
             val stage = if (compact) 72.dp else 104.dp
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                LivingCharacter(peer, friendState, Modifier.size(stage))
+            val playing = replay
+            val actsForFriend = playing?.sender == peer.handle
+            val own = VisitProfile("me", CharacterRegistry.current.id, "You")
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (actingOnStage(playing, actsForFriend)) StageActor(checkNotNull(playing), peer.displayName, canPlay,
+                    Modifier.fillMaxWidth().height(stage)) { replay = null }
+                else LivingCharacter(peer, friendState, Modifier.size(stage))
                 Text(peer.displayName, style = MaterialTheme.typography.labelSmall, maxLines = 1)
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                LivingCharacter(VisitProfile("me", CharacterRegistry.current.id, "You"), myState, Modifier.size(stage), me = true)
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (actingOnStage(playing, !actsForFriend)) StageActor(checkNotNull(playing), "You", canPlay,
+                    Modifier.fillMaxWidth().height(stage)) { replay = null }
+                else LivingCharacter(own, myState, Modifier.size(stage), me = true)
                 Text("You", style = MaterialTheme.typography.labelSmall)
             }
         }
@@ -546,6 +572,31 @@ private fun ChatThread(
                 attempt { client.send(peer.handle, text, id); draft = ""; nonce = UUID.randomUUID().toString() }
             }) { Text("Send") }
         }
+    }
+}
+
+private fun actingOnStage(playing: VisitMessage?, actor: Boolean) = playing != null && actor
+
+@Composable
+private fun StageActor(message: VisitMessage, name: String, allowed: () -> Boolean, modifier: Modifier, done: () -> Unit) {
+    val currentAllowed by rememberUpdatedState(allowed)
+    val onDone by rememberUpdatedState(done)
+    key(message.id) {
+        AndroidView(factory = { context ->
+            VisitActorView(context, message, name, allowed = { currentAllowed() },
+                onDeparted = { onDone() }, onStage = true).apply { setOnClickListener { onDone() } }
+        }, modifier = modifier)
+    }
+}
+
+@Composable
+internal fun FriendVisitBanner(peer: VisitPeer, open: () -> Unit) {
+    Surface(onClick = open, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(16.dp)) {
+        ListItem(headlineContent = { Text(peer.profile.displayName) },
+            supportingContent = { Text(peer.unreadPreview ?: "New Settai message", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            leadingContent = { ChatAvatar(peer.profile, Modifier.size(36.dp)) },
+            colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent))
     }
 }
 

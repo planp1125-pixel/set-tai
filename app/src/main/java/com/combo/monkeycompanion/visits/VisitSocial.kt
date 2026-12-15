@@ -250,15 +250,17 @@ internal fun FriendSafety(profile: VisitProfile, alreadyBlocked: Boolean, busy: 
     }
 }
 
-/** v10.57: friends whose streak ends soon: a streak, and nothing exchanged for about a day. */
-internal fun streakEndingSoon(peer: VisitPeer, now: Long = System.currentTimeMillis()): Boolean =
-    peer.streak > 0 && peer.latest > 0 && now - peer.latest > 20 * 60 * 60_000L
+/** The Worker owns the UTC streak day. Older builds can fall back to the last exchange time. */
+internal fun streakEndingSoon(peer: VisitPeer, now: Long = System.currentTimeMillis()): Boolean {
+    if (peer.streak <= 0) return false
+    val endsAt = peer.streakEndsAt
+    if (endsAt != null) return endsAt - now in 1..(4 * 60 * 60_000L)
+    return peer.previewAt > 0 && now - peer.previewAt in (20 * 60 * 60_000L)..(24 * 60 * 60_000L)
+}
 
-/** v10.57: what the bell counts: pending incoming requests + friends waiting with unread messages + streaks ending. */
-internal fun activityCount(home: VisitHome?, incomingRequests: Int): Int =
-    incomingRequests + (home?.peers.orEmpty().count { it.unread > 0 || streakEndingSoon(it) })
+internal fun activityCount(home: VisitHome?, incomingRequests: Int, unseenAcceptances: Int = 0): Int =
+    incomingRequests + unseenAcceptances + home?.peers.orEmpty().count { it.unread > 0 || streakEndingSoon(it) }
 
-/** v10.57 the bell's page: requests to answer, friends waiting for you, streaks about to end. */
 @Composable
 internal fun ActivityPage(
     client: VisitClient, home: VisitHome?, busy: Boolean, attempt: (suspend () -> Unit) -> Unit,
@@ -268,15 +270,50 @@ internal fun ActivityPage(
         Text("Nothing here yet. Pick your username in the Friends tab, then requests and messages show here.")
         return
     }
+    var accepted by remember { mutableStateOf<List<VisitAcceptance>>(emptyList()) }
+    LaunchedEffect(client) {
+        while (true) {
+            try {
+                accepted = client.acceptedRequests()
+                client.seeAcceptances(accepted)
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                // The next poll will retry.
+            }
+            delay(20_000)
+        }
+    }
     Text("Friend requests", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
     FriendRequests(client, busy, attempt, changed, safety)
-    val waiting = home?.peers.orEmpty().filter { it.unread > 0 }
+    if (accepted.isNotEmpty()) {
+        HorizontalDivider()
+        Text("Accepted requests", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        accepted.forEach { event ->
+            ListItem(headlineContent = { Text("${event.profile.displayName} accepted your request") },
+                supportingContent = { Text(chatTime(event.acceptedAt)) },
+                leadingContent = { ChatAvatar(event.profile, Modifier.size(42.dp)) },
+                modifier = Modifier.clickable { open(event.profile) })
+        }
+    }
+    val missed = home?.peers.orEmpty().filter { it.missedVisits > 0 }
+    if (missed.isNotEmpty()) {
+        HorizontalDivider()
+        Text("Missed visits", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        missed.forEach { peer ->
+            ListItem(headlineContent = { Text(peer.profile.displayName) },
+                supportingContent = { Text(if (peer.missedVisits == 1) "1 missed visit" else "${peer.missedVisits} missed visits") },
+                leadingContent = { ChatAvatar(peer.profile, Modifier.size(42.dp)) },
+                modifier = Modifier.clickable { open(peer.profile) })
+        }
+    }
+    val waiting = home?.peers.orEmpty().filter { it.unread > 0 && it.missedVisits == 0 }
     if (waiting.isNotEmpty()) {
         HorizontalDivider()
         Text("Waiting for you", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         waiting.forEach { peer ->
             ListItem(headlineContent = { Text(peer.profile.displayName) },
-                supportingContent = { Text(peer.preview ?: "${peer.unread} new") },
+                supportingContent = { Text(peer.unreadPreview ?: "${peer.unread} new") },
                 leadingContent = { ChatAvatar(peer.profile, Modifier.size(42.dp)) },
                 trailingContent = { Text(if (peer.unread > 9) "9+" else peer.unread.toString(), color = MaterialTheme.colorScheme.error) },
                 modifier = Modifier.clickable { open(peer.profile) })
@@ -288,12 +325,13 @@ internal fun ActivityPage(
         Text("Streaks ending soon", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         ending.forEach { peer ->
             ListItem(headlineContent = { Text("🔥 ${peer.streak} days with ${peer.profile.displayName}") },
-                supportingContent = { Text("Send something today to keep it") },
+                supportingContent = { Text("Exchange messages today to keep it") },
                 leadingContent = { ChatAvatar(peer.profile, Modifier.size(42.dp)) },
                 modifier = Modifier.clickable { open(peer.profile) })
         }
     }
-    if (waiting.isEmpty() && ending.isEmpty()) Text("Nothing else new.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (accepted.isEmpty() && missed.isEmpty() && waiting.isEmpty() && ending.isEmpty())
+        Text("Nothing else new.", color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 private val usernamePattern = Regex("[a-z0-9_]{3,24}")

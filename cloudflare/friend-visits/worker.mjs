@@ -362,7 +362,7 @@ export class Visits {
       )
       WHERE l.accepted = 1 AND (l.low = ? OR l.high = ?)
       ORDER BY recent.id DESC, display_name COLLATE NOCASE, p.handle
-    `, me, me, me, me, me, me).map(peer => ({ ...peer, streak: this.streak(me, peer.handle) }));
+    `, me, me, me, me, me, me).map(peer => ({ ...peer, ...this.streak(me, peer.handle) }));
   }
 
   link(me, peer) {
@@ -441,6 +441,19 @@ export class Visits {
     `, me, me);
     return { requests: pending.map(r => ({
       id: r.id, incoming: r.recipient === me, profile: this.publicProfile(r.recipient === me ? r.sender : r.recipient)
+    })) };
+  }
+
+  acceptedRequests(me) {
+    const since = Date.now() - 7 * dayMs;
+    const accepted = this.rows(`
+      SELECT r.id, r.recipient, r.decided FROM friend_requests r
+      JOIN links l ON l.low = MIN(r.sender, r.recipient) AND l.high = MAX(r.sender, r.recipient)
+      WHERE r.sender = ? AND r.state = 'accepted' AND r.decided >= ? AND l.accepted = 1
+      ORDER BY r.decided DESC, r.id DESC LIMIT 100
+    `, me, since);
+    return { accepted: accepted.filter(r => !this.blocked(me, r.recipient)).map(r => ({
+      id: r.id, profile: this.publicProfile(r.recipient), accepted_at: r.decided
     })) };
   }
 
@@ -529,16 +542,23 @@ export class Visits {
 
   streak(me, peer) {
     const [low, high] = [me, peer].sort();
-    let expected = dayAt();
+    const today = dayAt();
+    let expected = today;
     let count = 0;
+    let endsAt = 0;
     for (const { day } of this.rows("SELECT day FROM pair_days WHERE low = ? AND high = ? AND mask = 3 ORDER BY day DESC",
       low, high)) {
-      if (count === 0 && day === expected - 1) expected--;
+      if (count === 0) {
+        if (day === today - 1) {
+          expected--;
+          endsAt = (today + 1) * dayMs;
+        }
+      }
       if (day !== expected) break;
       expected--;
       count++;
     }
-    return count;
+    return { streak: count, streak_ends_at: endsAt };
   }
 
   countInvite(kind) {
@@ -758,6 +778,7 @@ export class Visits {
       if (method === "POST" && path === "/v1/status") return json(this.setStatus(me, body.status));
       if (method === "GET" && path === "/v1/search") return json({ profile: this.findUser(me, url.searchParams.get("username")) });
       if (method === "GET" && path === "/v1/college") return json({ peers: this.college(me) });
+      if (path === "/v1/activity" && method === "GET") return json(this.acceptedRequests(me));
       if (path === "/v1/requests") {
         if (method === "GET") return json(this.requests(me));
         if (method === "POST") return json(this.requestFriend(me, body.peer));

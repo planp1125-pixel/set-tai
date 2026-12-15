@@ -75,6 +75,49 @@ class VisitChatStoreTest {
         assertEquals(listOf(3L to "asha"), archive.pendingReads())
     }
 
+    @Test
+    fun notificationThenChatStagePreventsAnOverlayAndKeepsReturnsDurable() = usingArchive { archive ->
+        val first = message(1, "asha", "mine").copy(kind = VisitKind.DANCE)
+        val second = message(2, "asha", "mine").copy(kind = VisitKind.PARTY)
+        archive.savePage("mine", listOf(first, second, message(3, "mine", "asha")))
+
+        assertEquals(listOf(1L, 2L), archive.pendingIncoming("asha"))
+        assertEquals("Message 3", archive.home()!!.peers.first().preview)
+        assertEquals(VisitKind.PARTY.actionLabel, archive.home()!!.peers.first().unreadPreview)
+        assertEquals(setOf(1L, 2L), archive.claim(listOf(1L, 2L), VisitDelivery.NOTIFICATION))
+        assertEquals(2, archive.home()!!.peers.first().missedVisits)
+        archive.markRead("asha", 2)
+        assertEquals(listOf(1L, 2L), archive.thread("asha").filter { it.delivery.canPlayOnStage }.map { it.id })
+        assertEquals(setOf(1L), archive.claim(listOf(1L), VisitDelivery.STAGE))
+        assertEquals(emptySet<Long>(), archive.claim(listOf(1L, 2L), VisitDelivery.OVERLAY))
+        assertEquals(emptySet<Long>(), archive.claim(listOf(1L), VisitDelivery.STAGE))
+        assertEquals(listOf(1L, 2L), archive.pendingReturns())
+        assertEquals(0, archive.home()!!.peers.first().missedVisits)
+    }
+
+    @Test
+    fun unfinishedOverlayWaitsToReturnAndAWindowThatFailedCanBeRetried() = usingArchive { archive ->
+        archive.savePage("mine", listOf(message(1, "asha", "mine").copy(kind = VisitKind.DANCE)))
+        assertEquals(setOf(1L), archive.claim(listOf(1L), VisitDelivery.OVERLAY, due = now + 1_000))
+        assertEquals(emptyList<Long>(), archive.pendingReturns())
+        assertEquals(emptySet<Long>(), archive.claim(listOf(1L), VisitDelivery.STAGE))
+        archive.finishOverlay(listOf(1L), missed = false, attached = false)
+        assertEquals(VisitDelivery.PENDING, archive.delivery(1L))
+        assertEquals(setOf(1L), archive.claim(listOf(1L), VisitDelivery.OVERLAY, due = now + 1_000))
+        archive.finishOverlay(listOf(1L), missed = true, attached = true)
+        assertEquals(listOf(1L), archive.pendingReturns())
+        assertEquals(1, archive.home()!!.peers.first().missedVisits)
+    }
+
+    @Test
+    fun readingTextInChatStopsTheFloatingVisitAndReturnsTheSender() = usingArchive { archive ->
+        archive.savePage("mine", listOf(message(1, "asha", "mine")))
+        archive.markRead("asha", 1)
+        assertEquals(VisitDelivery.STAGE, archive.delivery(1))
+        assertEquals(listOf(1L), archive.pendingReturns())
+        assertEquals(emptySet<Long>(), archive.claim(listOf(1L), VisitDelivery.OVERLAY))
+    }
+
     private fun usingArchive(block: (VisitChatStore) -> Unit) {
         val path = File(context.cacheDir, "test-chats.db").path
         context.deleteDatabase(path)

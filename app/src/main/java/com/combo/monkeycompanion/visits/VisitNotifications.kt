@@ -14,6 +14,8 @@ import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import com.combo.monkeycompanion.R
 import com.combo.monkeycompanion.overlay.MonkeyOverlayService
+import com.combo.monkeycompanion.powers.LaunchGate
+import android.app.KeyguardManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +38,16 @@ internal object VisitNotifications {
         context.getSystemService(NotificationManager::class.java).cancel(peer, jobId)
     }
 
+    fun clearRequest(context: Context, id: Long) {
+        context.getSystemService(NotificationManager::class.java).cancel("request:$id", jobId)
+    }
+
+    fun canPostMessages(context: Context): Boolean {
+        val power = context.getSystemService(PowerManager::class.java)
+        val unlocked = power.isInteractive && !context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        return !unlocked || (LaunchGate.foregroundActivities == 0 && !VisitChatPresence.reading)
+    }
+
     /** v10.57: "Anu wants to be friends" — opens the Activity page to accept or decline. */
     fun postRequest(context: Context, request: VisitRequest): Boolean {
         val notifications = context.getSystemService(NotificationManager::class.java)
@@ -49,7 +61,7 @@ internal object VisitNotifications {
             .setSmallIcon(R.mipmap.ic_launcher_monochrome)
             .setContentTitle("${request.profile.displayName} wants to be friends")
             .setContentText("Tap to accept or decline")
-            .setContentIntent(open).setAutoCancel(true)
+            .setContentIntent(open).setAutoCancel(true).setOnlyAlertOnce(true)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setCategory(NotificationCompat.CATEGORY_SOCIAL).build())
         return true
@@ -86,7 +98,8 @@ class VisitMessageJob : JobService() {
         pending = CoroutineScope(Dispatchers.Main.immediate).launch {
             var retry = false
             try {
-                client.notifyUnread(client.syncChats())
+                val home = client.syncChats()
+                if (VisitNotifications.canPostMessages(this@VisitMessageJob)) client.notifyUnread(home)
                 client.notifyRequests()
             } catch (cancel: CancellationException) {
                 throw cancel
