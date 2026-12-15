@@ -68,7 +68,21 @@ object PhotoCompanionAnalyzer {
     }.getOrNull()
 
     fun decodeBitmapWithExif(ctx: Context, uri: Uri): Bitmap? = runCatching {
-        ctx.contentResolver.openInputStream(uri)?.use { decodeBitmapWithExif(it.readBytes()) }
+        val resolver = ctx.contentResolver
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val options = BitmapFactory.Options()
+        while (max(bounds.outWidth, bounds.outHeight) / options.inSampleSize.coerceAtLeast(1) > 1600) {
+            options.inSampleSize = options.inSampleSize.coerceAtLeast(1) * 2
+        }
+        val bitmap = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) } ?: return null
+        val orientation = runCatching {
+            resolver.openInputStream(uri)?.use {
+                ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+            }
+        }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
+        applyExifOrientation(bitmap, orientation)
     }.getOrNull()
 
     fun applyExifOrientation(bmp: Bitmap, orientation: Int): Bitmap {
@@ -132,8 +146,14 @@ object PhotoCompanionAnalyzer {
     fun analyze(
         rawSrc: Bitmap,
         baseSpec: CustomCompanionSpec = CustomCompanionSpec(),
+    ): DetectionResult = analyze(rawSrc, baseSpec, null)
+
+    internal fun analyze(
+        rawSrc: Bitmap,
+        baseSpec: CustomCompanionSpec,
+        measuredFace: StudioFaceGeometry?,
     ): DetectionResult {
-        val src = autoOrientIfNeeded(rawSrc)
+        val src = if (measuredFace == null) autoOrientIfNeeded(rawSrc) else rawSrc
 
         val maxDim = 320
         val scale = min(1f, maxDim.toFloat() / max(src.width, src.height).coerceAtLeast(1))
@@ -142,21 +162,26 @@ object PhotoCompanionAnalyzer {
         val h = (src.height * scale).roundToInt().coerceAtLeast(48)
 
         val workArgb = Bitmap.createScaledBitmap(src, w, h, true)
-        val work565 = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565)
-        Canvas(work565).drawBitmap(workArgb, 0f, 0f, null)
-
-        // 1. Face & Eye-Line Detection
-        val faces = arrayOfNulls<FaceDetector.Face>(1)
-        val foundCount = runCatching { FaceDetector(w, h, 1).findFaces(work565, faces) }.getOrDefault(0)
-        val face = faces.firstOrNull()
+        // The legacy locator is used by callers that do not provide measurements.
+        val face = if (measuredFace == null) {
+            val work565 = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565)
+            Canvas(work565).drawBitmap(workArgb, 0f, 0f, null)
+            val faces = arrayOfNulls<FaceDetector.Face>(1)
+            runCatching { FaceDetector(w, h, 1).findFaces(work565, faces) }
+            faces.firstOrNull()
+        } else null
         val mid = PointF()
         val faceDetected: Boolean
         val midX: Float
         val midY: Float
         val eyesDist: Float
 
-        val pkEst = locateFaceAndEyesPureKotlin(workArgb)
-        if (foundCount > 0 && face != null && face.eyesDistance() > 8f) {
+        if (measuredFace != null) {
+            faceDetected = true
+            midX = measuredFace.eyeCenter.x * w / src.width
+            midY = measuredFace.eyeCenter.y * h / src.height
+            eyesDist = (measuredFace.eyeDistance * w / src.width).coerceAtLeast(4f)
+        } else if (face != null && face.eyesDistance() > 8f) {
             face.getMidPoint(mid)
             faceDetected = true
             midX = mid.x.coerceIn(w * 0.20f, w * 0.80f)
@@ -164,6 +189,7 @@ object PhotoCompanionAnalyzer {
             eyesDist = face.eyesDistance().coerceIn(min(w, h) * 0.10f, min(w, h) * 0.32f)
         } else {
             faceDetected = false
+            val pkEst = locateFaceAndEyesPureKotlin(workArgb)
             midX = pkEst.first
             midY = pkEst.second
             eyesDist = pkEst.third
@@ -187,7 +213,7 @@ object PhotoCompanionAnalyzer {
             (Color.green(rawForehead) * 2 + Color.green(rawCheekL) + Color.green(rawCheekR)) / 4,
             (Color.blue(rawForehead) * 2 + Color.blue(rawCheekL) + Color.blue(rawCheekR)) / 4,
         )
-        val skinColor = warmNaturalSkinTone(rawSkin)
+        val skinColor = if (measuredFace == null) warmNaturalSkinTone(rawSkin) else rawSkin
         val skinLum = maxOf(luminance(rawForehead), (luminance(rawCheekL) + luminance(rawCheekR)) / 2, luminance(rawSkin))
 
         // 4. Top Hair / Crown Colour (25th-percentile dark tone so ceiling glare never makes black hair grey!) & Curly Texture
@@ -273,7 +299,7 @@ object PhotoCompanionAnalyzer {
                 (!torsoFitsInFrame && D >= min(w, h) * 0.21f && (hasLongSideHair || hasBindi))
             )
 
-        val ageGroup: AgeGroup = when {
+        val ageGroup: AgeGroup = if (measuredFace != null) baseSpec.ageGroup else when {
             facialHair != FacialHairStyle.NONE && hairLum > 165 -> AgeGroup.SENIOR_ELDER
             facialHair != FacialHairStyle.NONE -> AgeGroup.ADULT_REGULAR
             isChildDetected -> AgeGroup.CHILD_KUTTY
@@ -281,7 +307,7 @@ object PhotoCompanionAnalyzer {
         }
 
         val isFemaleDetected = facialHair == FacialHairStyle.NONE && (hasLongSideHair || hasBindi || hasPinkHairClip)
-        val detectedGender: CompanionGender = when {
+        val detectedGender: CompanionGender = if (measuredFace != null) baseSpec.gender else when {
             ageGroup == AgeGroup.CHILD_KUTTY && isFemaleDetected -> CompanionGender.GIRL_CHILD
             ageGroup == AgeGroup.CHILD_KUTTY -> CompanionGender.BOY_CHILD
             isFemaleDetected -> CompanionGender.FEMALE
@@ -398,7 +424,7 @@ object PhotoCompanionAnalyzer {
         val midCheekDrop = (skinLum - ((midCheekL + midCheekR) / 2)).coerceAtLeast(0)
         val cheekBeardCoverage = (midCheekDrop / 65f).coerceIn(0.05f, 0.95f)
 
-        val faceMesh = FaceLandmarkMesh(
+        val estimatedMesh = FaceLandmarkMesh(
             eyeSpacingRatio = (D / headSpanPx.coerceAtLeast(D * 2.1f)).coerceIn(0.36f, 0.44f),
             eyeAspectRatio = if (ageGroup == AgeGroup.CHILD_KUTTY) 0.54f else 0.36f,
             browThicknessRatio = browThicknessRatio.coerceAtLeast(if (facialHair != FacialHairStyle.NONE) 1.28f else 0.95f),
@@ -417,6 +443,8 @@ object PhotoCompanionAnalyzer {
             soulPatchStrength = if (facialHair != FacialHairStyle.NONE) 0.92f else 0.0f,
         )
 
+        val faceMesh = measuredFace?.fit(estimatedMesh) ?: estimatedMesh
+
         // 10. High-Res 320×320 Smooth-Contour Segmented Head + Hair + Beard Cutout with Bilateral Toon Polish
         val portrait = createSegmentedHeadPortrait320(
             src = src,
@@ -424,14 +452,15 @@ object PhotoCompanionAnalyzer {
             midX = midX,
             midY = midY,
             D = D,
-            outSize = 320
+            outSize = 320,
+            preserveColours = measuredFace != null
         )
         val grid16 = extractFaceGrid(portrait, 16, skinColor)
         val torsoGrid8 = extractTorsoGrid(workArgb, midX, shirtSampleY, D * 1.1f, 8, outfitColor)
         val b64 = encodePngBase64(portrait)
 
-        val summary = buildString {
-            append("68-Pt Face-ID Mesh · ")
+        val summary = if (measuredFace != null) "Face fitted from your photo" else buildString {
+            append("Photo character · ")
             append(ageGroup.label.substringBefore(" ("))
             append(" · ")
             append(bodyBuild.label.substringBefore(" "))
@@ -446,10 +475,10 @@ object PhotoCompanionAnalyzer {
             append(outfitStyle.label.substringBefore(" ("))
         }
 
-        val suggestionPrompt = if (bodyDetectedClearly) {
-            "✅ 68-Pt Face-ID Mesh & Body detected (${(bodyConfidence * 100).toInt()}% confidence). Use the 1x–5x Zoom & Split-Screen Compare above, or swap to any Hero Body below!"
-        } else {
-            "💡 Close-up selfie / unclear torso! We mapped your 68-Pt Face-ID Mesh & suggested ${bodyBuild.label.substringBefore(" (")} — tap a suggestion chip below (Slim · Mid-Body · Bulky · Zoom · Ironboy) to pick the exact body!"
+        val suggestionPrompt = when {
+            measuredFace != null -> "Compare the face with your photo. Choose the body and outfit in their own tabs."
+            bodyDetectedClearly -> "A body shape was suggested from the photo. You can change it in Body."
+            else -> "Choose a body shape in Body."
         }
 
         val isKidFemale = detectedGender == CompanionGender.GIRL_CHILD
@@ -461,7 +490,7 @@ object PhotoCompanionAnalyzer {
             detectedGender == CompanionGender.FEMALE -> "Priya"
             else -> "Manik"
         }
-        val newSpec = baseSpec.copy(
+        val analyzed = baseSpec.copy(
             name = autoName,
             gender = detectedGender,
             relationship = relationship,
@@ -494,6 +523,22 @@ object PhotoCompanionAnalyzer {
             analysisSummary = summary,
             bodyConfidence = bodyConfidence,
             bodyDetectedClearly = bodyDetectedClearly,
+            suggestionPrompt = suggestionPrompt,
+        )
+        val newSpec = if (measuredFace == null) analyzed else baseSpec.copy(
+            faceMesh = faceMesh,
+            faceShape = faceShape,
+            facialHair = facialHair,
+            eyeStyle = eyeStyle,
+            faceMode = FaceMode.CHIBI_TWIN,
+            hairStyle = hairStyle,
+            skinColor = skinColor,
+            hairColor = hairColor,
+            facePortraitBase64 = b64,
+            faceGridColors = grid16,
+            analysisSummary = summary,
+            bodyConfidence = 0f,
+            bodyDetectedClearly = false,
             suggestionPrompt = suggestionPrompt,
         )
         return DetectionResult(
@@ -658,6 +703,7 @@ object PhotoCompanionAnalyzer {
         midY: Float,
         D: Float,
         outSize: Int = 320,
+        preserveColours: Boolean = false,
     ): Bitmap {
         val ws = workArgb.width; val hs = workArgb.height
         val topY = midY - 1.98f * D
@@ -678,6 +724,10 @@ object PhotoCompanionAnalyzer {
                     val t = (sa - 0.22f) / 0.78f
                     0.92f - 0.16f * t.pow(1.25f) * abs(ca).pow(1.1f)
                 }
+            }
+            if (preserveColours) {
+                rBins[bIdx] = defaultR
+                continue
             }
             var lastGoodR = 0.72f
             for (stepI in 0 until 28) {
@@ -756,6 +806,11 @@ object PhotoCompanionAnalyzer {
 
                 val sx = (cxf + dxNorm * rxf).roundToInt().coerceIn(1, sw - 2)
                 val cCenter = src.getPixel(sx, sy)
+                if (preserveColours) {
+                    val alpha = (((rLim + 0.03f - rNorm) / 0.045f).coerceIn(0f, 1f) * 255).toInt()
+                    rowPixels[px] = (cCenter and 0x00ffffff) or (alpha shl 24)
+                    continue
+                }
                 val r0 = Color.red(cCenter); val g0 = Color.green(cCenter); val b0c = Color.blue(cCenter)
 
                 // Fast 5-tap cross bilateral neighborhood average

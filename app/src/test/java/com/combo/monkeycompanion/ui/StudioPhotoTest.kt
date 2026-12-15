@@ -1,0 +1,54 @@
+package com.combo.monkeycompanion.ui
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.PointF
+import android.graphics.Rect
+import androidx.compose.ui.geometry.Offset
+import com.combo.monkeycompanion.character.BodyBuild
+import com.combo.monkeycompanion.character.CustomCompanionSpec
+import com.combo.monkeycompanion.character.OutfitStyle
+import com.combo.monkeycompanion.character.PhotoCompanionAnalyzer
+import com.combo.monkeycompanion.character.StudioFaceGeometry
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class StudioPhotoTest {
+    @Test
+    fun cropStaysInsideThePhotoWhenPannedOrZoomedOut() {
+        assertEquals(Rect(80, 240, 240, 400), studioCropRect(240, 400, Offset(235f, 370f), 160f))
+        assertEquals(Rect(0, 0, 240, 240), studioCropRect(240, 400, Offset(20f, 30f), 360f))
+    }
+
+    @Test
+    fun aFaceFitUsesMeasuredFeaturesAndKeepsTheChosenBodyAndOutfit() {
+        val bitmap = Bitmap.createBitmap(300, 360, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.rgb(173, 112, 78))
+        }
+        val chosen = CustomCompanionSpec(name = "Asha", bodyBuild = BodyBuild.ATHLETIC_BROAD,
+            outfitStyle = OutfitStyle.NINJA_SHINOBI_SUIT, glasses = true)
+        val face = StudioFaceGeometry(
+            PointF(156f, 118f), eyeDistance = 80f, faceWidth = 180f, faceHeight = 234f, eyeAspect = 0.44f,
+            noseWidth = 38f, noseLength = 64f, noseOffset = 0.03f, mouthWidth = 76f, mouthOffset = -0.02f,
+            jawWidth = 126f, chinLength = 36f, lipHeight = 20f
+        )
+        val fit = PhotoCompanionAnalyzer.analyze(bitmap, chosen, face).spec
+
+        assertEquals("Asha", fit.name)
+        assertEquals(chosen.bodyBuild, fit.bodyBuild)
+        assertEquals(chosen.outfitStyle, fit.outfitStyle)
+        assertTrue(fit.glasses)
+        assertEquals(0.44f, fit.faceMesh.eyeAspectRatio, 0.001f)
+        assertEquals(64f / 80f / 0.65f, fit.faceMesh.noseLengthRatio, 0.001f)
+        assertEquals(76f / 80f / 0.86f, fit.faceMesh.mouthWidthRatio, 0.001f)
+        assertFalse(fit.analysisSummary.contains("%"))
+    }
+}

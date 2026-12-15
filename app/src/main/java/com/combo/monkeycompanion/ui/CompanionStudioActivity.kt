@@ -26,6 +26,7 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -33,8 +34,6 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.view.Choreographer
 import android.view.Gravity
 import android.view.MotionEvent
@@ -71,6 +70,13 @@ import com.combo.monkeycompanion.character.MeshFeatureTarget
 import com.combo.monkeycompanion.character.HairStyle
 import com.combo.monkeycompanion.character.OutfitStyle
 import com.combo.monkeycompanion.character.PhotoCompanionAnalyzer
+import com.combo.monkeycompanion.character.StudioFaceDetector
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.combo.monkeycompanion.character.Wear
 import com.combo.monkeycompanion.mind.MindHub
 import com.combo.monkeycompanion.rig.AnimContext
@@ -338,7 +344,7 @@ class StudioLiveStageView(context: Context, var character: CustomCharacter) : Vi
             // Left Half: Uploaded Photo / Segmented Head zoomed at exact same zoomLevel & pan
             c.save()
             c.clipRect(0f, 44f * d, midW - 2f * d, h - 8f * d)
-            val pSize = (132f * d) * (0.7f + 0.35f * zoomLevel)
+            val pSize = minOf(midW - 20f * d, h - 74f * d).coerceAtLeast(1f) * maxOf(0.72f, zoomLevel / 2.7f)
             val px = midW * 0.5f + panX * 0.5f
             val py = h * 0.54f + panY * 0.5f
             thumbRect.set(px - pSize / 2f, py - pSize / 2f, px + pSize / 2f, py + pSize / 2f)
@@ -347,7 +353,7 @@ class StudioLiveStageView(context: Context, var character: CustomCharacter) : Vi
                 sp.faceMesh.drawFaceIdWireframe(c, thumbRect, t * 0.35f, d, selectedMeshFeature)
             }
             c.restore()
-            c.drawText("📷 Uploaded Photo (${"%.1f".format(zoomLevel)}x)", 14f * d, h - 14f * d, subPaint)
+            c.drawText("Photo", 14f * d, h - 14f * d, subPaint)
 
             // Center Divider
             c.drawLine(midW, 44f * d, midW, h - 10f * d, dividerPaint)
@@ -357,7 +363,7 @@ class StudioLiveStageView(context: Context, var character: CustomCharacter) : Vi
             c.clipRect(midW + 2f * d, 44f * d, w, h - 8f * d)
             drawCharacterInRegion(c, midW * 1.5f + panX * 0.5f, h, zoomLevel)
             c.restore()
-            c.drawText("✨ Created Look-Alike (${"%.1f".format(zoomLevel)}x)", midW + 14f * d, h - 14f * d, subPaint)
+            c.drawText("Character", midW + 14f * d, h - 14f * d, subPaint)
         } else {
             // Full Stage View
             c.save()
@@ -554,7 +560,6 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
     private val soft = com.combo.monkeycompanion.theme.Th.rgb(0x64, 0x6A, 0x8C)
     private val accent = com.combo.monkeycompanion.theme.Th.rgb(0x6C, 0x5C, 0xE7)
     private val purple = com.combo.monkeycompanion.theme.Th.rgb(0x09, 0x84, 0xE3)
-    private val uiHandler = Handler(Looper.getMainLooper())
 
     // Compose state: every screen part that reads the draft updates by itself when it changes.
     private val draftState = androidx.compose.runtime.mutableStateOf<CustomCompanionSpec?>(null)
@@ -565,7 +570,6 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
     private var draftRevision by androidx.compose.runtime.mutableIntStateOf(0)
     private lateinit var previewChar: CustomCharacter
     private var stageView: StudioLiveStageView? = null
-    private var lastUploadedPhoto: Bitmap? = null
 
     private fun dp(v: Int) = (v * d).toInt()
 
@@ -613,6 +617,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
     }
 
     private fun applySpec(spec: CustomCompanionSpec) {
+        if (draft.facePortraitBase64 != spec.facePortraitBase64) stageView?.uploadedPhotoThumb = null
         draft = spec
         draftRevision++
         previewChar.updateSpec(spec)
@@ -635,6 +640,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
 
     private fun updateDraft(newDraft: CustomCompanionSpec, rebuild: Boolean = false) {
         pushUndo()
+        if (draft.facePortraitBase64 != newDraft.facePortraitBase64) stageView?.uploadedPhotoThumb = null
         draft = newDraft
         draftRevision++
         previewChar.updateSpec(draft)
@@ -653,43 +659,78 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
         super.onPause()
     }
 
-    /** Photo -> look-alike progress (shown as a Material 3 dialog). null = hidden. */
-    private var photoProgress by androidx.compose.runtime.mutableStateOf<Pair<Float, String>?>(null)
+    private var photoCrop by androidx.compose.runtime.mutableStateOf<StudioPhoto?>(null)
+    private var photoFinding by androidx.compose.runtime.mutableStateOf(false)
+    private var photoFitting by androidx.compose.runtime.mutableStateOf(false)
+    private var photoError by androidx.compose.runtime.mutableStateOf<String?>(null)
+    private var photoJob: Job? = null
+    private var photoOperation = 0
 
-    private fun runPhotoGenerationWithProgress(bmp: Bitmap) {
-        lastUploadedPhoto = bmp
-        val steps = arrayOf(
-            "Finding the face…",
-            "Cutting out head, hair and beard…",
-            "Picking skin, hair and shirt colours…",
-            "Bringing your character to life…"
-        )
-        photoProgress = 0.15f to steps[0]
-        Thread {
-            val res = PhotoCompanionAnalyzer.analyze(bmp, draft)
-            for (i in 1..3) {
-                runCatching { Thread.sleep(220) }
-                uiHandler.post { photoProgress = (i + 1) * 0.25f to steps[i] }
-            }
-            uiHandler.post {
-                photoProgress = null
-                autosave(res.spec)
-                lastUploadedPhoto = res.portraitBitmap
-                updateDraft(res.spec, rebuild = true)
-                stageView?.uploadedPhotoThumb = res.portraitBitmap
-                stageView?.splitCompareMode = true
-                stageView?.zoomLevel = 3.0f
-                showPhotoMatch()
-                Toast.makeText(this, res.spec.analysisSummary, Toast.LENGTH_SHORT).show()
-                if (askPersonTypeAfterUpload) {
-                    askPersonTypeAfterUpload = false
-                    showWhoIsInPhotoDialog()
+    private fun openPhoto(uri: Uri) {
+        val operation = ++photoOperation
+        photoJob?.cancel()
+        photoCrop = null
+        photoError = null
+        photoFinding = true
+        photoFitting = false
+        photoJob = lifecycleScope.launch {
+            try {
+                photoCrop = withContext(Dispatchers.IO) {
+                    val photo = PhotoCompanionAnalyzer.decodeBitmapWithExif(this@CompanionStudioActivity, uri)
+                        ?: error("Could not decode photo")
+                    StudioPhoto(photo, StudioFaceDetector.faces(photo))
                 }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                photoError = "Choose another photo with a clear view of the face."
+            } finally {
+                if (operation == photoOperation) photoFinding = false
             }
-        }.start()
+        }
     }
 
-    private var askPersonTypeAfterUpload = false
+    private fun generatePhotoCharacter(crop: Rect, selected: Rect?) {
+        val photo = photoCrop ?: return
+        if (photoFitting) return
+        photoError = null
+        photoFitting = true
+        val operation = ++photoOperation
+        val base = draft
+        photoJob = lifecycleScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    val bitmap = Bitmap.createBitmap(photo.bitmap, crop.left, crop.top, crop.width(), crop.height())
+                    val expected = selected?.let { Rect(it).apply { offset(-crop.left, -crop.top) } }
+                    val landmarks = StudioFaceDetector.measure(bitmap, expected) ?: return@withContext null
+                    PhotoCompanionAnalyzer.analyze(bitmap, base, landmarks)
+                }
+                if (result == null) {
+                    photoError = "Keep one face inside the crop, with both eyes and the chin visible."
+                } else {
+                    updateDraft(result.spec)
+                    stageView?.uploadedPhotoThumb = result.portraitBitmap
+                    photoCrop = null
+                    showPhotoMatch()
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                photoError = "Couldn’t fit the face. Try a clearer photo."
+            } finally {
+                if (operation == photoOperation) photoFitting = false
+            }
+        }
+    }
+
+    private fun closePhoto() {
+        photoOperation++
+        photoJob?.cancel()
+        photoCrop = null
+        photoError = null
+        photoFinding = false
+        photoFitting = false
+    }
 
     /**
      * Friendly 1-Tap "Who is in this Photo?" confirmation dialog so uploaded photos NEVER default to a 35yr man
@@ -703,7 +744,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
         var name by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(draft.name) }
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { whoDialogOpen = false },
-            title = { androidx.compose.material3.Text("Who is in this photo?") },
+            title = { androidx.compose.material3.Text("Character details") },
             text = {
                 androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
                     androidx.compose.material3.OutlinedTextField(value = name, onValueChange = { v ->
@@ -711,11 +752,10 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                         val t = v.trim()
                         if (t.isNotBlank()) { draft = draft.copy(name = t); previewChar.updateSpec(draft); autosave(draft) }
                     }, singleLine = true, label = { androidx.compose.material3.Text("Name") })
-                    androidx.compose.material3.Text("We guessed ${draft.gender.label}, ${draft.ageGroup.shortLabel}. Change it if it's wrong:",
+                    androidx.compose.material3.Text("Choose a body and age range.",
                         style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
                     StudioGenderControls(draft.gender, onSelect = { g ->
                         updateDraft(draft.applyGenderAndAge(newGender = g))
-                        stageView?.uploadedPhotoThumb = lastUploadedPhoto
                     })
                     StudioAgeControls(draft.ageGroup, onSelect = { ag ->
                         val nextGender = when {
@@ -726,7 +766,6 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                             else -> draft.gender
                         }
                         updateDraft(draft.applyGenderAndAge(newGender = nextGender, newAge = ag))
-                        stageView?.uploadedPhotoThumb = lastUploadedPhoto
                     })
                 }
             },
@@ -818,7 +857,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
     private fun FullscreenFaceEditor() {
         val big = androidx.compose.runtime.remember {
             StudioLiveStageView(this, previewChar).apply {
-                uploadedPhotoThumb = lastUploadedPhoto
+                uploadedPhotoThumb = stageView?.uploadedPhotoThumb
                 splitCompareMode = true; zoomLevel = 3.5f; showFaceMesh = true; moveMeshMode = true
                 selectedMeshFeature = stageView?.selectedMeshFeature ?: MeshFeatureTarget.WHOLE_MESH
                 onMeshAdjusted = { nextMesh -> pushUndo(); draft = draft.copy(faceMesh = nextMesh); autosave(draft); stageView?.refreshSpec() }
@@ -868,13 +907,19 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
     private var studioTab by androidx.compose.runtime.mutableIntStateOf(0)
     /** v10.38.21: face tools (68-point mesh) open by themselves once there is a photo. */
     private var faceToolsOpen by androidx.compose.runtime.mutableStateOf(false)
-    private fun hasPhoto() = stageView?.uploadedPhotoThumb != null || lastUploadedPhoto != null || draft.facePortraitBase64.isNotBlank()
+    private fun hasPhoto() = draft.facePortraitBase64.isNotBlank()
 
-    /** After a photo is turned into a look-alike: go to the Face tab with the photo beside the character and the mesh on. */
     private fun showPhotoMatch() {
         studioTab = 1
-        faceToolsOpen = true
-        stageView?.let { it.showFaceMesh = true; it.moveMeshMode = true; it.splitCompareMode = true; if (it.zoomLevel < 2.2f) it.zoomLevel = 3.0f }
+        faceToolsOpen = false
+        stageView?.let {
+            it.showFaceMesh = false
+            it.moveMeshMode = false
+            it.splitCompareMode = true
+            it.panX = 0f
+            it.panY = 0f
+            it.zoomLevel = 2.7f
+        }
     }
     private var studioComposed = false
     private val studioTabs = listOf("Basics", "Face", "Body", "Style", "Powers", "Personality")
@@ -882,7 +927,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
     private fun ensureStage(): StudioLiveStageView {
         stageView?.let { return it }
         val st = StudioLiveStageView(this, previewChar).also {
-            it.uploadedPhotoThumb = lastUploadedPhoto ?: runCatching { CustomCompanionStore.getOrDecodeBitmap(draft.id, draft.facePortraitBase64) }.getOrNull()
+            it.uploadedPhotoThumb = runCatching { CustomCompanionStore.getOrDecodeBitmap(draft.id, draft.facePortraitBase64) }.getOrNull()
             it.onMeshAdjusted = { nextMesh ->
                 pushUndo()
                 draft = draft.copy(faceMesh = nextMesh)
@@ -979,16 +1024,25 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                 }
             }
         ) { pad ->
-            photoProgress?.let { (prog, step) ->
-                androidx.compose.material3.AlertDialog(onDismissRequest = {}, confirmButton = {},
-                    title = { androidx.compose.material3.Text("Making your look-alike") },
-                    text = {
-                        androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
-                            androidx.compose.material3.LinearProgressIndicator(progress = { prog }, modifier = androidx.compose.ui.Modifier.fillMaxWidth())
-                            androidx.compose.material3.Text(step)
-                        }
-                    })
+            if (photoFinding) androidx.compose.material3.AlertDialog(
+                onDismissRequest = ::closePhoto,
+                title = { androidx.compose.material3.Text("Finding faces") },
+                text = { androidx.compose.material3.LinearProgressIndicator(androidx.compose.ui.Modifier.fillMaxWidth()) },
+                confirmButton = { androidx.compose.material3.TextButton(onClick = ::closePhoto) { androidx.compose.material3.Text("Cancel") } }
+            )
+            photoCrop?.let {
+                StudioPhotoCrop(it, photoFitting, photoError, ::closePhoto, ::pickPhotoFromGallery, ::generatePhotoCharacter)
             }
+            val imageError = photoError
+            if (!photoFinding && photoCrop == null && imageError != null) androidx.compose.material3.AlertDialog(
+                onDismissRequest = ::closePhoto,
+                title = { androidx.compose.material3.Text("Couldn’t open photo") },
+                text = { androidx.compose.material3.Text(imageError) },
+                confirmButton = { androidx.compose.material3.TextButton(onClick = { closePhoto(); pickPhotoFromGallery() }) {
+                    androidx.compose.material3.Text("Choose photo")
+                } },
+                dismissButton = { androidx.compose.material3.TextButton(onClick = ::closePhoto) { androidx.compose.material3.Text("Cancel") } }
+            )
             if (whoDialogOpen) WhoIsInPhotoDialog()
             if (importOpen) ImportDialog()
             if (inspectorOpen) FullscreenFaceEditor()
@@ -1028,7 +1082,21 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                                 onBuild = { bb -> updateDraft(draft.copy(bodyBuild = bb, bodyWidthScale = bb.defaultWidthScale, shoulderScale = bb.defaultShoulderScale)) },
                                 onWidth = { updateDraft(draft.copy(bodyWidthScale = it)) },
                                 onShoulders = { updateDraft(draft.copy(shoulderScale = it)) },
-                                onAge = { ag -> updateDraft(draft.applyGenderAndAge(newGender = draft.gender, newAge = ag)) })
+                                onAge = { ag ->
+                                    val next = if (hasPhoto()) draft.copy(ageGroup = ag, heightScale = ag.torsoHeightScale)
+                                        else draft.applyGenderAndAge(newGender = draft.gender, newAge = ag)
+                                    updateDraft(next)
+                                })
+                            androidx.compose.material3.Text("Hero presets", style = androidx.compose.material3.MaterialTheme.typography.titleSmall)
+                            androidx.compose.foundation.layout.Row(
+                                androidx.compose.ui.Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf("superboy_body" to "Superhero", "ironboy_body" to "Ironboy", "ninja_body" to "Ninja").forEach { (id, label) ->
+                                    androidx.compose.material3.AssistChip(onClick = { updateDraft(draft.applyBodyTemplate(id)) },
+                                        label = { androidx.compose.material3.Text(label) })
+                                }
+                            }
                         }
                         3 -> Section("Hair, outfit & extras") {
                             StudioAppearanceControls(
@@ -1155,20 +1223,34 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
     @androidx.compose.runtime.Composable
     private fun FaceTab(stage: StudioLiveStageView) {
         val photo = hasPhoto()
-        Section("Look-alike from a photo", if (photo) "Your photo is on the left of the preview, the character on the right. Match them with the face tools below."
-            else "Pick a clear photo of a face. Set-Tai turns it into a cartoon look-alike, then you can match eyes, nose, mouth and jaw.") {
+        Section("Create from a photo", if (photo) "Compare your photo and character, then adjust any features you want."
+            else "Choose a clear, front-facing photo. You can pick a face and adjust the crop.") {
             androidx.compose.material3.Button(onClick = { pickPhotoFromGallery() },
                 modifier = androidx.compose.ui.Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                 androidx.compose.material3.Text(if (photo) "Use a different photo" else "Upload a photo")
             }
-            if (photo) androidx.compose.material3.OutlinedButton(onClick = { showPhotoMatch(); draftRevision++ },
-                modifier = androidx.compose.ui.Modifier.fillMaxWidth()) { androidx.compose.material3.Text("Show photo beside the character") }
+            if (photo) {
+                androidx.compose.material3.OutlinedButton(onClick = { showPhotoMatch(); draftRevision++ },
+                    modifier = androidx.compose.ui.Modifier.fillMaxWidth()) { androidx.compose.material3.Text("Compare photo and character") }
+                androidx.compose.foundation.layout.Row(
+                    androidx.compose.ui.Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
+                ) {
+                    androidx.compose.material3.AssistChip(onClick = { studioTab = 2 }, label = { androidx.compose.material3.Text("Body") })
+                    androidx.compose.material3.AssistChip(onClick = { studioTab = 3 }, label = { androidx.compose.material3.Text("Hair & outfit") })
+                    androidx.compose.material3.FilterChip(selected = draft.glasses,
+                        onClick = { updateDraft(draft.copy(glasses = !draft.glasses)) },
+                        label = { androidx.compose.material3.Text("Glasses") })
+                }
+            }
         }
-        Section("Face tools (68-point mesh)", "1. Tap a feature (hairline, brows, eyes, nose, mouth, jaw, chin).  2. Swipe on the preview like a trackpad, or tap the arrows.  3. Tap Copy to take skin, hair and lip colours from the photo.") {
+        Section("Adjust features", "Choose a feature, then drag it on the photo or use the arrow buttons.") {
             if (!photo) SNote("Upload a photo first to see the mesh over it.")
             androidx.compose.material3.OutlinedButton(onClick = {
                 faceToolsOpen = !faceToolsOpen
-                if (faceToolsOpen) { stage.showFaceMesh = true; stage.moveMeshMode = true; if (!stage.splitCompareMode) { stage.splitCompareMode = true; stage.zoomLevel = 3.0f } }
+                stage.showFaceMesh = faceToolsOpen
+                stage.moveMeshMode = faceToolsOpen
+                if (faceToolsOpen && !stage.splitCompareMode) { stage.splitCompareMode = true; stage.zoomLevel = 2.7f }
             }, modifier = androidx.compose.ui.Modifier.fillMaxWidth()) {
                 androidx.compose.material3.Text(if (faceToolsOpen) "Hide face tools" else "Show face tools")
             }
@@ -1180,17 +1262,8 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
         Section("Preview zoom") { StudioPreviewControls(stage) }
         Section("Face shape & position") {
             StudioPhotoFaceControls(
-                analysisSummary = draft.analysisSummary,
-                suggestionPrompt = draft.suggestionPrompt,
-                bodyDetectedClearly = draft.bodyDetectedClearly,
-                faceModes = FaceMode.entries.map { it.label },
-                selectedFaceMode = draft.faceMode.label,
-                offsetX = draft.faceOffsetX,
-                offsetY = draft.faceOffsetY,
-                zoom = draft.faceZoomScale,
-                onPickPhoto = { pickPhotoFromGallery() },
-                onBodyTemplate = { template -> updateDraft(draft.applyBodyTemplate(template)) },
-                onFaceMode = { label -> FaceMode.entries.firstOrNull { it.label == label }?.let { updateDraft(draft.copy(faceMode = it)) } },
+                selectedFaceMode = draft.faceMode,
+                onFaceMode = { mode -> updateDraft(draft.copy(faceMode = mode)) },
                 onNudge = { dx, dy ->
                     updateDraft(draft.copy(
                         faceOffsetX = (draft.faceOffsetX + dx).coerceIn(-20f, 20f),
@@ -1244,7 +1317,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
             openBrainSettings()
             return
         }
-        val portraitBmp = stageView?.uploadedPhotoThumb ?: lastUploadedPhoto ?: CustomCompanionStore.getOrDecodeBitmap(draft.id, draft.facePortraitBase64)
+        val portraitBmp = stageView?.uploadedPhotoThumb ?: CustomCompanionStore.getOrDecodeBitmap(draft.id, draft.facePortraitBase64)
         if (portraitBmp != null) {
             val synced = PhotoCompanionAnalyzer.rescanFromAdjustedMesh(portraitBmp, draft)
             updateDraft(synced, rebuild = false)
@@ -1273,7 +1346,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
             }
             startActivityForResult(intent, REQ_PICK_PHOTO)
         }.onFailure {
-            runPhotoGenerationWithProgress(createSampleAdult35MidBodyBitmap())
+            Toast.makeText(this, "The photo picker isn’t available.", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -1331,13 +1404,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
         if (resultCode != RESULT_OK || data?.data == null) return
         val uri: Uri = data.data!!
         if (requestCode == REQ_PICK_PHOTO) {
-            runCatching {
-                val bmp = PhotoCompanionAnalyzer.decodeBitmapWithExif(this, uri)
-                if (bmp != null) {
-                    askPersonTypeAfterUpload = true
-                    runPhotoGenerationWithProgress(bmp)
-                }
-            }
+            openPhoto(uri)
         } else if (requestCode == REQ_IMPORT_SETTAI) {
             runCatching {
                 contentResolver.openInputStream(uri)?.bufferedReader()?.use { r ->
