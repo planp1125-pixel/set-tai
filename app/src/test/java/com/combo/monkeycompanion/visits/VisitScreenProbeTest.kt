@@ -9,6 +9,7 @@ import com.combo.monkeycompanion.agent.ForegroundAppTracker
 import com.combo.monkeycompanion.powers.LaunchGate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -22,9 +23,12 @@ import java.time.Duration
 @Config(sdk = [35], application = android.app.Application::class)
 class VisitScreenProbeTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
+    private var priorForeground = 0
 
     @Before
     fun unlockedPhoneWithoutUsageAccess() {
+        priorForeground = LaunchGate.foregroundActivities
+        LaunchGate.foregroundActivities = 0
         val appOps = context.getSystemService(AppOpsManager::class.java)
         shadowOf(appOps).setMode(
             AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName, AppOpsManager.MODE_IGNORED,
@@ -32,6 +36,11 @@ class VisitScreenProbeTest {
         shadowOf(context.getSystemService(PowerManager::class.java)).setIsInteractive(true)
         assertFalse(ForegroundAppTracker.hasUsageAccess(context))
         assertFalse(FriendVisitsActivity.visible)
+    }
+
+    @After
+    fun restoreForegroundState() {
+        LaunchGate.foregroundActivities = priorForeground
     }
 
     @Test
@@ -43,14 +52,9 @@ class VisitScreenProbeTest {
     @Test
     fun anInAppTabSuppressesFloatingVisitsButAllowsChatStagePlayback() {
         val probe = VisitScreenProbe(context, inGame = { false }, isFullscreen = { false })
-        val previous = LaunchGate.foregroundActivities
         LaunchGate.foregroundActivities = 1
-        try {
-            assertEquals(VisitPresentation.HIDDEN, visitPresentation(true, probe.situation()))
-            assertEquals(VisitPresentation.VISIT, visitPresentation(true, probe.situation(ignoreInbox = true)))
-        } finally {
-            LaunchGate.foregroundActivities = previous
-        }
+        assertEquals(VisitPresentation.HIDDEN, visitPresentation(true, probe.situation()))
+        assertEquals(VisitPresentation.VISIT, visitPresentation(true, probe.situation(ignoreInbox = true)))
     }
 
     @Test
