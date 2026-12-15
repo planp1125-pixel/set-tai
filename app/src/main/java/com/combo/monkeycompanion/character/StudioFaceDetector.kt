@@ -20,7 +20,7 @@ internal object StudioFaceDetector {
             Rect(face.boundingBox).takeIf { it.intersect(0, 0, bitmap.width, bitmap.height) }
         }.sortedWith(compareBy<Rect> { it.centerX() }.thenBy { it.centerY() })
 
-    fun measure(bitmap: Bitmap, selected: Rect?): StudioFaceGeometry? {
+    fun measure(bitmap: Bitmap, selected: Rect?, parts: PersonParts? = null): StudioFaceGeometry? {
         val face = detect(bitmap, contours = true).firstOrNull() ?: return null
         if (abs(face.headEulerAngleY) > 30 || abs(face.headEulerAngleZ) > 22) return null
         if (selected != null && !selected.contains(face.boundingBox.centerX(), face.boundingBox.centerY())) return null
@@ -62,7 +62,10 @@ internal object StudioFaceDetector {
             jawWidth = jawEdges.max() - jawEdges.min(),
             chinLength = (chinY - lowerLip.bottom).coerceAtLeast(1f),
             lipHeight = (lowerLip.bottom - upperLip.top).coerceAtLeast(1f),
-            hair = runCatching { traceHair(bitmap, face, outline, centerX, eyeLine, eyeDistance) }.getOrNull()
+            hair = runCatching { traceHair(bitmap, face, outline, centerX, eyeLine, eyeDistance, parts) }.getOrNull(),
+            skin = parts?.let { runCatching { regionColour(bitmap, it, PersonParts.FACE_SKIN, face.boundingBox, keepDark = false) }.getOrNull() },
+            hairColour = parts?.let { runCatching { regionColour(bitmap, it, PersonParts.HAIR, face.boundingBox, keepDark = true) }.getOrNull() },
+            beard = parts?.let { runCatching { beardZones(face, it, centerX, eyeDistance) }.getOrNull() },
         )
     }
 
@@ -70,7 +73,68 @@ internal object StudioFaceDetector {
      * v10.59: measure the real hair outline. Rays go out from the face edge every 15° over the head; a pixel
      * counts as hair when its colour is nearer the sampled hair colour than the skin or the background.
      */
-    private fun traceHair(bmp: Bitmap, face: Face, outline: List<PointF>, cx: Float, eyeY: Float, eyeDist: Float): HairTrace? {
+    /** v10.61: true colour of a region (skin or hair) near the face; shine and deep shadow are left out. */
+    private fun regionColour(bmp: Bitmap, parts: PersonParts, label: Int, box: Rect, keepDark: Boolean): Int? {
+        val pad = box.width() / 2
+        val pixels = ArrayList<Int>()
+        var y = (box.top - pad).coerceAtLeast(0)
+        while (y < (box.bottom + pad / 2).coerceAtMost(bmp.height)) {
+            var x = (box.left - pad).coerceAtLeast(0)
+            while (x < (box.right + pad).coerceAtMost(bmp.width)) {
+                if (parts.at(x.toFloat(), y.toFloat()) == label) pixels += bmp.getPixel(x, y)
+                x += 2
+            }
+            y += 2
+        }
+        if (pixels.size < 40) return null
+        fun lum(c: Int) = (android.graphics.Color.red(c) * 3 + android.graphics.Color.green(c) * 4 + android.graphics.Color.blue(c)) / 8
+        pixels.sortBy { lum(it) }
+        val n = pixels.size
+        val pick = if (keepDark) pixels.subList(n / 10, n / 2) else pixels.subList(n / 4, n * 85 / 100)
+        return android.graphics.Color.rgb(pick.sumOf { android.graphics.Color.red(it) } / pick.size,
+            pick.sumOf { android.graphics.Color.green(it) } / pick.size, pick.sumOf { android.graphics.Color.blue(it) } / pick.size)
+    }
+
+    /** v10.61: how much of each beard zone is hair (not face skin): upper lip, chin, jaw sides, cheeks. */
+    private fun beardZones(face: Face, parts: PersonParts, cx: Float, eyeDist: Float): BeardZones? {
+        val noseBottom = face.getContour(FaceContour.NOSE_BOTTOM)?.points ?: return null
+        val upperLip = face.getContour(FaceContour.UPPER_LIP_TOP)?.points ?: return null
+        val lowerLip = face.getContour(FaceContour.LOWER_LIP_BOTTOM)?.points ?: return null
+        val outline = face.getContour(FaceContour.FACE)?.points ?: return null
+        val noseY = noseBottom.maxOf { it.y }
+        val lipTop = upperLip.minOf { it.y }
+        val lipBottom = lowerLip.maxOf { it.y }
+        val mouthL = upperLip.minOf { it.x }; val mouthR = upperLip.maxOf { it.x }
+        val chinY = outline.maxOf { it.y }
+        fun cover(x0: Float, x1: Float, y0: Float, y1: Float): Float {
+            var hair = 0; var all = 0
+            var y = y0
+            while (y < y1) {
+                var x = x0
+                while (x < x1) {
+                    when (parts.at(x, y)) {
+                        PersonParts.FACE_SKIN -> all++
+                        PersonParts.HAIR, PersonParts.OTHERS -> { hair++; all++ }
+                    }
+                    x += 1.5f
+                }
+                y += 1.5f
+            }
+            return if (all < 6) 0f else hair.toFloat() / all
+        }
+        val side = eyeDist * 0.22f
+        return BeardZones(
+            upperLip = cover(mouthL, mouthR, noseY + 1f, lipTop),
+            chin = cover(cx - eyeDist * 0.3f, cx + eyeDist * 0.3f, lipBottom + 1f, chinY - 1f),
+            jawSides = (cover(mouthL - side * 2f, mouthL - side * 0.4f, lipBottom, chinY - side) +
+                cover(mouthR + side * 0.4f, mouthR + side * 2f, lipBottom, chinY - side)) / 2f,
+            cheeks = (cover(mouthL - side * 2.4f, mouthL - side, noseY, lipTop + side) +
+                cover(mouthR + side, mouthR + side * 2.4f, noseY, lipTop + side)) / 2f,
+        )
+    }
+
+    private fun traceHair(bmp: Bitmap, face: Face, outline: List<PointF>, cx: Float, eyeY: Float, eyeDist: Float,
+                          parts: PersonParts?): HairTrace? {
         val w = bmp.width; val h = bmp.height
         fun px(x: Float, y: Float): Int? {
             val ix = x.toInt(); val iy = y.toInt()
@@ -100,15 +164,17 @@ internal object StudioFaceDetector {
             }
             y -= 2f
         }
-        if (samples.size < 20) return HairTrace(List(HairTrace.POINTS) { 0f }, 0f, 0f, 0f)
+        if (parts == null && samples.size < 20) return HairTrace(List(HairTrace.POINTS) { 0f }, 0f, 0f, 0f)
+        if (samples.isEmpty()) samples += skin
         samples.sortBy { lum(it) }
         val dark = samples.take(samples.size / 2 + 1)
         val hair = android.graphics.Color.rgb(dark.sumOf { android.graphics.Color.red(it) } / dark.size,
             dark.sumOf { android.graphics.Color.green(it) } / dark.size, dark.sumOf { android.graphics.Color.blue(it) } / dark.size)
         // v10.60.1: a background close to the hair colour (dark wall, dark photo edge) can't be told apart from hair:
         // don't guess, let the drawn style be used instead
-        if (corners.any { dist(it, hair) < 75 }) return null
+        if (parts == null && corners.any { dist(it, hair) < 75 }) return null
         fun isHair(x: Float, y: Float): Boolean {
+            if (parts != null) return parts.isHair(x, y) // v10.61: the segmentation model knows exactly
             val c = px(x, y) ?: return false
             val d = dist(c, hair)
             return d < 110 && d < dist(c, skin) && corners.all { d < dist(c, it) }
@@ -189,6 +255,10 @@ internal data class StudioFaceGeometry(
     val noseWidth: Float, val noseLength: Float, val noseOffset: Float, val mouthWidth: Float, val mouthOffset: Float,
     val jawWidth: Float, val chinLength: Float, val lipHeight: Float,
     val hair: HairTrace? = null,
+    /** v10.61, from the segmentation model when available */
+    val skin: Int? = null,
+    val hairColour: Int? = null,
+    val beard: BeardZones? = null,
 ) {
     /** v10.59 cartoon rule: what makes you different from the average face is drawn a bit stronger, not averaged away. */
     private fun boost(ratio: Float, average: Float = 1f) = average + (ratio - average) * EXAGGERATE
@@ -210,5 +280,17 @@ internal data class StudioFaceGeometry(
 
     companion object {
         const val EXAGGERATE = 1.6f
+    }
+}
+
+/** v10.61: share of each beard zone covered by hair, 0..1. */
+internal data class BeardZones(val upperLip: Float, val chin: Float, val jawSides: Float, val cheeks: Float) {
+    fun style(): FacialHairStyle = when {
+        upperLip < 0.25f && chin < 0.25f && jawSides < 0.25f -> if (cheeks > 0.15f || chin > 0.12f) FacialHairStyle.STUBBLE_3DAY else FacialHairStyle.NONE
+        chin > 0.55f && jawSides > 0.55f && cheeks > 0.45f -> FacialHairStyle.FULL_BEARD_MADRAS
+        chin > 0.40f && jawSides > 0.40f -> FacialHairStyle.SHORT_BOXED_BEARD
+        chin > 0.30f && upperLip > 0.25f -> FacialHairStyle.GOATEE_SOUL
+        upperLip > 0.30f && chin < 0.30f -> FacialHairStyle.MOUSTACHE_CLASSIC
+        else -> FacialHairStyle.STUBBLE_3DAY
     }
 }

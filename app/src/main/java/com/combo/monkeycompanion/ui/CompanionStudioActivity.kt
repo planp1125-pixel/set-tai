@@ -702,7 +702,8 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                 val result = withContext(Dispatchers.IO) {
                     val bitmap = Bitmap.createBitmap(photo.bitmap, crop.left, crop.top, crop.width(), crop.height())
                     val expected = selected?.let { Rect(it).apply { offset(-crop.left, -crop.top) } }
-                    val landmarks = StudioFaceDetector.measure(bitmap, expected) ?: return@withContext null
+                    val parts = com.combo.monkeycompanion.character.StudioSegmenter.parts(applicationContext, bitmap)
+                    val landmarks = StudioFaceDetector.measure(bitmap, expected, parts) ?: return@withContext null
                     PhotoCompanionAnalyzer.analyze(bitmap, base, landmarks)
                 }
                 if (result == null) {

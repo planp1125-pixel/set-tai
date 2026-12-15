@@ -15,8 +15,8 @@ android {
         applicationId = "com.combo.monkeycompanion"
         minSdk = 26
         targetSdk = 35
-        versionCode = 174
-        versionName = "10.60.1-visits"
+        versionCode = 175
+        versionName = "10.61-visits"
         val visitServer = providers.gradleProperty("settaiVisitServer").orElse("").get()
         val serverLiteral = visitServer.replace("\\", "\\\\").replace("\"", "\\\"")
         buildConfigField("String", "FRIEND_VISIT_SERVER", "\"$serverLiteral\"")
@@ -91,6 +91,8 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.mlkit:face-detection:16.1.7")
+    // v10.61: hair / face-skin / clothes regions for the photo look-alike (model file downloaded by CI)
+    implementation("com.google.mediapipe:tasks-vision:0.10.21")
     // v10.56 Sign in with Google (Credential Manager)
     implementation("androidx.credentials:credentials:1.5.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.5.0")

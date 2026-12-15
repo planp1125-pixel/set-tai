@@ -213,12 +213,12 @@ object PhotoCompanionAnalyzer {
             (Color.green(rawForehead) * 2 + Color.green(rawCheekL) + Color.green(rawCheekR)) / 4,
             (Color.blue(rawForehead) * 2 + Color.blue(rawCheekL) + Color.blue(rawCheekR)) / 4,
         )
-        val skinColor = if (measuredFace == null) warmNaturalSkinTone(rawSkin) else rawSkin
+        val skinColor = measuredFace?.skin ?: if (measuredFace == null) warmNaturalSkinTone(rawSkin) else rawSkin
         val skinLum = maxOf(luminance(rawForehead), (luminance(rawCheekL) + luminance(rawCheekR)) / 2, luminance(rawSkin))
 
         // 4. Top Hair / Crown Colour (25th-percentile dark tone so ceiling glare never makes black hair grey!) & Curly Texture
         val rawHair = sampleDarkPercentileColor(workArgb, midX, (midY - 1.25f * D).coerceAtLeast(4f), 0.52f * D, 0.24f * D)
-        val hairColor = refineHairTone(rawHair)
+        val hairColor = measuredFace?.hairColour ?: refineHairTone(rawHair)
         val hairLum = luminance(rawHair)
         val hairStd = computePatchLumStd(workArgb, midX, (midY - 1.22f * D).coerceAtLeast(6f), 0.48f * D, 0.22f * D)
 
@@ -265,7 +265,7 @@ object PhotoCompanionAnalyzer {
         val jawSideLum = (luminance(sampleRegionAverage(workArgb, midX - 0.62f * D, midY + 0.85f * D, 0.10f * D, 0.10f * D)) +
             luminance(sampleRegionAverage(workArgb, midX + 0.62f * D, midY + 0.85f * D, 0.10f * D, 0.10f * D))) / 2
         val jawSidesBare = skinLum - jawSideLum < 16
-        val facialHair: FacialHairStyle = if (!chinClearlyBearded && (rawSideHairPresent || hasRedBindi || hasPinkHairClip || avgChinLum >= 122)) {
+        val guessedFacialHair: FacialHairStyle = if (!chinClearlyBearded && (rawSideHairPresent || hasRedBindi || hasPinkHairClip || avgChinLum >= 122)) {
             FacialHairStyle.NONE
         } else {
             when {
@@ -279,6 +279,8 @@ object PhotoCompanionAnalyzer {
             }
         }
 
+        // v10.61: the segmentation model measures beard zones exactly; colour guessing is the fallback
+        val facialHair = measuredFace?.beard?.style() ?: guessedFacialHair
         val hasLongSideHair = facialHair == FacialHairStyle.NONE && (rawSideHairPresent || hasPinkHairClip)
         val hasBindi = facialHair == FacialHairStyle.NONE && (hasRedBindi || (hasDarkPottu && (hasLongSideHair || hasPinkHairClip)))
 
@@ -451,7 +453,8 @@ object PhotoCompanionAnalyzer {
         val faceMesh = measuredFace?.fit(estimatedMesh) ?: estimatedMesh
         // v10.59: use the traced hair outline unless the photo shows a style we draw better (braids, pigtails, puffs)
         val tracedHair = measuredFace?.hair?.let { trace ->
-            if (!hasLongSideHair && trace.sideLength > 0.2f) trace.copy(sideLength = 0.2f) else trace
+            // with the segmentation model (skin measured) the side length is exact; colour guessing needs the guard
+            if (measuredFace.skin == null && !hasLongSideHair && trace.sideLength > 0.2f) trace.copy(sideLength = 0.2f) else trace
         }
         val useTrace = tracedHair != null && hairStyle !in setOf(HairStyle.PIGTAILS_RIBBONS, HairStyle.TWO_BRAIDS_JASMINE, HairStyle.CURLY_PUFF)
         val finalHairStyle = if (useTrace) HairStyle.TRACED else hairStyle
