@@ -15,8 +15,8 @@ android {
         applicationId = "com.combo.monkeycompanion"
         minSdk = 26
         targetSdk = 35
-        versionCode = 166
-        versionName = "10.57-visits"
+        versionCode = 167
+        versionName = "10.58-visits"
         val visitServer = providers.gradleProperty("settaiVisitServer").orElse("").get()
         val serverLiteral = visitServer.replace("\\", "\\\\").replace("\"", "\\\"")
         buildConfigField("String", "FRIEND_VISIT_SERVER", "\"$serverLiteral\"")

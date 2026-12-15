@@ -311,7 +311,6 @@ class SettaiDesignActivity : ComponentActivity() {
                         else -> "Settai"
                     }) },
                     actions = {
-                        if (page == 0 || page == 2) TextButton(onClick = { openFriendsSection("invite") }) { Text("Invite") }
                         IconButton(onClick = { openFriendsSection("activity") }) {
                             BadgedBox(badge = {
                                 if (bellCount > 0) Badge(containerColor = MaterialTheme.colorScheme.error) {
@@ -319,7 +318,7 @@ class SettaiDesignActivity : ComponentActivity() {
                                 }
                             }) {
                                 Icon(Icons.Filled.Notifications,
-                                    if (bellCount == 0) "Activity" else "Activity, $bellCount new")
+                                    if (bellCount == 0) "Notifications" else "Notifications, $bellCount new")
                             }
                         }
                     },
@@ -355,7 +354,8 @@ class SettaiDesignActivity : ComponentActivity() {
                     key(page) {
                         FriendChats(openAi = { open(ChatActivity::class.java) },
                             modifier = Modifier.fillMaxSize().padding(padding).imePadding(),
-                            homeStage = page == 0, friendsOnly = page == 2, showRootHeader = false)
+                            homeStage = page == 0, friendsOnly = page == 2, showRootHeader = false,
+                            openFriendsTab = { page = 2 })
                     }
                 } else LazyColumn(modifier = Modifier.fillMaxSize().padding(padding),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),

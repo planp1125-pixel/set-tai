@@ -68,6 +68,7 @@ internal fun FriendChats(
     initialSection: String? = null,
     friendsOnly: Boolean = false,
     showRootHeader: Boolean = true,
+    openFriendsTab: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
@@ -82,8 +83,7 @@ internal fun FriendChats(
             inviteCode != null -> "invite"
             initialSafety -> "safety"
             initialSection == "invite" -> "invite"
-            initialSection == "requests" -> if (client.registered) "requests" else "invite"
-            initialSection == "activity" -> if (client.registered) "activity" else "invite"
+            initialSection == "requests" || initialSection == "activity" -> "activity"
             else -> ""
         })
     }
@@ -120,14 +120,6 @@ internal fun FriendChats(
     }
 
     LaunchedEffect(revision) { if (client.registered) home = client.cachedChats() ?: home }
-    var incomingRequests by remember { mutableIntStateOf(0) }
-    LaunchedEffect(visible, friendsOnly) {
-        if (!visible || !friendsOnly || !client.registered) return@LaunchedEffect
-        while (true) {
-            runCatching { incomingRequests = client.requests().count { it.incoming } }
-            delay(20_000)
-        }
-    }
     LaunchedEffect(visible, refresh) {
         if (!visible) return@LaunchedEffect
         VisitClient.queueAvatarSync(context)
@@ -153,7 +145,19 @@ internal fun FriendChats(
 
     fun socialPage(page: String) {
         notice = null
-        screen = if (client.registered) page else "invite"
+        screen = page
+    }
+
+    suspend fun registerName(name: String) {
+        val first = !client.registered
+        client.saveNameOnDevice(name)
+        savedName = client.savedName
+        client.syncName()
+        if (first && client.registered && Build.VERSION.SDK_INT >= 33 && context is Activity &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestChatNotifications(context)
+        }
+        refresh++
     }
 
     fun back() {
@@ -199,7 +203,7 @@ internal fun FriendChats(
                     "disconnect" -> "Disconnect friend"
                     "find" -> "Find friends"
                     "requests" -> "Requests"
-                    "activity" -> "Activity"
+                    "activity" -> "Notifications"
                     "safety" -> (safetyPeer ?: friend)?.displayName ?: "Friend options"
                     else -> friend?.displayName ?: "Chats"
                 }, Modifier.weight(1f).padding(horizontal = 6.dp), style = MaterialTheme.typography.titleLarge,
@@ -325,7 +329,7 @@ internal fun FriendChats(
                                 home = client.syncChats()
                             }
                         },
-                        invite = { if (client.registered) { findReturn = ""; screen = "find" } else screen = "invite" },
+                        invite = { openFriendsTab?.invoke() ?: run { findReturn = ""; screen = "find" } },
                         safety = ::openSafety, modifier = Modifier.fillMaxSize())
                 }
                 else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 6.dp)) {
@@ -346,15 +350,10 @@ internal fun FriendChats(
                     }
                     if (friendsOnly) item("friends-top") {
                         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { if (client.registered) { findReturn = ""; screen = "find" } else screen = "invite" },
-                                modifier = Modifier.fillMaxWidth()) { Text("🔍  Search a username to add a friend") }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilledTonalButton(onClick = { socialPage("requests") }, modifier = Modifier.weight(1f)) {
-                                    Text(if (incomingRequests > 0) "Requests ($incomingRequests)" else "Requests")
-                                }
-                                OutlinedButton(onClick = { screen = "invite"; notice = null }, modifier = Modifier.weight(1f)) { Text("Invite by link") }
-                            }
-                            Text("My friends", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            FriendsTop(client, home, busy, ::attempt, savedName, register = { registerName(it) },
+                                changed = { home = client.syncChats() }, safety = ::openSafety, notice = { notice = it })
+                            if (client.registered) Text("My friends (${home?.peers.orEmpty().size})",
+                                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         }
                     }
                     if (!friendsOnly) item("ai") {
@@ -370,9 +369,17 @@ internal fun FriendChats(
                         ) else peer
                         FriendMessageRow(row, safety = ::openSafety) { error = null; notice = null; selected = peer.profile.handle }
                     }
-                    if (home?.peers.isNullOrEmpty()) item {
-                        Text(if (compact) "Invite friends from Chats in Settai." else "Invite a friend to start chatting.",
-                            Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (home?.peers.isNullOrEmpty() && (!friendsOnly || client.registered)) item {
+                        Text(when {
+                            compact -> "Add friends from the Friends tab in Settai."
+                            friendsOnly -> "No friends yet. Search their username above."
+                            else -> "Add a friend from the Friends tab to start chatting."
+                        }, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (friendsOnly && client.registered) item("invite-link") {
+                        TextButton(onClick = { screen = "invite"; notice = null }, modifier = Modifier.padding(horizontal = 8.dp)) {
+                            Text("Friend not on Settai yet? Send them an invite link")
+                        }
                     }
                 }
             }

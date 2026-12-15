@@ -137,7 +137,7 @@ internal fun Playground(
                             style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text("Add friends and their characters live here. Send them hugs, dances and messages.",
                             textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Button(onClick = invite) { Text(if (registered) "Find or invite friends" else "Get started") }
+                        Button(onClick = invite) { Text("Add friends") }
                     }
                 }
                 peers.chunked(2).forEach { row ->

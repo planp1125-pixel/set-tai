@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -15,6 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.combo.monkeycompanion.character.CharacterRegistry
+import kotlinx.coroutines.delay
 
 @Composable
 internal fun HomeStage(profile: VisitProfile?, enabled: Boolean, change: (VisitStatus) -> Unit) {
@@ -262,6 +264,10 @@ internal fun ActivityPage(
     client: VisitClient, home: VisitHome?, busy: Boolean, attempt: (suspend () -> Unit) -> Unit,
     changed: suspend () -> Unit, safety: (VisitProfile) -> Unit, open: (VisitProfile) -> Unit,
 ) {
+    if (!client.registered) {
+        Text("Nothing here yet. Pick your username in the Friends tab, then requests and messages show here.")
+        return
+    }
     Text("Friend requests", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
     FriendRequests(client, busy, attempt, changed, safety)
     val waiting = home?.peers.orEmpty().filter { it.unread > 0 }
@@ -288,4 +294,132 @@ internal fun ActivityPage(
         }
     }
     if (waiting.isEmpty() && ending.isEmpty()) Text("Nothing else new.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+private val usernamePattern = Regex("[a-z0-9_]{3,24}")
+
+/**
+ * v10.58 Friends tab top, Instagram style, all on one screen: your @username, a search box
+ * (type an exact username → Add), and friend requests with Accept/Decline right here.
+ * First time: one card to pick a name + username (search is turned on for it).
+ */
+@Composable
+internal fun FriendsTop(
+    client: VisitClient, home: VisitHome?, busy: Boolean, attempt: (suspend () -> Unit) -> Unit,
+    savedName: String?, register: suspend (String) -> Unit,
+    changed: suspend () -> Unit, safety: (VisitProfile) -> Unit, notice: (String) -> Unit,
+) {
+    var mine by remember { mutableStateOf<VisitDiscovery?>(null) }
+    var loadFailed by remember { mutableStateOf(false) }
+    var reload by remember { mutableIntStateOf(0) }
+    LaunchedEffect(client.registered, reload) {
+        if (!client.registered) return@LaunchedEffect
+        loadFailed = false
+        runCatching { client.discovery() }.onSuccess { mine = it }.onFailure { loadFailed = true }
+    }
+    if (client.registered && mine == null) {
+        if (loadFailed) TextButton(onClick = { reload++ }) { Text("Couldn’t load your profile. Tap to retry.") }
+        else Text("Loading…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    val me = mine
+    if (!client.registered || me == null || me.username.isEmpty()) {
+        UsernameSetup(savedName.takeIf { !client.registered }, busy) { name, username ->
+            attempt {
+                if (!client.registered) register(name)
+                mine = client.discovery(VisitDiscovery(username, true))
+                notice("You’re @${username}. Friends can find you now.")
+            }
+        }
+        return
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("You are @${me.username}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (!me.discoverable) TextButton(enabled = !busy, onClick = {
+            attempt { mine = client.discovery(VisitDiscovery(me.username, true)) }
+        }) { Text("Let friends find me") }
+    }
+
+    // search: type an exact username, the result shows by itself
+    var requests by remember { mutableStateOf<List<VisitRequest>>(emptyList()) }
+    var requestsTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(requestsTick) {
+        while (true) {
+            runCatching { requests = client.requests() }
+            delay(20_000)
+        }
+    }
+    var query by remember { mutableStateOf("") }
+    val clean = query.trim().removePrefix("@").lowercase()
+    var result by remember { mutableStateOf<VisitProfile?>(null) }
+    var searchedFor by remember { mutableStateOf("") }
+    var sent by remember { mutableStateOf(setOf<String>()) }
+    LaunchedEffect(clean) {
+        result = null
+        searchedFor = ""
+        if (!clean.matches(usernamePattern) || clean == me.username) return@LaunchedEffect
+        delay(450)
+        runCatching { client.findUser(clean) }.onSuccess { result = it; searchedFor = clean }
+    }
+    OutlinedTextField(query, { query = it.take(25) }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+        placeholder = { Text("Search username") }, leadingIcon = { Icon(Icons.Filled.Search, null) },
+        shape = RoundedCornerShape(28.dp))
+    val friends = home?.peers.orEmpty().map { it.profile.handle }.toSet()
+    val pending = requests.filter { !it.incoming }.map { it.profile.handle }.toSet() + sent
+    result?.let { person ->
+        DiscoveryRow(person, safety) {
+            when (person.handle) {
+                in friends -> Text("Friends ✓", style = MaterialTheme.typography.labelLarge)
+                in pending -> Text("Requested", style = MaterialTheme.typography.labelLarge)
+                else -> Button(enabled = !busy, onClick = {
+                    attempt {
+                        notice(client.requestFriend(person.handle))
+                        sent = sent + person.handle
+                        requestsTick++
+                    }
+                }) { Text("Add") }
+            }
+        }
+    }
+    if (clean == me.username) Text("That’s you 🙂", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    else if (searchedFor.isNotEmpty() && searchedFor == clean && result == null)
+        Text("No one is @$clean. Check the spelling.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+    // requests right here
+    val incoming = requests.filter { it.incoming }
+    if (incoming.isNotEmpty()) {
+        Text("Friend requests (${incoming.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        incoming.forEach { request ->
+            DiscoveryRow(request.profile, safety) {
+                Button(enabled = !busy, contentPadding = PaddingValues(horizontal = 12.dp), onClick = {
+                    attempt { client.respondFriend(request.id, true); requests = client.requests(); changed(); notice("Friend added") }
+                }) { Text("Accept") }
+                TextButton(enabled = !busy, onClick = {
+                    attempt { client.respondFriend(request.id, false); requests = client.requests() }
+                }) { Text("No") }
+            }
+        }
+    }
+    val outgoing = requests.filter { !it.incoming }
+    if (outgoing.isNotEmpty()) Text("Waiting for: " + outgoing.joinToString { "@" + (it.profile.username ?: it.profile.displayName) },
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun UsernameSetup(savedName: String?, busy: Boolean, save: (String, String) -> Unit) {
+    var name by remember(savedName) { mutableStateOf(savedName.orEmpty()) }
+    var username by remember { mutableStateOf("") }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Pick your username", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Friends search it to add you, like Instagram.", style = MaterialTheme.typography.bodySmall)
+            if (savedName == null || !validVisitName(savedName)) VisitNameField(name, { name = it }, !busy)
+            OutlinedTextField(username, { username = it.trim().removePrefix("@").lowercase().take(24) },
+                label = { Text("Username") }, prefix = { Text("@") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                supportingText = { Text("3–24 letters, numbers or _") })
+            Button(enabled = !busy && validVisitName(name) && username.matches(usernamePattern),
+                onClick = { save(name.trim(), username) }, modifier = Modifier.fillMaxWidth()) { Text("Save") }
+        }
+    }
 }
