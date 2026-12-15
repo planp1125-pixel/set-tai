@@ -43,6 +43,8 @@ jobs:
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 75
+    env:
+      SETTAI_MAVEN_CENTRAL_MIRROR: https://maven-central.storage-download.googleapis.com/maven2
     steps:
       - name: Clear old build artifacts (APKs now go to Releases, which don't count toward Actions storage)
         if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
@@ -86,8 +88,7 @@ jobs:
           allprojects {
               tasks.withType<Test>().configureEach {
                   systemProperty("java.awt.headless", "true")
-                  // Maven Central’s Google-hosted mirror avoids runner rate limits for the Android SDK test jar.
-                  systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
+                  systemProperty("robolectric.dependency.repo.url", System.getenv("SETTAI_MAVEN_CENTRAL_MIRROR"))
                   maxHeapSize = "3g"
                   System.getenv("SETTAI_MIND_HOST_LIB")?.let { systemProperty("settai.mind.lib", it) }
                   testLogging { events("started", "passed", "skipped", "failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
