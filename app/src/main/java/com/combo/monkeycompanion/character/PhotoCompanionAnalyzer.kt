@@ -261,10 +261,15 @@ object PhotoCompanionAnalyzer {
         val hasPinkHairClip = detectHairClipOrRibbon(workArgb, midX, midY, D)
 
         val chinClearlyBearded = avgChinLum < 98 || (skinLum - avgChinLum) >= 24
+        // v10.60.1: a boxed beard also darkens the jaw sides; a goatee leaves them skin-coloured
+        val jawSideLum = (luminance(sampleRegionAverage(workArgb, midX - 0.62f * D, midY + 0.85f * D, 0.10f * D, 0.10f * D)) +
+            luminance(sampleRegionAverage(workArgb, midX + 0.62f * D, midY + 0.85f * D, 0.10f * D, 0.10f * D))) / 2
+        val jawSidesBare = skinLum - jawSideLum < 16
         val facialHair: FacialHairStyle = if (!chinClearlyBearded && (rawSideHairPresent || hasRedBindi || hasPinkHairClip || avgChinLum >= 122)) {
             FacialHairStyle.NONE
         } else {
             when {
+                chinClearlyBearded && jawSidesBare && lipDrop >= 10 -> FacialHairStyle.GOATEE_SOUL
                 avgChinLum < 45 && chinDrop >= 58 && lipDrop >= 32 -> FacialHairStyle.FULL_BEARD_MADRAS
                 chinDrop >= 24 && lipDrop >= 18 && chinClearlyBearded -> FacialHairStyle.SHORT_BOXED_BEARD
                 chinDrop >= 15 && lipDrop >= 12 && (skinLum - avgChinLum) >= 14 -> FacialHairStyle.STUBBLE_3DAY
@@ -446,7 +451,7 @@ object PhotoCompanionAnalyzer {
         val faceMesh = measuredFace?.fit(estimatedMesh) ?: estimatedMesh
         // v10.59: use the traced hair outline unless the photo shows a style we draw better (braids, pigtails, puffs)
         val tracedHair = measuredFace?.hair?.let { trace ->
-            if (!hasLongSideHair && trace.sideLength > 0.9f) trace.copy(sideLength = 0.9f) else trace
+            if (!hasLongSideHair && trace.sideLength > 0.2f) trace.copy(sideLength = 0.2f) else trace
         }
         val useTrace = tracedHair != null && hairStyle !in setOf(HairStyle.PIGTAILS_RIBBONS, HairStyle.TWO_BRAIDS_JASMINE, HairStyle.CURLY_PUFF)
         val finalHairStyle = if (useTrace) HairStyle.TRACED else hairStyle
@@ -1012,15 +1017,14 @@ object PhotoCompanionAnalyzer {
         var g = Color.green(raw)
         var b = Color.blue(raw)
         val lum = (r * 3 + g * 4 + b) / 8
-        if (lum < 95) {
-            val boost = 95 - lum
-            r = (r + boost).coerceAtMost(245)
-            g = (g + (boost * 0.82f).toInt()).coerceAtMost(220)
-            b = (b + (boost * 0.65f).toInt()).coerceAtMost(195)
+        if (lum < 70) {
+            // v10.60.1: only lift deep shadows a little; real brown and dark skin stays as it is
+            val boost = (70 - lum) / 2
+            r += boost; g += (boost * 0.8f).toInt(); b += (boost * 0.6f).toInt()
         }
-        r = r.coerceIn(135, 250)
-        g = g.coerceIn((r * 0.66f).toInt(), (r * 0.88f).toInt().coerceAtLeast(100))
-        b = b.coerceIn((g * 0.65f).toInt(), (g * 0.88f).toInt().coerceAtLeast(80))
+        r = r.coerceIn(70, 250)
+        g = g.coerceIn((r * 0.58f).toInt(), (r * 0.88f).toInt())
+        b = b.coerceIn((g * 0.60f).toInt(), (g * 0.90f).toInt())
         return Color.rgb(r, g, b)
     }
 

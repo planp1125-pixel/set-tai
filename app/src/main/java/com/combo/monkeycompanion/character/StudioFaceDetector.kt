@@ -105,6 +105,9 @@ internal object StudioFaceDetector {
         val dark = samples.take(samples.size / 2 + 1)
         val hair = android.graphics.Color.rgb(dark.sumOf { android.graphics.Color.red(it) } / dark.size,
             dark.sumOf { android.graphics.Color.green(it) } / dark.size, dark.sumOf { android.graphics.Color.blue(it) } / dark.size)
+        // v10.60.1: a background close to the hair colour (dark wall, dark photo edge) can't be told apart from hair:
+        // don't guess, let the drawn style be used instead
+        if (corners.any { dist(it, hair) < 75 }) return null
         fun isHair(x: Float, y: Float): Boolean {
             val c = px(x, y) ?: return false
             val d = dist(c, hair)
@@ -129,7 +132,7 @@ internal object StudioFaceDetector {
                 if (isHair(cx + dx * r, eyeY + dy * r)) { last = r; gap = 0f } else gap += step
                 r += step
             }
-            ((last - r0) / r0).coerceIn(0f, 0.9f)
+            ((last - r0) / r0).coerceIn(0f, 0.45f)
         }
         // fringe: how far down the forehead the hair comes, at the left and right of centre
         val browY = listOfNotNull(face.getContour(FaceContour.LEFT_EYEBROW_TOP), face.getContour(FaceContour.RIGHT_EYEBROW_TOP))
@@ -192,7 +195,7 @@ internal data class StudioFaceGeometry(
 
     /** Convert measured proportions to the existing animated character's editable mesh. */
     fun fit(mesh: FaceLandmarkMesh): FaceLandmarkMesh = mesh.copy(
-        eyeSpacingRatio = boost(eyeDistance / faceWidth, 0.40f).coerceIn(0.28f, 0.52f),
+        eyeSpacingRatio = (eyeDistance / faceWidth).coerceIn(0.30f, 0.50f),
         eyeAspectRatio = boost(eyeAspect, 0.36f).coerceIn(0.25f, 0.60f),
         noseWidthRatio = boost(noseWidth / eyeDistance / 0.55f).coerceIn(0.65f, 1.55f),
         noseLengthRatio = boost(noseLength / eyeDistance / 0.65f).coerceIn(0.65f, 1.50f),
@@ -202,7 +205,7 @@ internal data class StudioFaceGeometry(
         jawWidthRatio = boost(jawWidth / faceWidth / 0.75f).coerceIn(0.72f, 1.30f),
         chinLengthRatio = boost(chinLength / eyeDistance / 0.46f).coerceIn(0.70f, 1.38f),
         lipFullnessRatio = boost(lipHeight / mouthWidth / 0.23f).coerceIn(0.65f, 1.55f),
-        headAspectWidthToHeight = boost(faceWidth / faceHeight, 0.78f).coerceIn(0.60f, 1.04f)
+        headAspectWidthToHeight = (faceWidth / faceHeight).coerceIn(0.62f, 1.02f)
     )
 
     companion object {
