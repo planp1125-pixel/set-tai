@@ -12,7 +12,7 @@ on:
         required: false
 
 env:
-  ORG_GRADLE_PROJECT_settaiVisitServer: ${{ inputs.visit_server || vars.SETTAI_VISIT_SERVER }}
+  ORG_GRADLE_PROJECT_settaiVisitServer: ${{ inputs.visit_server || vars.SETTAI_VISIT_SERVER || 'https://settai-friend-visits.settai-companion.workers.dev' }}
   ORG_GRADLE_PROJECT_settaiGoogleClientId: ${{ vars.SETTAI_GOOGLE_CLIENT_ID }}
   TZ: Asia/Kolkata   # tests were authored/verified in IST (time-of-day behaviours)
 
