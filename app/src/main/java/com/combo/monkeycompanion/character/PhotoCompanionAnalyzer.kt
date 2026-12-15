@@ -444,6 +444,13 @@ object PhotoCompanionAnalyzer {
         )
 
         val faceMesh = measuredFace?.fit(estimatedMesh) ?: estimatedMesh
+        // v10.59: use the traced hair outline unless the photo shows a style we draw better (braids, pigtails, puffs)
+        val tracedHair = measuredFace?.hair?.let { trace ->
+            if (!hasLongSideHair && trace.sideLength > 0.9f) trace.copy(sideLength = 0.9f) else trace
+        }
+        val useTrace = tracedHair != null && hairStyle !in setOf(HairStyle.PIGTAILS_RIBBONS, HairStyle.TWO_BRAIDS_JASMINE, HairStyle.CURLY_PUFF)
+        val finalHairStyle = if (useTrace) HairStyle.TRACED else hairStyle
+        val hairTraceText = if (useTrace) tracedHair!!.encode() else ""
 
         // 10. High-Res 320×320 Smooth-Contour Segmented Head + Hair + Beard Cutout with Bilateral Toon Polish
         val portrait = createSegmentedHeadPortrait320(
@@ -504,7 +511,8 @@ object PhotoCompanionAnalyzer {
             facialHair = facialHair,
             eyeStyle = eyeStyle,
             faceMode = FaceMode.CHIBI_TWIN,
-            hairStyle = hairStyle,
+            hairStyle = finalHairStyle,
+            hairTrace = hairTraceText,
             outfitStyle = outfitStyle,
             skinColor = skinColor,
             hairColor = hairColor,
@@ -531,7 +539,8 @@ object PhotoCompanionAnalyzer {
             facialHair = facialHair,
             eyeStyle = eyeStyle,
             faceMode = FaceMode.CHIBI_TWIN,
-            hairStyle = hairStyle,
+            hairStyle = finalHairStyle,
+            hairTrace = hairTraceText,
             skinColor = skinColor,
             hairColor = hairColor,
             facePortraitBase64 = b64,

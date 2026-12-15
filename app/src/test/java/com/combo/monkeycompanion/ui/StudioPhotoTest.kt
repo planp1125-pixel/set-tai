@@ -46,9 +46,11 @@ class StudioPhotoTest {
         assertEquals(chosen.bodyBuild, fit.bodyBuild)
         assertEquals(chosen.outfitStyle, fit.outfitStyle)
         assertTrue(fit.glasses)
-        assertEquals(0.44f, fit.faceMesh.eyeAspectRatio, 0.001f)
-        assertEquals(64f / 80f / 0.65f, fit.faceMesh.noseLengthRatio, 0.001f)
-        assertEquals(76f / 80f / 0.86f, fit.faceMesh.mouthWidthRatio, 0.001f)
+        // v10.59: differences from the average face are drawn 1.6x stronger (cartoon likeness)
+        val k = StudioFaceGeometry.EXAGGERATE
+        assertEquals(0.36f + (0.44f - 0.36f) * k, fit.faceMesh.eyeAspectRatio, 0.001f)
+        assertEquals(1f + (64f / 80f / 0.65f - 1f) * k, fit.faceMesh.noseLengthRatio, 0.001f)
+        assertEquals(1f + (76f / 80f / 0.86f - 1f) * k, fit.faceMesh.mouthWidthRatio, 0.001f)
         assertFalse(fit.analysisSummary.contains("%"))
     }
 }

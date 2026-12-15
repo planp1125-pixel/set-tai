@@ -17,6 +17,7 @@ import com.combo.monkeycompanion.character.FaceMode
 import com.combo.monkeycompanion.character.FaceShape
 import com.combo.monkeycompanion.character.FacialHairStyle
 import com.combo.monkeycompanion.character.HairStyle
+import com.combo.monkeycompanion.character.HairTrace
 import com.combo.monkeycompanion.character.OutfitStyle
 import com.combo.monkeycompanion.character.Wear
 import com.combo.monkeycompanion.rig.MonkeyRig.Companion.HEAD_CY
@@ -862,6 +863,79 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         }
     }
 
+    /**
+     * v10.59: the hair outline traced from the photo, kept soft and rounded so it stays as cute as the
+     * other characters: a smooth crown through 13 measured points, real fringe depth and side length.
+     */
+    private fun drawTracedHair(c: Canvas, rx: Float, topY: Float, lift: Float, hCol: Int, hLight: Int) {
+        val trace = HairTrace.decode(spec.hairTrace) ?: HairTrace(List(HairTrace.POINTS) { 0.35f }, 0.2f, 0.2f, 0.2f)
+        fill.shader = null
+        if (trace.bald) {
+            fill.color = Color.argb(65, Color.red(hCol), Color.green(hCol), Color.blue(hCol))
+            oval.set(-rx * 0.92f, topY - 1f, rx * 0.92f, -50f)
+            c.drawArc(oval, 180f, 180f, false, fill)
+            return
+        }
+        val baseY = -38f
+        val ax = rx * 1.02f
+        val ay = baseY - topY
+        val n = HairTrace.POINTS
+        val xs = FloatArray(n)
+        val ys = FloatArray(n)
+        for (i in 0 until n) {
+            val a = Math.toRadians(180.0 - i * 15.0)
+            val k = 1f + (0.07f + trace.crown[i] * 0.55f).coerceAtMost(0.50f)
+            xs[i] = (kotlin.math.cos(a) * ax * k).toFloat()
+            ys[i] = (baseY - kotlin.math.sin(a) * ay * k).toFloat() - lift * kotlin.math.sin(a).toFloat()
+        }
+        val side = trace.sideLength.coerceIn(0f, 1f)
+        val (_, _, botY) = headBounds()
+        val sideY = if (trace.sideLength < 0.25f) -36f else -36f + (botY + 2f + 36f) * side
+        val outerL = xs[0] - rx * 0.04f
+        val outerR = xs[n - 1] + rx * 0.04f
+        hairPath.reset()
+        hairPath.moveTo(-rx * 0.92f, sideY)
+        hairPath.lineTo(outerL, sideY)
+        hairPath.lineTo(xs[0], ys[0])
+        for (i in 0 until n - 1) {
+            val i0 = maxOf(i - 1, 0); val i3 = minOf(i + 2, n - 1)
+            hairPath.cubicTo(xs[i] + (xs[i + 1] - xs[i0]) / 6f, ys[i] + (ys[i + 1] - ys[i0]) / 6f,
+                xs[i + 1] - (xs[i3] - xs[i]) / 6f, ys[i + 1] - (ys[i3] - ys[i]) / 6f, xs[i + 1], ys[i + 1])
+        }
+        hairPath.lineTo(outerR, sideY)
+        hairPath.lineTo(rx * 0.92f, sideY)
+        hairPath.lineTo(rx * 0.88f, -46f)
+        // hairline across the forehead: never lower than just above the brows, so the face stays readable
+        val normal = topY + 14.5f
+        val yR = normal + (-50.5f - normal) * trace.fringeRight
+        val yL = normal + (-50.5f - normal) * trace.fringeLeft
+        if ((trace.fringeLeft + trace.fringeRight) / 2f > 0.45f) {
+            // soft rounded bangs: 5 little tips
+            val steps = 5
+            for (i in 1..steps) {
+                val f0 = (i - 1).toFloat() / steps; val f1 = i.toFloat() / steps
+                val x0 = rx * 0.88f * (1f - 2f * f0); val x1 = rx * 0.88f * (1f - 2f * f1)
+                val y1 = yR + (yL - yR) * f1
+                hairPath.quadTo((x0 + x1) / 2f, y1 + 3.2f, x1, y1 - 1.2f)
+            }
+        } else {
+            val yC = (yL + yR) / 2f
+            hairPath.cubicTo(rx * 0.84f, -50f, rx * 0.50f, yR + 2f, 0f, yC)
+            hairPath.cubicTo(-rx * 0.50f, yL + 2f, -rx * 0.84f, -50f, -rx * 0.88f, -46f)
+        }
+        hairPath.lineTo(-rx * 0.92f, sideY)
+        hairPath.close()
+        fill.color = hCol
+        c.drawPath(hairPath, fill)
+        // gentle shine arcs, like the other hairstyles
+        stroke.shader = null; stroke.color = hLight; stroke.strokeWidth = 1.6f; stroke.alpha = 130
+        oval.set(-rx * 0.70f, ys[6] + 3f, -2f, ys[6] + 16f)
+        c.drawArc(oval, 200f, 100f, false, stroke)
+        oval.set(2f, ys[6] + 3f, rx * 0.70f, ys[6] + 16f)
+        c.drawArc(oval, 240f, 100f, false, stroke)
+        stroke.alpha = 255
+    }
+
     private fun drawBackHair(c: Canvas, p: Pose, t: Float) {
         val hCol = spec.hairColor
         val accCol = spec.accentColor
@@ -909,6 +983,27 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
                             c.drawCircle(sx + 3.8f, sy + 4.8f, 2.1f, fill)
                         }
                     }
+                    c.restore()
+                }
+            }
+            HairStyle.TRACED -> {
+                val trace = HairTrace.decode(spec.hairTrace)
+                if (trace != null && trace.sideLength > 0.9f) {
+                    c.save()
+                    c.translate(0f, by)
+                    c.rotate(sw * 0.25f, 0f, -52f)
+                    val bottom = -34f + ((trace.sideLength - 0.9f) / 0.9f).coerceIn(0f, 1f) * 56f
+                    hairPath.reset()
+                    hairPath.moveTo(-rx * 0.90f, -34f)
+                    hairPath.cubicTo(-rx * 0.98f, (bottom - 34f) * 0.5f, -rx * 0.92f, bottom - 10f, -rx * 0.74f, bottom)
+                    hairPath.quadTo(0f, bottom + 4f, rx * 0.74f, bottom)
+                    hairPath.cubicTo(rx * 0.92f, bottom - 10f, rx * 0.98f, (bottom - 34f) * 0.5f, rx * 0.90f, -34f)
+                    hairPath.close()
+                    fill.color = hCol
+                    c.drawPath(hairPath, fill)
+                    outline.strokeWidth = 1.8f
+                    c.drawPath(hairPath, outline)
+                    outline.strokeWidth = OW
                     c.restore()
                 }
             }
@@ -1155,6 +1250,7 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
             val crownControlY = topY - 17f - lift
             hairPath.reset()
             when (spec.hairStyle) {
+                HairStyle.TRACED -> drawTracedHair(c, rx, topY, lift, hCol, hLight)
                 HairStyle.BALD_OR_BUZZ -> {
                     fill.shader = null; fill.color = Color.argb(65, Color.red(hCol), Color.green(hCol), Color.blue(hCol))
                     oval.set(-rx * 0.92f, topY - 1f, rx * 0.92f, -50f)

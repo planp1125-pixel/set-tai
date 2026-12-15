@@ -145,7 +145,9 @@ enum class HairStyle(val id: String, val label: String, val isFemaleStyle: Boole
     TWO_BRAIDS_JASMINE("braids", "Twin Braids & Mallipoo 🌸", true),
     LONG_WAVY("long_wavy", "Long Flowing Wavy Hair 👩", true),
     BOB_CUTE("bob", "Shoulder Fringe Bob 💇‍♀️", true),
-    CURLY_PUFF("curly", "Voluminous Curly Puff ☁️", true);
+    CURLY_PUFF("curly", "Voluminous Curly Puff ☁️", true),
+    /** v10.59: the real hair outline traced from your photo (see [HairTrace]). */
+    TRACED("traced", "Your Own Hair (from photo) 📷", false);
 
     companion object {
         fun of(id: String?) = entries.firstOrNull { it.id.equals(id, ignoreCase = true) || it.name.equals(id, ignoreCase = true) } ?: CURLY_WAVY_CROP
@@ -210,6 +212,34 @@ enum class MeshFeatureTarget(val id: String, val label: String, val shortLabel: 
         val CHIP_TARGETS = listOf(
             WHOLE_MESH, HAIRLINE_TOP, LEFT_BROW, LEFT_EYE, NOSE_TIP, MOUTH, JAW_LEFT, CHIN_BOTTOM
         )
+    }
+}
+
+/**
+ * v10.59: your real hair shape, measured from the photo and drawn in the cute style.
+ * [crown] = 13 values from the left temple, over the top, to the right temple (every 15°):
+ * how far hair stands out past the face edge, in face radii. Fringe 0 = open forehead … 1 = down to the brows.
+ * [sideLength] 0 = above the ears, 1 = to the chin, 1.8 = past the shoulders.
+ */
+data class HairTrace(
+    val crown: List<Float>,
+    val fringeLeft: Float,
+    val fringeRight: Float,
+    val sideLength: Float,
+) {
+    val bald: Boolean get() = crown.maxOrNull()?.let { it < 0.06f } != false && fringeLeft < 0.1f && fringeRight < 0.1f && sideLength < 0.1f
+
+    fun encode(): String = (crown + listOf(fringeLeft, fringeRight, sideLength))
+        .joinToString(",") { String.format(java.util.Locale.US, "%.3f", it) }
+
+    companion object {
+        const val POINTS = 13
+        fun decode(text: String?): HairTrace? {
+            val v = text?.split(',')?.mapNotNull { it.trim().toFloatOrNull() } ?: return null
+            if (v.size != POINTS + 3 || v.any { it.isNaN() }) return null
+            return HairTrace(v.take(POINTS).map { it.coerceIn(0f, 0.9f) }, v[POINTS].coerceIn(0f, 1f),
+                v[POINTS + 1].coerceIn(0f, 1f), v[POINTS + 2].coerceIn(0f, 1.8f))
+        }
     }
 }
 
@@ -756,6 +786,8 @@ data class CustomCompanionSpec(
     val eyeStyle: EyeStyle = EyeStyle.BOLD_MASCULINE,
     val faceMode: FaceMode = FaceMode.CHIBI_TWIN,
     val hairStyle: HairStyle = HairStyle.CURLY_WAVY_CROP,
+    /** v10.59: [HairTrace.encode] of the photo's hair; used when [hairStyle] is TRACED. */
+    val hairTrace: String = "",
     val outfitStyle: OutfitStyle = OutfitStyle.TSHIRT_CARGO,
     val flightStyle: FlightStyle = FlightStyle.ALL_HERO_MOVES,
     val skinColor: Int = Color.rgb(0xC6, 0x8E, 0x68),
@@ -1018,6 +1050,7 @@ data class CustomCompanionSpec(
             append("\"eyeStyle\":\"${eyeStyle.id}\",")
             append("\"faceMode\":\"${faceMode.id}\",")
             append("\"hairStyle\":\"${hairStyle.id}\",")
+            append("\"hairTrace\":\"$hairTrace\",")
             append("\"outfitStyle\":\"${outfitStyle.id}\",")
             append("\"flightStyle\":\"${flightStyle.id}\",")
             append("\"skinColor\":$skinColor,")
@@ -1110,6 +1143,7 @@ data class CustomCompanionSpec(
                 eyeStyle = EyeStyle.of(str("eyeStyle", "bold")),
                 faceMode = FaceMode.of(str("faceMode", "chibi")),
                 hairStyle = HairStyle.of(str("hairStyle", "wavy_crop")),
+                hairTrace = str("hairTrace", "").takeIf { HairTrace.decode(it) != null }.orEmpty(),
                 outfitStyle = OutfitStyle.of(str("outfitStyle", "tshirt_cargo")),
                 flightStyle = FlightStyle.of(str("flightStyle", "all_hero")),
                 skinColor = int("skinColor", Color.rgb(0xC6, 0x8E, 0x68)),
