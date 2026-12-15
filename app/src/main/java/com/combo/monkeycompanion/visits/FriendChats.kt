@@ -111,7 +111,7 @@ internal fun FriendChats(
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (failure: Exception) {
-                error = if (failure is java.io.IOException && failure !is VisitServerException)
+                error = if (!client.configured) "Friends aren’t switched on in this version yet." else if (failure is java.io.IOException && failure !is VisitServerException)
                     "Couldn’t reach Settai. Try again when you’re connected." else failure.message ?: "Try again."
             } finally {
                 busy = false

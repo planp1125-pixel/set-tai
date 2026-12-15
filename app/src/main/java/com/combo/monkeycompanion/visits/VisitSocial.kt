@@ -309,6 +309,17 @@ internal fun FriendsTop(
     savedName: String?, register: suspend (String) -> Unit,
     changed: suspend () -> Unit, safety: (VisitProfile) -> Unit, notice: (String) -> Unit,
 ) {
+    if (!client.configured) {
+        // v10.58.2: a build without the friends server must never show a technical error to the user
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Friends are coming soon", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Adding friends isn’t switched on in this version yet. Your companion still works as usual.",
+                    style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        return
+    }
     var mine by remember { mutableStateOf<VisitDiscovery?>(null) }
     var loadFailed by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
