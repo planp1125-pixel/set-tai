@@ -62,6 +62,7 @@ internal data class VisitMessage(
     val kind: VisitKind = VisitKind.TEXT, val appearance: String? = null, val wardrobe: String? = null,
     val sent: Long = 0, val recipient: String = "", val read: Boolean = false,
     val delivery: VisitDelivery = VisitDelivery.PENDING,
+    val receipt: VisitReceipt = VisitReceipt.SENT,
 ) {
     fun renderCharacter(): Character = renderVisitCharacter(character, appearance)
 }
@@ -73,6 +74,7 @@ private fun renderVisitCharacter(character: String, appearance: String?): Charac
 
 internal data class FloatingVisit(val message: VisitMessage, val senderName: String, val journey: Boolean)
 internal data class VisitSendResult(val id: Long, val journey: Boolean)
+internal data class VisitSyncPage(val messages: List<VisitMessage>, val receipts: List<VisitReceiptUpdate>)
 internal data class VisitHistory(val messages: List<VisitMessage>, val firstUnread: Long)
 internal data class VisitAppearance(val character: String, val custom: String? = null, val wardrobe: String? = null)
 
@@ -170,7 +172,7 @@ internal class VisitApi(
     }
 
     suspend fun findUser(username: String): VisitProfile? =
-        call("search", query = "username" to username).optJSONObject("profile")?.profile()
+        call("search", query = listOf("username" to username)).optJSONObject("profile")?.profile()
 
     suspend fun college(): List<VisitProfile> = call("college").getJSONArray("peers").objects().map { it.profile() }
 
@@ -215,8 +217,17 @@ internal class VisitApi(
         return VisitHistory(result.getJSONArray("messages").objects().map { it.message() }, result.optLong("firstUnread"))
     }
 
-    suspend fun messagesAfter(after: Long): List<VisitMessage> =
-        call("sync", query = "after" to after.toString()).getJSONArray("messages").objects().map { it.message() }
+    suspend fun syncPage(after: Long, receiptsAfter: Long): VisitSyncPage {
+        val result = call("sync", query = listOf("after" to after.toString(), "receipts_after" to receiptsAfter.toString()))
+        val receipts = result.optJSONArray("receipts")?.objects().orEmpty().map {
+            VisitReceiptUpdate(it.getLong("revision"), it.getLong("id"), VisitReceipt.fromWire(it.getString("receipt")))
+        }
+        return VisitSyncPage(result.getJSONArray("messages").objects().map { it.message() }, receipts)
+    }
+
+    suspend fun delivered(ids: List<Long>) {
+        call("receipts/delivered", JSONObject().put("ids", JSONArray(ids)))
+    }
 
     suspend fun actionSettings(settings: VisitActionSettings? = null): VisitActionSettings {
         val body = settings?.let { JSONObject().put("mode", it.mode).put("chosen", JSONArray(it.chosen)) }
@@ -250,10 +261,10 @@ internal class VisitApi(
         call("messages/$handle/read", JSONObject().put("id", id))
     }
 
-    private suspend fun call(route: String, body: JSONObject? = null, query: Pair<String, String>? = null): JSONObject =
+    private suspend fun call(route: String, body: JSONObject? = null, query: List<Pair<String, String>> = emptyList()): JSONObject =
         withContext(Dispatchers.IO) {
             val url = origin.newBuilder().addPathSegments("v1/$route").apply {
-                query?.let { addQueryParameter(it.first, it.second) }
+                query.forEach { (name, value) -> addQueryParameter(name, value) }
             }.build()
             val builder = Request.Builder().url(url).header("Authorization", "Bearer ${token()}")
             if (body != null) builder.post(body.toString().toRequestBody(jsonType))
@@ -270,7 +281,8 @@ internal class VisitApi(
 
     private fun JSONObject.message() = VisitMessage(getLong("id"), getString("sender"), getString("character"), getString("body"),
         VisitKind.fromWire(optString("kind")), stringOrNull("appearance"), stringOrNull("wardrobe"),
-        optLong("sent"), optString("recipient"), !isNull("read_at"))
+        optLong("sent"), optString("recipient"), !isNull("read_at"),
+        receipt = if (!isNull("read_at")) VisitReceipt.READ else VisitReceipt.fromWire(optString("receipt")))
 
     private fun JSONObject.profile(): VisitProfile {
         val handle = getString("handle")
@@ -371,12 +383,16 @@ internal class VisitClient(
         val account = home()
         withContext(Dispatchers.IO) { archive.saveHome(account) }
         for (page in 0 until 8) {
-            val after = withContext(Dispatchers.IO) { archive.cursor() }
-            val messages = api.messagesAfter(after)
-            withContext(Dispatchers.IO) { archive.savePage(account.profile.handle, messages) }
-            if (messages.size < 100) break
+            val (after, receiptsAfter) = withContext(Dispatchers.IO) { archive.cursor() to archive.receiptCursor() }
+            val result = api.syncPage(after, receiptsAfter)
+            withContext(Dispatchers.IO) {
+                archive.savePage(account.profile.handle, result.messages)
+                archive.saveReceipts(result.receipts)
+            }
+            if (result.messages.size < 100 && result.receipts.size < 100) break
         }
         chatsChanged.update { it + 1 }
+        flushDeliveryReceipts()
         flushReadReceipts()
         tryFlushReturns()
         checkNotNull(cachedChats())
@@ -384,15 +400,30 @@ internal class VisitClient(
 
     suspend fun cachedThread(handle: String): List<VisitMessage> = withContext(Dispatchers.IO) { archive.thread(handle) }
 
-    suspend fun markChatRead(handle: String, through: Long) {
-        presentationLock.withLock { withContext(Dispatchers.IO) { archive.markRead(handle, through) } }
+    suspend fun markChatRead(handle: String, ids: List<Long>) {
+        presentationLock.withLock {
+            withContext(Dispatchers.IO) {
+                archive.markRead(handle, ids)
+                if (!archive.hasUnread(handle)) VisitNotifications.clear(app, handle)
+            }
+        }
         chatsChanged.update { it + 1 }
-        VisitNotifications.clear(app, handle)
         flushReadReceipts()
         tryFlushReturns()
     }
 
-    private suspend fun flushReadReceipts() {
+    private suspend fun flushDeliveryReceipts() {
+        try {
+            val pending = withContext(Dispatchers.IO) { archive.pendingDeliveries() }
+            if (pending.isEmpty()) return
+            api.delivered(pending)
+            withContext(Dispatchers.IO) { archive.confirmDeliveries(pending) }
+        } catch (_: IOException) {
+            // A saved message stays in the outbox until the Worker acknowledges it.
+        }
+    }
+
+    private suspend fun flushReadReceipts() = readLock.withLock {
         val pending = withContext(Dispatchers.IO) { archive.pendingReads() }
         for ((id, peer) in pending) {
             try {
@@ -609,6 +640,7 @@ internal class VisitClient(
         private val presentationLock = Mutex()
         private val requestLock = Mutex()
         private val returnLock = Mutex()
+        private val readLock = Mutex()
         val chatsChanged = MutableStateFlow(0L)
         private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private var lastAvatar: Pair<String, VisitAppearance>? = null

@@ -12,6 +12,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,6 +39,8 @@ import com.combo.monkeycompanion.character.Wear
 import com.combo.monkeycompanion.ui.CharacterPreviewView
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -451,16 +454,30 @@ private fun ChatThread(
     var draft by remember { mutableStateOf("") }
     var nonce by remember { mutableStateOf(UUID.randomUUID().toString()) }
     var replay by remember { mutableStateOf<VisitMessage?>(null) }
-    LaunchedEffect(revision, visible) {
+    val messageList = rememberLazyListState()
+    val unreadIds by rememberUpdatedState(messages.filter { it.sender == peer.handle && !it.read }.mapTo(hashSetOf()) { it.id })
+    LaunchedEffect(revision) {
         messages = client.cachedThread(peer.handle)
-        val unread = messages.lastOrNull { it.sender == peer.handle && !it.read }
-        if (visible && unread != null) {
-            try {
-                client.markChatRead(peer.handle, unread.id)
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (_: Exception) {
-                // Local read state and the pending server receipt survive an offline reply.
+    }
+    LaunchedEffect(visible, peer.handle) {
+        if (!visible) return@LaunchedEffect
+        snapshotFlow {
+            val layout = messageList.layoutInfo
+            layout.visibleItemsInfo.mapNotNull { item ->
+                val id = item.key as? Long
+                val visibleSize = minOf(item.offset + item.size, layout.viewportEndOffset) -
+                    maxOf(item.offset, layout.viewportStartOffset)
+                id?.takeIf { it in unreadIds && visibleSize >= minOf(item.size, 24) }
+            }
+        }.collect { ids ->
+            if (ids.isNotEmpty()) {
+                try {
+                    client.markChatRead(peer.handle, ids)
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    // The device keeps the read receipt while offline.
+                }
             }
         }
     }
@@ -503,7 +520,7 @@ private fun ChatThread(
         attempt { client.send(peer.handle, "", actionNonce, kind) }
     }
     Column(modifier.fillMaxWidth()) {
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), reverseLayout = true,
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = messageList, reverseLayout = true,
             contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             items(messages.asReversed(), key = { it.id }) { message ->
                 val incoming = message.sender == peer.handle
@@ -518,6 +535,7 @@ private fun ChatThread(
                             Text(if (message.kind.isAction) "${if (incoming) peer.displayName else "You"} sent ${message.kind.actionLabel}" else message.text)
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (message.sent > 0) Text(chatTime(message.sent), style = MaterialTheme.typography.labelSmall)
+                                if (!incoming) ReceiptMark(message.receipt)
                                 if (message.kind.isAction) TextButton(onClick = { replay = message }) { Text("Replay") }
                             }
                         }
@@ -629,6 +647,15 @@ internal fun requestChatNotifications(context: Context) {
 
 /** v10.57: Playground / List switch at the top of Home. */
 @OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReceiptMark(receipt: VisitReceipt) {
+    val color = if (receipt == VisitReceipt.READ) MaterialTheme.colorScheme.primary
+        else MaterialTheme.colorScheme.onSurfaceVariant
+    Text(if (receipt == VisitReceipt.SENT) "✓" else "✓✓", color = color,
+        style = MaterialTheme.typography.labelMedium,
+        modifier = Modifier.clearAndSetSemantics { contentDescription = receipt.label })
+}
+
 @Composable
 internal fun PlaygroundToggle(list: Boolean, change: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {

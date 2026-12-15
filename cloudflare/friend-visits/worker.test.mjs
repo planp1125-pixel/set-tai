@@ -175,6 +175,40 @@ test("home keeps the latest incoming message and updates the avatar independentl
   assert.equal((await anu("messages/maya")).messages[0].character, "billa");
 });
 
+test("receipt updates travel back to the sender after delivery and read", async (t) => {
+  const { anu, maya, ravi } = setup(t);
+  for (const [handle, device] of [["anu", anu], ["maya", maya], ["ravi", ravi]]) {
+    await device("register", { handle, character: "monkey" });
+  }
+  await maya("invites/redeem", await anu("invites", {}));
+  const { id } = await anu("messages/maya", { character: "monkey", text: "Hi", nonce: randomUUID(), journey: true });
+  assert.equal((await maya("sync?after=0")).messages[0].receipt, "sent");
+  const receiptPage = (after = 0) => anu(`sync?after=${id}&receipts_after=${after}`);
+  assert.deepEqual((await receiptPage()).receipts, []);
+
+  await ravi("receipts/delivered", { ids: [id] });
+  await anu("receipts/delivered", { ids: [id] });
+  assert.deepEqual((await receiptPage()).receipts, []);
+  await maya("receipts/delivered", { ids: [id, id] });
+  const [delivered] = (await receiptPage()).receipts;
+  assert.equal(delivered.id, id);
+  assert.equal(delivered.receipt, "delivered");
+  assert.deepEqual((await maya("sync?after=0&receipts_after=0")).receipts, []);
+  assert.deepEqual((await anu("visits/outgoing", { ids: [id] })).pending, [id]);
+  assert.equal((await maya("home")).peers[0].unread, 1);
+
+  await maya("messages/anu/read", { id });
+  const [read] = (await receiptPage(delivered.revision)).receipts;
+  assert.equal(read.id, id);
+  assert.equal(read.receipt, "read");
+  assert.ok(read.revision > delivered.revision);
+  await maya("receipts/delivered", { ids: [id] });
+  await maya("messages/anu/read", { id });
+  assert.deepEqual((await receiptPage()).receipts, [read]);
+  assert.deepEqual((await receiptPage(read.revision)).receipts, []);
+  assert.equal((await maya("home")).peers[0].unread, 0);
+});
+
 test("a read in the inbox does not complete a floating round trip", async (t) => {
   const { anu, maya, ravi } = setup(t);
   await anu("register", { handle: "anu", character: "monkey" });

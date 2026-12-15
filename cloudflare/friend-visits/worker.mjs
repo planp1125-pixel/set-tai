@@ -228,6 +228,17 @@ export class Visits {
           SELECT 1 FROM reads r WHERE r.owner = messages.recipient AND r.peer = messages.sender AND r.message_id >= messages.id
         )`, Date.now());
       }
+      if (!this.rows("PRAGMA table_info(message_receipts)").length) {
+        this.sql.exec(`
+          CREATE TABLE message_receipts (
+            revision INTEGER PRIMARY KEY AUTOINCREMENT,
+            message_id INTEGER NOT NULL UNIQUE,
+            sender TEXT NOT NULL
+          );
+          CREATE INDEX receipts_sender ON message_receipts(sender, revision);
+          INSERT INTO message_receipts (message_id, sender) SELECT id, sender FROM messages WHERE read_at IS NOT NULL;
+        `);
+      }
     });
     this.sql.exec("CREATE INDEX IF NOT EXISTS messages_expiry ON messages(read_at) WHERE read_at IS NOT NULL");
     this.sql.exec("CREATE UNIQUE INDEX IF NOT EXISTS unique_username ON profiles(username)");
@@ -246,7 +257,10 @@ export class Visits {
 
   async alarm() {
     const now = Date.now();
-    this.sql.exec("DELETE FROM messages WHERE read_at <= ?", now - retention);
+    this.storage.transactionSync(() => {
+      this.sql.exec("DELETE FROM message_receipts WHERE message_id IN (SELECT id FROM messages WHERE read_at <= ?)", now - retention);
+      this.sql.exec("DELETE FROM messages WHERE read_at <= ?", now - retention);
+    });
     this.sql.exec("DELETE FROM invites WHERE expires <= ?", now);
     await this.scheduleCleanup();
   }
@@ -657,19 +671,50 @@ export class Visits {
     requireValue(Number.isSafeInteger(id) && id > 0 && this.rows(
       "SELECT 1 FROM messages WHERE recipient = ? AND id = ?", me, id
     ).length, 404, "This visit is no longer available.");
-    this.sql.exec("UPDATE messages SET returned_at = ? WHERE id = ? AND returned_at IS NULL", Date.now(), id);
+    this.storage.transactionSync(() => {
+      this.sql.exec("UPDATE messages SET returned_at = ? WHERE id = ? AND returned_at IS NULL", Date.now(), id);
+      this.sql.exec("INSERT OR IGNORE INTO message_receipts (message_id, sender) SELECT id, sender FROM messages WHERE id = ?", id);
+    });
     return {};
   }
 
-  sync(me, after) {
+  delivered(me, ids) {
+    requireValue(Array.isArray(ids) && ids.length <= 100 &&
+      ids.every(id => Number.isSafeInteger(id) && id > 0), 400, "Invalid message IDs.");
+    if (ids.length) {
+      const placeholders = ids.map(() => "?").join(", ");
+      this.sql.exec(`
+        INSERT OR IGNORE INTO message_receipts (message_id, sender)
+        SELECT m.id, m.sender FROM messages m
+        JOIN links l ON l.low = MIN(m.sender, m.recipient) AND l.high = MAX(m.sender, m.recipient) AND l.accepted = 1
+        WHERE m.recipient = ? AND m.id IN (${placeholders})
+      `, me, ...ids);
+    }
+    return {};
+  }
+
+  sync(me, after, receiptsAfter = null) {
     requireValue(Number.isSafeInteger(after) && after >= 0, 400, "Invalid message cursor.");
-    return { messages: this.rows(`
-      SELECT m.id, m.sender, m.recipient, m.character, m.body, m.sent, m.kind, m.appearance, m.wardrobe, m.read_at
+    requireValue(receiptsAfter == null || (Number.isSafeInteger(receiptsAfter) && receiptsAfter >= 0), 400, "Invalid receipt cursor.");
+    const messages = this.rows(`
+      SELECT m.id, m.sender, m.recipient, m.character, m.body, m.sent, m.kind, m.appearance, m.wardrobe, m.read_at,
+        CASE WHEN m.read_at IS NOT NULL THEN 'read' WHEN r.revision IS NOT NULL THEN 'delivered' ELSE 'sent' END AS receipt
       FROM messages m
       JOIN links l ON l.low = MIN(m.sender, m.recipient) AND l.high = MAX(m.sender, m.recipient) AND l.accepted = 1
+      LEFT JOIN message_receipts r ON r.message_id = m.id
       WHERE m.id > ? AND (m.sender = ? OR m.recipient = ?)
       ORDER BY m.id LIMIT 100
-    `, after, me, me) };
+    `, after, me, me);
+    if (receiptsAfter == null) return { messages };
+    // Edits to older messages have their own cursor, independent of the message IDs.
+    const receipts = this.rows(`
+      SELECT r.revision, m.id, CASE WHEN m.read_at IS NOT NULL THEN 'read' ELSE 'delivered' END AS receipt
+      FROM message_receipts r JOIN messages m ON m.id = r.message_id
+      JOIN links l ON l.low = MIN(m.sender, m.recipient) AND l.high = MAX(m.sender, m.recipient) AND l.accepted = 1
+      WHERE r.sender = ? AND r.revision > ?
+      ORDER BY r.revision LIMIT 100
+    `, me, receiptsAfter);
+    return { messages, receipts };
   }
 
   actionSettings(me) {
@@ -701,7 +746,10 @@ export class Visits {
       requireValue(Number.isSafeInteger(body.id) && this.rows(
         "SELECT 1 FROM messages WHERE id = ? AND recipient = ? AND sender = ?", body.id, me, peer
       ).length, 400, "Invalid read position.");
-      this.sql.exec("UPDATE messages SET read_at = ? WHERE id = ? AND read_at IS NULL", Date.now(), body.id);
+      this.storage.transactionSync(() => {
+        const [changed] = this.rows("UPDATE messages SET read_at = ? WHERE id = ? AND read_at IS NULL RETURNING sender", Date.now(), body.id);
+        if (changed) this.sql.exec("INSERT OR REPLACE INTO message_receipts (message_id, sender) VALUES (?, ?)", body.id, changed.sender);
+      });
       return {};
     }
     if (method === "POST" && !action) {
@@ -770,7 +818,11 @@ export class Visits {
         await this.scheduleCleanup();
         return json({ profile: this.profile(me), peers: this.peers(me), google: this.googleLinked(me) });
       }
-      if (method === "GET" && path === "/v1/sync") return json(this.sync(me, Number(url.searchParams.get("after") ?? 0)));
+      if (method === "GET" && path === "/v1/sync") {
+        const receiptsAfter = url.searchParams.get("receipts_after");
+        return json(this.sync(me, Number(url.searchParams.get("after") ?? 0), receiptsAfter == null ? null : Number(receiptsAfter)));
+      }
+      if (method === "POST" && path === "/v1/receipts/delivered") return json(this.delivered(me, body.ids));
       if (path === "/v1/discovery") {
         if (method === "GET") return json(this.discovery(me));
         if (method === "POST") return json(await this.saveDiscovery(me, body));

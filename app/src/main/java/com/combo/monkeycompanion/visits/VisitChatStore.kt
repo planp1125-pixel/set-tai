@@ -14,6 +14,20 @@ internal enum class VisitDelivery(val value: Int) {
     val canPlayOnStage get() = this == PENDING || this == IN_APP || this == NOTIFICATION
 }
 
+internal enum class VisitReceipt(val label: String) {
+    SENT("Sent"), DELIVERED("Delivered"), READ("Read");
+
+    companion object {
+        fun fromWire(value: String) = when (value) {
+            "delivered" -> DELIVERED
+            "read" -> READ
+            else -> SENT
+        }
+    }
+}
+
+internal data class VisitReceiptUpdate(val revision: Long, val id: Long, val receipt: VisitReceipt)
+
 internal data class VisitActionSettings(val mode: String = "everyone", val chosen: Set<String> = emptySet())
 
 internal fun orderChats(peers: List<VisitPeer>): List<VisitPeer> = peers.sortedWith(
@@ -27,25 +41,30 @@ internal fun updateChatRow(peer: VisitPeer, latest: VisitMessage?, unread: Int):
 
 /** The local archive has its own retention window, independent of server cleanup. */
 internal class VisitChatStore(context: Context, path: String, private val now: () -> Long = System::currentTimeMillis) :
-    SQLiteOpenHelper(context, path, null, 3) {
+    SQLiteOpenHelper(context, path, null, 4) {
     override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE snapshot (id INTEGER PRIMARY KEY CHECK(id = 1), profile TEXT, peers TEXT, cursor INTEGER NOT NULL DEFAULT 0)")
+        db.execSQL("CREATE TABLE snapshot (id INTEGER PRIMARY KEY CHECK(id = 1), profile TEXT, peers TEXT, cursor INTEGER NOT NULL DEFAULT 0, receipt_cursor INTEGER NOT NULL DEFAULT 0)")
         db.execSQL("INSERT INTO snapshot (id) VALUES (1)")
         db.execSQL("""CREATE TABLE messages (
             id INTEGER PRIMARY KEY, peer TEXT NOT NULL, sender TEXT NOT NULL, recipient TEXT NOT NULL,
             character TEXT NOT NULL, body TEXT NOT NULL, kind TEXT NOT NULL, appearance TEXT, wardrobe TEXT,
             sent INTEGER NOT NULL, incoming INTEGER NOT NULL, seen INTEGER NOT NULL,
-            delivery INTEGER NOT NULL DEFAULT 0, missed INTEGER NOT NULL DEFAULT 0
+            delivery INTEGER NOT NULL DEFAULT 0, missed INTEGER NOT NULL DEFAULT 0, receipt INTEGER NOT NULL DEFAULT 0
         )""")
         db.execSQL("CREATE INDEX by_peer ON messages(peer, id)")
         db.execSQL("CREATE INDEX by_unread ON messages(incoming, seen, peer)")
         db.execSQL("CREATE INDEX by_sent ON messages(sent)")
         db.execSQL("CREATE TABLE read_outbox (id INTEGER PRIMARY KEY, peer TEXT NOT NULL)")
         createReturnOutbox(db)
+        createDeliveryOutbox(db)
     }
 
     private fun createReturnOutbox(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE return_outbox (id INTEGER PRIMARY KEY, due INTEGER NOT NULL)")
+    }
+
+    private fun createDeliveryOutbox(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE delivery_outbox (id INTEGER PRIMARY KEY)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -66,6 +85,12 @@ internal class VisitChatStore(context: Context, path: String, private val now: (
             db.execSQL("UPDATE messages SET delivery = ?, missed = 1 WHERE seen = 0 AND notified = 1",
                 arrayOf(VisitDelivery.NOTIFICATION.value))
             createReturnOutbox(db)
+        }
+        if (oldVersion < 4) {
+            db.execSQL("ALTER TABLE messages ADD COLUMN receipt INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE snapshot ADD COLUMN receipt_cursor INTEGER NOT NULL DEFAULT 0")
+            createDeliveryOutbox(db)
+            db.execSQL("INSERT INTO delivery_outbox SELECT id FROM messages WHERE incoming = 1 AND seen = 0")
         }
     }
 
@@ -93,6 +118,36 @@ internal class VisitChatStore(context: Context, path: String, private val now: (
 
     fun cursor(): Long = readableDatabase.rawQuery("SELECT cursor FROM snapshot", null).use {
         if (it.moveToFirst()) it.getLong(0) else 0
+    }
+
+    fun receiptCursor(): Long = readableDatabase.rawQuery("SELECT receipt_cursor FROM snapshot", null).use {
+        if (it.moveToFirst()) it.getLong(0) else 0
+    }
+
+    fun saveReceipts(updates: List<VisitReceiptUpdate>) {
+        if (updates.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            updates.forEach { event ->
+                db.execSQL("UPDATE messages SET receipt = MAX(receipt, ?) WHERE id = ? AND incoming = 0",
+                    arrayOf<Any>(event.receipt.ordinal, event.id))
+            }
+            db.execSQL("UPDATE snapshot SET receipt_cursor = MAX(receipt_cursor, ?) WHERE id = 1",
+                arrayOf(updates.last().revision))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun pendingDeliveries(): List<Long> = readableDatabase.rawQuery("SELECT id FROM delivery_outbox ORDER BY id LIMIT 100", null).use {
+        buildList { while (it.moveToNext()) add(it.getLong(0)) }
+    }
+
+    fun confirmDeliveries(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        writableDatabase.execSQL("DELETE FROM delivery_outbox WHERE id IN (${ids.joinToString(",") { "?" }})", ids.toTypedArray())
     }
 
     fun home(): VisitHome? {
@@ -174,13 +229,16 @@ internal class VisitChatStore(context: Context, path: String, private val now: (
         val incoming = message.recipient == owner
         val peer = if (incoming) message.sender else message.recipient
         val seen = if (!incoming || message.read) 1 else 0
-        execSQL("""INSERT OR IGNORE INTO messages (id, peer, sender, recipient, character, body, kind, appearance, wardrobe, sent, incoming, seen, delivery)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        execSQL("""INSERT OR IGNORE INTO messages (id, peer, sender, recipient, character, body, kind, appearance, wardrobe, sent, incoming, seen, delivery, receipt)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             arrayOf<Any?>(message.id, peer, message.sender, message.recipient, message.character, message.text, message.kind.wire,
                 message.appearance, message.wardrobe, message.sent, if (incoming) 1 else 0, seen,
-                if (seen == 1) VisitDelivery.STAGE.value else VisitDelivery.PENDING.value))
-        execSQL("UPDATE messages SET body = ?, sent = ?, seen = MAX(seen, ?) WHERE id = ?",
-            arrayOf<Any>(message.text, message.sent, seen, message.id))
+                if (seen == 1) VisitDelivery.STAGE.value else VisitDelivery.PENDING.value, message.receipt.ordinal))
+        execSQL("UPDATE messages SET body = ?, sent = ?, seen = MAX(seen, ?), receipt = MAX(receipt, ?) WHERE id = ?",
+            arrayOf<Any>(message.text, message.sent, seen, message.receipt.ordinal, message.id))
+        if (incoming && !message.read && message.receipt == VisitReceipt.SENT) {
+            execSQL("INSERT OR IGNORE INTO delivery_outbox VALUES (?)", arrayOf(message.id))
+        }
     }
 
     fun delivery(id: Long): VisitDelivery? = readableDatabase.rawQuery(
@@ -242,23 +300,30 @@ internal class VisitChatStore(context: Context, path: String, private val now: (
 
     fun confirmReturn(id: Long) = writableDatabase.execSQL("DELETE FROM return_outbox WHERE id = ?", arrayOf(id))
 
-    fun markRead(peer: String, through: Long) {
+    fun markRead(peer: String, ids: List<Long>) {
+        if (ids.isEmpty()) return
         val db = writableDatabase
-        val match = "incoming = 1 AND seen = 0 AND peer = ? AND id <= ?"
         db.beginTransaction()
         try {
-            db.execSQL("INSERT OR IGNORE INTO read_outbox SELECT id, peer FROM messages WHERE $match", arrayOf<Any>(peer, through))
-            val pendingText = "$match AND delivery = 0 AND kind IN ('text', 'heart', 'safe')"
-            db.execSQL("INSERT OR IGNORE INTO return_outbox SELECT id, ? FROM messages WHERE $pendingText",
-                arrayOf<Any>(now(), peer, through))
-            db.execSQL("UPDATE messages SET delivery = ? WHERE $pendingText",
-                arrayOf<Any>(VisitDelivery.STAGE.value, peer, through))
-            db.execSQL("UPDATE messages SET seen = 1 WHERE $match", arrayOf<Any>(peer, through))
+            for (id in ids) {
+                val match = "incoming = 1 AND seen = 0 AND peer = ? AND id = ?"
+                db.execSQL("INSERT OR IGNORE INTO read_outbox SELECT id, peer FROM messages WHERE $match", arrayOf<Any>(peer, id))
+                val pendingText = "$match AND delivery = 0 AND kind IN ('text', 'heart', 'safe')"
+                db.execSQL("INSERT OR IGNORE INTO return_outbox SELECT id, ? FROM messages WHERE $pendingText",
+                    arrayOf<Any>(now(), peer, id))
+                db.execSQL("UPDATE messages SET delivery = ? WHERE $pendingText",
+                    arrayOf<Any>(VisitDelivery.STAGE.value, peer, id))
+                db.execSQL("UPDATE messages SET seen = 1 WHERE $match", arrayOf<Any>(peer, id))
+            }
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
         }
     }
+
+    fun hasUnread(peer: String): Boolean = readableDatabase.rawQuery(
+        "SELECT 1 FROM messages WHERE incoming = 1 AND seen = 0 AND peer = ? LIMIT 1", arrayOf(peer)
+    ).use { it.moveToFirst() }
 
     fun pendingReads(): List<Pair<Long, String>> =
         readableDatabase.rawQuery("SELECT id, peer FROM read_outbox ORDER BY id LIMIT 100", null).use {
@@ -276,10 +341,10 @@ internal class VisitChatStore(context: Context, path: String, private val now: (
         optString("username").ifEmpty { null }, VisitStatus.fromWire(optString("status")))
 
     private fun android.database.Cursor.message() = VisitMessage(getLong(0), getString(1), getString(2), getString(3),
-        VisitKind.fromWire(getString(4)), getString(5), getString(6), getLong(7), getString(8), getInt(9) != 0, VisitDelivery.entries[getInt(10)])
+        VisitKind.fromWire(getString(4)), getString(5), getString(6), getLong(7), getString(8), getInt(9) != 0, VisitDelivery.entries[getInt(10)], VisitReceipt.entries[getInt(11)])
 
     companion object {
-        private const val fields = "id, sender, character, body, kind, appearance, wardrobe, sent, recipient, seen, delivery"
+        private const val fields = "id, sender, character, body, kind, appearance, wardrobe, sent, recipient, seen, delivery, receipt"
         private val stores = mutableMapOf<String, VisitChatStore>()
 
         @Synchronized

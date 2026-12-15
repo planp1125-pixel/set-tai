@@ -2,6 +2,7 @@ package com.combo.monkeycompanion.visits
 
 import android.app.Application
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -18,6 +19,68 @@ class VisitChatStoreTest {
     private val account = VisitProfile("mine", "monkey", "My name")
     private val asha = VisitProfile("asha", "billa", "Asha")
     private val zoya = VisitProfile("zoya", "chittu", "Zoya")
+
+    @Test
+    fun outgoingReceiptsAdvanceWithoutResavingTheMessageAndDeliveryAcksSurviveRestart() {
+        val path = File(context.cacheDir, "receipts.db").path
+        try {
+            VisitChatStore(context, path) { now }.use { archive ->
+                seed(archive)
+                archive.savePage("mine", listOf(message(1, "mine", "asha"), message(2, "asha", "mine")))
+                assertEquals(VisitReceipt.SENT, archive.thread("asha").first().receipt)
+                assertEquals(listOf(2L), archive.pendingDeliveries())
+                archive.saveReceipts(listOf(VisitReceiptUpdate(7L, 1L, VisitReceipt.DELIVERED)))
+                assertEquals(VisitReceipt.DELIVERED, archive.thread("asha").first().receipt)
+            }
+            VisitChatStore(context, path) { now }.use { archive ->
+                assertEquals(listOf(2L), archive.pendingDeliveries())
+                archive.confirmDeliveries(listOf(2L))
+                assertEquals(emptyList<Long>(), archive.pendingDeliveries())
+                assertEquals(7L, archive.receiptCursor())
+                archive.saveReceipts(listOf(VisitReceiptUpdate(8L, 1L, VisitReceipt.READ)))
+                archive.savePage("mine", listOf(message(1, "mine", "asha")))
+                assertEquals(VisitReceipt.READ, archive.thread("asha").first().receipt)
+            }
+        } finally {
+            context.deleteDatabase(path)
+        }
+    }
+
+    @Test
+    fun openingOneVisibleMessageLeavesEarlierMessagesUnread() = usingArchive { archive ->
+        archive.savePage("mine", listOf(message(1, "asha", "mine"), message(2, "asha", "mine")))
+        archive.markRead("asha", listOf(2L))
+        assertEquals(listOf(false, true), archive.thread("asha").map { it.read })
+        assertEquals(listOf(2L to "asha"), archive.pendingReads())
+        assertEquals(1, archive.home()!!.peers.first().unread)
+    }
+
+    @Test
+    fun aVersionThreeArchiveKeepsMessagesAndQueuesUnacknowledgedIncomingDelivery() {
+        val path = File(context.cacheDir, "old-receipts.db")
+        context.deleteDatabase(path.path)
+        try {
+            SQLiteDatabase.openOrCreateDatabase(path, null).use { db ->
+                db.execSQL("CREATE TABLE snapshot (id INTEGER PRIMARY KEY, profile TEXT, peers TEXT, cursor INTEGER NOT NULL)")
+                db.execSQL("INSERT INTO snapshot VALUES (1, NULL, NULL, 7)")
+                db.execSQL("""CREATE TABLE messages (id INTEGER PRIMARY KEY, peer TEXT NOT NULL,
+                    sender TEXT NOT NULL, recipient TEXT NOT NULL, character TEXT NOT NULL, body TEXT NOT NULL,
+                    kind TEXT NOT NULL, appearance TEXT, wardrobe TEXT, sent INTEGER NOT NULL, incoming INTEGER NOT NULL,
+                    seen INTEGER NOT NULL, delivery INTEGER NOT NULL, missed INTEGER NOT NULL)""")
+                db.execSQL("INSERT INTO messages VALUES (7, 'asha', 'asha', 'mine', 'billa', 'Hi', 'text', NULL, NULL, ?, 1, 0, 0, 0)",
+                    arrayOf(now))
+                db.version = 3
+            }
+            VisitChatStore(context, path.path) { now }.use { archive ->
+                assertEquals(7L, archive.cursor())
+                assertEquals(0L, archive.receiptCursor())
+                assertEquals("Hi", archive.thread("asha").single().text)
+                assertEquals(listOf(7L), archive.pendingDeliveries())
+            }
+        } finally {
+            context.deleteDatabase(path.path)
+        }
+    }
 
     @Test
     fun newestConversationMovesToTopIncludingAnOutgoingMessage() {
@@ -41,7 +104,7 @@ class VisitChatStoreTest {
                 val first = message(1, "asha", "mine")
                 archive.savePage("mine", listOf(first, message(2, "asha", "mine"), message(3, "mine", "asha")))
                 assertEquals(2, archive.home()!!.peers.first().unread)
-                archive.markRead("asha", 1)
+                archive.markRead("asha", listOf(1L))
                 archive.savePage("mine", listOf(first))
                 assertEquals(1, archive.home()!!.peers.first().unread)
             }
@@ -51,7 +114,7 @@ class VisitChatStoreTest {
                 assertEquals(3L, archive.cursor())
                 assertEquals(listOf(1L to "asha"), archive.pendingReads())
                 assertEquals(1, archive.home()!!.peers.first().unread)
-                archive.markRead("asha", 3)
+                archive.markRead("asha", listOf(2L))
                 archive.confirmRead(1)
                 assertEquals(listOf(2L to "asha"), archive.pendingReads())
                 assertEquals(0, archive.home()!!.peers.first().unread)
@@ -67,7 +130,7 @@ class VisitChatStoreTest {
         val retained = message(2, "zoya", "mine").copy(sent = now - 90 * 86_400_000L)
         val ashaMessages = (3L..1_007L).map { message(it, "asha", "mine") }
         archive.savePage("mine", listOf(ashaMessages.first()))
-        archive.markRead("asha", ashaMessages.first().id)
+        archive.markRead("asha", listOf(ashaMessages.first().id))
         archive.savePage("mine", listOf(expired, retained) + ashaMessages)
         assertEquals((8L..1_007L).toList(), archive.thread("asha").map { it.id })
         assertEquals(listOf(2L), archive.thread("zoya").map { it.id })
@@ -86,7 +149,7 @@ class VisitChatStoreTest {
         assertEquals(VisitKind.PARTY.actionLabel, archive.home()!!.peers.first().unreadPreview)
         assertEquals(setOf(1L, 2L), archive.claim(listOf(1L, 2L), VisitDelivery.NOTIFICATION))
         assertEquals(2, archive.home()!!.peers.first().missedVisits)
-        archive.markRead("asha", 2)
+        archive.markRead("asha", listOf(1L, 2L))
         assertEquals(listOf(1L, 2L), archive.thread("asha").filter { it.delivery.canPlayOnStage }.map { it.id })
         assertEquals(setOf(1L), archive.claim(listOf(1L), VisitDelivery.STAGE))
         assertEquals(emptySet<Long>(), archive.claim(listOf(1L, 2L), VisitDelivery.OVERLAY))
@@ -112,7 +175,7 @@ class VisitChatStoreTest {
     @Test
     fun readingTextInChatStopsTheFloatingVisitAndReturnsTheSender() = usingArchive { archive ->
         archive.savePage("mine", listOf(message(1, "asha", "mine")))
-        archive.markRead("asha", 1)
+        archive.markRead("asha", listOf(1L))
         assertEquals(VisitDelivery.STAGE, archive.delivery(1))
         assertEquals(listOf(1L), archive.pendingReturns())
         assertEquals(emptySet<Long>(), archive.claim(listOf(1L), VisitDelivery.OVERLAY))
