@@ -7,6 +7,11 @@ import android.graphics.PointF
 import android.graphics.Rect
 import androidx.compose.ui.geometry.Offset
 import com.combo.monkeycompanion.character.BodyBuild
+import com.combo.monkeycompanion.character.CustomCharacter
+import com.combo.monkeycompanion.character.FaceLandmarkMesh
+import com.combo.monkeycompanion.character.MeshFeatureTarget
+import com.combo.monkeycompanion.character.PhotoFaceShape
+import com.combo.monkeycompanion.rig.ChibiHumanRenderer
 import com.combo.monkeycompanion.character.CustomCompanionSpec
 import com.combo.monkeycompanion.character.OutfitStyle
 import com.combo.monkeycompanion.character.PhotoCompanionAnalyzer
@@ -52,5 +57,31 @@ class StudioPhotoTest {
         assertEquals(1f + (64f / 80f / 0.65f - 1f) * k, fit.faceMesh.noseLengthRatio, 0.001f)
         assertEquals(1f + (76f / 80f / 0.86f - 1f) * k, fit.faceMesh.mouthWidthRatio, 0.001f)
         assertFalse(fit.analysisSummary.contains("%"))
+    }
+
+    @Test
+    fun theCartoonUsesTheSavedContourAndEachTempleMovesIndependently() {
+        val shape = PhotoFaceShape(listOf(
+            0f to -1.4f, 0.5f to -1.2f, 0.9f to -0.5f, 1f to 0f,
+            0.92f to 0.65f, 0.50f to 1.2f, 0f to 1.45f,
+            -0.50f to 1.2f, -0.92f to 0.65f, -1f to 0f, -0.9f to -0.5f, -0.5f to -1.2f
+        ), 2.85f, 0.43f, 0.44f, 0.55f, 0.87f, 0.16f)
+        val spec = CustomCompanionSpec(faceMesh = FaceLandmarkMesh(eyeSpacingRatio = 0.44f, photoShape = shape))
+        val renderer = ChibiHumanRenderer(CustomCharacter(spec))
+        val (width, top, bottom) = renderer.headBounds()
+        assertEquals(shape.scale, width, 0.001f)
+        assertEquals(PhotoFaceShape.EYE_Y - 1.4f * shape.scale, top, 0.001f)
+        assertEquals(PhotoFaceShape.EYE_Y + 1.45f * shape.scale, bottom, 0.001f)
+
+        val mesh = spec.faceMesh
+        val changed = mesh.nudgeFeature(MeshFeatureTarget.TEMPLE_LEFT, -0.06f, 0f)
+        assertTrue(changed.featureAnchorNormalized(MeshFeatureTarget.TEMPLE_LEFT).first <
+            mesh.featureAnchorNormalized(MeshFeatureTarget.TEMPLE_LEFT).first)
+        assertEquals(mesh.featureAnchorNormalized(MeshFeatureTarget.TEMPLE_RIGHT),
+            changed.featureAnchorNormalized(MeshFeatureTarget.TEMPLE_RIGHT))
+        val reloaded = FaceLandmarkMesh.decode(changed.encode())
+        assertEquals(shape, reloaded.photoShape)
+        assertEquals(changed.leftTemple, reloaded.leftTemple, 0.001f)
+        assertEquals(shape.scale / 2f, reloaded.eyeHalfSpacing(), 0.001f)
     }
 }

@@ -48,6 +48,26 @@ internal object StudioFaceDetector {
         }
         if (jawEdges.size < 2) return null
         val centerX = (left.x + right.x) / 2f
+        val measuredOutline = outline.map { (it.x - centerX) / eyeDistance to (it.y - eyeLine) / eyeDistance }
+        val lipLine = face.getContour(FaceContour.UPPER_LIP_BOTTOM)?.points.orEmpty()
+        val lipAtCenter = lipLine.minByOrNull { abs(it.x - (upperLip.x + lowerLip.x) / 2f) }
+        val smile = if (lipAtCenter != null) {
+            val corners = (lipLine.minBy { it.x }.y + lipLine.maxBy { it.x }.y) / 2f
+            ((lipAtCenter.y - corners) / eyeDistance * 5f).coerceIn(-0.35f, 0.85f)
+        } else 0f
+        val faceShape = PhotoFaceShape(
+            outline = measuredOutline,
+            height = (measuredOutline.maxOf { it.second } - measuredOutline.minOf { it.second }).coerceIn(1.8f, 4.3f),
+            eyeWidth = ((left.width + right.width) / 2f / eyeDistance).coerceIn(0.24f, 0.72f),
+            eyeSpacing = (eyeDistance / width).coerceIn(0.30f, 0.50f),
+            noseY = ((noseBase.y - eyeLine) / eyeDistance).coerceIn(0.20f, 1.10f),
+            mouthY = (((upperLip.y + lowerLip.y) / 2f - eyeLine) / eyeDistance).coerceIn(0.45f, 1.65f),
+            smile = smile,
+        ).takeIf { shape ->
+            shape.outline.size in 12..64 && shape.outline.all { abs(it.first) <= 2.5f && abs(it.second) <= 2.5f } &&
+                shape.mouthY > shape.noseY
+        }
+
         return StudioFaceGeometry(
             eyeCenter = PointF(centerX, eyeLine),
             eyeDistance = eyeDistance,
@@ -62,6 +82,7 @@ internal object StudioFaceDetector {
             jawWidth = jawEdges.max() - jawEdges.min(),
             chinLength = (chinY - lowerLip.bottom).coerceAtLeast(1f),
             lipHeight = (lowerLip.bottom - upperLip.top).coerceAtLeast(1f),
+            photoShape = faceShape,
             hair = runCatching { traceHair(bitmap, face, outline, centerX, eyeLine, eyeDistance, parts) }.getOrNull(),
             skin = parts?.let { runCatching { regionColour(bitmap, it, PersonParts.FACE_SKIN, face.boundingBox, keepDark = false) }.getOrNull() },
             hairColour = parts?.let { runCatching { regionColour(bitmap, it, PersonParts.HAIR, face.boundingBox, keepDark = true) }.getOrNull() },
@@ -277,6 +298,7 @@ internal data class StudioFaceGeometry(
     val skin: Int? = null,
     val hairColour: Int? = null,
     val beard: BeardZones? = null,
+    val photoShape: PhotoFaceShape? = null,
 ) {
     /** v10.59 cartoon rule: what makes you different from the average face is drawn a bit stronger, not averaged away. */
     private fun boost(ratio: Float, average: Float = 1f) = average + (ratio - average) * EXAGGERATE
@@ -284,7 +306,7 @@ internal data class StudioFaceGeometry(
     /** Convert measured proportions to the existing animated character's editable mesh. */
     fun fit(mesh: FaceLandmarkMesh): FaceLandmarkMesh = mesh.copy(
         eyeSpacingRatio = (eyeDistance / faceWidth).coerceIn(0.30f, 0.50f),
-        eyeAspectRatio = boost(eyeAspect, 0.36f).coerceIn(0.25f, 0.60f),
+        eyeAspectRatio = (if (photoShape != null) eyeAspect else boost(eyeAspect, 0.36f)).coerceIn(0.25f, 0.60f),
         noseWidthRatio = boost(noseWidth / eyeDistance / 0.55f).coerceIn(0.65f, 1.55f),
         noseLengthRatio = boost(noseLength / eyeDistance / 0.65f).coerceIn(0.65f, 1.50f),
         noseXOffset = (noseOffset * 1.5f).coerceIn(-0.14f, 0.14f),
@@ -293,7 +315,8 @@ internal data class StudioFaceGeometry(
         jawWidthRatio = boost(jawWidth / faceWidth / 0.75f).coerceIn(0.72f, 1.30f),
         chinLengthRatio = boost(chinLength / eyeDistance / 0.46f).coerceIn(0.70f, 1.38f),
         lipFullnessRatio = boost(lipHeight / mouthWidth / 0.23f).coerceIn(0.65f, 1.55f),
-        headAspectWidthToHeight = (faceWidth / faceHeight).coerceIn(0.62f, 1.02f)
+        headAspectWidthToHeight = (faceWidth / faceHeight).coerceIn(0.62f, 1.02f),
+        photoShape = photoShape,
     )
 
     companion object {

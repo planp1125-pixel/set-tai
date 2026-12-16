@@ -194,6 +194,8 @@ enum class FlightStyle(val id: String, val label: String, val locomotion: Set<Lo
 enum class MeshFeatureTarget(val id: String, val label: String, val shortLabel: String, val hint: String) {
     WHOLE_MESH("whole", "🌐 Whole Mesh", "🌐 All", "Swipe or use ◀▲▼▶ to align the entire 68-pt mesh over your face"),
     HAIRLINE_TOP("hairline", "💇 Hairline & Forehead", "💇 Hairline", "Swipe ▲/▼ to raise or lower the forehead hairline & top hair crown"),
+    TEMPLE_LEFT("temple_left", "Left temple", "L-Temple", "Drag sideways to shape the left side of the forehead"),
+    TEMPLE_RIGHT("temple_right", "Right temple", "R-Temple", "Drag sideways to shape the right side of the forehead"),
     LEFT_BROW("left_brow", "🤨 Left Eyebrow", "🤨 L-Brow", "Swipe ▲/▼ to move eyebrow height & arch; ➖/➕ for brow thickness"),
     RIGHT_BROW("right_brow", "🤨 Right Eyebrow", "🤨 R-Brow", "Swipe ▲/▼ to move eyebrow height & arch; ➖/➕ for brow thickness"),
     LEFT_EYE("left_eye", "👁️ Left Eye", "👁️ L-Eye", "Swipe ◀/▶/▲/▼ to position eyes; ➖/➕ for eye openness"),
@@ -204,9 +206,11 @@ enum class MeshFeatureTarget(val id: String, val label: String, val shortLabel: 
     JAW_RIGHT("jaw_right", "🧔 Right Jaw & Cheek", "🧔 R-Jaw", "Swipe ◀/▶ or ➖/➕ to narrow or widen cheekbones & jawline"),
     CHIN_BOTTOM("chin", "🧔 Chin Tip", "🧔 Chin", "Swipe ▲/▼ to adjust chin length onto your real chin edge");
 
+    val isTemple get() = this == TEMPLE_LEFT || this == TEMPLE_RIGHT
+
     companion object {
         val HANDLE_TARGETS = listOf(
-            HAIRLINE_TOP, LEFT_BROW, RIGHT_BROW, LEFT_EYE, RIGHT_EYE,
+            HAIRLINE_TOP, TEMPLE_LEFT, TEMPLE_RIGHT, LEFT_BROW, RIGHT_BROW, LEFT_EYE, RIGHT_EYE,
             NOSE_TIP, MOUTH, JAW_LEFT, JAW_RIGHT, CHIN_BOTTOM
         )
         val CHIP_TARGETS = listOf(
@@ -271,7 +275,23 @@ data class FaceLandmarkMesh(
     val mouthYOffset: Float = 0f,
     val chinXOffset: Float = 0f,
     val lipFullnessRatio: Float = 1.0f,
+    val leftTemple: Float = 0f,
+    val rightTemple: Float = 0f,
+    val photoShape: PhotoFaceShape? = null,
 ) {
+    fun templeShift(x: Float, y: Float): Float {
+        val offset = if (x < 0f) leftTemple else rightTemple
+        val heightWeight = (1f - kotlin.math.abs(y + 0.48f) / 0.70f).coerceIn(0f, 1f)
+        val sideWeight = (kotlin.math.abs(x) / 0.65f).coerceIn(0f, 1f)
+        return offset * heightWeight * sideWeight
+    }
+
+    fun eyeHalfSpacing() = photoShape?.let { it.scale * eyeSpacingRatio / it.eyeSpacing / 2f }
+        ?: (28.5f * eyeSpacingRatio).coerceIn(9.4f, 14.2f)
+
+    private fun photoFeatureAnchor(target: MeshFeatureTarget): Pair<Float, Float>? =
+        photoShape?.anchor(target)?.let { (x, y) -> x + templeShift(x, y) to y }
+
     /**
      * Generates the 68 normalized 2D facial landmark vertices `(nx, ny)` in `[-1f..+1f]`
      * calibrated to the `320×320` segmented head portrait coordinate system, incorporating
@@ -376,11 +396,17 @@ data class FaceLandmarkMesh(
 
     /** Returns the normalized `(nx, ny)` anchor coordinate for [target] in `[-1f..+1f]`. */
     fun featureAnchorNormalized(target: MeshFeatureTarget): Pair<Float, Float> {
+        photoFeatureAnchor(target)?.let { (x, y) ->
+            return (x / PhotoFaceShape.PORTRAIT_RADIUS) to
+                ((y - PhotoFaceShape.PORTRAIT_CENTER_Y) / PhotoFaceShape.PORTRAIT_RADIUS)
+        }
         val pts = landmarks68()
         fun avg(i: Int, j: Int) = ((pts[i].first + pts[j].first) * 0.5f) to ((pts[i].second + pts[j].second) * 0.5f)
         return when (target) {
             MeshFeatureTarget.WHOLE_MESH -> pts[30]
             MeshFeatureTarget.HAIRLINE_TOP -> avg(63, 64)
+            MeshFeatureTarget.TEMPLE_LEFT -> (pts[60].first + leftTemple * 0.45f) to pts[60].second
+            MeshFeatureTarget.TEMPLE_RIGHT -> (pts[67].first + rightTemple * 0.45f) to pts[67].second
             MeshFeatureTarget.LEFT_BROW -> pts[19]
             MeshFeatureTarget.RIGHT_BROW -> pts[24]
             MeshFeatureTarget.LEFT_EYE -> avg(37, 40)
@@ -425,6 +451,15 @@ data class FaceLandmarkMesh(
      * Rubber-spline interpolates the entire anatomical group AND drives 1:1 live character reshaping!
      */
     fun nudgeFeature(target: MeshFeatureTarget, dxNorm: Float, dyNorm: Float, dScale: Float = 0f): FaceLandmarkMesh {
+        if (target == MeshFeatureTarget.JAW_LEFT || target == MeshFeatureTarget.JAW_RIGHT || target == MeshFeatureTarget.CHIN_BOTTOM) {
+            photoShape?.let { shape ->
+                val chin = target == MeshFeatureTarget.CHIN_BOTTOM
+                val side = if (target == MeshFeatureTarget.JAW_LEFT) -1f else 1f
+                val dx = dxNorm * PhotoFaceShape.PORTRAIT_RADIUS + if (chin) 0f else side * dScale
+                val dy = dyNorm * PhotoFaceShape.PORTRAIT_RADIUS + if (chin) dScale else 0f
+                return copy(photoShape = shape.moveLowerFace(target, dx, dy))
+            }
+        }
         return when (target) {
             MeshFeatureTarget.WHOLE_MESH -> copy(
                 meshOffsetX = (meshOffsetX + dxNorm).coerceIn(-0.35f, 0.35f),
@@ -434,6 +469,12 @@ data class FaceLandmarkMesh(
             MeshFeatureTarget.HAIRLINE_TOP -> copy(
                 foreheadHeightRatio = (foreheadHeightRatio - dyNorm * 1.85f + dScale * 0.5f).coerceIn(0.72f, 1.42f),
                 hairCrownRatio = (hairCrownRatio - dyNorm * 1.5f + dScale * 0.5f).coerceIn(0.75f, 1.42f),
+            )
+            MeshFeatureTarget.TEMPLE_LEFT -> copy(
+                leftTemple = (leftTemple + dxNorm * PhotoFaceShape.PORTRAIT_RADIUS - dScale).coerceIn(-0.35f, 0.35f),
+            )
+            MeshFeatureTarget.TEMPLE_RIGHT -> copy(
+                rightTemple = (rightTemple + dxNorm * PhotoFaceShape.PORTRAIT_RADIUS + dScale).coerceIn(-0.35f, 0.35f),
             )
             MeshFeatureTarget.LEFT_BROW, MeshFeatureTarget.RIGHT_BROW -> copy(
                 browYOffset = (browYOffset + dyNorm).coerceIn(-0.16f, 0.16f),
@@ -493,7 +534,7 @@ data class FaceLandmarkMesh(
         val pts = ArrayList<Pair<Float, Float>>(68)
         val baseEy = -39.5f
         val ey = baseEy + eyeYOffset * 42f
-        val ex = (28.5f * eyeSpacingRatio).coerceIn(9.4f, 14.2f)
+        val ex = eyeHalfSpacing()
         val jawW = rx * 0.88f
 
         // 1..17: Jawline & Chin Contour matching ChibiHumanRenderer headShapePath
@@ -574,7 +615,25 @@ data class FaceLandmarkMesh(
         fun sx(i: Int) = mapped[i * 2]
         fun sy(i: Int) = mapped[i * 2 + 1]
 
-        drawMapped68Points(c, ::sx, ::sy, mapped[0], mapped[16 * 2], mapped[63 * 2 + 1], mapped[8 * 2 + 1], scanPhase, density, selectedTarget)
+        fun mapHead(x: Float, y: Float): Pair<Float, Float> {
+            val point = floatArrayOf(x, y)
+            headMatrix.mapPoints(point)
+            return point[0] to point[1]
+        }
+        val shape = photoShape
+        val contour = shape?.outline?.map { (x, y) ->
+            mapHead((x + templeShift(x, y)) * shape.scale, PhotoFaceShape.EYE_Y + y * shape.scale)
+        }.orEmpty()
+        drawMapped68Points(c, ::sx, ::sy, mapped[0], mapped[16 * 2], mapped[63 * 2 + 1], mapped[8 * 2 + 1], scanPhase, density, selectedTarget, contour) { target ->
+            if (shape != null) photoFeatureAnchor(target)?.let { (x, y) ->
+                mapHead(x * shape.scale, PhotoFaceShape.EYE_Y + y * shape.scale)
+            }
+            else when (target) {
+                MeshFeatureTarget.TEMPLE_LEFT -> mapHead(-rx + leftTemple * 24f, topY + 15f)
+                MeshFeatureTarget.TEMPLE_RIGHT -> mapHead(rx + rightTemple * 24f, topY + 15f)
+                else -> null
+            }
+        }
     }
 
     /** Draws the glowing iOS Face-ID style triangulated wireframe mesh + 68 nodes + 10 Feature Grab Handles over [rect]. */
@@ -592,7 +651,13 @@ data class FaceLandmarkMesh(
         val ry = rect.height() * 0.462f
         fun sx(i: Int) = cx + pts[i].first * rx
         fun sy(i: Int) = cy + pts[i].second * ry
-        drawMapped68Points(c, ::sx, ::sy, sx(0), sx(16), sy(63), sy(8), scanPhase, density, selectedTarget)
+        val contour = photoShape?.outline?.map { (x, y) ->
+            (cx + (x + templeShift(x, y)) / PhotoFaceShape.PORTRAIT_RADIUS * rx) to
+                (cy + (y - PhotoFaceShape.PORTRAIT_CENTER_Y) / PhotoFaceShape.PORTRAIT_RADIUS * ry)
+        }.orEmpty()
+        drawMapped68Points(c, ::sx, ::sy, sx(0), sx(16), sy(63), sy(8), scanPhase, density, selectedTarget, contour) { target ->
+            if (target.isTemple || photoFeatureAnchor(target) != null) featureAnchorScreen(target, rect) else null
+        }
     }
 
     private fun drawMapped68Points(
@@ -605,7 +670,9 @@ data class FaceLandmarkMesh(
         botY: Float,
         scanPhase: Float,
         density: Float,
-        selectedTarget: MeshFeatureTarget? = null,
+        selectedTarget: MeshFeatureTarget?,
+        contour: List<Pair<Float, Float>>,
+        featurePosition: (MeshFeatureTarget) -> Pair<Float, Float>?,
     ) {
         val wireP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
@@ -638,7 +705,16 @@ data class FaceLandmarkMesh(
             if (closed) path.close()
             c.drawPath(path, contourP)
         }
-        drawRange(0, 16)
+        if (contour.isEmpty()) {
+            drawRange(0, 16)
+        } else {
+            val path = Path()
+            val (x, y) = contour.first()
+            path.moveTo(x, y)
+            for (point in contour.drop(1)) path.lineTo(point.first, point.second)
+            path.close()
+            c.drawPath(path, contourP)
+        }
         drawRange(17, 21)
         drawRange(22, 26)
         drawRange(27, 30)
@@ -655,7 +731,8 @@ data class FaceLandmarkMesh(
         // Draw the 10 glowing anatomical Feature Grab Handles so the user sees where to touch/drag!
         val handleFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         val handleRing = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.8f * density }
-        fun handlePt(t: MeshFeatureTarget): Pair<Float, Float> = when (t) {
+        fun handlePt(t: MeshFeatureTarget): Pair<Float, Float>? = featurePosition(t) ?: when (t) {
+            MeshFeatureTarget.TEMPLE_LEFT, MeshFeatureTarget.TEMPLE_RIGHT -> null
             MeshFeatureTarget.WHOLE_MESH -> sx(30) to sy(30)
             MeshFeatureTarget.HAIRLINE_TOP -> ((sx(63) + sx(64)) * 0.5f) to ((sy(63) + sy(64)) * 0.5f)
             MeshFeatureTarget.LEFT_BROW -> sx(19) to sy(19)
@@ -669,7 +746,7 @@ data class FaceLandmarkMesh(
             MeshFeatureTarget.CHIN_BOTTOM -> sx(8) to sy(8)
         }
         for (target in MeshFeatureTarget.HANDLE_TARGETS) {
-            val (hx, hy) = handlePt(target)
+            val (hx, hy) = handlePt(target) ?: continue
             val isSel = selectedTarget == target || selectedTarget == MeshFeatureTarget.WHOLE_MESH
             val r = (if (selectedTarget == target) 6.5f else 4.2f) * density
             handleFill.color = if (isSel) Color.argb(230, 0xFF, 0xD5, 0x4F) else Color.argb(190, 0x00, 0xE5, 0xFF)
@@ -696,13 +773,14 @@ data class FaceLandmarkMesh(
         mouthWidthRatio, hairCrownRatio, beardDensityRatio, headAspectWidthToHeight,
         foreheadHeightRatio, hairSideWidthRatio, cheekBeardCoverage, soulPatchStrength,
         meshOffsetX, meshOffsetY, meshScale,
-        eyeYOffset, browYOffset, noseXOffset, noseYOffset, mouthXOffset, mouthYOffset, chinXOffset, lipFullnessRatio
-    ).joinToString(",")
+        eyeYOffset, browYOffset, noseXOffset, noseYOffset, mouthXOffset, mouthYOffset, chinXOffset, lipFullnessRatio,
+        leftTemple, rightTemple,
+    ).joinToString(",") + (photoShape?.let { "|${it.encode()}" } ?: "")
 
     companion object {
         fun decode(s: String?): FaceLandmarkMesh {
             if (s.isNullOrBlank()) return FaceLandmarkMesh()
-            val v = s.split(',').mapNotNull { it.trim().toFloatOrNull() }
+            val v = s.substringBefore('|').split(',').mapNotNull { it.trim().toFloatOrNull() }
             if (v.size < 12) return FaceLandmarkMesh()
             return FaceLandmarkMesh(
                 eyeSpacingRatio = v[0], eyeAspectRatio = v[1], browThicknessRatio = v[2], browArchRatio = v[3],
@@ -723,6 +801,9 @@ data class FaceLandmarkMesh(
                 mouthYOffset = v.getOrElse(24) { 0f },
                 chinXOffset = v.getOrElse(25) { 0f },
                 lipFullnessRatio = v.getOrElse(26) { 1.0f },
+                leftTemple = v.getOrElse(27) { 0f },
+                rightTemple = v.getOrElse(28) { 0f },
+                photoShape = s.substringAfter('|', "").takeIf { it.isNotBlank() }?.let(PhotoFaceShape::decode),
             )
         }
     }

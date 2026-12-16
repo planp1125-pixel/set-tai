@@ -70,6 +70,7 @@ import com.combo.monkeycompanion.character.MeshFeatureTarget
 import com.combo.monkeycompanion.character.HairStyle
 import com.combo.monkeycompanion.character.OutfitStyle
 import com.combo.monkeycompanion.character.PhotoCompanionAnalyzer
+import com.combo.monkeycompanion.character.PhotoFaceShape
 import com.combo.monkeycompanion.character.StudioFaceDetector
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
@@ -361,7 +362,7 @@ class StudioLiveStageView(context: Context, var character: CustomCharacter) : Vi
             // Right Half: Generated 60fps Look-Alike Character zoomed at exact same zoomLevel & pan
             c.save()
             c.clipRect(midW + 2f * d, 44f * d, w, h - 8f * d)
-            drawCharacterInRegion(c, midW * 1.5f + panX * 0.5f, h, zoomLevel)
+            drawCharacterInRegion(c, midW * 1.5f + panX * 0.5f, h, zoomLevel, thumbRect)
             c.restore()
             c.drawText("Character", midW + 14f * d, h - 14f * d, subPaint)
         } else {
@@ -399,9 +400,10 @@ class StudioLiveStageView(context: Context, var character: CustomCharacter) : Vi
         c.drawText(statusHint, 14f * d, 37f * d, subPaint)
     }
 
-    private fun drawCharacterInRegion(c: Canvas, centerX: Float, stageH: Float, zoom: Float) {
+    private fun drawCharacterInRegion(c: Canvas, centerX: Float, stageH: Float, zoom: Float, reference: RectF? = null) {
         val wear = Wear(character)
         val sp = character.spec
+        val alignedPhoto = reference?.takeIf { sp.faceMode == FaceMode.CHIBI_TWIN && demoMode == DemoMode.IDLE_WAVE }
         val heightFactor = sp.heightScale.coerceIn(0.75f, 1.25f)
         // As zoom increases from 1x to 5x, smoothly shift anchor downward so the head/face stays centered in the viewport!
         val sc = 1.95f * zoom * heightFactor * (d / 2.6f).coerceIn(0.75f, 1.35f)
@@ -421,7 +423,7 @@ class StudioLiveStageView(context: Context, var character: CustomCharacter) : Vi
             DemoMode.IDLE_WAVE -> {
                 val state = if (inspectingFace) MonkeyState.IDLE else if ((t % 5f) < 2.5f) MonkeyState.WAVE else MonkeyState.DANCE
                 character.fill(pose, state, t, modeT, animCtx, wear)
-                pose.mouthSmile = 0.78f
+                pose.mouthSmile = if (alignedPhoto != null) 0f else 0.78f
                 pose.eyesHappy = 0f
                 if (inspectingFace) {
                     // Keep arms relaxed at sides and head steady so the sleeve NEVER obscures the chin/beard/collar!
@@ -434,6 +436,10 @@ class StudioLiveStageView(context: Context, var character: CustomCharacter) : Vi
                     pose.bodyY = 0f
                     pose.headY = 0f
                     pose.eyeOpen = 1.0f
+                    if (alignedPhoto != null) {
+                        pose.lookX = 0f
+                        pose.lookY = 0f
+                    }
                 } else {
                     val blinkPhase = t % 3.6f
                     if (blinkPhase in 3.30f..3.42f) pose.eyeOpen = 0.12f else pose.eyeOpen = 1.0f
@@ -475,7 +481,18 @@ class StudioLiveStageView(context: Context, var character: CustomCharacter) : Vi
             }
         }
 
-        rig.layout(pose, cx, cy, sc * pose.size.coerceIn(0.8f, 1.25f), facing)
+        val fitScale = if (alignedPhoto == null) sc * pose.size.coerceIn(0.8f, 1.25f) else {
+            val referenceEyeSpacing = alignedPhoto.width() * 0.462f / PhotoFaceShape.PORTRAIT_RADIUS
+            referenceEyeSpacing / (2f * sp.faceMesh.eyeHalfSpacing())
+        }
+        rig.layout(pose, cx, cy, fitScale, facing)
+        if (alignedPhoto != null) {
+            val referenceEyeY = alignedPhoto.centerY() - alignedPhoto.height() *
+                0.462f * PhotoFaceShape.PORTRAIT_CENTER_Y / PhotoFaceShape.PORTRAIT_RADIUS
+            val drawnEye = floatArrayOf(0f, PhotoFaceShape.EYE_Y + sp.faceMesh.eyeYOffset * 42f)
+            rig.head.mapPoints(drawnEye)
+            rig.layout(pose, cx + centerX - drawnEye[0], cy + referenceEyeY - drawnEye[1], fitScale, facing)
+        }
 
         if (zoom < 2.2f && (demoMode == DemoMode.FLIGHT_LOOP || character.usesHoverJets)) {
             val boost = if (demoMode == DemoMode.FLIGHT_LOOP) 1.25f else 0.75f
@@ -798,7 +815,8 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)
             ) {
                 for (target in listOf(
-                    MeshFeatureTarget.WHOLE_MESH, MeshFeatureTarget.HAIRLINE_TOP, MeshFeatureTarget.LEFT_BROW, MeshFeatureTarget.RIGHT_BROW,
+                    MeshFeatureTarget.WHOLE_MESH, MeshFeatureTarget.HAIRLINE_TOP,
+                    MeshFeatureTarget.TEMPLE_LEFT, MeshFeatureTarget.TEMPLE_RIGHT, MeshFeatureTarget.LEFT_BROW, MeshFeatureTarget.RIGHT_BROW,
                     MeshFeatureTarget.LEFT_EYE, MeshFeatureTarget.RIGHT_EYE, MeshFeatureTarget.NOSE_TIP, MeshFeatureTarget.MOUTH,
                     MeshFeatureTarget.JAW_LEFT, MeshFeatureTarget.JAW_RIGHT, MeshFeatureTarget.CHIN_BOTTOM,
                 )) {
@@ -841,7 +859,11 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                     } else Toast.makeText(this@CompanionStudioActivity, "Upload a photo first", Toast.LENGTH_SHORT).show()
                 }) { androidx.compose.material3.Text("Copy from photo") }
                 androidx.compose.material3.OutlinedButton(onClick = {
-                    val nextSpec = previewChar.spec.copy(faceMesh = com.combo.monkeycompanion.character.FaceLandmarkMesh())
+                    val current = previewChar.spec.faceMesh
+                    val reset = if (current.photoShape == null) com.combo.monkeycompanion.character.FaceLandmarkMesh()
+                        else current.copy(leftTemple = 0f, rightTemple = 0f, meshOffsetX = 0f, meshOffsetY = 0f,
+                            meshScale = 1f, eyeYOffset = 0f, browYOffset = 0f, noseYOffset = 0f, mouthYOffset = 0f)
+                    val nextSpec = previewChar.spec.copy(faceMesh = reset)
                     autosave(nextSpec)
                     updateDraft(nextSpec)
                     stage.refreshSpec()

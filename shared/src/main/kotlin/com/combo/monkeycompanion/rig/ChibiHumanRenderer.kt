@@ -15,6 +15,7 @@ import com.combo.monkeycompanion.character.CustomCompanionSpec
 import com.combo.monkeycompanion.character.EyeStyle
 import com.combo.monkeycompanion.character.FaceMode
 import com.combo.monkeycompanion.character.FaceShape
+import com.combo.monkeycompanion.character.PhotoFaceShape
 import com.combo.monkeycompanion.character.FacialHairStyle
 import com.combo.monkeycompanion.character.HairStyle
 import com.combo.monkeycompanion.character.HairTrace
@@ -555,6 +556,15 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
     /** Computes the clean adult/child head half-width `rx` and vertical bounds `(topY, botY)` in head space, driven 1:1 by `faceMesh`. */
     fun headBounds(): Triple<Float, Float, Float> {
         val mesh = spec.faceMesh
+        mesh.photoShape?.let { shape ->
+            val rx = shape.outline.maxOf { (x, _) -> kotlin.math.abs(x) } * shape.scale
+            val topY = PhotoFaceShape.EYE_Y + shape.outline.minOf { it.second } * shape.scale
+            val botY = PhotoFaceShape.EYE_Y + shape.outline.maxOf { it.second } * shape.scale
+            lastRenderedFaceRx = rx
+            lastRenderedChinY = botY
+            lastRenderedHairlineY = topY + 14.5f
+            return Triple(rx, topY, botY)
+        }
         val jawScale = (0.45f + 0.55f * mesh.jawWidthRatio).coerceIn(0.80f, 1.24f)
         val chinShift = ((mesh.chinLengthRatio - 1.0f) * 14f).coerceIn(-4.5f, 5.5f)
         val fhShift = ((mesh.foreheadHeightRatio - 1.08f) * 14f).coerceIn(-5.5f, 6.5f)
@@ -683,13 +693,29 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
             isFem -> rx * 0.32f
             else -> rx * 0.40f
         }
-        headShapePath.moveTo(0f, topY)
-        headShapePath.cubicTo(rx * 0.88f, topY, rx, topY + 14f, rx, midCy)
-        headShapePath.cubicTo(rx, midCy + 12f, jawW + 1.6f, botY - 11f, jawW, botY - 7.5f)
-        headShapePath.cubicTo(jawW * 0.70f, botY - 1.2f, chinW, botY, 0f, botY)
-        headShapePath.cubicTo(-chinW, botY, -jawW * 0.70f, botY - 1.2f, -jawW, botY - 7.5f)
-        headShapePath.cubicTo(-jawW - 1.6f, botY - 11f, -rx, midCy + 12f, -rx, midCy)
-        headShapePath.cubicTo(-rx, topY + 14f, -rx * 0.88f, topY, 0f, topY)
+        val mesh = spec.faceMesh
+        val measured = mesh.photoShape
+        if (measured != null) {
+            val points = measured.outline.map { (x, y) ->
+                (x + mesh.templeShift(x, y)) * measured.scale to (PhotoFaceShape.EYE_Y + y * measured.scale)
+            }
+            val (firstX, firstY) = points.first()
+            val (lastX, lastY) = points.last()
+            headShapePath.moveTo((firstX + lastX) / 2f, (firstY + lastY) / 2f)
+            for (i in points.indices) {
+                val (x, y) = points[i]
+                val (nextX, nextY) = points[(i + 1) % points.size]
+                headShapePath.quadTo(x, y, (x + nextX) / 2f, (y + nextY) / 2f)
+            }
+        } else {
+            headShapePath.moveTo(0f, topY)
+            headShapePath.cubicTo(rx * 0.88f, topY, rx + mesh.rightTemple * 40f, topY + 14f, rx, midCy)
+            headShapePath.cubicTo(rx, midCy + 12f, jawW + 1.6f, botY - 11f, jawW, botY - 7.5f)
+            headShapePath.cubicTo(jawW * 0.70f, botY - 1.2f, chinW, botY, 0f, botY)
+            headShapePath.cubicTo(-chinW, botY, -jawW * 0.70f, botY - 1.2f, -jawW, botY - 7.5f)
+            headShapePath.cubicTo(-jawW - 1.6f, botY - 11f, -rx, midCy + 12f, -rx, midCy)
+            headShapePath.cubicTo(-rx + mesh.leftTemple * 40f, topY + 14f, -rx * 0.88f, topY, 0f, topY)
+        }
         headShapePath.close()
 
         fill.shader = skinShader
@@ -720,7 +746,7 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         val mesh = spec.faceMesh
         val isChild = spec.ageGroup == AgeGroup.CHILD_KUTTY || spec.gender.isChildDefault
         val isFem = spec.gender.isFemale
-        val exBase = (28.5f * mesh.eyeSpacingRatio).coerceIn(9.4f, 14.2f)
+        val exBase = mesh.eyeHalfSpacing()
         val thick = (when {
             isChild -> 2.3f
             isFem -> 2.4f
@@ -753,7 +779,9 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         if (hasRealHeadPortrait()) return
         val mesh = spec.faceMesh
         val mx = p.lookX * 0.5f + mesh.mouthXOffset * 28f
-        val my = -17.5f + mesh.mouthYOffset * 42f
+        val photo = mesh.photoShape
+        val my = mouthCenterY(mesh)
+        val restingSmile = photo?.smile ?: REST_SMILE
         lastRenderedMouthY = my
         val isChild = spec.ageGroup == AgeGroup.CHILD_KUTTY || spec.gender.isChildDefault
         val isFem = spec.gender.isFemale
@@ -762,7 +790,7 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         val lipH = mesh.lipFullnessRatio.coerceIn(0.70f, 1.50f)
         if (p.mouthOpen > 0.25f) {
             c.save()
-            c.translate(0f, -3.5f)
+            c.translate(if (photo != null) mx else 0f, -3.5f + if (photo != null) my + 17.5f else 0f)
             super.drawMouth(c, p)
             c.restore()
         } else if (isFem || isChild) {
@@ -775,7 +803,7 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
             stroke.color = Color.rgb(0x6D, 0x24, 0x2C)
             stroke.strokeWidth = 1.5f
             // v10.61.2: soft resting smile, like all our characters (sad/angry poses still go below zero)
-            val smile = (p.mouthSmile + REST_SMILE).coerceIn(-0.3f, 1.1f) * 1.6f
+            val smile = (p.mouthSmile + restingSmile).coerceIn(-0.3f, 1.1f) * 1.6f
             tmp.reset()
             tmp.moveTo(mx - mw, my - 0.2f - smile * 0.35f)
             tmp.quadTo(mx, my + smile, mx + mw, my - 0.2f - smile * 0.35f)
@@ -784,7 +812,7 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
             // Clean natural two-tone male lips inside the moustache/beard frame
             fill.shader = null
             // v10.61.2: soft resting smile: corners turned up, curved lower lip (was a flat bar that read as sad)
-            val smile = (p.mouthSmile + REST_SMILE).coerceIn(-0.5f, 1.1f) * 1.5f
+            val smile = (p.mouthSmile + restingSmile).coerceIn(-0.5f, 1.1f) * 1.5f
             val corner = my - 0.6f - smile * 0.45f
             fill.color = Color.rgb(0x9C, 0x5E, 0x52)
             tmp.reset()
@@ -808,6 +836,9 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
             }
         }
     }
+
+    private fun mouthCenterY(mesh: com.combo.monkeycompanion.character.FaceLandmarkMesh): Float =
+        (mesh.photoShape?.let { PhotoFaceShape.EYE_Y + it.mouthY * it.scale } ?: -17.5f) + mesh.mouthYOffset * 42f
 
     private fun drawJawFacialHair(c: Canvas, p: Pose, rx: Float, botY: Float) {
         if (spec.gender.isFemale || spec.ageGroup == AgeGroup.CHILD_KUTTY || spec.gender.isChildDefault || spec.hairStyle.isFemaleStyle) return
@@ -1095,10 +1126,11 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         val isChild = spec.ageGroup == AgeGroup.CHILD_KUTTY || spec.gender.isChildDefault
         val isFem = spec.gender.isFemale
         val mesh = spec.faceMesh
-        val exBase = (28.5f * mesh.eyeSpacingRatio).coerceIn(9.4f, 14.2f)
+        val exBase = mesh.eyeHalfSpacing()
         val irisOuter = Color.rgb(0x28, 0x16, 0x0C)
         val irisInner = Color.rgb(0x4E, 0x2E, 0x1B)
         val eyeYShift = mesh.eyeYOffset * 42f
+        val photoEyeWidth = mesh.photoShape?.let { it.eyeWidth * it.scale * 0.52f }
         lastRenderedEyeY = -39.5f + eyeYShift
 
         for (s in intArrayOf(-1, 1)) {
@@ -1116,7 +1148,7 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
                 continue
             }
 
-            if (isChild || isFem) {
+            if (photoEyeWidth == null && (isChild || isFem)) {
                 // Big, bright expressive almond-round eyes for Children & Women (always open, with rich irises & lashes!)
                 val ew = if (isChild) 6.6f else 6.4f
                 val eh = (if (isChild) 5.2f else 4.2f) * open.coerceIn(0.65f, 1.1f)
@@ -1163,8 +1195,9 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
                 }
             } else {
                 // Clean, Expressive Masculine Almond Eyes
-                val ew = 6.2f
-                val eh = (ew * mesh.eyeAspectRatio.coerceIn(0.42f, 0.54f) * open.coerceIn(0.65f, 1.1f))
+                val ew = photoEyeWidth ?: 6.2f
+                val aspect = if (photoEyeWidth == null) mesh.eyeAspectRatio.coerceIn(0.42f, 0.54f) else mesh.eyeAspectRatio * 1.42f
+                val eh = ew * aspect * open.coerceIn(0.65f, 1.1f)
                 eyePath.reset()
                 eyePath.moveTo(ex - ew, ey + 0.3f)
                 eyePath.quadTo(ex, ey - eh * 1.45f, ex + ew, ey - 0.1f)
@@ -1211,7 +1244,8 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         val baseNw = if (isChild) 3.1f else if (isFem) 3.4f else 4.1f
         val nw = (baseNw * mesh.noseWidthRatio).coerceIn(2.6f, 5.8f)
         val nx = p.lookX * 0.55f + mesh.noseXOffset * 28f
-        val nyTip = -28.0f + mesh.noseYOffset * 42f + (mesh.noseLengthRatio - 1.06f) * 14f
+        val nyTip = (mesh.photoShape?.let { PhotoFaceShape.EYE_Y + it.noseY * it.scale }
+            ?: (-28.0f + (mesh.noseLengthRatio - 1.06f) * 14f)) + mesh.noseYOffset * 42f
         val skinDark = darken(spec.skinColor, 0.70f)
         val skinHighlight = lighten(spec.skinColor, 22)
 
@@ -1240,8 +1274,9 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
             // 1. Clean Sculpted Chevron Moustache (only for adult/senior males with facialHair != NONE)
             if (!isFem && !isChild && !spec.hairStyle.isFemaleStyle && spec.facialHair != FacialHairStyle.NONE) {
                 val mx = p.lookX * 0.5f + spec.faceMesh.mouthXOffset * 28f
-                val my = -22.2f + spec.faceMesh.mouthYOffset * 42f - p.mouthSmile.coerceIn(-0.5f, 1f) * 0.8f
-                val w = if (spec.facialHair == FacialHairStyle.FULL_BEARD_MADRAS) 14.5f else 12.2f
+                val my = mouthCenterY(spec.faceMesh) - 4.7f - p.mouthSmile.coerceIn(-0.5f, 1f) * 0.8f
+                val w = if (spec.faceMesh.photoShape != null) (8.2f * spec.faceMesh.mouthWidthRatio).coerceIn(6f, 12f)
+                    else if (spec.facialHair == FacialHairStyle.FULL_BEARD_MADRAS) 14.5f else 12.2f
                 stachePath.reset()
                 stachePath.moveTo(mx, my - 2.0f)
                 stachePath.cubicTo(mx - 4.5f, my - 4.2f, mx - w * 0.82f, my - 2.8f, mx - w, my + 2.5f)
