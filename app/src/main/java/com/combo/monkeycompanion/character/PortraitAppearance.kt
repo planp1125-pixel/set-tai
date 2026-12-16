@@ -191,17 +191,30 @@ internal object PortraitAppearance {
                 val threshold = maxOf(minDrop, cheek * contrastFraction)
                 return listOf(-1, 1).maxOf { edge ->
                     val maxColumn = if (edge == side) 13 else 11
-                    val rows = (-4..5).map { row ->
+                    var runs = emptyMap<Int, Int>()
+                    var best = 0
+                    for (row in -4..5) {
                         val v = row * 0.040f
-                        (6..maxColumn).filter { column ->
+                        val nextRuns = mutableMapOf<Int, Int>()
+                        for (column in 6..maxColumn) {
                             val u = x + edge * column * 0.030f
                             val here = brightness(u, v)
+                            if (here >= cheek * darkCeiling) continue
                             val inset = maxOf(brightness(u - edge * 0.055f, v), brightness(u - edge * 0.085f, v))
                             val outside = maxOf(brightness(u + edge * 0.055f, v), brightness(u + edge * 0.085f, v))
-                            here < cheek * darkCeiling && minOf(inset, outside) - here >= threshold
+                            val prev = (column - 1..column + 1).maxOf { runs[it] ?: 0 }
+                            if (minOf(inset, outside) - here >= threshold) {
+                                val length = prev + 1
+                                nextRuns[column] = length
+                                best = maxOf(best, length)
+                            } else if (row in -1..1 && prev > 0 && outside - here >= threshold) {
+                                // At eye level the dark eyeball/lashes sit just inside the rim; carry the track across.
+                                nextRuns[column] = prev
+                            }
                         }
+                        runs = nextRuns
                     }
-                    longestRun(rows, maxStep = 1)
+                    best
                 }
             }
             val strongLower = lowerRimRun(0.78f, 13f, 0.11f) >= 6
