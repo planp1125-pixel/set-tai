@@ -75,16 +75,19 @@ internal object LookTracer {
         val hairBack = BooleanArray(colours.size)
         for (i in hairOnHead.indices) {
             if (!hairOnHead[i]) continue
+            // v10.63: inside the face, below the brows, it is never hair (glasses frames, shadows)
+            if (inside[i] && faceV[i] > -0.30f) continue
             val behindHead = i / width > (units.centerY + 0.10f * eyeGap) * scale && !inside[i]
             if (behindHead) hairBack[i] = true else hairFront[i] = true
         }
 
-        val frontMask = majority(hairFront, width, height)
+        var frontMask = majority(hairFront, width, height)
         extendForeheadToHair(frontMask, faceMask, width, height, units.centerX * scale,
             (units.centerY * scale).toInt(), (eyeGap * scale).roundToInt())
         val faceOutline = paths(faceMask, width, height, minArea, tolerance, scale, units, 1)
             .firstOrNull() ?: return null
         val curly = hasCurls(hairFront, colours, width, eyeGap * scale)
+        if (!curly) frontMask = open(frontMask, width, height, (eyeGap * scale * 0.045f).roundToInt().coerceIn(1, 4))
         val leveledOutline = outline.map { (x, y) -> units.project(x, y) }
         val chinBottom = leveledOutline.maxOf { it.second }
         val chinCentre = leveledOutline.filter { it.second >= chinBottom - 0.12f }
@@ -166,6 +169,38 @@ internal object LookTracer {
     }
 
     /** Local second differences remove gradual lighting changes. Sample only inside each region. */
+    /** v10.63: morphological opening (erode then dilate) removes thin hair spikes, keeps the hair mass. */
+    private fun open(mask: BooleanArray, width: Int, height: Int, r: Int): BooleanArray {
+        fun pass(src: BooleanArray, erode: Boolean): BooleanArray {
+            val h = BooleanArray(src.size)
+            for (y in 0 until height) for (x in 0 until width) {
+                var v = erode
+                for (k in -r..r) {
+                    val xx = x + k
+                    val s = xx in 0 until width && src[y * width + xx]
+                    if (erode && !s) { v = false; break }
+                    if (!erode && s) { v = true; break }
+                }
+                h[y * width + x] = v
+            }
+            val out = BooleanArray(src.size)
+            for (y in 0 until height) for (x in 0 until width) {
+                var v = erode
+                for (k in -r..r) {
+                    val yy = y + k
+                    val s = yy in 0 until height && h[yy * width + x]
+                    if (erode && !s) { v = false; break }
+                    if (!erode && s) { v = true; break }
+                }
+                out[y * width + x] = v
+            }
+            return out
+        }
+        val opened = pass(pass(mask, true), false)
+        // never lose the whole mask (very short hair): keep the original then
+        return if (opened.count { it } < mask.count { it } * 0.5f) mask else opened
+    }
+
     private fun texture(mask: BooleanArray, luminance: IntArray, width: Int, radius: Int): Float {
         val dy = radius * width
         var sum = 0f
@@ -208,7 +243,7 @@ internal object LookTracer {
         }
         val radius = (eyeGap * 0.035f).roundToInt().coerceIn(1, 4)
         val detail = texture(hair, luminance, width, radius)
-        if (valid >= 12 && bumps >= 5 && bumps >= valid * 0.24f && detail >= 0.030f) return true
+        if (valid >= 12 && bumps >= 5 && bumps >= valid * 0.28f && detail >= 0.036f) return true
         // Tight curls can have a smooth outer silhouette but many small highlights and shadows inside.
         var bright = 0
         var dark = 0
@@ -225,7 +260,7 @@ internal object LookTracer {
             if (maxOf(horizontal, vertical) <= -threshold) dark++
             samples++
         }
-        return samples >= 60 && detail >= 0.049f && minOf(bright, dark) >= samples * 0.070f
+        return samples >= 60 && detail >= 0.055f && minOf(bright, dark) >= samples * 0.085f
     }
 
     /** Extend skin under the measured bangs when the landmark forehead starts too low. */

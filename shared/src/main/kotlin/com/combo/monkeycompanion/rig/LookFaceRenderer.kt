@@ -383,7 +383,7 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
         c.save()
         c.translate(p.lookX * 0.6f, p.browY + mesh.browYOffset * 42f)
         c.rotate(-side * p.browAngle.coerceIn(-8f, 8f), cx * scale, cy * scale + baseline)
-        fill(c, spec.hairColor)
+        fill(c, browColour(spec.hairColor))
         c.restore()
     }
 
@@ -409,9 +409,12 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
         val width = (maxX - minX).coerceAtLeast(0.01f)
         val cx = (minX + maxX) / 2f
         val mouthY = (upperBottom + bounds.top) / 2f
-        val resting = (mesh.photoShape?.smile ?: 0.32f).coerceIn(0.25f, 0.85f)
-        val smile = (p.mouthSmile * 0.75f + resting).coerceIn(-0.7f, 1.6f) * 3.8f / scale
-        val opening = p.mouthOpen.coerceIn(0f, 1f) * LookStyle.CHIN_OPEN / scale
+        // v10.63: a smiling photo gives a clearly visible smile; a big grin shows a strip of teeth
+        val resting = (mesh.photoShape?.smile ?: 0.32f).coerceIn(0.25f, 1.25f)
+        val smile = (p.mouthSmile * 0.75f + resting).coerceIn(-0.7f, 1.8f) * 3.8f / scale
+        val talk = p.mouthOpen.coerceIn(0f, 1f) * LookStyle.CHIN_OPEN / scale
+        val grin = ((resting - 0.95f) / 0.30f).coerceIn(0f, 1f) * LookStyle.CHIN_OPEN * 0.45f / scale
+        val opening = maxOf(talk, grin)
         val dx = p.lookX * 0.5f
         val dy = mesh.mouthYOffset * 42f
         c.save()
@@ -425,6 +428,15 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
             path.quadTo(cx * scale, centerY + opening * scale * 1.85f, minX * scale, cornerY)
             path.close()
             fill(c, Color.rgb(61, 26, 29))
+            if (grin > 0.001f) {
+                // upper teeth: a soft white band along the top of the open smile
+                path.reset()
+                path.moveTo(minX * scale * 0.92f + cx * scale * 0.08f, cornerY + 0.3f)
+                path.quadTo(cx * scale, centerY - 0.5f, maxX * scale * 0.92f + cx * scale * 0.08f, cornerY + 0.3f)
+                path.quadTo(cx * scale, centerY + opening * scale * 0.95f, minX * scale * 0.92f + cx * scale * 0.08f, cornerY + 0.3f)
+                path.close()
+                fill(c, Color.rgb(250, 248, 242))
+            }
         }
         for (isUpper in listOf(true, false)) {
             val middle = if (isUpper) upperMiddle else lowerMiddle
@@ -441,6 +453,14 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
         }
         c.restore()
         return baseline + mouthY * scale + dy
+    }
+
+    /** v10.63: brows are a darker, calmer version of the hair colour (never reddish); grey hair keeps grey brows. */
+    private fun browColour(hair: Int): Int {
+        val light = (Color.red(hair) * 3 + Color.green(hair) * 4 + Color.blue(hair)) / 8
+        if (light > 150) return ChibiHumanRenderer.darken(hair, 0.80f)
+        val dark = ChibiHumanRenderer.darken(hair, 0.72f)
+        return Color.rgb((Color.red(dark) + 0x2A) / 2, (Color.green(dark) + 0x1E) / 2, (Color.blue(dark) + 0x18) / 2)
     }
 
     private fun fill(c: Canvas, colour: Int, alpha: Int = 255) {

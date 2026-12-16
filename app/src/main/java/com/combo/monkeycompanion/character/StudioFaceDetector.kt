@@ -388,5 +388,5 @@ internal data class BeardZones(val upperLip: Float, val chin: Float, val jawSide
 
 /** Keep a soft resting smile when the classifier is unavailable. */
 internal fun photoRestingSmile(probability: Float?, contourSmile: Float): Float =
-    probability?.takeIf { it.isFinite() && it in 0f..1f }?.let { 0.25f + 0.60f * it }
+    probability?.takeIf { it.isFinite() && it in 0f..1f }?.let { 0.28f + 0.97f * it }
         ?: contourSmile.coerceIn(0.25f, 0.65f)
