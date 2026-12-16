@@ -47,8 +47,11 @@ internal object PortraitAppearance {
         val greyHair = neutralGrey > corrected.size * 0.48f ||
             (midGrey >= corrected.size * 0.28f && midGrey + brightNeutral >= corrected.size * 0.36f)
         if (greyHair) {
-            val from = (corrected.size * 0.30f).roundToInt().coerceIn(0, corrected.lastIndex)
-            val to = (corrected.size * 0.75f).roundToInt().coerceIn(from + 1, corrected.size)
+            val darkStrands = corrected.count { light(it) < 120 }
+            // Salt-and-pepper or flash-lit grey hair stays grey unless almost all hair is genuinely white.
+            if (darkStrands > corrected.size * 0.15f) return palette[3]
+            val from = (corrected.size * 0.20f).roundToInt().coerceIn(0, corrected.lastIndex)
+            val to = (corrected.size * 0.65f).roundToInt().coerceIn(from + 1, corrected.size)
             val representative = averageColor(corrected.subList(from, to))
             return closestHair(representative, lightNeutral = true, greyOnly = true)
         }
@@ -90,8 +93,8 @@ internal object PortraitAppearance {
         val g = Color.green(pixel)
         val b = Color.blue(pixel)
         val brightness = light(pixel)
-        // Sunlit black hair stays black instead of snapping to warm dark brown.
-        if (!greyOnly && !lightNeutral && brightness <= 64 && maxOf(r, g, b) - minOf(r, g, b) <= 14) {
+        // Sunlit or cool-lit black hair stays black instead of snapping to warm dark brown.
+        if (!greyOnly && !lightNeutral && brightness <= 68 && maxOf(r, g, b) - minOf(r, g, b) <= 18) {
             return palette[0]
         }
         // Cool or green casts are not pigments in the automatic hair palette.
@@ -223,10 +226,10 @@ internal object PortraitAppearance {
                 }
             }
             val topStart = ((browLine + 0.04f) / 0.025f).roundToInt().coerceIn(-12, -7)
-            val strongLower = horizontalRimRun(6..18, 0.76f, 14f, 0.12f) >= 6
+            val strongLower = horizontalRimRun(6..18, 0.78f, 13f, 0.11f) >= 6
             val thinLower = strongLower || horizontalRimRun(7..18, 0.88f, 11f, 0.085f) >= 7
             val topRim = horizontalRimRun(topStart..-6, 0.80f, 13f, 0.11f) >= 6
-            val strongSide = sideRimRun(0.76f, 14f, 0.12f) >= 4
+            val strongSide = sideRimRun(0.78f, 13f, 0.11f) >= 4
             val thinSide = strongSide || sideRimRun(0.88f, 11f, 0.085f) >= 5
             return EyeEvidence(
                 cheek = cheek,
@@ -244,7 +247,7 @@ internal object PortraitAppearance {
         val avgCheek = (left.cheek + right.cheek) / 2
         // Thin horizontal frame bridge crossing the nose between the eyes (below the brow furrow).
         val bridge = avgCheek >= 36 && run {
-            val threshold = maxOf(13f, avgCheek * 0.11f)
+            val threshold = maxOf(12f, avgCheek * 0.095f)
             val columns = (-3..3).map { column ->
                 val u = column * 0.040f
                 (-4..3).filter { row ->
@@ -252,13 +255,15 @@ internal object PortraitAppearance {
                     val here = brightness(u, v)
                     val above = maxOf(brightness(u, v - 0.055f), brightness(u, v - 0.080f))
                     val below = maxOf(brightness(u, v + 0.055f), brightness(u, v + 0.080f))
-                    here < avgCheek * 0.84f && minOf(above, below) - here >= threshold
+                    here < avgCheek * 0.85f && minOf(above, below) - here >= threshold
                 }
             }
             longestRun(columns, maxStep = 1) >= 5
         }
         val topOrBridge = bridge || (left.topRim && right.topRim)
         val strongBoth = left.strongLower && right.strongLower && left.strongSide && right.strongSide
+        val strongLowerPair = left.strongLower && right.strongLower &&
+            (left.strongSide || right.strongSide) && (bridge || left.topRim || right.topRim)
         val unevenPair = topOrBridge && (
             (left.strongLower && left.strongSide && right.thinLower && right.thinSide) ||
             (right.strongLower && right.strongSide && left.thinLower && left.thinSide)
@@ -270,7 +275,7 @@ internal object PortraitAppearance {
         return when {
             left.covered && right.covered -> PhotoEyewear.SUNGLASSES
             left.darkCore || right.darkCore -> PhotoEyewear.NONE
-            strongBoth || unevenPair || bridgedPair -> PhotoEyewear.GLASSES
+            strongBoth || strongLowerPair || unevenPair || bridgedPair -> PhotoEyewear.GLASSES
             else -> PhotoEyewear.NONE
         }
     }

@@ -25,10 +25,15 @@ internal object LookTracer {
         val height = (bitmap.height * scale).roundToInt().coerceAtLeast(1)
         val work = Bitmap.createScaledBitmap(bitmap, width, height, true)
         val colours = IntArray(width * height)
+        val chroma = IntArray(width * height)
         work.getPixels(colours, 0, width, 0, 0, width, height)
         for (i in colours.indices) {
             val c = colours[i]
-            colours[i] = (3 * Color.red(c) + 4 * Color.green(c) + Color.blue(c)) / 8
+            val r = Color.red(c)
+            val g = Color.green(c)
+            val b = Color.blue(c)
+            colours[i] = (3 * r + 4 * g + b) / 8
+            chroma[i] = maxOf(r, g, b) - minOf(r, g, b)
         }
         if (work !== bitmap) work.recycle()
 
@@ -66,7 +71,8 @@ internal object LookTracer {
                 if (px !in left..right || py !in faceTop..faceBottom || !contains(outline, px, py)) continue
                 inside[i] = true
                 val (u, v) = units.project(px, py)
-                face[i] = label == FACE_SKIN || (v >= noseWingLine && (label == HAIR || label == OTHERS))
+                // Inside the ML Kit face contour, OTHERS covers glasses frames/lenses and bindis — keep face skin unbroken.
+                face[i] = label == FACE_SKIN || label == OTHERS || (v >= noseWingLine && label == HAIR)
                 faceU[i] = u
                 faceV[i] = v
                 lower[i] = face[i] && v >= noseWingLine && !mouthMask[i]
@@ -91,26 +97,41 @@ internal object LookTracer {
             (units.centerY + 0.15f * eyeGap) * scale,
         )
         val cheeks = Array(2) { mutableListOf<Int>() }
+        val cheekChromas = Array(2) { mutableListOf<Int>() }
         val cheekMask = BooleanArray(colours.size)
         for (i in face.indices) {
-            if (!face[i] || abs(faceU[i]) !in 0.28f..0.76f ||
+            if (!faceSkin[i] || !inside[i] || abs(faceU[i]) !in 0.28f..0.76f ||
                 faceV[i] !in 0.20f..minOf(noseWingLine - 0.045f, 0.55f)) continue
             val side = if (faceU[i] < 0f) 0 else 1
             cheeks[side] += colours[i]
+            cheekChromas[side] += chroma[i]
             cheekMask[i] = true
         }
         val reference = cheeks.map { samples ->
             samples.sort()
             if (samples.size >= 8) samples[samples.size * 2 / 3] else 0
         }
+        val refChroma = cheekChromas.map { samples ->
+            samples.sort()
+            if (samples.size >= 8) samples[samples.size / 2] else 0
+        }
         val avgCheek = reference.filter { it > 0 }.let { if (it.isEmpty()) 0 else it.sum() / it.size }
         val outerHairSamples = ArrayList<Int>()
+        var greyHairCount = 0
+        var midGreyHairCount = 0
         for (i in hairOnHead.indices) {
-            if (hairOnHead[i] && !inside[i]) outerHairSamples += colours[i]
+            if (!hairOnHead[i] || inside[i]) continue
+            val lum = colours[i]
+            outerHairSamples += lum
+            if (lum >= 88 && chroma[i] <= 26) greyHairCount++
+            if (lum in 88..205 && chroma[i] <= 26) midGreyHairCount++
         }
         outerHairSamples.sort()
         val darkHair = avgCheek > 0 && outerHairSamples.size >= 24 &&
             outerHairSamples[outerHairSamples.size / 2] < avgCheek * 0.65f
+        val greyScalpHair = outerHairSamples.size >= 24 && (
+            greyHairCount > outerHairSamples.size * 0.45f || midGreyHairCount >= outerHairSamples.size * 0.25f
+        )
         val insideHairCutoff = browTop - 0.03f
         val hairFront = BooleanArray(colours.size)
         val hairBack = BooleanArray(colours.size)
@@ -141,8 +162,12 @@ internal object LookTracer {
             lower[i] = lower[i] && faceV[i] < chinGuard
             val side = if (faceU[i] < 0f) 0 else 1
             if (!lower[i] || reference[side] <= 0) continue
-            beard[i] = colours[i] < reference[side] * 0.60f
-            stubble[i] = colours[i] < reference[side] * 0.80f
+            val neutralSilver = greyScalpHair && refChroma[side] >= 22 &&
+                chroma[i] <= minOf(28, (refChroma[side] * 0.62f).roundToInt())
+            beard[i] = colours[i] < reference[side] * 0.60f ||
+                (neutralSilver && (colours[i] >= reference[side] * 1.12f || colours[i] < reference[side] * 0.65f))
+            stubble[i] = colours[i] < reference[side] * 0.80f ||
+                (neutralSilver && (colours[i] >= reference[side] * 1.02f || colours[i] < reference[side] * 0.82f))
         }
         var leftHair = 0
         var rightHair = 0
@@ -156,8 +181,10 @@ internal object LookTracer {
         val bilateral = minOf(leftHair, rightHair) >= maxOf(lowerArea * 0.012f, totalHair * 0.10f)
         val radius = (eyeGap * scale * 0.025f).roundToInt().coerceIn(1, 4)
         val smoothSkin = texture(cheekMask, colours, width, radius)
+        // Bright silver/white facial hair has a larger luminance denominator in texture(), so scale the floor gently.
+        val texScale = if (greyScalpHair) 0.55f else 1f
         val fullBeard = lowerArea > 0 && totalHair >= lowerArea * 0.08f && bilateral && aboveJaw &&
-            texture(stubble, colours, width, radius) >= maxOf(0.035f, smoothSkin * 1.13f + 0.002f)
+            texture(stubble, colours, width, radius) >= maxOf(0.035f * texScale, smoothSkin * 1.13f + 0.002f)
         // A small goatee can cover less than 8% of the face. Require stronger texture and keep
         // the fallback confined to the centre below the lip, above the under-chin shadow.
         val compact = BooleanArray(stubble.size) { i ->
@@ -168,13 +195,29 @@ internal object LookTracer {
         val compactRight = compact.count { it } - compactLeft
         val compactBeard = !fullBeard && compactLeft + compactRight >= maxOf(20f, lowerArea * 0.028f) &&
             minOf(compactLeft, compactRight) >= maxOf(6f, lowerArea * 0.006f) &&
-            texture(compact, colours, width, radius) >= maxOf(0.046f, smoothSkin * 1.40f + 0.006f)
+            texture(compact, colours, width, radius) >= maxOf(0.046f * texScale, smoothSkin * 1.40f + 0.006f)
+        // A standalone moustache (dark or grey) sits above the upper lip and covers less than 8% of the lower face.
+        val moustacheBand = BooleanArray(stubble.size) { i ->
+            stubble[i] && abs(faceU[i] - chinCentre) <= 0.55f &&
+                (i / width + 0.5f) / scale < lips.top + 0.03f * eyeGap &&
+                faceV[i] >= noseWingLine
+        }
+        val moustacheLeft = moustacheBand.indices.count { moustacheBand[it] && faceU[it] < chinCentre }
+        val moustacheRight = moustacheBand.count { it } - moustacheLeft
+        val moustacheOnly = !fullBeard && !compactBeard &&
+            moustacheLeft + moustacheRight >= maxOf(16f, lowerArea * 0.020f) &&
+            minOf(moustacheLeft, moustacheRight) >= maxOf(5f, lowerArea * 0.005f) &&
+            texture(moustacheBand, colours, width, radius) >= maxOf(0.042f * texScale, smoothSkin * 1.30f + 0.005f)
         if (compactBeard) for (i in lower.indices) {
             lower[i] = compact[i]
             stubble[i] = compact[i]
             beard[i] = beard[i] && compact[i]
+        } else if (moustacheOnly) for (i in lower.indices) {
+            lower[i] = moustacheBand[i]
+            stubble[i] = moustacheBand[i]
+            beard[i] = beard[i] && moustacheBand[i]
         }
-        val enoughBeard = fullBeard || compactBeard
+        val enoughBeard = fullBeard || compactBeard || moustacheOnly
 
         if (enoughBeard) {
             val closeRadius = (eyeGap * scale * 0.10f).roundToInt().coerceIn(3, 14)

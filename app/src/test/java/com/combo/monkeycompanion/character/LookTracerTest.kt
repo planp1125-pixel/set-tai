@@ -259,6 +259,85 @@ class LookTracerTest {
     }
 
     @Test
+    fun glassesLabeledAsOthersNeverChopOffTheForehead() {
+        val size = 128
+        val labels = ByteArray(size * size)
+        val pixels = IntArray(size * size) { Color.WHITE }
+        for (y in 10..109) {
+            for (x in 30..97) {
+                val i = y * size + x
+                when {
+                    y in 10..19 -> {
+                        labels[i] = PersonParts.HAIR.toByte()
+                        pixels[i] = Color.rgb(30, 28, 28)
+                    }
+                    y in 34..55 -> {
+                        labels[i] = PersonParts.OTHERS.toByte()
+                        pixels[i] = Color.rgb(55, 55, 60)
+                    }
+                    else -> {
+                        labels[i] = PersonParts.FACE_SKIN.toByte()
+                        pixels[i] = Color.rgb(160, 120, 96)
+                    }
+                }
+            }
+        }
+        val bitmap = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+        val look = checkNotNull(
+            LookTracer.trace(
+                bitmap, PersonParts(size, size, labels),
+                listOf(30f to 20f, 98f to 20f, 98f to 110f, 30f to 110f),
+                FaceUnits(47f to 49f, 81f to 49f), 18f / 34f, RectF(56f, 76f, 73f, 83f),
+                browTop = -0.40f,
+            )
+        )
+        val faceYs = checkNotNull(look.faceOutline).points.filterIndexed { i, _ -> i % 2 == 1 }
+        assertTrue(faceYs.min() < -0.75f && faceYs.max() > 1.50f)
+    }
+
+    @Test
+    fun detectsSilverGreyMoustacheAndBeardOnWarmSkinWithoutFalsePositives() {
+        fun buildGreyHairPortrait(withFacialHair: Boolean): LookShapes? {
+            val size = 128
+            val labels = ByteArray(size * size)
+            val pixels = IntArray(size * size) { Color.WHITE }
+            for (y in 12..109) {
+                for (x in 30..97) {
+                    val i = y * size + x
+                    val hair = x in 31..96 && y in 12..34
+                    val moustache = withFacialHair && x in 48..80 && y in 68..74
+                    val chinBeard = withFacialHair && x in 38..90 && y in 87..106
+                    if (hair) {
+                        labels[i] = PersonParts.HAIR.toByte()
+                        pixels[i] = Color.rgb(142, 140, 136)
+                    } else if (y >= 38) {
+                        labels[i] = PersonParts.FACE_SKIN.toByte()
+                        val grain = (x * 7 + y * 13) % 21 - 10
+                        pixels[i] = if (moustache || chinBeard) {
+                            val v = 182 + grain
+                            Color.rgb(v, v, v)
+                        } else {
+                            Color.rgb(156, 108, 86)
+                        }
+                    }
+                }
+            }
+            val bitmap = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+            return LookTracer.trace(
+                bitmap, PersonParts(size, size, labels),
+                listOf(30f to 20f, 98f to 20f, 98f to 110f, 30f to 110f),
+                FaceUnits(47f to 49f, 81f to 49f), 18f / 34f, RectF(56f, 76f, 73f, 83f),
+            )
+        }
+        val bearded = checkNotNull(buildGreyHairPortrait(withFacialHair = true))
+        val clean = checkNotNull(buildGreyHairPortrait(withFacialHair = false))
+        val beardYs = bearded.beard.flatMap { it.points.filterIndexed { i, _ -> i % 2 == 1 } }
+        assertTrue(bearded.beardTraced && bearded.beard.isNotEmpty())
+        assertTrue(beardYs.min() < 0.80f && beardYs.max() > 1.45f)
+        assertTrue(clean.beardTraced && clean.beard.isEmpty() && clean.stubble.isEmpty())
+    }
+
+    @Test
     fun noseInterpolationPreservesTheWingEndpoints() {
         val nose = checkNotNull(smoothFeature(listOf(-0.3f to 0.5f, 0f to 0.64f, 0.33f to 0.52f), closed = false))
         assertEquals(listOf(-0.3f, 0.5f), nose.points.take(2))
