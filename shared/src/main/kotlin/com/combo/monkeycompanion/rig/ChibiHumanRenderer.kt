@@ -746,6 +746,9 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         }
     }
 
+    /** v10.61.2: look-alike characters smile a little at rest, whatever the photo shows. */
+    private val REST_SMILE = 0.45f
+
     override fun drawMouth(c: Canvas, p: Pose) {
         if (hasRealHeadPortrait()) return
         val mesh = spec.faceMesh
@@ -771,25 +774,38 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
             stroke.shader = null
             stroke.color = Color.rgb(0x6D, 0x24, 0x2C)
             stroke.strokeWidth = 1.5f
-            val smile = p.mouthSmile.coerceIn(-0.3f, 0.9f) * 1.6f
+            // v10.61.2: soft resting smile, like all our characters (sad/angry poses still go below zero)
+            val smile = (p.mouthSmile + REST_SMILE).coerceIn(-0.3f, 1.1f) * 1.6f
             tmp.reset()
-            tmp.moveTo(mx - mw, my - 0.2f)
-            tmp.quadTo(mx, my + smile, mx + mw, my - 0.2f)
+            tmp.moveTo(mx - mw, my - 0.2f - smile * 0.35f)
+            tmp.quadTo(mx, my + smile, mx + mw, my - 0.2f - smile * 0.35f)
             c.drawPath(tmp, stroke)
         } else {
             // Clean natural two-tone male lips inside the moustache/beard frame
             fill.shader = null
-            fill.color = Color.rgb(0x96, 0x5E, 0x50)
-            oval.set(mx - mw, my - 1.9f * lipH, mx + mw, my + 2.1f * lipH)
-            c.drawRoundRect(oval, 2f, 2f, fill)
+            // v10.61.2: soft resting smile: corners turned up, curved lower lip (was a flat bar that read as sad)
+            val smile = (p.mouthSmile + REST_SMILE).coerceIn(-0.5f, 1.1f) * 1.5f
+            val corner = my - 0.6f - smile * 0.45f
+            fill.color = Color.rgb(0x9C, 0x5E, 0x52)
+            tmp.reset()
+            tmp.moveTo(mx - mw, corner)
+            tmp.quadTo(mx, my - 1.9f * lipH, mx + mw, corner)
+            tmp.quadTo(mx, my + 2.3f * lipH + smile * 0.7f, mx - mw, corner)
+            tmp.close()
+            c.drawPath(tmp, fill)
             stroke.shader = null
             stroke.color = Color.rgb(0x4A, 0x26, 0x1E)
             stroke.strokeWidth = 1.6f
-            val smile = p.mouthSmile.coerceIn(-0.5f, 0.8f) * 1.3f
             tmp.reset()
-            tmp.moveTo(mx - mw, my)
-            tmp.quadTo(mx, my + smile, mx + mw, my)
+            tmp.moveTo(mx - mw, corner)
+            tmp.quadTo(mx, my + smile, mx + mw, corner)
             c.drawPath(tmp, stroke)
+            if (smile > 0.4f) {
+                // tiny smile creases at the corners
+                stroke.strokeWidth = 1.1f
+                c.drawLine(mx - mw - 0.4f, corner + 0.3f, mx - mw - 1.1f, corner - 1.1f, stroke)
+                c.drawLine(mx + mw + 0.4f, corner + 0.3f, mx + mw + 1.1f, corner - 1.1f, stroke)
+            }
         }
     }
 
