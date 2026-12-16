@@ -425,7 +425,8 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
             path.reset()
             path.moveTo(minX * scale, cornerY)
             path.quadTo(cx * scale, centerY - 0.8f, maxX * scale, cornerY)
-            path.quadTo(cx * scale, centerY + opening * scale * 1.85f, minX * scale, cornerY)
+            // v10.68.1: the dark inside stays between the lips (1.85 made it show below the lower lip while talking)
+            path.quadTo(cx * scale, centerY + opening * scale * 1.0f, minX * scale, cornerY)
             path.close()
             fill(c, Color.rgb(61, 26, 29))
             if (grin > 0.001f) {
