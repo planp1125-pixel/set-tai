@@ -56,9 +56,12 @@ data class LookShapes(
     val shade: List<ShadeShape> = emptyList(),
     /** True for a reliable beard trace, including a confirmed clean-shaven result. */
     val beardTraced: Boolean = false,
+    val stubble: List<ShapePath> = emptyList(),
 ) {
     fun encode(): String {
-        require(version == 1)
+        require(version in 1..2)
+        require(stubble.size <= 2 && stubble.all { it.points.size <= 48 })
+        require(version >= 2 || stubble.isEmpty())
         require(listOf(hair, hairBack, beard, shade).all { it.size <= 3 })
         require(shade.all { it.level in 1..2 })
         val bytes = ByteArrayOutputStream()
@@ -88,6 +91,10 @@ data class LookShapes(
                 out.writeByte(it.level)
                 path(it.path)
             }
+            if (version >= 2) {
+                out.writeByte(stubble.size)
+                stubble.forEach(::path)
+            }
         }
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes.toByteArray()).also {
             require(it.length < 4096)
@@ -112,13 +119,14 @@ data class LookShapes(
                     }
                     return ShapePath(points)
                 }
-                fun paths(): List<ShapePath> {
+                fun paths(limit: Int = 3): List<ShapePath> {
                     val size = byte()
-                    require(size in 0..3)
+                    require(size in 0..limit)
                     return List(size) { path(byte()) }
                 }
                 fun optional(): ShapePath? = byte().let { if (it == 0) null else path(it) }
-                if (byte() != 1) return null
+                val version = byte()
+                if (version !in 1..2) return null
                 val beardTraced = byte().let { require(it in 0..1); it == 1 }
                 val hair = paths()
                 val back = paths()
@@ -138,10 +146,13 @@ data class LookShapes(
                     require(level in 1..2)
                     ShadeShape(path(byte()), level)
                 }
+                val stubble = if (version >= 2) paths(2).also { paths ->
+                    require(paths.all { it.points.size <= 48 })
+                } else emptyList()
                 require(!data.hasRemaining())
-                LookShapes(hair = hair, hairBack = back, beard = beard, faceOutline = face,
+                LookShapes(version = version, hair = hair, hairBack = back, beard = beard, faceOutline = face,
                     browL = browL, browR = browR, eyeL = eyeL, eyeR = eyeR, upperLip = upperLip,
-                    lowerLip = lowerLip, nose = nose, shade = shades, beardTraced = beardTraced)
+                    lowerLip = lowerLip, nose = nose, shade = shades, beardTraced = beardTraced, stubble = stubble)
             } catch (_: IllegalArgumentException) {
                 null
             } catch (_: java.nio.BufferUnderflowException) {

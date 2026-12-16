@@ -69,17 +69,21 @@ internal object StudioFaceDetector {
                 shape.mouthY > shape.noseY
         }
 
-        val lookShapes = parts?.let {
+        val units = FaceUnits(left.x to left.y, right.x to right.y)
+        val nosePoints = face.getContour(FaceContour.NOSE_BOTTOM)?.points.orEmpty()
+        val noseWing = noseWingLevel(nosePoints, units)
+        val masks = parts?.let {
             runCatching {
                 LookTracer.trace(
                     bitmap, it, outline.map { point -> point.x to point.y },
-                    FaceUnits(left.x to left.y, right.x to right.y), noseBase.bottom,
+                    units, noseWing,
                     RectF(minOf(upperLip.left, lowerLip.left), minOf(upperLip.top, lowerLip.top),
                         maxOf(upperLip.right, lowerLip.right), maxOf(upperLip.bottom, lowerLip.bottom)),
                 )
             }.getOrNull()
         }
-        val editableTrace = lookShapes?.faceOutline?.points?.chunked(2)?.map { (x, y) -> x to y }
+        val lookShapes = traceFaceFeatures(face, units, masks)
+        val editableTrace = lookShapes.faceOutline?.points?.chunked(2)?.map { (x, y) -> x to y }
             ?.takeIf { it.size in 12..48 && it.all { (x, y) -> abs(x) <= 2.5f && abs(y) <= 2.5f } }
 
         return StudioFaceGeometry(

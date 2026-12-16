@@ -1,11 +1,13 @@
 package com.combo.monkeycompanion.character
 
+import kotlin.math.abs
 import kotlin.math.hypot
 
 /** Traces closed outer boundaries along the edges of a binary pixel mask. */
 internal object LookContours {
     fun trace(
         mask: BooleanArray, width: Int, height: Int, minArea: Float, tolerance: Float, limit: Int,
+        passes: Int = 2, maxPoints: Int = 48, keepHoles: Boolean = false,
     ): List<List<Pair<Float, Float>>> {
         val stride = width + 1
         val edges = IntArray(stride * (height + 1))
@@ -45,11 +47,11 @@ internal object LookContours {
                         else -> (direction + 2) % 4
                     }
                 } while (true)
-                if (vertex == start && points.size >= 3 && area >= minArea) loops += area to points
+                if (vertex == start && points.size >= 3 && (area >= minArea || keepHoles && -area >= minArea)) loops += area to points
             }
         }
-        return loops.sortedByDescending { it.first }.take(limit).mapNotNull { (_, points) ->
-            simplifyClosed(points, tolerance).takeIf { it.size >= 3 }?.let(::roundAndLimit)
+        return loops.sortedByDescending { abs(it.first) }.take(limit).mapNotNull { (_, points) ->
+            simplifyClosed(points, tolerance).takeIf { it.size >= 3 }?.let { roundAndLimit(it, passes, maxPoints) }
         }
     }
 
@@ -91,9 +93,9 @@ internal object LookContours {
         return points.filterIndexed { i, _ -> keep[i] }
     }
 
-    internal fun roundAndLimit(points: List<Pair<Float, Float>>): List<Pair<Float, Float>> {
+    internal fun roundAndLimit(points: List<Pair<Float, Float>>, passes: Int = 2, maxPoints: Int = 48): List<Pair<Float, Float>> {
         var rounded = points
-        repeat(2) {
+        repeat(passes) {
             rounded = rounded.indices.flatMap { i ->
                 val (x, y) = rounded[i]
                 val (nx, ny) = rounded[(i + 1) % rounded.size]
@@ -101,7 +103,7 @@ internal object LookContours {
                     (x * 0.25f + nx * 0.75f) to (y * 0.25f + ny * 0.75f))
             }
         }
-        if (rounded.size <= 48) return rounded
+        if (rounded.size <= maxPoints) return rounded
 
         val lengths = FloatArray(rounded.size + 1)
         for (i in rounded.indices) {
@@ -110,8 +112,8 @@ internal object LookContours {
             lengths[i + 1] = lengths[i] + hypot(nx - x, ny - y)
         }
         var segment = 0
-        return List(48) { i ->
-            val position = i * lengths.last() / 48f
+        return List(maxPoints) { i ->
+            val position = i * lengths.last() / maxPoints
             while (segment < rounded.lastIndex && lengths[segment + 1] <= position) segment++
             val (x, y) = rounded[segment]
             val (nx, ny) = rounded[(segment + 1) % rounded.size]

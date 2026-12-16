@@ -435,7 +435,7 @@ class StudioLiveStageView(context: Context, var character: CustomCharacter) : Vi
                     pose.headRot = 0f
                     pose.bodyY = 0f
                     pose.headY = 0f
-                    pose.eyeOpen = 1.0f
+                    if (showFaceMesh) pose.eyeOpen = 1.0f
                     if (alignedPhoto != null) {
                         pose.lookX = 0f
                         pose.lookY = 0f
@@ -930,7 +930,6 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
     // Live preview stays pinned on top; six tabs below; Save bar at the bottom. Every change saves and the
     // preview updates at once (no screen rebuild, no jump back to the top).
     private var studioTab by androidx.compose.runtime.mutableIntStateOf(0)
-    /** v10.38.21: face tools (68-point mesh) open by themselves once there is a photo. */
     private var faceToolsOpen by androidx.compose.runtime.mutableStateOf(false)
     private fun hasPhoto() = stageView?.uploadedPhotoThumb != null || draft.facePortraitBase64.isNotBlank()
 
@@ -1129,7 +1128,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                                 draft.glasses, draft.cape, draft.hasBindi, draft.hairBow, draft.jasmine, draft.wings,
                                 onFacialHair = {
                                     updateDraft(draft.copy(facialHair = it,
-                                        lookShapes = draft.lookShapes?.copy(beard = emptyList(), beardTraced = false)))
+                                        lookShapes = draft.lookShapes?.copy(beard = emptyList(), stubble = emptyList(), beardTraced = false)))
                                 },
                                 onHairStyle = {
                                     updateDraft(draft.copy(hairStyle = it,
@@ -1254,7 +1253,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
     @androidx.compose.runtime.Composable
     private fun FaceTab(stage: StudioLiveStageView) {
         val photo = hasPhoto()
-        Section("Create from a photo", if (photo) "Compare your photo and character, then adjust any features you want."
+        Section("Create from a photo", if (photo) null
             else "Choose a clear, front-facing photo. You can pick a face and adjust the crop.") {
             androidx.compose.material3.Button(onClick = { pickPhotoFromGallery() },
                 modifier = androidx.compose.ui.Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
@@ -1275,19 +1274,15 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                 }
             }
         }
-        Section("Adjust features", "Choose a feature, then drag it on the photo or use the arrow buttons.") {
-            if (!photo) SNote("Upload a photo first to see the mesh over it.")
-            androidx.compose.material3.OutlinedButton(onClick = {
-                faceToolsOpen = !faceToolsOpen
-                stage.showFaceMesh = faceToolsOpen
-                stage.moveMeshMode = faceToolsOpen
-                if (faceToolsOpen && !stage.splitCompareMode) { stage.splitCompareMode = true; stage.zoomLevel = 2.7f }
-            }, modifier = androidx.compose.ui.Modifier.fillMaxWidth()) {
-                androidx.compose.material3.Text(if (faceToolsOpen) "Hide face tools" else "Show face tools")
-            }
-            if (faceToolsOpen) {
-                androidx.compose.runtime.key(faceToolsOpen) { StudioInspectionControls(stage, ::openFullscreenZoomInspector) }
-                MeshFeatureControls(stage)
+        androidx.compose.material3.TextButton(onClick = { faceToolsOpen = !faceToolsOpen },
+            modifier = androidx.compose.ui.Modifier.fillMaxWidth()) {
+            androidx.compose.material3.Text(if (faceToolsOpen) "Hide advanced" else "Advanced")
+        }
+        if (!faceToolsOpen) return
+        Section("Face editor") {
+            androidx.compose.material3.OutlinedButton(onClick = ::openFullscreenZoomInspector,
+                modifier = androidx.compose.ui.Modifier.fillMaxWidth()) {
+                androidx.compose.material3.Text("Edit face mesh")
             }
         }
         Section("Preview zoom") { StudioPreviewControls(stage) }

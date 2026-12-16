@@ -43,12 +43,15 @@ class LookTracerTest {
             hair = paths, hairBack = paths, beard = paths, faceOutline = path,
             browL = path, browR = path, eyeL = path, eyeR = path, upperLip = path, lowerLip = path,
             nose = path, shade = List(3) { ShadeShape(path, 1) }, beardTraced = true,
+            version = 2, stubble = List(2) { ShapePath(path.points.take(48)) },
         )
         val encoded = shapes.encode()
         assertTrue(encoded.length < 4096)
         assertEquals(shapes, LookShapes.decode(encoded))
         assertNull(LookShapes.decode(encoded.dropLast(2)))
         assertNull(CustomCompanionSpec.fromJson(CustomCompanionSpec().toJson())?.lookShapes)
+        val old = LookShapes(beard = paths, beardTraced = true)
+        assertEquals(old, LookShapes.decode(old.encode()))
     }
 
     @Test
@@ -70,16 +73,46 @@ class LookTracerTest {
     }
 
     @Test
-    fun takesBeardFromDarkPixelsEvenWhenTheModelCallsItSkin() {
-        val traced = checkNotNull(tracePortrait(beardBrightness = 105))
-        val clean = checkNotNull(tracePortrait(beardBrightness = 110))
-        assertTrue(traced.beardTraced)
-        assertTrue(traced.beard.isNotEmpty())
-        assertTrue(clean.beardTraced)
-        assertTrue(clean.beard.isEmpty())
-        assertTrue(traced.hair.isNotEmpty())
-        assertNotNull(traced.faceOutline)
-        assertNull(tracePortrait(beardBrightness = 90, modelFoundFace = false))
+    fun separatesDenseBeardFromStubbleAndKeepsTheCheeksClear() {
+        val dense = checkNotNull(tracePortrait(beardBrightness = 89))
+        val stubble = checkNotNull(tracePortrait(beardBrightness = 90))
+        val clean = checkNotNull(tracePortrait(beardBrightness = 120))
+        assertTrue(dense.beardTraced && dense.beard.isNotEmpty())
+        assertTrue(stubble.beardTraced && stubble.beard.isEmpty() && stubble.stubble.isNotEmpty())
+        assertTrue(clean.beardTraced && clean.beard.isEmpty() && clean.stubble.isEmpty())
+        assertTrue((dense.beard + dense.stubble).all { path ->
+            path.points.filterIndexed { i, _ -> i % 2 == 1 }.all { it >= 18f / 34f }
+        })
+
+        val face = checkNotNull(dense.faceOutline)
+        val forehead = face.points.filterIndexed { i, _ -> i % 2 == 1 }.min()
+        val frontHair = dense.hair.first().points.filterIndexed { i, _ -> i % 2 == 1 }.max()
+        assertTrue(frontHair > forehead)
+        assertNull(tracePortrait(beardBrightness = 89, modelFoundFace = false))
+    }
+
+    @Test
+    fun noseInterpolationPreservesTheWingEndpoints() {
+        val nose = checkNotNull(smoothFeature(listOf(-0.3f to 0.5f, 0f to 0.64f, 0.33f to 0.52f), closed = false))
+        assertEquals(listOf(-0.3f, 0.5f), nose.points.take(2))
+        assertEquals(listOf(0.33f, 0.52f), nose.points.takeLast(2))
+    }
+
+    @Test
+    fun tracedEyesBlinkAndTracedLipsChangeWithSpeechAndSmile() {
+        val spec = CustomCompanionSpec(lookShapes = LookShapes(
+            eyeL = rectangle(-0.8f, -0.13f, -0.2f, 0.13f),
+            eyeR = rectangle(0.2f, -0.13f, 0.8f, 0.13f),
+            upperLip = rectangle(-0.40f, 0.71f, 0.40f, 0.85f),
+            lowerLip = rectangle(-0.40f, 0.86f, 0.40f, 1.04f),
+        ))
+        val rest = render(spec, Pose().apply { mouthSmile = 0f })
+        val blink = render(spec, Pose().apply { eyeOpen = 0f; mouthSmile = 0f })
+        val talking = render(spec, Pose().apply { mouthOpen = 1f; mouthSmile = 0f })
+        val smile = render(spec, Pose().apply { mouthSmile = 1f })
+        assertNotEquals(rest.getPixel(63, 80), blink.getPixel(63, 80))
+        assertTrue((94..107).any { y -> rest.getPixel(80, y) != talking.getPixel(80, y) })
+        assertTrue((92..106).any { y -> rest.getPixel(86, y) != smile.getPixel(86, y) })
     }
 
     @Test
@@ -109,10 +142,10 @@ class LookTracerTest {
     private fun rectangle(left: Float, top: Float, right: Float, bottom: Float) =
         ShapePath(listOf(left, top, right, top, right, bottom, left, bottom))
 
-    private fun render(spec: CustomCompanionSpec): Bitmap {
+    private fun render(spec: CustomCompanionSpec, pose: Pose = Pose()): Bitmap {
         val bitmap = Bitmap.createBitmap(160, 160, Bitmap.Config.ARGB_8888)
         val center = Matrix().apply { setTranslate(80f, 118f) }
-        ChibiHumanRenderer(CustomCharacter(spec)).drawHeadAt(Canvas(bitmap), center, Pose(), 0f)
+        ChibiHumanRenderer(CustomCharacter(spec)).drawHeadAt(Canvas(bitmap), center, pose, 0f)
         return bitmap
     }
 
@@ -126,8 +159,8 @@ class LookTracerTest {
                 val hair = x in 31..96 && y <= 34
                 val beard = x in 42..85 && y in 85..106
                 if (hair) labels[i] = PersonParts.HAIR.toByte()
-                else if (modelFoundFace && y >= 20) labels[i] = PersonParts.FACE_SKIN.toByte()
-                val value = if (hair) 35 else if (beard) beardBrightness else 150
+                else if (modelFoundFace && y >= 38) labels[i] = PersonParts.FACE_SKIN.toByte()
+                val value = if (hair || (x in 31..44 && y in 57..65)) 35 else if (beard) beardBrightness else 150
                 pixels[i] = Color.rgb(value, value, value)
             }
         }
@@ -135,7 +168,7 @@ class LookTracerTest {
         return LookTracer.trace(
             bitmap, PersonParts(size, size, labels),
             listOf(30f to 20f, 98f to 20f, 98f to 110f, 30f to 110f),
-            FaceUnits(47f to 49f, 81f to 49f), 67f, RectF(56f, 76f, 73f, 83f),
+            FaceUnits(47f to 49f, 81f to 49f), 18f / 34f, RectF(56f, 76f, 73f, 83f),
         )
     }
 }

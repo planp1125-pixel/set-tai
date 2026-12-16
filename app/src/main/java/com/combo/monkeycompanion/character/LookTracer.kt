@@ -15,7 +15,7 @@ internal object LookTracer {
         parts: PersonParts,
         outline: List<Pair<Float, Float>>,
         units: FaceUnits,
-        noseBottom: Float,
+        noseWingLine: Float,
         lips: RectF,
     ): LookShapes? {
         if (outline.size < 3) return null
@@ -39,7 +39,7 @@ internal object LookTracer {
         val hair = BooleanArray(colours.size)
         val lower = BooleanArray(colours.size)
         val beard = BooleanArray(colours.size)
-        val labels = IntArray(colours.size)
+        val stubble = BooleanArray(colours.size)
         val cheek = mutableListOf<Int>()
         val eyeGap = units.eyeGap
 
@@ -54,21 +54,21 @@ internal object LookTracer {
                 val px = (x + 0.5f) / scale
                 val i = y * width + x
                 val label = parts.at(px, py)
-                labels[i] = label
                 hair[i] = label == HAIR
                 if (px !in left..right || py !in faceTop..faceBottom || !contains(outline, px, py)) continue
                 inside[i] = true
-                face[i] = label == FACE_SKIN || (py > noseBottom && (label == HAIR || label == OTHERS))
                 val (u, v) = units.project(px, py)
-                if (label == FACE_SKIN && abs(abs(u) - 0.43f) < 0.17f && v in 0.27f..0.55f && py < noseBottom) {
+                face[i] = label == FACE_SKIN || (v >= noseWingLine && (label == HAIR || label == OTHERS))
+                if (label == FACE_SKIN && abs(abs(u) - 0.43f) < 0.17f && v in 0.23f..0.49f && v < noseWingLine) {
                     cheek += brightness(i)
                 }
-                lower[i] = py > noseBottom && !lips.contains(px, py)
+                lower[i] = face[i] && v >= noseWingLine && !lips.contains(px, py)
             }
         }
 
         if (face.count { it } < inside.count { it } * 0.70f) return null
-        val faceOutline = paths(majority(face, width, height), width, height, minArea, tolerance, scale, units, 1)
+        val faceMask = majority(face, width, height)
+        val faceOutline = paths(faceMask, width, height, minArea, tolerance, scale, units, 1)
             .firstOrNull() ?: return null
 
         val hairOnHead = connectedHair(hair, width, height, left * scale, right * scale, faceTop * scale, eyeGap * scale)
@@ -80,38 +80,66 @@ internal object LookTracer {
             if (behindHead) hairBack[i] = true else hairFront[i] = true
         }
 
+        val frontMask = majority(hairFront, width, height)
+        joinHairline(frontMask, faceMask, width, height, (units.centerY * scale).toInt(), (eyeGap * scale * 0.26f).roundToInt())
         val reliableBeard = cheek.size >= 8
         if (reliableBeard) {
             cheek.sort()
-            // MediaPipe labels facial hair as face skin. Compare it with the upper cheeks.
-            val threshold = cheek[cheek.size / 2] * 0.72f
+            val reference = cheek[cheek.size / 2]
             for (i in beard.indices) {
-                val label = labels[i]
-                beard[i] = lower[i] && (label == HAIR || label == OTHERS || (label == FACE_SKIN && brightness(i) < threshold))
+                if (!lower[i]) continue
+                val luminance = brightness(i)
+                beard[i] = luminance < reference * 0.60f
+                stubble[i] = luminance < reference * 0.80f
             }
-            val closed = close(beard, width, height)
-            for (i in beard.indices) beard[i] = closed[i] && lower[i]
+            for (mask in listOf(beard, stubble)) {
+                val smoothed = majority(close(mask, width, height), width, height)
+                for (i in mask.indices) mask[i] = smoothed[i] && lower[i]
+            }
         }
-        val beardPaths = paths(beard, width, height, minArea, tolerance, scale, units, 3)
+        // Preserve lighter openings in facial hair with opposite-winding inner contours.
+        val beardPaths = paths(beard, width, height, minArea * 0.5f, tolerance, scale, units, 3,
+            passes = 3, keepHoles = true)
+        val stubblePaths = paths(stubble, width, height, minArea * 0.5f, tolerance, scale, units, 2,
+            passes = 3, maxPoints = 24, keepHoles = true)
         return LookShapes(
-            hair = paths(majority(hairFront, width, height), width, height, minArea, tolerance, scale, units, 3),
-            hairBack = paths(majority(hairBack, width, height), width, height, minArea, tolerance, scale, units, 3),
+            version = 2,
+            hair = paths(frontMask, width, height, minArea, tolerance, scale, units, 3, passes = 3),
+            hairBack = paths(majority(hairBack, width, height), width, height, minArea, tolerance, scale, units, 3, passes = 3),
             beard = beardPaths,
+            stubble = stubblePaths,
             faceOutline = faceOutline,
-            beardTraced = reliableBeard && (beardPaths.isNotEmpty() || beard.indices.none { beard[it] }),
+            beardTraced = reliableBeard && (stubblePaths.isNotEmpty() || stubble.none { it }),
         )
+    }
+
+    /** Bridge a narrow gap between independently traced mask edges and overlap the forehead slightly. */
+    private fun joinHairline(hair: BooleanArray, face: BooleanArray, width: Int, height: Int, eyeY: Int, maxGap: Int) {
+        for (x in 0 until width) {
+            var lastHair = -1
+            for (y in 0..eyeY.coerceIn(0, height - 1)) {
+                val i = y * width + x
+                if (hair[i]) lastHair = y
+                if (!face[i] || lastHair < 0) continue
+                if (y - lastHair <= maxGap) {
+                    for (bridgeY in lastHair..minOf(y + 2, height - 1)) hair[bridgeY * width + x] = true
+                }
+                break
+            }
+        }
     }
 
     private fun paths(
         mask: BooleanArray, width: Int, height: Int, area: Float, tolerance: Float,
-        scale: Float, units: FaceUnits, count: Int,
-    ): List<ShapePath> = LookContours.trace(mask, width, height, area, tolerance, count).mapNotNull { loop ->
-        val points = loop.flatMap { (x, y) ->
-            val (u, v) = units.project(x / scale, y / scale)
-            listOf(u, v)
+        scale: Float, units: FaceUnits, count: Int, passes: Int = 2, maxPoints: Int = 48, keepHoles: Boolean = false,
+    ): List<ShapePath> = LookContours.trace(mask, width, height, area, tolerance, count, passes, maxPoints, keepHoles)
+        .mapNotNull { loop ->
+            val points = loop.flatMap { (x, y) ->
+                val (u, v) = units.project(x / scale, y / scale)
+                listOf(u, v)
+            }
+            if (points.all { it in -8f..8f }) ShapePath(points) else null
         }
-        if (points.all { it in -8f..8f }) ShapePath(points) else null
-    }
 
     private fun contains(path: List<Pair<Float, Float>>, x: Float, y: Float): Boolean {
         var inside = false

@@ -20,7 +20,6 @@ import com.combo.monkeycompanion.character.FacialHairStyle
 import com.combo.monkeycompanion.character.HairStyle
 import com.combo.monkeycompanion.character.HairTrace
 import com.combo.monkeycompanion.character.OutfitStyle
-import com.combo.monkeycompanion.character.ShapePath
 import com.combo.monkeycompanion.character.Wear
 import com.combo.monkeycompanion.rig.MonkeyRig.Companion.HEAD_CY
 import com.combo.monkeycompanion.rig.MonkeyRig.Companion.HEAD_R
@@ -111,40 +110,7 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
     private val eyePath = Path()
     private val hairPath = Path()
     private val wingPath = Path()
-    private val lookPath = Path()
-    private val lookPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
-    }
-
-    private fun tracePath(path: Path, points: List<Float>, editFace: Boolean = false) {
-        val mesh = spec.faceMesh
-        val gap = mesh.eyeHalfSpacing() * 2f
-        val eyeLine = PhotoFaceShape.EYE_Y + mesh.eyeYOffset * 42f
-        path.reset()
-        for (i in points.indices step 2) {
-            val u = points[i]
-            val v = points[i + 1]
-            val x = (u + if (editFace) mesh.templeShift(u, v) else 0f) * gap
-            val y = eyeLine + v * gap
-            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-        }
-        path.close()
-    }
-
-    private fun drawLookShapes(c: Canvas, paths: List<ShapePath>, hairColour: Int, beard: Boolean = false) {
-        for (shape in paths) {
-            tracePath(lookPath, shape.points)
-            lookPaint.style = Paint.Style.FILL
-            lookPaint.color = hairColour
-            c.drawPath(lookPath, lookPaint)
-            lookPaint.style = Paint.Style.STROKE
-            lookPaint.strokeWidth = if (beard) 2f else 1.6f
-            lookPaint.color = if (beard) hairColour else darken(hairColour, 0.76f)
-            if (beard) lookPaint.alpha = 85
-            c.drawPath(lookPath, lookPaint)
-        }
-    }
+    private val tracedFace = LookFaceRenderer { spec }
 
     override val capeFill: Int
         get() = when (spec.outfitStyle) {
@@ -734,7 +700,7 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         if (traced != null) {
             // The fitted mesh carries a copy of this outline for the existing jaw and chin controls.
             val edited = measured?.outline?.takeIf { it.size * 2 == traced.points.size }
-            tracePath(headShapePath, edited?.flatMap { (x, y) -> listOf(x, y) } ?: traced.points, editFace = true)
+            tracedFace.outline(headShapePath, edited?.flatMap { (x, y) -> listOf(x, y) } ?: traced.points)
         } else if (measured != null) {
             val points = measured.outline.map { (x, y) ->
                 (x + mesh.templeShift(x, y)) * measured.scale to (PhotoFaceShape.EYE_Y + y * measured.scale)
@@ -797,6 +763,11 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         fill.shader = null
         fill.color = spec.hairColor
         for (s in intArrayOf(-1, 1)) {
+            val traced = spec.lookShapes?.let { if (s < 0) it.browL else it.browR }
+            if (traced != null) {
+                tracedFace.brow(c, p, traced, s)
+                continue
+            }
             c.save()
             val bx = s * exBase + p.lookX * 0.6f
             val by = -47.2f + (mesh.eyeYOffset + mesh.browYOffset) * 42f + p.browY
@@ -818,6 +789,11 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
     override fun drawMouth(c: Canvas, p: Pose) {
         if (hasRealHeadPortrait()) return
         val mesh = spec.faceMesh
+        val look = spec.lookShapes
+        if (look?.upperLip != null && look.lowerLip != null) {
+            lastRenderedMouthY = tracedFace.lips(c, p, look.upperLip, look.lowerLip)
+            return
+        }
         val mx = p.lookX * 0.5f + mesh.mouthXOffset * 28f
         val photo = mesh.photoShape
         val my = mouthCenterY(mesh)
@@ -1027,7 +1003,7 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         val hCol = spec.hairColor
         val look = spec.lookShapes
         if (look != null && (look.hair.isNotEmpty() || look.hairBack.isNotEmpty())) {
-            drawLookShapes(c, look.hairBack, hCol)
+            tracedFace.hair(c, look.hairBack, highlight = false)
             return
         }
         val accCol = spec.accentColor
@@ -1179,6 +1155,11 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         lastRenderedEyeY = -39.5f + eyeYShift
 
         for (s in intArrayOf(-1, 1)) {
+            val traced = spec.lookShapes?.let { if (s < 0) it.eyeL else it.eyeR }
+            if (traced != null) {
+                tracedFace.eye(c, p, traced, left = s < 0)
+                continue
+            }
             val ex = s * exBase + p.lookX
             val ey = -39.5f + eyeYShift + p.lookY
             if (s < 0 && p.wink > 0.5f) {
@@ -1283,6 +1264,12 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
 
     override fun drawNose(c: Canvas, p: Pose) {
         if (hasRealHeadPortrait()) return
+        tracedFace.beard(c, p, headShapePath)
+        val traced = spec.lookShapes?.nose
+        if (traced != null) {
+            tracedFace.nose(c, p, traced)
+            return
+        }
         val mesh = spec.faceMesh
         val isChild = spec.ageGroup == AgeGroup.CHILD_KUTTY || spec.gender.isChildDefault
         val isFem = spec.gender.isFemale
@@ -1304,7 +1291,6 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         tmp.moveTo(nx - nw, nyTip)
         tmp.quadTo(nx, nyTip + 2.6f, nx + nw, nyTip)
         c.drawPath(tmp, stroke)
-        spec.lookShapes?.takeIf { it.beardTraced }?.let { drawLookShapes(c, it.beard, spec.hairColor, beard = true) }
     }
 
     override fun drawHeadExtras(c: Canvas, p: Pose, t: Float) {
@@ -1350,7 +1336,7 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
             hairPath.reset()
             val tracedHair = spec.lookShapes?.hair
             if (!tracedHair.isNullOrEmpty()) {
-                drawLookShapes(c, tracedHair, hCol)
+                tracedFace.hair(c, tracedHair, highlight = true)
             } else when (spec.hairStyle) {
                 HairStyle.TRACED -> drawTracedHair(c, rx, topY, lift, hCol, hLight)
                 HairStyle.BALD_OR_BUZZ -> {
