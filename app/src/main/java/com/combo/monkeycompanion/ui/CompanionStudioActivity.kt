@@ -1,5 +1,7 @@
 package com.combo.monkeycompanion.ui
 
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import android.annotation.SuppressLint
 import androidx.compose.runtime.getValue
 import androidx.activity.compose.setContent
@@ -679,6 +681,11 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
         super.onPause()
     }
 
+    private var scorecardPhotos by androidx.compose.runtime.mutableStateOf(emptyList<Uri>())
+    private val scorecardPicker = registerForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(STUDIO_SCORECARD_LIMIT)
+    ) { photos -> scorecardPhotos = scorecardSelection(photos) }
+
     private var photoCrop by androidx.compose.runtime.mutableStateOf<StudioPhoto?>(null)
     private var photoFinding by androidx.compose.runtime.mutableStateOf(false)
     private var pendingPhoto by androidx.compose.runtime.mutableStateOf<PhotoCompanionAnalyzer.DetectionResult?>(null)
@@ -723,9 +730,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                 val result = withContext(Dispatchers.IO) {
                     val bitmap = Bitmap.createBitmap(photo.bitmap, crop.left, crop.top, crop.width(), crop.height())
                     val expected = selected?.let { Rect(it).apply { offset(-crop.left, -crop.top) } }
-                    val parts = com.combo.monkeycompanion.character.StudioSegmenter.parts(applicationContext, bitmap)
-                    val landmarks = StudioFaceDetector.measure(bitmap, expected, parts) ?: return@withContext null
-                    PhotoCompanionAnalyzer.analyze(bitmap, base, landmarks)
+                    fitStudioPhoto(applicationContext, bitmap, expected, base)
                 }
                 if (result == null) {
                     photoError = "Keep one face inside the crop, with both eyes and the chin visible."
@@ -1108,6 +1113,9 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                 dismissButton = { androidx.compose.material3.TextButton(onClick = ::closePhoto) { androidx.compose.material3.Text("Cancel") } }
             )
             pendingPhoto?.let { ConfirmPhotoPerson(it) }
+            if (scorecardPhotos.isNotEmpty()) {
+                StudioPhotoScorecard(scorecardPhotos, draft) { scorecardPhotos = emptyList() }
+            }
             if (whoDialogOpen) WhoIsInPhotoDialog()
             if (importOpen) ImportDialog()
             if (inspectorOpen) FullscreenFaceEditor()
@@ -1324,6 +1332,12 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
             androidx.compose.material3.OutlinedButton(onClick = ::openFullscreenZoomInspector,
                 modifier = androidx.compose.ui.Modifier.fillMaxWidth()) {
                 androidx.compose.material3.Text("Edit face mesh")
+            }
+            androidx.compose.material3.OutlinedButton(
+                onClick = { scorecardPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
+            ) {
+                androidx.compose.material3.Text("Test many photos")
             }
         }
         Section("Preview zoom") { StudioPreviewControls(stage) }

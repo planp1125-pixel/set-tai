@@ -44,7 +44,7 @@ class PortraitAppearanceTest {
     @Test
     fun sunglassesRequireBothBrowsOuterCornersAndNoVisibleEye() {
         val units = FaceUnits(44f to 40f, 84f to 40f)
-        for (missing in listOf("left lens", "brows", "corners", "visible eyes", "shadow")) {
+        for (missing in listOf("left lens", "brows", "corners", "visible eyes", "iris detail", "shadow", "smooth shadow")) {
             val colors = IntArray(128 * 100) { i ->
                 val x = i % 128
                 val y = i / 128
@@ -54,9 +54,18 @@ class PortraitAppearanceTest {
                     "brows" -> dx <= 13 && y in 33..52
                     "corners" -> dx <= 8 && y in 26..52
                     "visible eyes" -> dx <= 13 && y in 26..52 && !(dx in 3..7 && y in 38..42)
+                    "iris detail" -> dx <= 13 && y in 26..52
                     else -> dx <= 9 && y in 33..47
                 }
-                val value = if (lens) 45 else 179
+                val value = when {
+                    missing == "smooth shadow" -> {
+                        val distance = maxOf(abs(y - 38) - 12, dx - 13).coerceIn(0, 15)
+                        53 + distance * 8
+                    }
+                    missing == "iris detail" && y in 38..42 && dx in 4..7 -> 92
+                    lens -> 45
+                    else -> 179
+                }
                 Color.rgb(value, value, value)
             }
             val bitmap = Bitmap.createBitmap(colors, 128, 100, Bitmap.Config.ARGB_8888)
@@ -77,6 +86,18 @@ class PortraitAppearanceTest {
             assertEquals(color, CustomCompanionSpec.fromJson(spec.toJson())?.hairColor)
             assertEquals(true, CustomCompanionSpec.fromJson(spec.toJson())?.darkLenses)
         }
+    }
+
+    @Test
+    fun hairShineDoesNotMakeDarkHairGreyAndLightPigmentStaysColoured() {
+        val black = Color.rgb(27, 22, 20)
+        val grey = Color.rgb(142, 140, 136)
+        val white = Color.rgb(221, 217, 207)
+        val blonde = Color.rgb(194, 155, 91)
+        assertEquals(black, PortraitAppearance.hairShade(List(62) { black } + List(38) { white }, null))
+        assertEquals(grey, PortraitAppearance.hairShade(List(88) { grey } + List(12) { white }, null))
+        assertEquals(white, PortraitAppearance.hairShade(List(70) { white } + List(30) { Color.rgb(254, 254, 254) }, null))
+        assertEquals(blonde, PortraitAppearance.hairShade(List(90) { blonde } + List(10) { white }, null))
     }
 
     @Test

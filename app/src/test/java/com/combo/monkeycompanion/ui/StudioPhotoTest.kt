@@ -31,6 +31,16 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class)
 class StudioPhotoTest {
     @Test
+    fun scorecardCapsThePickerResultAtNineInSelectionOrder() {
+        val photos = (0..10).map { android.net.Uri.parse("content://photos/$it") }
+        assertEquals(photos.take(9), scorecardSelection(listOf(photos.first()) + photos))
+        assertTrue(scorecardSelection(emptyList()).isEmpty())
+        val preview = scorecardCharacter(CustomCompanionSpec(), 160)
+        assertEquals(160, preview.width)
+        assertEquals(160, preview.height)
+    }
+
+    @Test
     fun cropStaysInsideThePhotoWhenPannedOrZoomedOut() {
         assertEquals(Rect(80, 240, 240, 400), studioCropRect(240, 400, Offset(235f, 370f), 160f))
         assertEquals(Rect(0, 0, 240, 240), studioCropRect(240, 400, Offset(20f, 30f), 360f))

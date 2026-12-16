@@ -38,24 +38,46 @@ internal object PortraitAppearance {
             bright.map(Color::green).average().roundToInt(), bright.map(Color::blue).average().roundToInt())
     }
 
-    fun naturalHair(pixel: Int, highlight: Int? = null): Int {
+    fun hairShade(pixels: List<Int>, highlight: Int?): Int? {
+        if (pixels.size < 40) return null
+        val corrected = pixels.map { whiteBalance(it, highlight) }.sortedBy(::light)
+        val dark = corrected.take((corrected.size * 0.40f).roundToInt())
+        val representative = Color.rgb(dark.map(Color::red).average().roundToInt(),
+            dark.map(Color::green).average().roundToInt(), dark.map(Color::blue).average().roundToInt())
+        val lightNeutral = corrected.count { pixel ->
+            val r = Color.red(pixel)
+            val g = Color.green(pixel)
+            val b = Color.blue(pixel)
+            light(pixel) >= 118 && maxOf(r, g, b) - minOf(r, g, b) <= 24
+        } > corrected.size / 2
+        return closestHair(representative, lightNeutral)
+    }
+
+    fun naturalHair(pixel: Int, highlight: Int? = null): Int = closestHair(whiteBalance(pixel, highlight), false)
+
+    private fun whiteBalance(pixel: Int, highlight: Int?): Int {
         val level = highlight?.let(::light) ?: 1
         fun correct(channel: Int, neutral: Int?) =
             if (neutral == null) channel else (channel * (level.toFloat() / neutral.coerceAtLeast(1)).coerceIn(0.72f, 1.38f))
                 .roundToInt().coerceIn(0, 255)
-        val r = correct(Color.red(pixel), highlight?.let(Color::red))
-        val g = correct(Color.green(pixel), highlight?.let(Color::green))
-        val b = correct(Color.blue(pixel), highlight?.let(Color::blue))
-        val brightness = light(Color.rgb(r, g, b))
+        return Color.rgb(correct(Color.red(pixel), highlight?.let(Color::red)),
+            correct(Color.green(pixel), highlight?.let(Color::green)), correct(Color.blue(pixel), highlight?.let(Color::blue)))
+    }
+
+    private fun closestHair(pixel: Int, lightNeutral: Boolean): Int {
+        val r = Color.red(pixel)
+        val g = Color.green(pixel)
+        val b = Color.blue(pixel)
+        val brightness = light(pixel)
         // Cool or green casts are not pigments in the automatic hair palette.
-        val corrected = if (g > r + 5 || b > r + 5) Color.rgb(brightness, brightness, brightness)
-            else Color.rgb(r, g, b)
-        return palette.minBy { shade ->
+        val corrected = if (g > r + 5 || b > r + 5) Color.rgb(brightness, brightness, brightness) else pixel
+        return palette.indices.filter { lightNeutral || it !in 3..4 }.minBy { index ->
+            val shade = palette[index]
             val dr = Color.red(shade) - Color.red(corrected)
             val dg = Color.green(shade) - Color.green(corrected)
             val db = Color.blue(shade) - Color.blue(corrected)
             3 * dr * dr + 4 * dg * dg + db * db
-        }
+        }.let(palette::get)
     }
 
     fun eyewear(bitmap: Bitmap, units: FaceUnits, features: LookShapes? = null): PhotoEyewear {
@@ -82,13 +104,33 @@ internal object PortraitAppearance {
             val coversOutside = listOf(-0.11f, -0.03f, 0.05f).all { brightness(pastCorner, it) < cheek * 0.72f }
             val coversBrow = darkFraction(browLine) >= 0.67f && darkFraction(browLine + 0.055f) >= 0.67f
 
-            val visibleEye = listOf(-0.055f, 0f, 0.055f).any { row ->
-                val aperture = (-4..4).map { i -> brightness(x + i * halfWidth * 0.24f, row) }
-                val whiteStrip = aperture.zipWithNext().any { (a, b) -> minOf(a, b) >= cheek * 0.80f }
-                val irisEdge = aperture[4] < cheek * 0.59f &&
-                    maxOf(aperture[1], aperture[2]) >= cheek * 0.75f &&
-                    maxOf(aperture[6], aperture[7]) >= cheek * 0.75f
+            val visibleEye = (-2..2).any { y ->
+                val aperture = (-6..6).map { i -> brightness(x + i * halfWidth / 6f, y * 0.032f) }
+                val whiteStrip = aperture.any { it >= cheek * 0.91f } ||
+                    aperture.zipWithNext().any { (a, b) -> minOf(a, b) >= cheek * 0.78f }
+                val iris = aperture.subList(4, 9).min()
+                val bothSides = minOf(aperture.take(4).max(), aperture.takeLast(4).max())
+                val irisEdge = bothSides - iris >= maxOf(15f, cheek * 0.15f)
                 whiteStrip || irisEdge
+            }
+
+            // Lens boundaries form a continuous, sharp light step beneath the eye.
+            // A broad shadow can pass the coverage checks but has no such rim.
+            val rimRows = (-4..4).map { column ->
+                val u = x + column * halfWidth * 0.20f
+                (5..15).filter { row ->
+                    val v = row * 0.025f
+                    val inner = brightness(u, v - 0.025f)
+                    val outer = brightness(u, v + 0.025f)
+                    inner < cheek * 0.69f && outer >= cheek * 0.74f &&
+                        outer - inner >= maxOf(18f, cheek * 0.18f)
+                }
+            }
+            var runs = emptyMap<Int, Int>()
+            var longestRim = 0
+            for (rows in rimRows) {
+                runs = rows.associateWith { row -> 1 + (row - 3..row + 3).maxOf { runs[it] ?: 0 } }
+                longestRim = maxOf(longestRim, runs.values.maxOrNull() ?: 0)
             }
 
             val lowerRim = (4..10).any { row ->
@@ -111,7 +153,7 @@ internal object PortraitAppearance {
                     } >= 4
                 }
             }
-            return EyeEvidence(core && coversOutside && coversBrow && !visibleEye, core, lowerRim && sideRim)
+            return EyeEvidence(core && coversOutside && coversBrow && !visibleEye && longestRim >= 5, core, lowerRim && sideRim)
         }
         val left = sideEvidence(-1, features?.eyeL, features?.browL)
         val right = sideEvidence(1, features?.eyeR, features?.browR)

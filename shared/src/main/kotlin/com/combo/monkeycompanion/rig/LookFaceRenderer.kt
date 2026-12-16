@@ -6,13 +6,19 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import com.combo.monkeycompanion.character.CustomCompanionSpec
+import com.combo.monkeycompanion.character.LookShapes
 import com.combo.monkeycompanion.character.PhotoFaceShape
 import com.combo.monkeycompanion.character.ShapePath
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.hypot
 
 private object LookStyle {
     const val EYE_SCALE = 1.30f
+    const val EYE_ASPECT = 0.65f
+    const val MAX_LID_SLOPE = 0.08749f
     const val BROW_THICKNESS = 1.15f
     const val LIP_FULLNESS = 1.15f
     const val CHIN_OPEN = 3.5f
@@ -25,9 +31,16 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
     private val gap get() = 2f * mesh.eyeHalfSpacing()
     private val eyeLine get() = PhotoFaceShape.EYE_Y + mesh.eyeYOffset * 42f
     private val path = Path()
+    private val moustacheCutout = Path()
     private val bounds = RectF()
     private val eyeVertices = FloatArray(96)
     private val roundedVertices = FloatArray(96)
+    private var lastBeardRecipe: LookShapes? = null
+    private var tracedMoustache: MoustacheFit? = null
+
+    private data class MoustacheFit(
+        val centre: Float, val top: Float, val bottom: Float, val left: Float, val right: Float,
+    )
     private val fallbackLeft = roundEye(-0.5f)
     private val fallbackRight = roundEye(0.5f)
 
@@ -148,17 +161,111 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
         val baseline = eyeLine
         val colour = spec.hairColor
         val chinDrop = p.mouthOpen.coerceIn(0f, 1f) * LookStyle.CHIN_OPEN / scale
+        if (lastBeardRecipe !== look) {
+            lastBeardRecipe = look
+            tracedMoustache = fitMoustache(look)
+        }
+        val fit = tracedMoustache
         c.save()
         c.clipPath(head)
+        c.save()
+        if (fit != null) {
+            moustacheCutout.reset()
+            moustacheCutout.fillType = Path.FillType.EVEN_ODD
+            moustacheCutout.addRect(-256f, -256f, 256f, 256f, Path.Direction.CW)
+            val left = (fit.centre - fit.left) * scale - 0.45f
+            val right = (fit.centre + fit.right) * scale + 0.45f
+            val top = baseline + fit.top * scale - 0.55f
+            val bottom = baseline + fit.bottom * scale + 0.45f
+            val r = (bottom - top) * 0.5f
+            moustacheCutout.addRoundRect(RectF(left, top, right, bottom), r, r, Path.Direction.CW)
+            c.clipPath(moustacheCutout)
+        }
         for ((paths, alpha) in listOf(look.stubble to LookStyle.STUBBLE_ALPHA, look.beard to 255)) {
             path.reset()
             for (shape in paths) append(path, shape.points, scale, baseline, rounded = true) { x, y ->
                 x to (y + chinDrop * ((y - 0.95f) / 0.5f).coerceIn(0f, 1f))
             }
-            stroke(c, colour, 1.25f, if (alpha == 255) 42 else 18)
+            if (alpha == 255) stroke(c, colour, 1.25f, 42)
             fill(c, colour, alpha)
         }
         c.restore()
+        if (fit != null) {
+            val centre = fit.centre * scale + p.lookX * 0.5f
+            val middle = baseline + (fit.top + fit.bottom) * 0.5f * scale
+            moustache(c, centre, middle, fit.left * scale, fit.right * scale,
+                ((fit.bottom - fit.top) * scale * 0.72f).coerceIn(2.0f, 4.5f), colour)
+        }
+        c.restore()
+    }
+
+    /** Fit the two lobes to the dense band above the upper lip. Leave the jaw outline intact. */
+    private fun fitMoustache(look: LookShapes): MoustacheFit? {
+        val lips = look.upperLip?.points ?: return null
+        val nose = look.nose?.points ?: return null
+        if (look.beard.isEmpty()) return null
+        val lipX = (lips.indices step 2).map { lips[it] }
+        val centre = (lipX.min() + lipX.max()) * 0.5f
+        val lipTop = (1 until lips.size step 2).minOf { lips[it] }
+        val noseBase = (1 until nose.size step 2).maxOf { nose[it] }
+        val top = maxOf(noseBase - 0.045f, lipTop - 0.31f)
+        val bottom = lipTop + 0.03f
+        if (bottom - top < 0.065f) return null
+        val width = ((lipX.max() - lipX.min()) * 0.62f).coerceIn(0.24f, 0.68f)
+        fun lobe(side: Int): Float {
+            var extent = 0f
+            var hits = 0
+            for (column in 1..12) {
+                val dx = width * column / 12f
+                for (row in 0..5) {
+                    val y = top + (bottom - top) * (row + 0.5f) / 6f
+                    if (containsDenseBeard(look.beard, centre + side * dx, y)) {
+                        hits++
+                        extent = dx
+                    }
+                }
+            }
+            return if (hits >= 10) extent else 0f
+        }
+        val left = lobe(-1)
+        val right = lobe(1)
+        return if (minOf(left, right) >= 0.13f) MoustacheFit(centre, top, bottom, left, right) else null
+    }
+
+    private fun containsDenseBeard(paths: List<ShapePath>, x: Float, y: Float): Boolean {
+        var covered = false
+        for (shape in paths) {
+            val points = shape.points
+            var last = points.size - 2
+            for (i in points.indices step 2) {
+                val a = points[last + 1]
+                val b = points[i + 1]
+                if ((a > y) != (b > y) && x < points[last] + (points[i] - points[last]) * (y - a) / (b - a)) {
+                    covered = !covered
+                }
+                last = i
+            }
+        }
+        return covered
+    }
+
+    fun moustache(c: Canvas, x: Float, y: Float, left: Float, right: Float, thickness: Float, colour: Int, alpha: Int = 255) {
+        val gap = 0.60f
+        path.reset()
+        for (side in intArrayOf(-1, 1)) {
+            val width = if (side < 0) left else right
+            fun at(fraction: Float) = x + side * width * fraction
+            path.moveTo(x + side * gap, y)
+            path.cubicTo(x + side * gap, y - thickness * 0.85f, at(0.55f), y - thickness * 0.76f,
+                at(0.81f), y + thickness * 0.29f)
+            path.quadTo(at(0.94f), y + thickness * 0.76f, at(1f), y + thickness * 0.87f)
+            path.quadTo(at(0.92f), y + thickness * 1.22f, at(0.74f), y + thickness * 0.95f)
+            path.cubicTo(at(0.55f), y + thickness * 0.66f, x + side * gap, y + thickness * 0.82f,
+                x + side * gap, y)
+            path.close()
+        }
+        stroke(c, colour, 0.9f, 55 * alpha / 255)
+        fill(c, colour, alpha)
     }
 
     fun eye(c: Canvas, p: Pose, contour: ShapePath?, left: Boolean) {
@@ -175,10 +282,9 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
         val cy = bounds.centerY()
         val open = if (left && p.wink > 0.5f) 0.08f else p.eyeOpen.coerceIn(0.08f, 1.25f)
         val width = bounds.width() * scale * LookStyle.EYE_SCALE
-        val height = maxOf(bounds.height(), bounds.width() * 0.39f) * scale * LookStyle.EYE_SCALE
-        val verticalScale = height / (bounds.height() * scale).coerceAtLeast(0.01f)
-        val gazeX = p.lookX.coerceIn(-width * 0.14f, width * 0.14f)
-        val gazeY = p.lookY.coerceIn(-height * 0.12f, height * 0.12f)
+        val height = width * LookStyle.EYE_ASPECT
+        val gazeX = p.lookX.coerceIn(-width * 0.10f, width * 0.10f)
+        val gazeY = p.lookY.coerceIn(-height * 0.09f, height * 0.09f)
         val points = shape.points
         val count = points.size / 2
         var leftCorner = 0
@@ -188,14 +294,18 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
             if (points[i * 2] > points[rightCorner * 2]) rightCorner = i
         }
         if (leftCorner == rightCorner) return
-        val lidTilt = (points[rightCorner * 2 + 1] - points[leftCorner * 2 + 1]) /
-            bounds.width().coerceAtLeast(0.01f)
-        val softenTilt = lidTilt - lidTilt.coerceIn(-0.13f, 0.13f)
+        val lidTilt = (points[rightCorner * 2 + 1] - points[leftCorner * 2 + 1]) / bounds.width()
+        val tilt = lidTilt.coerceIn(-LookStyle.MAX_LID_SLOPE, LookStyle.MAX_LID_SLOPE)
         for (i in 0 until count) {
             val relativeX = points[i * 2] - cx
-            eyeVertices[i * 2] = (cx + relativeX * LookStyle.EYE_SCALE) * scale
-            eyeVertices[i * 2 + 1] = baseline +
-                (cy + (points[i * 2 + 1] - cy - relativeX * softenTilt) * verticalScale * open) * scale
+            val u = relativeX * 2f / bounds.width()
+            val v = ((points[i * 2 + 1] - cy - relativeX * lidTilt) * 2f / bounds.height()).coerceIn(-1f, 1f)
+            val angle = atan2(v, u)
+            // Blend the traced lid into a rounder aperture while retaining its asymmetry.
+            val x = (cos(angle) * 0.70f + u * 0.30f) * width * 0.5f
+            val y = (sin(angle) * 0.70f + v * 0.30f) * height * open * 0.5f
+            eyeVertices[i * 2] = cx * scale + x
+            eyeVertices[i * 2 + 1] = cy * scale + baseline + y + x * tilt
         }
 
         path.reset()
@@ -214,7 +324,7 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
             c.clipPath(path)
             val x = cx * scale + gazeX
             val y = cy * scale + baseline + gazeY
-            val iris = height * 0.375f
+            val iris = height * 0.40f
             paint.style = Paint.Style.FILL
             paint.color = Color.rgb(68, 39, 26)
             c.drawCircle(x, y, iris, paint)
@@ -240,17 +350,18 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
         }
         val direction = if (lidY(1) <= lidY(-1)) 1 else -1
         path.reset()
-        path.moveTo(eyeVertices[leftCorner * 2], eyeVertices[leftCorner * 2 + 1])
+        val lidEndY = baseline + cy * scale + height * 0.055f
+        fun upperY(index: Int) = minOf(eyeVertices[index * 2 + 1], lidEndY)
+        path.moveTo(eyeVertices[leftCorner * 2], upperY(leftCorner))
         var i = (leftCorner + direction + count) % count
         while (i != rightCorner) {
             val next = (i + direction + count) % count
-            path.quadTo(eyeVertices[i * 2], eyeVertices[i * 2 + 1],
-                (eyeVertices[i * 2] + eyeVertices[next * 2]) * 0.5f,
-                (eyeVertices[i * 2 + 1] + eyeVertices[next * 2 + 1]) * 0.5f)
+            path.quadTo(eyeVertices[i * 2], upperY(i),
+                (eyeVertices[i * 2] + eyeVertices[next * 2]) * 0.5f, (upperY(i) + upperY(next)) * 0.5f)
             i = next
         }
-        path.lineTo(eyeVertices[rightCorner * 2], eyeVertices[rightCorner * 2 + 1])
-        stroke(c, ChibiHumanRenderer.darken(spec.skinColor, 0.40f), if (open > 0.22f) 1.15f else 1.35f)
+        path.lineTo(eyeVertices[rightCorner * 2], upperY(rightCorner))
+        stroke(c, ChibiHumanRenderer.darken(spec.skinColor, 0.40f), if (open > 0.22f) (height * 0.17f).coerceIn(1.50f, 2.15f) else 1.55f)
     }
 
     fun brow(c: Canvas, p: Pose, shape: ShapePath, side: Int) {

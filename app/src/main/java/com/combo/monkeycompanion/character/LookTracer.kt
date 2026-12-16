@@ -124,8 +124,25 @@ internal object LookTracer {
         val bilateral = minOf(leftHair, rightHair) >= maxOf(lowerArea * 0.012f, totalHair * 0.10f)
         val radius = (eyeGap * scale * 0.025f).roundToInt().coerceIn(1, 4)
         val smoothSkin = texture(cheekMask, colours, width, radius)
-        val enoughBeard = lowerArea > 0 && totalHair >= lowerArea * 0.08f && bilateral && aboveJaw &&
+        val fullBeard = lowerArea > 0 && totalHair >= lowerArea * 0.08f && bilateral && aboveJaw &&
             texture(stubble, colours, width, radius) >= maxOf(0.035f, smoothSkin * 1.13f + 0.002f)
+        // A small goatee can cover less than 8% of the face. Require stronger texture and keep
+        // the fallback confined to the centre below the lip, above the under-chin shadow.
+        val compact = BooleanArray(stubble.size) { i ->
+            stubble[i] && abs(faceU[i] - chinCentre) <= 0.43f && (i / width + 0.5f) / scale > mouth.bottom &&
+                faceV[i] < chinBottom - maxOf(0.05f, lowerHeight * 0.08f)
+        }
+        val compactLeft = compact.indices.count { compact[it] && faceU[it] < chinCentre }
+        val compactRight = compact.count { it } - compactLeft
+        val compactBeard = !fullBeard && compactLeft + compactRight >= maxOf(20f, lowerArea * 0.028f) &&
+            minOf(compactLeft, compactRight) >= maxOf(6f, lowerArea * 0.006f) &&
+            texture(compact, colours, width, radius) >= maxOf(0.046f, smoothSkin * 1.40f + 0.006f)
+        if (compactBeard) for (i in lower.indices) {
+            lower[i] = compact[i]
+            stubble[i] = compact[i]
+            beard[i] = beard[i] && compact[i]
+        }
+        val enoughBeard = fullBeard || compactBeard
 
         if (enoughBeard) for (mask in listOf(beard, stubble)) {
             val smoothed = majority(close(mask, width, height), width, height)
@@ -189,9 +206,26 @@ internal object LookTracer {
                 if (deviation in maxOf(1.5f, eyeGap * 0.027f)..(eyeGap * 0.24f)) bumps++
             }
         }
-        val detail = texture(hair, luminance, width, (eyeGap * 0.035f).roundToInt().coerceIn(1, 4))
-        return valid >= 12 && ((bumps >= 5 && bumps >= valid * 0.24f && detail >= 0.030f) ||
-            (bumps >= 3 && detail >= 0.085f))
+        val radius = (eyeGap * 0.035f).roundToInt().coerceIn(1, 4)
+        val detail = texture(hair, luminance, width, radius)
+        if (valid >= 12 && bumps >= 5 && bumps >= valid * 0.24f && detail >= 0.030f) return true
+        // Tight curls can have a smooth outer silhouette but many small highlights and shadows inside.
+        var bright = 0
+        var dark = 0
+        var samples = 0
+        val dy = radius * width
+        for (i in dy until hair.size - dy) {
+            if (!hair[i] || i % width !in radius until width - radius ||
+                !hair[i - radius] || !hair[i + radius] || !hair[i - dy] || !hair[i + dy]) continue
+            val centre = luminance[i]
+            val threshold = maxOf(5f, centre * 0.075f)
+            val horizontal = centre - (luminance[i - radius] + luminance[i + radius]) * 0.5f
+            val vertical = centre - (luminance[i - dy] + luminance[i + dy]) * 0.5f
+            if (minOf(horizontal, vertical) >= threshold) bright++
+            if (maxOf(horizontal, vertical) <= -threshold) dark++
+            samples++
+        }
+        return samples >= 60 && detail >= 0.049f && minOf(bright, dark) >= samples * 0.070f
     }
 
     /** Extend skin under the measured bangs when the landmark forehead starts too low. */

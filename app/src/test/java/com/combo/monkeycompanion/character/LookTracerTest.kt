@@ -120,6 +120,13 @@ class LookTracerTest {
     }
 
     @Test
+    fun keepsSparseCentredStubbleWithoutInventingADenseBeard() {
+        val look = checkNotNull(tracePortrait(105, beardX = 59..69, beardY = 89..104, textured = true))
+        assertTrue(look.stubble.isNotEmpty())
+        assertTrue(look.beard.isEmpty())
+    }
+
+    @Test
     fun baldAndCleanShavenPortraitsStayClean() {
         val bald = checkNotNull(tracePortrait(140, hasHair = false))
         val teen = checkNotNull(tracePortrait(150, hasHair = true))
@@ -131,7 +138,9 @@ class LookTracerTest {
     fun tracedHairRetainsABumpyForeheadWhenItHasCurlTexture() {
         val curls = checkNotNull(tracePortrait(150, curly = true))
         val straight = checkNotNull(tracePortrait(150))
+        val textureOnly = checkNotNull(tracePortrait(150, hairSpots = true))
         assertTrue(curls.curlyHair && curls.hair.isNotEmpty())
+        assertTrue(textureOnly.curlyHair && textureOnly.hair.isNotEmpty())
         assertTrue(!straight.curlyHair && straight.hair.isNotEmpty())
     }
 
@@ -157,6 +166,27 @@ class LookTracerTest {
         assertNotEquals(rest.getPixel(63, 80), blink.getPixel(63, 80))
         assertTrue((94..107).any { y -> rest.getPixel(80, y) != talking.getPixel(80, y) })
         assertTrue((92..106).any { y -> rest.getPixel(86, y) != smile.getPixel(86, y) })
+    }
+
+    @Test
+    fun clearFramesLeaveTheEyesVisibleAndDarkLensesCoverThem() {
+        val spec = CustomCompanionSpec(analysisSummary = "Face fitted from your photo")
+        val bare = render(spec)
+        val clear = render(spec.copy(glasses = true))
+        val dark = render(spec.copy(glasses = true, darkLenses = true))
+        assertEquals(bare.getPixel(69, 79), clear.getPixel(69, 79))
+        assertNotEquals(clear.getPixel(69, 79), dark.getPixel(69, 79))
+    }
+
+    @Test
+    fun thePresetMoustacheHasTwoLobesWithASkinGap() {
+        val pigment = Color.rgb(31, 21, 41)
+        val spec = CustomCompanionSpec(facialHair = FacialHairStyle.MOUSTACHE_CLASSIC, hairColor = pigment)
+        val moustache = render(spec)
+        assertTrue((92..96).any { y ->
+            moustache.getPixel(76, y) == pigment && moustache.getPixel(84, y) == pigment &&
+                moustache.getPixel(80, y) != pigment
+        })
     }
 
     @Test
@@ -214,6 +244,7 @@ class LookTracerTest {
         textured: Boolean = false,
         hasHair: Boolean = true,
         curly: Boolean = false,
+        hairSpots: Boolean = curly,
     ): LookShapes? {
         val size = 128
         val labels = ByteArray(size * size)
@@ -228,7 +259,7 @@ class LookTracerTest {
                 else if (modelFoundFace && y >= if (hasHair) 38 else 20) labels[i] = PersonParts.FACE_SKIN.toByte()
                 val grain = (x * 7 + y * 13) % 21 - 10
                 val value = when {
-                    hair -> 35 + if (curly) grain * 3 else 0
+                    hair -> 35 + if (hairSpots) (if ((x + y) % 2 == 0) 21 else -16) else 0
                     x in 31..44 && y in 57..65 -> 35
                     beard -> beardBrightness + if (textured) grain else 0
                     else -> 150

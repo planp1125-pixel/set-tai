@@ -112,8 +112,8 @@ internal object StudioFaceDetector {
             photoShape = faceShape?.let { if (editableTrace != null) it.copy(outline = editableTrace) else it },
             lookShapes = lookShapes,
             hair = runCatching { traceHair(bitmap, face, outline, centerX, eyeLine, eyeDistance, parts) }.getOrNull(),
-            skin = parts?.let { runCatching { regionColour(bitmap, it, PersonParts.FACE_SKIN, face.boundingBox, keepDark = false) }.getOrNull() },
-            hairColour = parts?.let { runCatching { regionColour(bitmap, it, PersonParts.HAIR, face.boundingBox, keepDark = true) }.getOrNull() },
+            skin = parts?.let { runCatching { regionSamples(bitmap, it, PersonParts.FACE_SKIN, face.boundingBox)?.let(::skinColour) }.getOrNull() },
+            hairColour = parts?.let { runCatching { regionSamples(bitmap, it, PersonParts.HAIR, face.boundingBox)?.let { pixels -> PortraitAppearance.hairShade(pixels, whiteReference) } }.getOrNull() },
             beard = parts?.takeIf { lookShapes.beard.isNotEmpty() }?.let {
                 runCatching { beardZones(bitmap, face, it, centerX, eyeLine, eyeDistance) }.getOrNull()
             },
@@ -127,7 +127,7 @@ internal object StudioFaceDetector {
      * counts as hair when its colour is nearer the sampled hair colour than the skin or the background.
      */
     /** v10.61: true colour of a region (skin or hair) near the face; shine and deep shadow are left out. */
-    private fun regionColour(bmp: Bitmap, parts: PersonParts, label: Int, box: Rect, keepDark: Boolean): Int? {
+    private fun regionSamples(bmp: Bitmap, parts: PersonParts, label: Int, box: Rect): List<Int>? {
         val pad = box.width() / 2
         val pixels = ArrayList<Int>()
         var y = (box.top - pad).coerceAtLeast(0)
@@ -139,11 +139,13 @@ internal object StudioFaceDetector {
             }
             y += 2
         }
-        if (pixels.size < 40) return null
+        return pixels.takeIf { it.size >= 40 }
+    }
+
+    private fun skinColour(pixels: List<Int>): Int {
         fun lum(c: Int) = (android.graphics.Color.red(c) * 3 + android.graphics.Color.green(c) * 4 + android.graphics.Color.blue(c)) / 8
-        pixels.sortBy { lum(it) }
         val n = pixels.size
-        val pick = if (keepDark) pixels.subList(n / 10, n / 2) else pixels.subList(n / 4, n * 85 / 100)
+        val pick = pixels.sortedBy(::lum).subList(n / 4, n * 85 / 100)
         return android.graphics.Color.rgb(pick.sumOf { android.graphics.Color.red(it) } / pick.size,
             pick.sumOf { android.graphics.Color.green(it) } / pick.size, pick.sumOf { android.graphics.Color.blue(it) } / pick.size)
     }

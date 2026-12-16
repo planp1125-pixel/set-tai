@@ -105,7 +105,6 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
     private val headShapePath = Path()
     private val torsoPath = Path()
     private val beardPath = Path()
-    private val stachePath = Path()
     private val browPath = Path()
     private val eyePath = Path()
     private val hairPath = Path()
@@ -868,7 +867,7 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         when (spec.facialHair) {
             FacialHairStyle.STUBBLE_3DAY -> {
                 fill.shader = null
-                fill.color = Color.argb(65, Color.red(hCol), Color.green(hCol), Color.blue(hCol))
+                fill.color = Color.argb(77, Color.red(hCol), Color.green(hCol), Color.blue(hCol))
                 oval.set(-12.5f, -20.5f, 12.5f, botY + 0.5f + openDrop)
                 c.drawOval(oval, fill)
             }
@@ -1309,7 +1308,7 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         val isFem = spec.gender.isFemale
 
         if (!hasRealHeadPortrait()) {
-            // 1. Clean Sculpted Chevron Moustache (only for adult/senior males with facialHair != NONE)
+            // Draw the selected Studio preset when there is no photo-derived beard.
             if (spec.lookShapes?.beardTraced != true &&
                 !isFem && !isChild && !spec.hairStyle.isFemaleStyle && spec.facialHair != FacialHairStyle.NONE
             ) {
@@ -1317,23 +1316,13 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
                 val my = mouthCenterY(spec.faceMesh) - 4.7f - p.mouthSmile.coerceIn(-0.5f, 1f) * 0.8f
                 val w = if (spec.faceMesh.photoShape != null) (8.2f * spec.faceMesh.mouthWidthRatio).coerceIn(6f, 12f)
                     else if (spec.facialHair == FacialHairStyle.FULL_BEARD_MADRAS) 14.5f else 12.2f
-                stachePath.reset()
-                stachePath.moveTo(mx, my - 2.0f)
-                stachePath.cubicTo(mx - 4.5f, my - 4.2f, mx - w * 0.82f, my - 2.8f, mx - w, my + 2.5f)
-                if (spec.facialHair == FacialHairStyle.SHORT_BOXED_BEARD || spec.facialHair == FacialHairStyle.FULL_BEARD_MADRAS) {
-                    stachePath.lineTo(mx - w + 1.2f, my + 8.2f)
-                    stachePath.lineTo(mx - w + 3.4f, my + 7.5f)
+                val thickness = when (spec.facialHair) {
+                    FacialHairStyle.FULL_BEARD_MADRAS -> 3.6f
+                    FacialHairStyle.STUBBLE_3DAY -> 1.8f
+                    else -> 2.9f
                 }
-                stachePath.cubicTo(mx - w * 0.60f, my + 0.6f, mx - 4.0f, my + 1.5f, mx, my + 0.6f)
-                stachePath.cubicTo(mx + 4.0f, my + 1.5f, mx + w * 0.60f, my + 0.6f, mx + w - 3.4f, my + 7.5f)
-                if (spec.facialHair == FacialHairStyle.SHORT_BOXED_BEARD || spec.facialHair == FacialHairStyle.FULL_BEARD_MADRAS) {
-                    stachePath.lineTo(mx + w - 1.2f, my + 8.2f)
-                    stachePath.lineTo(mx + w, my + 2.5f)
-                }
-                stachePath.cubicTo(mx + w * 0.82f, my - 2.8f, mx + 4.5f, my - 4.2f, mx, my - 2.0f)
-                stachePath.close()
-                fill.shader = null; fill.color = hCol
-                c.drawPath(stachePath, fill)
+                val alpha = if (spec.facialHair == FacialHairStyle.STUBBLE_3DAY) 77 else 255
+                tracedFace.moustache(c, mx, my, w, w, thickness, hCol, alpha)
             }
 
             // 2. Full-Crown Haircut Silhouettes (Anchored above `topY` so NEVER a bald skin cap above the hair!)
@@ -1496,7 +1485,7 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
                 oval.set(-20.5f, -45.5f, -3.5f, -34.5f); c.drawRoundRect(oval, 3.5f, 3.5f, fill)
                 oval.set(3.5f, -45.5f, 20.5f, -34.5f); c.drawRoundRect(oval, 3.5f, 3.5f, fill)
             }
-            stroke.shader = null; stroke.color = Color.rgb(0x26, 0x32, 0x38); stroke.strokeWidth = 2.2f
+            stroke.shader = null; stroke.color = Color.rgb(0x26, 0x32, 0x38); stroke.strokeWidth = if (spec.darkLenses) 1.75f else 1.15f
             oval.set(-20.5f, -45.5f, -3.5f, -34.5f); c.drawRoundRect(oval, 3.5f, 3.5f, stroke)
             oval.set(3.5f, -45.5f, 20.5f, -34.5f); c.drawRoundRect(oval, 3.5f, 3.5f, stroke)
             c.drawLine(-3.5f, -40f, 3.5f, -40f, stroke)
@@ -1571,7 +1560,17 @@ class ChibiPeekFace(private val customChar: CustomCharacter) : PeekFace(customCh
         }
         dotEyes(c, s, tw * 0.28f, tw * 0.085f, Color.rgb(0x2B, 0x1A, 0x10))
         if (sp.glasses) {
-            shades(c, s, tw * 0.28f)
+            if (sp.darkLenses) shades(c, s, tw * 0.28f)
+            else {
+                stroke(Color.rgb(38, 50, 56), tw * 0.035f)
+                val eyeX = 0.28f * tw
+                for (i in 0..1) {
+                    val y = eyeY(s, i)
+                    c.drawRoundRect(RectF(eyeX - tw * 0.13f, y - tw * 0.13f, eyeX + tw * 0.13f, y + tw * 0.13f),
+                        tw * 0.05f, tw * 0.05f, paint)
+                }
+                c.drawLine(eyeX, eyeY(s, 0) + tw * 0.13f, eyeX, eyeY(s, 1) - tw * 0.13f, paint)
+            }
         }
     }
 }

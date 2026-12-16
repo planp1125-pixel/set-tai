@@ -220,7 +220,7 @@ object PhotoCompanionAnalyzer {
         // 4. Top Hair / Crown Colour (25th-percentile dark tone so ceiling glare never makes black hair grey!) & Curly Texture
         val rawHair = sampleDarkPercentileColor(workArgb, midX, (midY - 1.25f * D).coerceAtLeast(4f), 0.52f * D, 0.24f * D)
         val hairColor = if (measuredFace == null) refineHairTone(rawHair) else
-            PortraitAppearance.naturalHair(measuredFace.hairColour ?: rawHair, measuredFace.whiteReference)
+            (measuredFace.hairColour ?: PortraitAppearance.naturalHair(rawHair, measuredFace.whiteReference))
         val hairLum = luminance(rawHair)
         val hairStd = computePatchLumStd(workArgb, midX, (midY - 1.22f * D).coerceAtLeast(6f), 0.48f * D, 0.22f * D)
 
