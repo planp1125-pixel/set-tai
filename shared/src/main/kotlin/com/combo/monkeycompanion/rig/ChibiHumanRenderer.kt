@@ -20,6 +20,7 @@ import com.combo.monkeycompanion.character.FacialHairStyle
 import com.combo.monkeycompanion.character.HairStyle
 import com.combo.monkeycompanion.character.HairTrace
 import com.combo.monkeycompanion.character.OutfitStyle
+import com.combo.monkeycompanion.character.ShapePath
 import com.combo.monkeycompanion.character.Wear
 import com.combo.monkeycompanion.rig.MonkeyRig.Companion.HEAD_CY
 import com.combo.monkeycompanion.rig.MonkeyRig.Companion.HEAD_R
@@ -110,6 +111,40 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
     private val eyePath = Path()
     private val hairPath = Path()
     private val wingPath = Path()
+    private val lookPath = Path()
+    private val lookPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+
+    private fun tracePath(path: Path, points: List<Float>, editFace: Boolean = false) {
+        val mesh = spec.faceMesh
+        val gap = mesh.eyeHalfSpacing() * 2f
+        val eyeLine = PhotoFaceShape.EYE_Y + mesh.eyeYOffset * 42f
+        path.reset()
+        for (i in points.indices step 2) {
+            val u = points[i]
+            val v = points[i + 1]
+            val x = (u + if (editFace) mesh.templeShift(u, v) else 0f) * gap
+            val y = eyeLine + v * gap
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        path.close()
+    }
+
+    private fun drawLookShapes(c: Canvas, paths: List<ShapePath>, hairColour: Int, beard: Boolean = false) {
+        for (shape in paths) {
+            tracePath(lookPath, shape.points)
+            lookPaint.style = Paint.Style.FILL
+            lookPaint.color = hairColour
+            c.drawPath(lookPath, lookPaint)
+            lookPaint.style = Paint.Style.STROKE
+            lookPaint.strokeWidth = if (beard) 2f else 1.6f
+            lookPaint.color = if (beard) hairColour else darken(hairColour, 0.76f)
+            if (beard) lookPaint.alpha = 85
+            c.drawPath(lookPath, lookPaint)
+        }
+    }
 
     override val capeFill: Int
         get() = when (spec.outfitStyle) {
@@ -695,7 +730,12 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         }
         val mesh = spec.faceMesh
         val measured = mesh.photoShape
-        if (measured != null) {
+        val traced = spec.lookShapes?.faceOutline
+        if (traced != null) {
+            // The fitted mesh carries a copy of this outline for the existing jaw and chin controls.
+            val edited = measured?.outline?.takeIf { it.size * 2 == traced.points.size }
+            tracePath(headShapePath, edited?.flatMap { (x, y) -> listOf(x, y) } ?: traced.points, editFace = true)
+        } else if (measured != null) {
             val points = measured.outline.map { (x, y) ->
                 (x + mesh.templeShift(x, y)) * measured.scale to (PhotoFaceShape.EYE_Y + y * measured.scale)
             }
@@ -726,7 +766,7 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         outline.strokeWidth = OW
 
         // 5. Compact Sculpted Circle Beard & Subtle Jawline Shadow (keeping cheeks 100% clean warm skin!)
-        drawJawFacialHair(c, p, rx, botY)
+        if (spec.lookShapes?.beardTraced != true) drawJawFacialHair(c, p, rx, botY)
     }
 
     override fun drawCheeks(c: Canvas, p: Pose) {
@@ -985,6 +1025,11 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
 
     private fun drawBackHair(c: Canvas, p: Pose, t: Float) {
         val hCol = spec.hairColor
+        val look = spec.lookShapes
+        if (look != null && (look.hair.isNotEmpty() || look.hairBack.isNotEmpty())) {
+            drawLookShapes(c, look.hairBack, hCol)
+            return
+        }
         val accCol = spec.accentColor
         val sw = lastHairSwingAngle
         val by = lastHairBounceY * 0.45f
@@ -1259,6 +1304,7 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         tmp.moveTo(nx - nw, nyTip)
         tmp.quadTo(nx, nyTip + 2.6f, nx + nw, nyTip)
         c.drawPath(tmp, stroke)
+        spec.lookShapes?.takeIf { it.beardTraced }?.let { drawLookShapes(c, it.beard, spec.hairColor, beard = true) }
     }
 
     override fun drawHeadExtras(c: Canvas, p: Pose, t: Float) {
@@ -1272,7 +1318,9 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
 
         if (!hasRealHeadPortrait()) {
             // 1. Clean Sculpted Chevron Moustache (only for adult/senior males with facialHair != NONE)
-            if (!isFem && !isChild && !spec.hairStyle.isFemaleStyle && spec.facialHair != FacialHairStyle.NONE) {
+            if (spec.lookShapes?.beardTraced != true &&
+                !isFem && !isChild && !spec.hairStyle.isFemaleStyle && spec.facialHair != FacialHairStyle.NONE
+            ) {
                 val mx = p.lookX * 0.5f + spec.faceMesh.mouthXOffset * 28f
                 val my = mouthCenterY(spec.faceMesh) - 4.7f - p.mouthSmile.coerceIn(-0.5f, 1f) * 0.8f
                 val w = if (spec.faceMesh.photoShape != null) (8.2f * spec.faceMesh.mouthWidthRatio).coerceIn(6f, 12f)
@@ -1300,7 +1348,10 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
             val lift = if (p.anger > 0.2f || p.size > 1.02f) 6f else 0f
             val crownControlY = topY - 17f - lift
             hairPath.reset()
-            when (spec.hairStyle) {
+            val tracedHair = spec.lookShapes?.hair
+            if (!tracedHair.isNullOrEmpty()) {
+                drawLookShapes(c, tracedHair, hCol)
+            } else when (spec.hairStyle) {
                 HairStyle.TRACED -> drawTracedHair(c, rx, topY, lift, hCol, hLight)
                 HairStyle.BALD_OR_BUZZ -> {
                     fill.shader = null; fill.color = Color.argb(65, Color.red(hCol), Color.green(hCol), Color.blue(hCol))
@@ -1476,7 +1527,9 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         c.save(); c.concat(rig.head)
         drawBackHair(c, p, t)
         fill.shader = null
-        fill.color = if (spec.hairStyle == HairStyle.BALD_OR_BUZZ) spec.skinColor else spec.hairColor
+        fill.color = if (spec.hairStyle == HairStyle.BALD_OR_BUZZ && spec.lookShapes?.hair.isNullOrEmpty()) {
+            spec.skinColor
+        } else spec.hairColor
         c.drawCircle(0f, HEAD_CY, HEAD_R, fill)
         c.drawCircle(0f, HEAD_CY, HEAD_R, outline)
         c.restore()

@@ -470,9 +470,9 @@ object PhotoCompanionAnalyzer {
             outSize = 320,
             preserveColours = measuredFace != null
         )
-        val grid16 = extractFaceGrid(portrait, 16, skinColor)
-        val torsoGrid8 = extractTorsoGrid(workArgb, midX, shirtSampleY, D * 1.1f, 8, outfitColor)
-        val b64 = encodePngBase64(portrait)
+        val grid16 = if (measuredFace == null) extractFaceGrid(portrait, 16, skinColor) else emptyList()
+        val torsoGrid8 = if (measuredFace == null) extractTorsoGrid(workArgb, midX, shirtSampleY, D * 1.1f, 8, outfitColor) else emptyList()
+        val b64 = if (measuredFace == null) encodePngBase64(portrait) else ""
 
         val summary = if (measuredFace != null) "Face fitted from your photo" else buildString {
             append("Photo character · ")
@@ -521,6 +521,7 @@ object PhotoCompanionAnalyzer {
             faceMode = FaceMode.CHIBI_TWIN,
             hairStyle = finalHairStyle,
             hairTrace = hairTraceText,
+            lookShapes = null,
             outfitStyle = outfitStyle,
             skinColor = skinColor,
             hairColor = hairColor,
@@ -549,10 +550,12 @@ object PhotoCompanionAnalyzer {
             faceMode = FaceMode.CHIBI_TWIN,
             hairStyle = finalHairStyle,
             hairTrace = hairTraceText,
+            lookShapes = measuredFace.lookShapes,
             skinColor = skinColor,
             hairColor = hairColor,
             facePortraitBase64 = b64,
-            faceGridColors = grid16,
+            faceGridColors = emptyList(),
+            torsoGridColors = emptyList(),
             analysisSummary = summary,
             bodyConfidence = 0f,
             bodyDetectedClearly = false,

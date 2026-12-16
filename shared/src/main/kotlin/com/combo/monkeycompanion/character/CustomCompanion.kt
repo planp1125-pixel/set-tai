@@ -869,6 +869,7 @@ data class CustomCompanionSpec(
     val hairStyle: HairStyle = HairStyle.CURLY_WAVY_CROP,
     /** v10.59: [HairTrace.encode] of the photo's hair; used when [hairStyle] is TRACED. */
     val hairTrace: String = "",
+    val lookShapes: LookShapes? = null,
     val outfitStyle: OutfitStyle = OutfitStyle.TSHIRT_CARGO,
     val flightStyle: FlightStyle = FlightStyle.ALL_HERO_MOVES,
     val skinColor: Int = Color.rgb(0xC6, 0x8E, 0x68),
@@ -1132,6 +1133,7 @@ data class CustomCompanionSpec(
             append("\"faceMode\":\"${faceMode.id}\",")
             append("\"hairStyle\":\"${hairStyle.id}\",")
             append("\"hairTrace\":\"$hairTrace\",")
+            lookShapes?.let { append("\"lookShapes\":\"${it.encode()}\",") }
             append("\"outfitStyle\":\"${outfitStyle.id}\",")
             append("\"flightStyle\":\"${flightStyle.id}\",")
             append("\"skinColor\":$skinColor,")
@@ -1225,6 +1227,7 @@ data class CustomCompanionSpec(
                 faceMode = FaceMode.of(str("faceMode", "chibi")),
                 hairStyle = HairStyle.of(str("hairStyle", "wavy_crop")),
                 hairTrace = str("hairTrace", "").takeIf { HairTrace.decode(it) != null }.orEmpty(),
+                lookShapes = LookShapes.decode(str("lookShapes", "")),
                 outfitStyle = OutfitStyle.of(str("outfitStyle", "tshirt_cargo")),
                 flightStyle = FlightStyle.of(str("flightStyle", "all_hero")),
                 skinColor = int("skinColor", Color.rgb(0xC6, 0x8E, 0x68)),

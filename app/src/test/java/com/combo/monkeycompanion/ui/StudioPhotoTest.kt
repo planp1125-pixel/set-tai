@@ -10,6 +10,8 @@ import com.combo.monkeycompanion.character.BodyBuild
 import com.combo.monkeycompanion.character.CustomCharacter
 import com.combo.monkeycompanion.character.FaceLandmarkMesh
 import com.combo.monkeycompanion.character.MeshFeatureTarget
+import com.combo.monkeycompanion.character.LookShapes
+import com.combo.monkeycompanion.character.ShapePath
 import com.combo.monkeycompanion.character.PhotoFaceShape
 import com.combo.monkeycompanion.rig.ChibiHumanRenderer
 import com.combo.monkeycompanion.character.CustomCompanionSpec
@@ -39,11 +41,13 @@ class StudioPhotoTest {
             eraseColor(Color.rgb(173, 112, 78))
         }
         val chosen = CustomCompanionSpec(name = "Asha", bodyBuild = BodyBuild.ATHLETIC_BROAD,
-            outfitStyle = OutfitStyle.NINJA_SHINOBI_SUIT, glasses = true)
+            outfitStyle = OutfitStyle.NINJA_SHINOBI_SUIT, glasses = true,
+            facePortraitBase64 = "previous-photo", faceGridColors = listOf(Color.BLUE), torsoGridColors = listOf(Color.RED))
         val face = StudioFaceGeometry(
             PointF(156f, 118f), eyeDistance = 80f, faceWidth = 180f, faceHeight = 234f, eyeAspect = 0.44f,
             noseWidth = 38f, noseLength = 64f, noseOffset = 0.03f, mouthWidth = 76f, mouthOffset = -0.02f,
-            jawWidth = 126f, chinLength = 36f, lipHeight = 20f
+            jawWidth = 126f, chinLength = 36f, lipHeight = 20f,
+            lookShapes = LookShapes(faceOutline = ShapePath(listOf(-1f, -1f, 1f, -1f, 0f, 1f)))
         )
         val fit = PhotoCompanionAnalyzer.analyze(bitmap, chosen, face).spec
 
@@ -51,6 +55,10 @@ class StudioPhotoTest {
         assertEquals(chosen.bodyBuild, fit.bodyBuild)
         assertEquals(chosen.outfitStyle, fit.outfitStyle)
         assertTrue(fit.glasses)
+        assertTrue(fit.facePortraitBase64.isEmpty())
+        assertTrue(fit.faceGridColors.isEmpty())
+        assertTrue(fit.torsoGridColors.isEmpty())
+        assertEquals(face.lookShapes, CustomCompanionSpec.fromJson(fit.toJson())?.lookShapes)
         // v10.59: differences from the average face are drawn 1.6x stronger (cartoon likeness)
         val k = StudioFaceGeometry.EXAGGERATE
         assertEquals(0.36f + (0.44f - 0.36f) * k, fit.faceMesh.eyeAspectRatio, 0.001f)

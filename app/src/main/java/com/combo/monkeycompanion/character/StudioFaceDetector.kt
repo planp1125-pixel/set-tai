@@ -3,6 +3,7 @@ package com.combo.monkeycompanion.character
 import android.graphics.Bitmap
 import android.graphics.PointF
 import android.graphics.Rect
+import android.graphics.RectF
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.Face
@@ -68,6 +69,19 @@ internal object StudioFaceDetector {
                 shape.mouthY > shape.noseY
         }
 
+        val lookShapes = parts?.let {
+            runCatching {
+                LookTracer.trace(
+                    bitmap, it, outline.map { point -> point.x to point.y },
+                    FaceUnits(left.x to left.y, right.x to right.y), noseBase.bottom,
+                    RectF(minOf(upperLip.left, lowerLip.left), minOf(upperLip.top, lowerLip.top),
+                        maxOf(upperLip.right, lowerLip.right), maxOf(upperLip.bottom, lowerLip.bottom)),
+                )
+            }.getOrNull()
+        }
+        val editableTrace = lookShapes?.faceOutline?.points?.chunked(2)?.map { (x, y) -> x to y }
+            ?.takeIf { it.size in 12..48 && it.all { (x, y) -> abs(x) <= 2.5f && abs(y) <= 2.5f } }
+
         return StudioFaceGeometry(
             eyeCenter = PointF(centerX, eyeLine),
             eyeDistance = eyeDistance,
@@ -82,7 +96,8 @@ internal object StudioFaceDetector {
             jawWidth = jawEdges.max() - jawEdges.min(),
             chinLength = (chinY - lowerLip.bottom).coerceAtLeast(1f),
             lipHeight = (lowerLip.bottom - upperLip.top).coerceAtLeast(1f),
-            photoShape = faceShape,
+            photoShape = faceShape?.let { if (editableTrace != null) it.copy(outline = editableTrace) else it },
+            lookShapes = lookShapes,
             hair = runCatching { traceHair(bitmap, face, outline, centerX, eyeLine, eyeDistance, parts) }.getOrNull(),
             skin = parts?.let { runCatching { regionColour(bitmap, it, PersonParts.FACE_SKIN, face.boundingBox, keepDark = false) }.getOrNull() },
             hairColour = parts?.let { runCatching { regionColour(bitmap, it, PersonParts.HAIR, face.boundingBox, keepDark = true) }.getOrNull() },
@@ -299,6 +314,7 @@ internal data class StudioFaceGeometry(
     val hairColour: Int? = null,
     val beard: BeardZones? = null,
     val photoShape: PhotoFaceShape? = null,
+    val lookShapes: LookShapes? = null,
 ) {
     /** v10.59 cartoon rule: what makes you different from the average face is drawn a bit stronger, not averaged away. */
     private fun boost(ratio: Float, average: Float = 1f) = average + (ratio - average) * EXAGGERATE

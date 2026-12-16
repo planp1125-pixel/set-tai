@@ -634,7 +634,9 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
     }
 
     private fun applySpec(spec: CustomCompanionSpec) {
-        if (draft.facePortraitBase64 != spec.facePortraitBase64) stageView?.uploadedPhotoThumb = null
+        if (draft.facePortraitBase64 != spec.facePortraitBase64 ||
+            draft.lookShapes?.faceOutline != spec.lookShapes?.faceOutline
+        ) stageView?.uploadedPhotoThumb = null
         draft = spec
         draftRevision++
         previewChar.updateSpec(spec)
@@ -930,7 +932,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
     private var studioTab by androidx.compose.runtime.mutableIntStateOf(0)
     /** v10.38.21: face tools (68-point mesh) open by themselves once there is a photo. */
     private var faceToolsOpen by androidx.compose.runtime.mutableStateOf(false)
-    private fun hasPhoto() = draft.facePortraitBase64.isNotBlank()
+    private fun hasPhoto() = stageView?.uploadedPhotoThumb != null || draft.facePortraitBase64.isNotBlank()
 
     private fun showPhotoMatch() {
         studioTab = 1
@@ -1125,8 +1127,14 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                             StudioAppearanceControls(
                                 draft.facialHair, draft.hairStyle, draft.outfitStyle,
                                 draft.glasses, draft.cape, draft.hasBindi, draft.hairBow, draft.jasmine, draft.wings,
-                                onFacialHair = { updateDraft(draft.copy(facialHair = it)) },
-                                onHairStyle = { updateDraft(draft.copy(hairStyle = it)) },
+                                onFacialHair = {
+                                    updateDraft(draft.copy(facialHair = it,
+                                        lookShapes = draft.lookShapes?.copy(beard = emptyList(), beardTraced = false)))
+                                },
+                                onHairStyle = {
+                                    updateDraft(draft.copy(hairStyle = it,
+                                        lookShapes = draft.lookShapes?.copy(hair = emptyList(), hairBack = emptyList())))
+                                },
                                 onOutfit = { updateDraft(draft.copy(outfitStyle = it)) },
                                 onGlasses = { updateDraft(draft.copy(glasses = it)) },
                                 onCape = { updateDraft(draft.copy(cape = it)) },
