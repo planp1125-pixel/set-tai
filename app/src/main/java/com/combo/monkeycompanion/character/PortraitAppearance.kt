@@ -58,64 +58,67 @@ internal object PortraitAppearance {
         }
     }
 
-    fun eyewear(bitmap: Bitmap, units: FaceUnits): PhotoEyewear {
+    fun eyewear(bitmap: Bitmap, units: FaceUnits, features: LookShapes? = null): PhotoEyewear {
         fun brightness(u: Float, v: Float): Int {
             val (x, y) = units.pixel(u, v)
             return light(bitmap.getPixel(x.roundToInt().coerceIn(0, bitmap.width - 1),
                 y.roundToInt().coerceIn(0, bitmap.height - 1)))
         }
-        data class EyeEvidence(val darkLens: Boolean = false, val frame: Boolean = false, val thinRim: Int = 0)
+        data class EyeEvidence(val covered: Boolean = false, val darkCore: Boolean = false, val frame: Boolean = false)
 
-        fun sideEvidence(side: Int): EyeEvidence {
+        fun sideEvidence(side: Int, eye: ShapePath?, brow: ShapePath?): EyeEvidence {
             val cheek = (-2..2).flatMap { x -> (0..3).map { y -> brightness(side * (0.57f + x * 0.035f), 0.34f + 0.03f * y) } }
                 .sorted()[12]
             if (cheek < 36) return EyeEvidence()
+            val eyeX = eye?.points?.filterIndexed { i, _ -> i % 2 == 0 }
+            val x = eyeX?.let { (it.min() + it.max()) * 0.5f } ?: (side * 0.50f)
+            val halfWidth = eyeX?.let { ((it.max() - it.min()) / 2f).coerceIn(0.15f, 0.32f) } ?: 0.21f
+            val browLine = brow?.points?.filterIndexed { i, _ -> i % 2 == 1 }?.max()?.coerceIn(-0.43f, -0.23f) ?: -0.29f
             fun darkFraction(v: Float): Float = (-4..4).count { i ->
-                brightness(side * 0.50f + i * 0.048f, v) < cheek * 0.63f
+                brightness(x + i * halfWidth * 0.26f, v) < cheek * 0.69f
             } / 9f
-            val lens = listOf(-0.15f, -0.10f, 0.09f, 0.15f).all { darkFraction(it) >= 0.65f }
+            val core = listOf(-0.14f, -0.08f, 0.07f, 0.14f).all { darkFraction(it) >= 0.67f }
+            val pastCorner = x + side * (halfWidth + 0.075f)
+            val coversOutside = listOf(-0.11f, -0.03f, 0.05f).all { brightness(pastCorner, it) < cheek * 0.72f }
+            val coversBrow = darkFraction(browLine) >= 0.67f && darkFraction(browLine + 0.055f) >= 0.67f
+
+            val visibleEye = listOf(-0.055f, 0f, 0.055f).any { row ->
+                val aperture = (-4..4).map { i -> brightness(x + i * halfWidth * 0.24f, row) }
+                val whiteStrip = aperture.zipWithNext().any { (a, b) -> minOf(a, b) >= cheek * 0.80f }
+                val irisEdge = aperture[4] < cheek * 0.59f &&
+                    maxOf(aperture[1], aperture[2]) >= cheek * 0.75f &&
+                    maxOf(aperture[6], aperture[7]) >= cheek * 0.75f
+                whiteStrip || irisEdge
+            }
 
             val lowerRim = (4..10).any { row ->
                 val v = row * 0.032f
                 (-5..5).count { i ->
-                    val u = side * 0.50f + i * 0.042f
+                    val u = x + i * 0.042f
                     val here = brightness(u, v)
-                    val above = brightness(u, v - 0.075f)
-                    val below = brightness(u, v + 0.075f)
-                    here < cheek * 0.69f && minOf(above, below) - here >= maxOf(14f, cheek * 0.13f)
+                    val adjacent = minOf(brightness(u, v - 0.075f), brightness(u, v + 0.075f))
+                    here < cheek * 0.69f && adjacent - here >= maxOf(14f, cheek * 0.13f)
                 } >= 6
             }
             val sideRim = listOf(-1, 1).any { edge ->
                 (6..10).any { column ->
-                    val u = side * 0.50f + edge * column * 0.032f
+                    val u = x + edge * column * 0.032f
                     (0..6).count { row ->
                         val v = (row - 3) * 0.045f
                         val here = brightness(u, v)
-                        val inset = brightness(u - edge * 0.068f, v)
-                        val outside = brightness(u + edge * 0.068f, v)
-                        here < cheek * 0.72f && minOf(inset, outside) - here >= maxOf(14f, cheek * 0.13f)
+                        val adjacent = minOf(brightness(u - edge * 0.068f, v), brightness(u + edge * 0.068f, v))
+                        here < cheek * 0.72f && adjacent - here >= maxOf(14f, cheek * 0.13f)
                     } >= 4
                 }
             }
-            // Thin metal frames can be bright. Look for a longer dark valley below the eyelid
-            // with bright pixels on both sides of it, independently from the side rims.
-            val thinRim = (8..12).maxOf { row ->
-                val v = row * 0.025f
-                (-8..8).count { i ->
-                    val u = side * 0.50f + i * 0.035f
-                    val here = brightness(u, v)
-                    val adjacent = minOf(brightness(u, v - 0.075f), brightness(u, v + 0.075f))
-                    here < cheek && adjacent - here >= maxOf(9f, cheek * 0.055f)
-                }
-            }
-            return EyeEvidence(lens, lowerRim && sideRim, thinRim)
+            return EyeEvidence(core && coversOutside && coversBrow && !visibleEye, core, lowerRim && sideRim)
         }
-        val left = sideEvidence(-1)
-        val right = sideEvidence(1)
-        val thinPair = maxOf(left.thinRim, right.thinRim) >= 8 && minOf(left.thinRim, right.thinRim) >= 2
+        val left = sideEvidence(-1, features?.eyeL, features?.browL)
+        val right = sideEvidence(1, features?.eyeR, features?.browR)
         return when {
-            left.darkLens && right.darkLens -> PhotoEyewear.SUNGLASSES
-            (left.frame && right.frame) || thinPair -> PhotoEyewear.GLASSES
+            left.covered && right.covered -> PhotoEyewear.SUNGLASSES
+            left.darkCore || right.darkCore -> PhotoEyewear.NONE
+            left.frame && right.frame -> PhotoEyewear.GLASSES
             else -> PhotoEyewear.NONE
         }
     }

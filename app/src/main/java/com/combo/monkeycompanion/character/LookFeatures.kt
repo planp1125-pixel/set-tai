@@ -12,15 +12,14 @@ internal fun traceFaceFeatures(face: Face, units: FaceUnits, base: LookShapes?):
         val b = points(bottom).sortedByDescending { it.first }
         return if (a.size >= 3 && b.size >= 3) smoothFeature(a + b) else null
     }
-    val eyes = listOf(points(FaceContour.LEFT_EYE), points(FaceContour.RIGHT_EYE))
-        .sortedBy { points -> points.firstOrNull()?.first ?: 0f }
+    val eyes = listOf(points(FaceContour.LEFT_EYE), points(FaceContour.RIGHT_EYE)).filter { it.isNotEmpty() }
     val brows = listOfNotNull(
         strip(FaceContour.LEFT_EYEBROW_TOP, FaceContour.LEFT_EYEBROW_BOTTOM),
         strip(FaceContour.RIGHT_EYEBROW_TOP, FaceContour.RIGHT_EYEBROW_BOTTOM),
     )
     return (base ?: LookShapes(version = 2)).copy(
-        eyeL = smoothFeature(eyes[0]),
-        eyeR = smoothFeature(eyes[1]),
+        eyeL = eyes.firstOrNull { eye -> eye.sumOf { it.first.toDouble() } < 0 }?.let { smoothFeature(it) },
+        eyeR = eyes.firstOrNull { eye -> eye.sumOf { it.first.toDouble() } >= 0 }?.let { smoothFeature(it) },
         browL = brows.firstOrNull { it.points[0] < 0f },
         browR = brows.firstOrNull { it.points[0] >= 0f },
         nose = smoothFeature(points(FaceContour.NOSE_BOTTOM).sortedBy { it.first }, closed = false),

@@ -1161,8 +1161,18 @@ data class CustomCompanionSpec(
         fun fromJson(json: String?): CustomCompanionSpec? {
             if (json.isNullOrBlank() || !json.contains("\"name\"")) return null
             fun str(key: String, def: String): String {
-                val m = Regex("\"$key\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"").find(json) ?: return def
-                return m.groupValues[1].replace("\\\"", "\"").replace("\\n", "\n").replace("\\\\", "\\")
+                val prefix = Regex("\"$key\"\\s*:\\s*\"").find(json) ?: return def
+                val start = prefix.range.last + 1
+                var cursor = start
+                // Dense contour recipes and legacy portraits can be thousands of characters.
+                while (cursor < json.length) {
+                    when (json[cursor]) {
+                        '"' -> return json.substring(start, cursor).replace("\\\"", "\"").replace("\\n", "\n").replace("\\\\", "\\")
+                        '\\' -> cursor += 2
+                        else -> cursor++
+                    }
+                }
+                return def
             }
             fun int(key: String, def: Int): Int =
                 Regex("\"$key\"\\s*:\\s*(-?\\d+)").find(json)?.groupValues?.get(1)?.toIntOrNull() ?: def

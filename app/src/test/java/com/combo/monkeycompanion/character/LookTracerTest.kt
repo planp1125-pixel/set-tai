@@ -43,11 +43,15 @@ class LookTracerTest {
             hair = paths, hairBack = paths, beard = paths, faceOutline = path,
             browL = path, browR = path, eyeL = path, eyeR = path, upperLip = path, lowerLip = path,
             nose = path, shade = List(3) { ShadeShape(path, 1) }, beardTraced = true,
-            version = 2, stubble = List(2) { ShapePath(path.points.take(48)) },
+            version = 3, stubble = List(2) { ShapePath(path.points.take(48)) }, curlyHair = true,
         )
         val encoded = shapes.encode()
         assertTrue(encoded.length < 4096)
         assertEquals(shapes, LookShapes.decode(encoded))
+        val spec = CustomCompanionSpec(lookShapes = shapes, facePortraitBase64 = "A".repeat(16_384))
+        val restored = checkNotNull(CustomCompanionSpec.fromJson(spec.toJson()))
+        assertEquals(shapes, restored.lookShapes)
+        assertEquals(spec.facePortraitBase64, restored.facePortraitBase64)
         assertNull(LookShapes.decode(encoded.dropLast(2)))
         assertNull(CustomCompanionSpec.fromJson(CustomCompanionSpec().toJson())?.lookShapes)
         val old = LookShapes(beard = paths, beardTraced = true)
@@ -74,9 +78,9 @@ class LookTracerTest {
 
     @Test
     fun separatesDenseBeardFromStubbleAndKeepsTheCheeksClear() {
-        val dense = checkNotNull(tracePortrait(beardBrightness = 89))
-        val stubble = checkNotNull(tracePortrait(beardBrightness = 90))
-        val clean = checkNotNull(tracePortrait(beardBrightness = 120))
+        val dense = checkNotNull(tracePortrait(beardBrightness = 80, textured = true))
+        val stubble = checkNotNull(tracePortrait(beardBrightness = 105, textured = true))
+        val clean = checkNotNull(tracePortrait(beardBrightness = 150))
         assertTrue(dense.beardTraced && dense.beard.isNotEmpty())
         assertTrue(stubble.beardTraced && stubble.beard.isEmpty() && stubble.stubble.isNotEmpty())
         assertTrue(clean.beardTraced && clean.beard.isEmpty() && clean.stubble.isEmpty())
@@ -88,7 +92,7 @@ class LookTracerTest {
         val forehead = face.points.filterIndexed { i, _ -> i % 2 == 1 }.min()
         val frontHair = dense.hair.first().points.filterIndexed { i, _ -> i % 2 == 1 }.max()
         assertTrue(frontHair > forehead)
-        assertNull(tracePortrait(beardBrightness = 89, modelFoundFace = false))
+        assertNull(tracePortrait(beardBrightness = 80, modelFoundFace = false))
     }
 
     @Test
@@ -101,6 +105,34 @@ class LookTracerTest {
             val result = checkNotNull(trace)
             assertTrue(result.beardTraced && result.beard.isEmpty() && result.stubble.isEmpty())
         }
+    }
+
+    @Test
+    fun fullBeardKeepsTheJawAndACompactGoateeKeepsBothSidesOfTheChin() {
+        val full = checkNotNull(tracePortrait(72, beardX = 33..94, beardY = 68..106, textured = true))
+        val goatee = checkNotNull(tracePortrait(78, beardX = 55..73, beardY = 88..106, textured = true))
+        val fullX = full.beard.flatMap { it.points.filterIndexed { i, _ -> i % 2 == 0 } }
+        val fullY = full.beard.flatMap { it.points.filterIndexed { i, _ -> i % 2 == 1 } }
+        val goateeX = goatee.beard.flatMap { it.points.filterIndexed { i, _ -> i % 2 == 0 } }
+        assertTrue(fullX.min() < -0.8f && fullX.max() > 0.8f && fullY.max() > 1.55f)
+        assertTrue(goateeX.min() < -0.12f && goateeX.max() > 0.12f)
+        assertTrue(goateeX.max() - goateeX.min() < 0.65f)
+    }
+
+    @Test
+    fun baldAndCleanShavenPortraitsStayClean() {
+        val bald = checkNotNull(tracePortrait(140, hasHair = false))
+        val teen = checkNotNull(tracePortrait(150, hasHair = true))
+        assertTrue(bald.hair.isEmpty() && bald.beard.isEmpty() && bald.stubble.isEmpty())
+        assertTrue(teen.hair.isNotEmpty() && teen.beard.isEmpty() && teen.stubble.isEmpty())
+    }
+
+    @Test
+    fun tracedHairRetainsABumpyForeheadWhenItHasCurlTexture() {
+        val curls = checkNotNull(tracePortrait(150, curly = true))
+        val straight = checkNotNull(tracePortrait(150))
+        assertTrue(curls.curlyHair && curls.hair.isNotEmpty())
+        assertTrue(!straight.curlyHair && straight.hair.isNotEmpty())
     }
 
     @Test
@@ -125,6 +157,19 @@ class LookTracerTest {
         assertNotEquals(rest.getPixel(63, 80), blink.getPixel(63, 80))
         assertTrue((94..107).any { y -> rest.getPixel(80, y) != talking.getPixel(80, y) })
         assertTrue((92..106).any { y -> rest.getPixel(86, y) != smile.getPixel(86, y) })
+    }
+
+    @Test
+    fun olderPhotoWithNoSavedEyeContoursStillUsesTheFriendlyEyes() {
+        val recipe = CustomCompanionSpec(analysisSummary = "Face fitted from your photo")
+        val normal = render(recipe)
+        val blink = render(recipe, Pose().apply { eyeOpen = 0f })
+        val sclera = Color.rgb(235, 217, 201)
+        fun countSclera(bitmap: Bitmap) = (71..86).sumOf { y ->
+            (60..100).count { x -> bitmap.getPixel(x, y) == sclera }
+        }
+        assertTrue(countSclera(normal) > 6)
+        assertEquals(0, countSclera(blink))
     }
 
     @Test
@@ -166,6 +211,9 @@ class LookTracerTest {
         modelFoundFace: Boolean = true,
         beardX: IntRange = 42..85,
         beardY: IntRange = 85..106,
+        textured: Boolean = false,
+        hasHair: Boolean = true,
+        curly: Boolean = false,
     ): LookShapes? {
         val size = 128
         val labels = ByteArray(size * size)
@@ -173,11 +221,18 @@ class LookTracerTest {
         for (y in 12..109) {
             for (x in 30..97) {
                 val i = y * size + x
-                val hair = x in 31..96 && y <= 34
+                val curl = if (curly) intArrayOf(0, 2, 4, 5, 4, 2)[x % 6] else 0
+                val hair = hasHair && x in 31..96 && y in (12 - curl)..(34 + curl)
                 val beard = x in beardX && y in beardY
                 if (hair) labels[i] = PersonParts.HAIR.toByte()
-                else if (modelFoundFace && y >= 38) labels[i] = PersonParts.FACE_SKIN.toByte()
-                val value = if (hair || (x in 31..44 && y in 57..65)) 35 else if (beard) beardBrightness else 150
+                else if (modelFoundFace && y >= if (hasHair) 38 else 20) labels[i] = PersonParts.FACE_SKIN.toByte()
+                val grain = (x * 7 + y * 13) % 21 - 10
+                val value = when {
+                    hair -> 35 + if (curly) grain * 3 else 0
+                    x in 31..44 && y in 57..65 -> 35
+                    beard -> beardBrightness + if (textured) grain else 0
+                    else -> 150
+                }
                 pixels[i] = Color.rgb(value, value, value)
             }
         }

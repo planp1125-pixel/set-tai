@@ -51,7 +51,7 @@ data class PhotoFaceShape(
             val (height, width, spacing, nose, mouth) = n
             if (height !in 1.8f..4.3f || width !in 0.24f..0.72f || spacing !in 0.30f..0.50f ||
                 nose !in 0.20f..1.15f || mouth !in 0.45f..1.65f || mouth <= nose ||
-                n[5] !in -0.35f..0.85f || n.drop(6).any { abs(it) > 2.5f }
+                n[5] !in -0.35f..0.88f || n.drop(6).any { abs(it) > 2.5f }
             ) return null
             return PhotoFaceShape(n.drop(6).chunked(2).map { it[0] to it[1] },
                 height, width, spacing, nose, mouth, n[5])

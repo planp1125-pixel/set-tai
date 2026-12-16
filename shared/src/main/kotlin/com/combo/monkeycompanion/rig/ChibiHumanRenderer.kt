@@ -1144,6 +1144,17 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
             return
         }
 
+        val look = spec.lookShapes
+        val photo = spec.faceMesh.photoShape
+        if (look != null || photo != null || spec.facePortraitBase64.isNotEmpty() || spec.faceGridColors.isNotEmpty() ||
+            spec.analysisSummary == "Face fitted from your photo"
+        ) {
+            lastRenderedEyeY = PhotoFaceShape.EYE_Y + spec.faceMesh.eyeYOffset * 42f
+            tracedFace.eye(c, p, look?.eyeL, left = true)
+            tracedFace.eye(c, p, look?.eyeR, left = false)
+            return
+        }
+
         val isChild = spec.ageGroup == AgeGroup.CHILD_KUTTY || spec.gender.isChildDefault
         val isFem = spec.gender.isFemale
         val mesh = spec.faceMesh
@@ -1155,11 +1166,6 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         lastRenderedEyeY = -39.5f + eyeYShift
 
         for (s in intArrayOf(-1, 1)) {
-            val traced = spec.lookShapes?.let { if (s < 0) it.eyeL else it.eyeR }
-            if (traced != null) {
-                tracedFace.eye(c, p, traced, left = s < 0)
-                continue
-            }
             val ex = s * exBase + p.lookX
             val ey = -39.5f + eyeYShift + p.lookY
             if (s < 0 && p.wink > 0.5f) {

@@ -6,6 +6,7 @@ import android.graphics.RectF
 import com.combo.monkeycompanion.character.PersonParts.Companion.FACE_SKIN
 import com.combo.monkeycompanion.character.PersonParts.Companion.HAIR
 import com.combo.monkeycompanion.character.PersonParts.Companion.OTHERS
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal object LookTracer {
@@ -24,6 +25,10 @@ internal object LookTracer {
         val work = Bitmap.createScaledBitmap(bitmap, width, height, true)
         val colours = IntArray(width * height)
         work.getPixels(colours, 0, width, 0, 0, width, height)
+        for (i in colours.indices) {
+            val c = colours[i]
+            colours[i] = (3 * Color.red(c) + 4 * Color.green(c) + Color.blue(c)) / 8
+        }
         if (work !== bitmap) work.recycle()
 
         val left = outline.minOf { it.first }
@@ -46,11 +51,6 @@ internal object LookTracer {
         val mouth = RectF(lips.left - 0.14f * eyeGap, lips.top - 0.035f * eyeGap,
             lips.right + 0.14f * eyeGap, lips.bottom + 0.10f * eyeGap)
 
-        fun brightness(index: Int): Int {
-            val c = colours[index]
-            return (3 * Color.red(c) + 4 * Color.green(c) + Color.blue(c)) / 8
-        }
-
         for (y in 0 until height) {
             val py = (y + 0.5f) / scale
             for (x in 0 until width) {
@@ -70,9 +70,6 @@ internal object LookTracer {
 
         if (face.count { it } < inside.count { it } * 0.70f) return null
         val faceMask = majority(face, width, height)
-        val faceOutline = paths(faceMask, width, height, minArea, tolerance, scale, units, 1)
-            .firstOrNull() ?: return null
-
         val hairOnHead = connectedHair(hair, width, height, left * scale, right * scale, faceTop * scale, eyeGap * scale)
         val hairFront = BooleanArray(colours.size)
         val hairBack = BooleanArray(colours.size)
@@ -83,102 +80,134 @@ internal object LookTracer {
         }
 
         val frontMask = majority(hairFront, width, height)
-        joinHairline(frontMask, faceMask, width, height, (units.centerY * scale).toInt(), (eyeGap * scale * 0.26f).roundToInt())
-        val chin = outline.maxOf { (x, y) -> units.project(x, y).second }
-        val lowerHeight = (chin - noseWingLine).coerceAtLeast(0f)
+        extendForeheadToHair(frontMask, faceMask, width, height, units.centerX * scale,
+            (units.centerY * scale).toInt(), (eyeGap * scale).roundToInt())
+        val faceOutline = paths(faceMask, width, height, minArea, tolerance, scale, units, 1)
+            .firstOrNull() ?: return null
+        val curly = hasCurls(hairFront, colours, width, eyeGap * scale)
+        val leveledOutline = outline.map { (x, y) -> units.project(x, y) }
+        val chinBottom = leveledOutline.maxOf { it.second }
+        val chinCentre = leveledOutline.filter { it.second >= chinBottom - 0.12f }
+            .map { it.first }.average().toFloat()
+        val lowerHeight = chinBottom - noseWingLine
         val lowerArea = inside.indices.count { inside[it] && faceV[it] >= noseWingLine }
-        val rowsPerUnit = eyeGap * scale
-        val rowCount = (lowerHeight * rowsPerUnit).roundToInt() + 1
-        val rows = IntArray(colours.size) { i ->
-            ((faceV[i] - noseWingLine) * rowsPerUnit).roundToInt().coerceIn(0, rowCount - 1)
+        val cheeks = Array(2) { mutableListOf<Int>() }
+        val cheekMask = BooleanArray(colours.size)
+        for (i in face.indices) {
+            if (!face[i] || abs(faceU[i]) !in 0.28f..0.76f ||
+                faceV[i] !in 0.20f..minOf(noseWingLine - 0.045f, 0.55f)) continue
+            val side = if (faceU[i] < 0f) 0 else 1
+            cheeks[side] += colours[i]
+            cheekMask[i] = true
         }
-        val cheekLeft = FloatArray(rowCount)
-        val cheekRight = FloatArray(rowCount)
-        for (i in inside.indices) {
-            if (!inside[i] || faceV[i] < noseWingLine) continue
-            val row = rows[i]
-            cheekLeft[row] = minOf(cheekLeft[row], faceU[i])
-            cheekRight[row] = maxOf(cheekRight[row], faceU[i])
+        val reference = cheeks.map { samples ->
+            samples.sort()
+            if (samples.size >= 8) samples[samples.size * 2 / 3] else 0
         }
-        val samples = Array(rowCount * 2) { mutableListOf<Int>() }
-        fun sideIndex(i: Int) = rows[i] * 2 + if (faceU[i] < 0f) 0 else 1
-        for (i in lower.indices) {
-            if (!lower[i]) continue
-            val row = rows[i]
-            val edge = if (faceU[i] < 0f) cheekLeft[row] else cheekRight[row]
-            if (edge == 0f || faceU[i] / edge !in 0.58f..0.87f) continue
-            val x = (i % width + 0.5f) / scale
-            val y = (i / width + 0.5f) / scale
-            if (parts.isFaceSkin(x, y)) samples[sideIndex(i)] += brightness(i)
-        }
-        val cheek = IntArray(samples.size) { i ->
-            // Narrow, leveled rows keep the reference under the same lighting as the candidate.
-            val local = mutableListOf<Int>()
-            for (j in i - 4..i + 4 step 2) if (j in samples.indices) local.addAll(samples[j])
-            local.sort()
-            if (local.size >= 5) local[local.size * 3 / 4] else 0
-        }
-        val chinGuard = chin - maxOf(0.045f, lowerHeight * 0.055f)
+        val chinGuard = chinBottom - maxOf(0.025f, lowerHeight * 0.025f)
         for (i in beard.indices) {
             lower[i] = lower[i] && faceV[i] < chinGuard
-            val reference = cheek[sideIndex(i)]
-            if (!lower[i] || reference <= 0) continue
-            val value = brightness(i)
-            beard[i] = value < reference * 0.60f
-            stubble[i] = value < reference * 0.80f
+            val side = if (faceU[i] < 0f) 0 else 1
+            if (!lower[i] || reference[side] <= 0) continue
+            beard[i] = colours[i] < reference[side] * 0.60f
+            stubble[i] = colours[i] < reference[side] * 0.80f
         }
-        for (mask in listOf(beard, stubble)) {
+        var leftHair = 0
+        var rightHair = 0
+        var aboveJaw = false
+        for (i in stubble.indices) {
+            if (!stubble[i]) continue
+            if (faceU[i] < chinCentre) leftHair++ else rightHair++
+            if (faceV[i] <= chinBottom - lowerHeight * 0.24f) aboveJaw = true
+        }
+        val totalHair = leftHair + rightHair
+        val bilateral = minOf(leftHair, rightHair) >= maxOf(lowerArea * 0.012f, totalHair * 0.10f)
+        val radius = (eyeGap * scale * 0.025f).roundToInt().coerceIn(1, 4)
+        val smoothSkin = texture(cheekMask, colours, width, radius)
+        val enoughBeard = lowerArea > 0 && totalHair >= lowerArea * 0.08f && bilateral && aboveJaw &&
+            texture(stubble, colours, width, radius) >= maxOf(0.035f, smoothSkin * 1.13f + 0.002f)
+
+        if (enoughBeard) for (mask in listOf(beard, stubble)) {
             val smoothed = majority(close(mask, width, height), width, height)
-            for (i in mask.indices) mask[i] = smoothed[i] && mask[i]
+            for (i in mask.indices) mask[i] = smoothed[i] && lower[i]
         }
-        val enoughBeard = lowerArea > 0 && stubble.count { it } >= lowerArea * 0.08f &&
-            stubble.indices.any { stubble[it] && faceV[it] <= chin - lowerHeight * 0.23f }
-        // A lone blob at the edge of the face is likely a cast shadow, even if it covers 8%.
-        // Use the retained outer paths so small flecks on the other cheek cannot validate it.
-        val lightPaths = if (enoughBeard) paths(stubble, width, height, minArea * 0.5f, tolerance, scale, units, 2,
-            passes = 3, maxPoints = 24, keepHoles = true) else emptyList()
-        val spans = lightPaths.filter { path ->
-            val y = (1 until path.points.size step 2).map { path.points[it] }
-            signedArea(path) > 0f && y.max() - y.min() >= 0.15f
-        }.map { path ->
-            val x = (path.points.indices step 2).map { path.points[it] }
-            x.min() to x.max()
-        }
-        val supported = spans.any { (l, r) -> minOf(r, 0.34f) - maxOf(l, -0.34f) >= 0.22f } ||
-            (spans.any { it.first < -0.50f } && spans.any { it.second > 0.50f })
-        val beardPaths = if (supported) paths(beard, width, height, minArea * 0.5f, tolerance, scale, units, 3,
+        val beardPaths = if (enoughBeard) paths(beard, width, height, minArea * 0.5f, tolerance * 0.70f, scale, units, 3,
             passes = 3, keepHoles = true) else emptyList()
+        val stubblePaths = if (enoughBeard) paths(stubble, width, height, minArea * 0.5f, tolerance, scale, units, 2,
+            passes = 3, maxPoints = 24, keepHoles = true) else emptyList()
+        val hairTolerance = if (curly) tolerance * 0.55f else tolerance
         return LookShapes(
-            version = 2,
-            hair = paths(frontMask, width, height, minArea, tolerance, scale, units, 3, passes = 3),
+            version = 3,
+            hair = paths(frontMask, width, height, minArea, hairTolerance, scale, units, 3, passes = if (curly) 2 else 3),
             hairBack = paths(majority(hairBack, width, height), width, height, minArea, tolerance, scale, units, 3, passes = 3),
             beard = beardPaths,
-            stubble = if (supported) lightPaths else emptyList(),
+            stubble = stubblePaths,
             faceOutline = faceOutline,
             beardTraced = true,
+            curlyHair = curly,
         )
     }
 
-    private fun signedArea(path: ShapePath): Float {
-        val p = path.points
-        var area = 0f
-        for (i in p.indices step 2) {
-            val next = (i + 2) % p.size
-            area += p[i] * p[next + 1] - p[next] * p[i + 1]
+    /** Local second differences remove gradual lighting changes. Sample only inside each region. */
+    private fun texture(mask: BooleanArray, luminance: IntArray, width: Int, radius: Int): Float {
+        val dy = radius * width
+        var sum = 0f
+        var count = 0
+        for (i in dy until mask.size - dy) {
+            if (!mask[i] || i % width !in radius until width - radius ||
+                !mask[i - radius] || !mask[i + radius] || !mask[i - dy] || !mask[i + dy]) continue
+            val centre = luminance[i]
+            val detail = abs(luminance[i - radius] + luminance[i + radius] - 2 * centre) +
+                abs(luminance[i - dy] + luminance[i + dy] - 2 * centre)
+            sum += (detail / (4f * (centre + 35f))).coerceAtMost(0.4f)
+            count++
         }
-        return area * 0.5f
+        return if (count >= 12) sum / count else 0f
     }
 
-    /** Bridge a narrow gap between independently traced mask edges and overlap the forehead slightly. */
-    private fun joinHairline(hair: BooleanArray, face: BooleanArray, width: Int, height: Int, eyeY: Int, maxGap: Int) {
-        for (x in 0 until width) {
+    private fun hasCurls(hair: BooleanArray, luminance: IntArray, width: Int, eyeGap: Float): Boolean {
+        val top = IntArray(width) { Int.MAX_VALUE }
+        val bottom = IntArray(width) { Int.MIN_VALUE }
+        for (i in hair.indices) {
+            if (!hair[i]) continue
+            val x = i % width
+            val y = i / width
+            top[x] = minOf(top[x], y)
+            bottom[x] = maxOf(bottom[x], y)
+        }
+        val step = (eyeGap * 0.065f).roundToInt().coerceAtLeast(2)
+        var bumps = 0
+        var valid = 0
+        for ((edge, empty) in listOf(top to Int.MAX_VALUE, bottom to Int.MIN_VALUE)) {
+            for (x in step until width - step step step) {
+                val l = edge[x - step]
+                val m = edge[x]
+                val r = edge[x + step]
+                if (l == empty || m == empty || r == empty) continue
+                valid++
+                val deviation = abs(m - (l + r) / 2f)
+                if (deviation in maxOf(1.5f, eyeGap * 0.027f)..(eyeGap * 0.24f)) bumps++
+            }
+        }
+        val detail = texture(hair, luminance, width, (eyeGap * 0.035f).roundToInt().coerceIn(1, 4))
+        return valid >= 12 && ((bumps >= 5 && bumps >= valid * 0.24f && detail >= 0.030f) ||
+            (bumps >= 3 && detail >= 0.085f))
+    }
+
+    /** Extend skin under the measured bangs when the landmark forehead starts too low. */
+    private fun extendForeheadToHair(
+        hair: BooleanArray, face: BooleanArray, width: Int, height: Int, centreX: Float, eyeY: Int, eyeGap: Int,
+    ) {
+        val first = (centreX - eyeGap).toInt().coerceIn(0, width - 1)
+        val last = (centreX + eyeGap).toInt().coerceIn(0, width - 1)
+        for (x in first..last) {
             var lastHair = -1
             for (y in 0..eyeY.coerceIn(0, height - 1)) {
                 val i = y * width + x
                 if (hair[i]) lastHair = y
-                if (!face[i] || lastHair < 0) continue
-                if (y - lastHair <= maxGap) {
-                    for (bridgeY in lastHair..minOf(y + 2, height - 1)) hair[bridgeY * width + x] = true
+                if (!face[i]) continue
+                if (lastHair >= 0 && y - lastHair <= eyeGap) {
+                    for (bridgeY in maxOf(0, lastHair - 3)..y) face[bridgeY * width + x] = true
                 }
                 break
             }

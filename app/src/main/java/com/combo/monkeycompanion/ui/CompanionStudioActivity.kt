@@ -1173,7 +1173,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                                 },
                                 onHairStyle = {
                                     updateDraft(draft.copy(hairStyle = it,
-                                        lookShapes = draft.lookShapes?.copy(hair = emptyList(), hairBack = emptyList())))
+                                        lookShapes = draft.lookShapes?.copy(hair = emptyList(), hairBack = emptyList(), curlyHair = false)))
                                 },
                                 onOutfit = { updateDraft(draft.copy(outfitStyle = it)) },
                                 onGlasses = { updateDraft(draft.copy(glasses = it)) },

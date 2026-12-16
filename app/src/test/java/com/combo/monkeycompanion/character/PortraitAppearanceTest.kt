@@ -26,8 +26,8 @@ class PortraitAppearanceTest {
                 val dx = minOf(abs(x - 44), abs(x - 84))
                 val dy = abs(y - 40)
                 val eye = dx <= 7 && dy <= 2
-                val lens = dx <= 11 && dy <= 10
-                val frame = lens && (dx >= 9 || dy >= 8)
+                val lens = dx <= 13 && y in 26..52
+                val frame = dx <= 11 && dy <= 10 && (dx >= 9 || dy >= 8)
                 val value = when {
                     eye || (lens && kind == PhotoEyewear.SUNGLASSES) -> 40
                     frame && kind == PhotoEyewear.GLASSES -> 45
@@ -38,6 +38,29 @@ class PortraitAppearanceTest {
             }
             val bitmap = Bitmap.createBitmap(colors, 128, 100, Bitmap.Config.ARGB_8888)
             assertEquals(kind, PortraitAppearance.eyewear(bitmap, units))
+        }
+    }
+
+    @Test
+    fun sunglassesRequireBothBrowsOuterCornersAndNoVisibleEye() {
+        val units = FaceUnits(44f to 40f, 84f to 40f)
+        for (missing in listOf("left lens", "brows", "corners", "visible eyes", "shadow")) {
+            val colors = IntArray(128 * 100) { i ->
+                val x = i % 128
+                val y = i / 128
+                val dx = minOf(abs(x - 44), abs(x - 84))
+                val lens = when (missing) {
+                    "left lens" -> x > 64 && dx <= 13 && y in 26..52
+                    "brows" -> dx <= 13 && y in 33..52
+                    "corners" -> dx <= 8 && y in 26..52
+                    "visible eyes" -> dx <= 13 && y in 26..52 && !(dx in 3..7 && y in 38..42)
+                    else -> dx <= 9 && y in 33..47
+                }
+                val value = if (lens) 45 else 179
+                Color.rgb(value, value, value)
+            }
+            val bitmap = Bitmap.createBitmap(colors, 128, 100, Bitmap.Config.ARGB_8888)
+            assertEquals(missing, PhotoEyewear.NONE, PortraitAppearance.eyewear(bitmap, units))
         }
     }
 

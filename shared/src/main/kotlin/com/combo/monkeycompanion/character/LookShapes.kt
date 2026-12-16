@@ -60,9 +60,11 @@ data class LookShapes(
     /** True for a reliable beard trace, including a confirmed clean-shaven result. */
     val beardTraced: Boolean = false,
     val stubble: List<ShapePath> = emptyList(),
+    val curlyHair: Boolean = false,
 ) {
     fun encode(): String {
-        require(version in 1..2)
+        require(version in 1..3)
+        require(version >= 3 || !curlyHair)
         require(stubble.size <= 2 && stubble.all { it.points.size <= 48 })
         require(version >= 2 || stubble.isEmpty())
         require(listOf(hair, hairBack, beard, shade).all { it.size <= 3 })
@@ -98,6 +100,7 @@ data class LookShapes(
                 out.writeByte(stubble.size)
                 stubble.forEach(::path)
             }
+            if (version >= 3) out.writeBoolean(curlyHair)
         }
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes.toByteArray()).also {
             require(it.length < 4096)
@@ -129,7 +132,7 @@ data class LookShapes(
                 }
                 fun optional(): ShapePath? = byte().let { if (it == 0) null else path(it) }
                 val version = byte()
-                if (version !in 1..2) return null
+                if (version !in 1..3) return null
                 val beardTraced = byte().let { require(it in 0..1); it == 1 }
                 val hair = paths()
                 val back = paths()
@@ -152,10 +155,11 @@ data class LookShapes(
                 val stubble = if (version >= 2) paths(2).also { paths ->
                     require(paths.all { it.points.size <= 48 })
                 } else emptyList()
+                val curlyHair = if (version >= 3) byte().let { require(it in 0..1); it == 1 } else false
                 require(!data.hasRemaining())
                 LookShapes(version = version, hair = hair, hairBack = back, beard = beard, faceOutline = face,
                     browL = browL, browR = browR, eyeL = eyeL, eyeR = eyeR, upperLip = upperLip,
-                    lowerLip = lowerLip, nose = nose, shade = shades, beardTraced = beardTraced, stubble = stubble)
+                    lowerLip = lowerLip, nose = nose, shade = shades, beardTraced = beardTraced, stubble = stubble, curlyHair = curlyHair)
             } catch (_: IllegalArgumentException) {
                 null
             } catch (_: java.nio.BufferUnderflowException) {

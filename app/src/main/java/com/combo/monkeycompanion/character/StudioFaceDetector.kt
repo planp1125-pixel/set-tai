@@ -57,6 +57,12 @@ internal object StudioFaceDetector {
             val corners = (lipLine.minBy { it.x }.y + lipLine.maxBy { it.x }.y) / 2f
             ((lipAtCenter.y - corners) / eyeDistance * 5f).coerceIn(-0.35f, 0.85f)
         } else 0f
+        val smileProbability = face.smilingProbability ?: runCatching {
+            detect(bitmap, contours = false, classify = true)
+                .filter { face.boundingBox.contains(it.boundingBox.centerX(), it.boundingBox.centerY()) }
+                .minByOrNull { hypot(it.boundingBox.exactCenterX() - face.boundingBox.exactCenterX(),
+                    it.boundingBox.exactCenterY() - face.boundingBox.exactCenterY()) }?.smilingProbability
+        }.getOrNull()
         val faceShape = PhotoFaceShape(
             outline = measuredOutline,
             height = (measuredOutline.maxOf { it.second } - measuredOutline.minOf { it.second }).coerceIn(1.8f, 4.3f),
@@ -64,7 +70,7 @@ internal object StudioFaceDetector {
             eyeSpacing = (eyeDistance / width).coerceIn(0.30f, 0.50f),
             noseY = ((noseBase.y - eyeLine) / eyeDistance).coerceIn(0.20f, 1.10f),
             mouthY = (((upperLip.y + lowerLip.y) / 2f - eyeLine) / eyeDistance).coerceIn(0.45f, 1.65f),
-            smile = photoRestingSmile(face.smilingProbability, contourSmile),
+            smile = photoRestingSmile(smileProbability, contourSmile),
         ).takeIf { shape ->
             shape.outline.size in 12..64 && shape.outline.all { abs(it.first) <= 2.5f && abs(it.second) <= 2.5f } &&
                 shape.mouthY > shape.noseY
@@ -84,7 +90,7 @@ internal object StudioFaceDetector {
             }.getOrNull()
         }
         val lookShapes = traceFaceFeatures(face, units, masks)
-        val eyewear = PortraitAppearance.eyewear(bitmap, units)
+        val eyewear = PortraitAppearance.eyewear(bitmap, units, lookShapes)
         val whiteReference = PortraitAppearance.neutralHighlight(bitmap, parts)
         val editableTrace = lookShapes.faceOutline?.points?.chunked(2)?.map { (x, y) -> x to y }
             ?.takeIf { it.size in 12..48 && it.all { (x, y) -> abs(x) <= 2.5f && abs(y) <= 2.5f } }
@@ -288,13 +294,13 @@ internal object StudioFaceDetector {
             maxOf(sideLength(-1f), sideLength(1f)))
     }
 
-    private fun detect(bitmap: Bitmap, contours: Boolean): List<Face> {
+    private fun detect(bitmap: Bitmap, contours: Boolean, classify: Boolean = contours): List<Face> {
         val options = FaceDetectorOptions.Builder()
             .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
             .setContourMode(if (contours) FaceDetectorOptions.CONTOUR_MODE_ALL else FaceDetectorOptions.CONTOUR_MODE_NONE)
             .setMinFaceSize(0.08f)
             .apply {
-                if (contours) {
+                if (classify) {
                     setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
                     setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_ALL)
                 }
@@ -380,5 +386,5 @@ internal data class BeardZones(val upperLip: Float, val chin: Float, val jawSide
 
 /** Keep a soft resting smile when the classifier is unavailable. */
 internal fun photoRestingSmile(probability: Float?, contourSmile: Float): Float =
-    probability?.takeIf { it.isFinite() && it in 0f..1f }?.let { 0.25f + 0.63f * it }
+    probability?.takeIf { it.isFinite() && it in 0f..1f }?.let { 0.25f + 0.60f * it }
         ?: contourSmile.coerceIn(0.25f, 0.65f)

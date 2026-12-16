@@ -9,6 +9,7 @@ import com.combo.monkeycompanion.character.CustomCompanionSpec
 import com.combo.monkeycompanion.character.PhotoFaceShape
 import com.combo.monkeycompanion.character.ShapePath
 import kotlin.math.abs
+import kotlin.math.hypot
 
 private object LookStyle {
     const val EYE_SCALE = 1.30f
@@ -26,6 +27,15 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
     private val path = Path()
     private val bounds = RectF()
     private val eyeVertices = FloatArray(96)
+    private val roundedVertices = FloatArray(96)
+    private val fallbackLeft = roundEye(-0.5f)
+    private val fallbackRight = roundEye(0.5f)
+
+    private fun roundEye(x: Float) = ShapePath(listOf(
+        x - 0.20f, -0.01f, x - 0.16f, -0.062f, x - 0.08f, -0.085f, x, -0.097f,
+        x + 0.10f, -0.075f, x + 0.18f, -0.039f, x + 0.20f, 0.010f,
+        x + 0.155f, 0.058f, x + 0.07f, 0.080f, x, 0.084f, x - 0.105f, 0.069f, x - 0.17f, 0.043f,
+    ))
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
@@ -39,7 +49,7 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
     }
 
     private inline fun append(
-        target: Path, points: List<Float>, scale: Float, baseline: Float, closed: Boolean = true,
+        target: Path, points: List<Float>, scale: Float, baseline: Float, closed: Boolean = true, rounded: Boolean = false,
         transform: (Float, Float) -> Pair<Float, Float>,
     ) {
         for (i in points.indices step 2) {
@@ -47,7 +57,21 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
             val cheek = 1f + 0.06f * (1f - abs(v - 0.5f) / 0.8f).coerceIn(0f, 1f)
             val x = u * scale * cheek
             val y = baseline + (v - (v - 0.9f).coerceAtLeast(0f) * 0.08f) * scale
-            if (i == 0) target.moveTo(x, y) else target.lineTo(x, y)
+            if (rounded) {
+                roundedVertices[i] = x
+                roundedVertices[i + 1] = y
+            } else if (i == 0) target.moveTo(x, y) else target.lineTo(x, y)
+        }
+        if (rounded) {
+            val start = points.size - 2
+            target.moveTo((roundedVertices[start] + roundedVertices[0]) * 0.5f,
+                (roundedVertices[start + 1] + roundedVertices[1]) * 0.5f)
+            for (i in points.indices step 2) {
+                val next = (i + 2) % points.size
+                target.quadTo(roundedVertices[i], roundedVertices[i + 1],
+                    (roundedVertices[i] + roundedVertices[next]) * 0.5f,
+                    (roundedVertices[i + 1] + roundedVertices[next + 1]) * 0.5f)
+            }
         }
         if (closed) target.close()
     }
@@ -58,7 +82,9 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
             path.reset()
             val scale = gap
             val baseline = eyeLine
-            append(path, shape.points, scale, baseline) { x, y -> x to y }
+            val curls = spec.lookShapes?.curlyHair == true && highlight
+            if (curls) curlyOutline(shape, scale, baseline)
+            else append(path, shape.points, scale, baseline) { x, y -> x to y }
             fill(c, colour)
             stroke(c, ChibiHumanRenderer.darken(colour, 0.82f), 1.4f)
             if (highlight && index == 0) {
@@ -73,12 +99,47 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
                 paint.color = ChibiHumanRenderer.lighten(colour, 90)
                 paint.alpha = 46
                 paint.strokeWidth = 1.35f
-                c.drawArc(RectF(x - 0.42f * w, y + 0.11f * h, x + 0.38f * w, y + 0.66f * h), 204f, 107f, false, paint)
-                paint.alpha = 27
-                c.drawArc(RectF(x - 0.32f * w, y + 0.24f * h, x + 0.38f * w, y + 0.64f * h), 215f, 76f, false, paint)
+                if (curls) {
+                    for (i in 0..8) {
+                        val row = i % 3
+                        val cx = x + (i / 3 - 1) * 0.26f * w + (row - 1) * 0.045f * w
+                        val cy = y + (0.19f + 0.18f * row + (i % 2) * 0.037f) * h
+                        val radius = (0.082f + (i % 4) * 0.009f) * w
+                        c.drawArc(RectF(cx - radius, cy - radius, cx + radius, cy + radius),
+                            185f + (i % 3) * 19f, 192f, false, paint)
+                    }
+                } else {
+                    c.drawArc(RectF(x - 0.42f * w, y + 0.11f * h, x + 0.38f * w, y + 0.66f * h), 204f, 107f, false, paint)
+                    paint.alpha = 27
+                    c.drawArc(RectF(x - 0.32f * w, y + 0.24f * h, x + 0.38f * w, y + 0.64f * h), 215f, 76f, false, paint)
+                }
                 c.restore()
             }
         }
+    }
+
+    /** Follow the traced hairline with short, rounded curl lobes, including across the forehead. */
+    private fun curlyOutline(shape: ShapePath, scale: Float, baseline: Float) {
+        val points = shape.points
+        path.moveTo(points[0] * scale, baseline + points[1] * scale)
+        for (i in points.indices step 2) {
+            val next = (i + 2) % points.size
+            val x = points[i] * scale
+            val y = baseline + points[i + 1] * scale
+            val dx = points[next] * scale - x
+            val dy = baseline + points[next + 1] * scale - y
+            val length = hypot(dx, dy)
+            if (length < 0.001f) continue
+            val segments = (length / 4.4f).toInt() + 1
+            val bump = minOf(length / segments * 0.42f, 1.7f) * (0.76f + (i % 7) * 0.07f)
+            for (section in 0 until segments) {
+                val mid = (section + 0.5f) / segments
+                val end = (section + 1f) / segments
+                path.quadTo(x + dx * mid + dy / length * bump, y + dy * mid - dx / length * bump,
+                    x + dx * end, y + dy * end)
+            }
+        }
+        path.close()
     }
 
     fun beard(c: Canvas, p: Pose, head: Path) {
@@ -91,24 +152,30 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
         c.clipPath(head)
         for ((paths, alpha) in listOf(look.stubble to LookStyle.STUBBLE_ALPHA, look.beard to 255)) {
             path.reset()
-            for (shape in paths) append(path, shape.points, scale, baseline) { x, y ->
+            for (shape in paths) append(path, shape.points, scale, baseline, rounded = true) { x, y ->
                 x to (y + chinDrop * ((y - 0.95f) / 0.5f).coerceIn(0f, 1f))
             }
-            stroke(c, colour, 1.6f, if (alpha == 255) 56 else 25)
+            stroke(c, colour, 1.25f, if (alpha == 255) 42 else 18)
             fill(c, colour, alpha)
         }
         c.restore()
     }
 
-    fun eye(c: Canvas, p: Pose, shape: ShapePath, left: Boolean) {
+    fun eye(c: Canvas, p: Pose, contour: ShapePath?, left: Boolean) {
+        val fallback = if (left) fallbackLeft else fallbackRight
+        var shape = contour ?: fallback
         measure(shape)
+        if (bounds.width() !in 0.12f..0.86f || bounds.height() < 0.025f) {
+            shape = fallback
+            measure(shape)
+        }
         val scale = gap
         val baseline = eyeLine
         val cx = bounds.centerX()
         val cy = bounds.centerY()
         val open = if (left && p.wink > 0.5f) 0.08f else p.eyeOpen.coerceIn(0.08f, 1.25f)
         val width = bounds.width() * scale * LookStyle.EYE_SCALE
-        val height = maxOf(bounds.height(), bounds.width() * 0.23f) * scale * LookStyle.EYE_SCALE
+        val height = maxOf(bounds.height(), bounds.width() * 0.39f) * scale * LookStyle.EYE_SCALE
         val verticalScale = height / (bounds.height() * scale).coerceAtLeast(0.01f)
         val gazeX = p.lookX.coerceIn(-width * 0.14f, width * 0.14f)
         val gazeY = p.lookY.coerceIn(-height * 0.12f, height * 0.12f)
@@ -142,7 +209,7 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
         }
         path.close()
         if (open > 0.22f) {
-            fill(c, Color.rgb(248, 235, 221))
+            fill(c, Color.rgb(235, 217, 201))
             c.save()
             c.clipPath(path)
             val x = cx * scale + gazeX
@@ -231,8 +298,8 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
         val width = (maxX - minX).coerceAtLeast(0.01f)
         val cx = (minX + maxX) / 2f
         val mouthY = (upperBottom + bounds.top) / 2f
-        val resting = (mesh.photoShape?.smile ?: 0.32f).coerceIn(0.25f, 0.88f)
-        val smile = (p.mouthSmile * 0.75f + resting).coerceIn(-0.7f, 1.6f) * 2.6f / scale
+        val resting = (mesh.photoShape?.smile ?: 0.32f).coerceIn(0.25f, 0.85f)
+        val smile = (p.mouthSmile * 0.75f + resting).coerceIn(-0.7f, 1.6f) * 3.8f / scale
         val opening = p.mouthOpen.coerceIn(0f, 1f) * LookStyle.CHIN_OPEN / scale
         val dx = p.lookX * 0.5f
         val dy = mesh.mouthYOffset * 42f

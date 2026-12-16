@@ -81,7 +81,7 @@ class StudioPhotoTest {
             0f to -1.4f, 0.5f to -1.2f, 0.9f to -0.5f, 1f to 0f,
             0.92f to 0.65f, 0.50f to 1.2f, 0f to 1.45f,
             -0.50f to 1.2f, -0.92f to 0.65f, -1f to 0f, -0.9f to -0.5f, -0.5f to -1.2f
-        ), 2.85f, 0.43f, 0.44f, 0.55f, 0.87f, 0.16f)
+        ), 2.85f, 0.43f, 0.44f, 0.55f, 0.87f, 0.88f)
         val spec = CustomCompanionSpec(faceMesh = FaceLandmarkMesh(eyeSpacingRatio = 0.44f, photoShape = shape))
         val renderer = ChibiHumanRenderer(CustomCharacter(spec))
         val (width, top, bottom) = renderer.headBounds()
