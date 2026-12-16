@@ -762,30 +762,34 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
     private fun ConfirmPhotoPerson(result: PhotoCompanionAnalyzer.DetectionResult) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = ::closePhoto,
-            title = { androidx.compose.material3.Text("Who’s in the photo?") },
+            title = { androidx.compose.material3.Text("Who is this?") },
             text = {
-                androidx.compose.foundation.layout.Column {
-                    for (row in listOf(
-                        listOf("Man" to CompanionGender.MALE, "Woman" to CompanionGender.FEMALE),
-                        listOf("Boy" to CompanionGender.BOY_CHILD, "Girl" to CompanionGender.GIRL_CHILD),
+                androidx.compose.foundation.layout.Row(
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+                ) {
+                    for ((label, choice) in listOf(
+                        "Man" to CompanionGender.MALE,
+                        "Woman" to CompanionGender.FEMALE,
+                        "Boy" to CompanionGender.BOY_CHILD,
+                        "Girl" to CompanionGender.GIRL_CHILD,
                     )) {
-                        androidx.compose.foundation.layout.Row(
-                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
-                        ) {
-                            for ((label, choice) in row) {
-                                androidx.compose.material3.FilterChip(
-                                    selected = result.suggestedGender == choice,
-                                    onClick = {
-                                        pendingPhoto = null
-                                        updateDraft(applyConfirmedPhotoChoice(result.spec, choice))
-                                        ensureStage().uploadedPhotoThumb = result.portraitBitmap
-                                        showPhotoMatch()
-                                    },
-                                    label = { androidx.compose.material3.Text(label) },
-                                    modifier = androidx.compose.ui.Modifier.weight(1f),
+                        androidx.compose.material3.FilterChip(
+                            selected = result.suggestedGender == choice,
+                            onClick = {
+                                pendingPhoto = null
+                                updateDraft(applyConfirmedPhotoChoice(result.spec, choice))
+                                ensureStage().uploadedPhotoThumb = result.portraitBitmap
+                                showPhotoMatch()
+                            },
+                            label = {
+                                androidx.compose.material3.Text(
+                                    label,
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
-                            }
-                        }
+                            },
+                            modifier = androidx.compose.ui.Modifier.weight(1f),
+                        )
                     }
                 }
             },

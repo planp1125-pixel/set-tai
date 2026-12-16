@@ -17,6 +17,7 @@ internal object LookTracer {
         units: FaceUnits,
         noseWingLine: Float,
         lips: RectF,
+        browTop: Float = -0.30f,
     ): LookShapes? {
         if (outline.size < 3) return null
         val scale = (512f / maxOf(bitmap.width, bitmap.height)).coerceAtMost(1f)
@@ -89,12 +90,35 @@ internal object LookTracer {
             extendedFaceTop - 0.55f * eyeGap * scale,
             (units.centerY + 0.15f * eyeGap) * scale,
         )
+        val cheeks = Array(2) { mutableListOf<Int>() }
+        val cheekMask = BooleanArray(colours.size)
+        for (i in face.indices) {
+            if (!face[i] || abs(faceU[i]) !in 0.28f..0.76f ||
+                faceV[i] !in 0.20f..minOf(noseWingLine - 0.045f, 0.55f)) continue
+            val side = if (faceU[i] < 0f) 0 else 1
+            cheeks[side] += colours[i]
+            cheekMask[i] = true
+        }
+        val reference = cheeks.map { samples ->
+            samples.sort()
+            if (samples.size >= 8) samples[samples.size * 2 / 3] else 0
+        }
+        val avgCheek = reference.filter { it > 0 }.let { if (it.isEmpty()) 0 else it.sum() / it.size }
+        val outerHairSamples = ArrayList<Int>()
+        for (i in hairOnHead.indices) {
+            if (hairOnHead[i] && !inside[i]) outerHairSamples += colours[i]
+        }
+        outerHairSamples.sort()
+        val darkHair = avgCheek > 0 && outerHairSamples.size >= 24 &&
+            outerHairSamples[outerHairSamples.size / 2] < avgCheek * 0.65f
+        val insideHairCutoff = browTop - 0.03f
         val hairFront = BooleanArray(colours.size)
         val hairBack = BooleanArray(colours.size)
         for (i in hairOnHead.indices) {
             if (!hairOnHead[i]) continue
-            // v10.63: inside the face, below the brows, it is never hair (glasses frames, shadows)
-            if (inside[i] && faceV[i] > -0.30f) continue
+            // Inside the face, pixels at or below the eyebrows/glasses top rim are never hair,
+            // and skin-bright forehead pixels never count as dark hair.
+            if (inside[i] && (faceV[i] > insideHairCutoff || (darkHair && colours[i] >= avgCheek * 0.72f))) continue
             val behindHead = i / width > (units.centerY + 0.10f * eyeGap) * scale && !inside[i]
             if (behindHead) hairBack[i] = true else hairFront[i] = true
         }
@@ -112,19 +136,6 @@ internal object LookTracer {
             .map { it.first }.average().toFloat()
         val lowerHeight = chinBottom - noseWingLine
         val lowerArea = inside.indices.count { inside[it] && faceV[it] >= noseWingLine }
-        val cheeks = Array(2) { mutableListOf<Int>() }
-        val cheekMask = BooleanArray(colours.size)
-        for (i in face.indices) {
-            if (!face[i] || abs(faceU[i]) !in 0.28f..0.76f ||
-                faceV[i] !in 0.20f..minOf(noseWingLine - 0.045f, 0.55f)) continue
-            val side = if (faceU[i] < 0f) 0 else 1
-            cheeks[side] += colours[i]
-            cheekMask[i] = true
-        }
-        val reference = cheeks.map { samples ->
-            samples.sort()
-            if (samples.size >= 8) samples[samples.size * 2 / 3] else 0
-        }
         val chinGuard = chinBottom - maxOf(0.025f, lowerHeight * 0.025f)
         for (i in beard.indices) {
             lower[i] = lower[i] && faceV[i] < chinGuard
@@ -317,24 +328,8 @@ internal object LookTracer {
         }
         val radius = (eyeGap * 0.035f).roundToInt().coerceIn(1, 4)
         val detail = texture(hair, luminance, width, radius)
-        if (valid >= 12 && bumps >= 5 && bumps >= valid * 0.28f && detail >= 0.036f) return true
-        // Tight curls can have a smooth outer silhouette but many small highlights and shadows inside.
-        var bright = 0
-        var dark = 0
-        var samples = 0
-        val dy = radius * width
-        for (i in dy until hair.size - dy) {
-            if (!hair[i] || i % width !in radius until width - radius ||
-                !hair[i - radius] || !hair[i + radius] || !hair[i - dy] || !hair[i + dy]) continue
-            val centre = luminance[i]
-            val threshold = maxOf(5f, centre * 0.075f)
-            val horizontal = centre - (luminance[i - radius] + luminance[i + radius]) * 0.5f
-            val vertical = centre - (luminance[i - dy] + luminance[i + dy]) * 0.5f
-            if (minOf(horizontal, vertical) >= threshold) bright++
-            if (maxOf(horizontal, vertical) <= -threshold) dark++
-            samples++
-        }
-        return samples >= 60 && detail >= 0.055f && minOf(bright, dark) >= samples * 0.085f
+        // Only mark curly when the hair outline itself has many round bumps; inside texture alone is not enough.
+        return valid >= 12 && bumps >= 6 && bumps >= valid * 0.32f && detail >= 0.032f
     }
 
     /** Extend skin under the measured bangs when the landmark forehead starts too low. */

@@ -130,20 +130,49 @@ class PortraitAppearanceTest {
                 else -> 179
             }
         }
+        val womanWithDarkGlasses = render { x, y ->
+            val dx = minOf(abs(x - 44), abs(x - 84))
+            val dy = abs(y - 40)
+            val eye = dx <= 6 && dy <= 2
+            val rim = (dx in 9..11 && y in 31..50) || (dx <= 11 && (y in 31..33 || y in 48..50))
+            val bridge = y in 38..40 && x in 55..73
+            when {
+                eye -> 40
+                rim || bridge -> 45
+                else -> 179
+            }
+        }
+        val manWithEyeBagsAndBrowShadow = render { x, y ->
+            val dx = minOf(abs(x - 44), abs(x - 84))
+            val dy = abs(y - 40)
+            when {
+                dx <= 6 && dy <= 2 -> 40
+                (x in 30..56 || x in 72..98) && y in 27..30 -> 45
+                x in 56..72 && y in 33..35 -> 130
+                dx <= 9 && y in 45..48 -> 135
+                else -> 179
+            }
+        }
         assertEquals(PhotoEyewear.GLASSES, PortraitAppearance.eyewear(roundDark, units))
         assertEquals(PhotoEyewear.GLASSES, PortraitAppearance.eyewear(thinWire, units))
+        assertEquals(PhotoEyewear.GLASSES, PortraitAppearance.eyewear(womanWithDarkGlasses, units))
         assertEquals(PhotoEyewear.NONE, PortraitAppearance.eyewear(bareBagsAndBrows, units))
+        assertEquals(PhotoEyewear.NONE, PortraitAppearance.eyewear(manWithEyeBagsAndBrowShadow, units))
     }
 
     @Test
     fun detectsShadedGreySaltAndPepperAndNaturalGreyHair() {
         val black = Color.rgb(27, 22, 20)
+        val darkBrown = Color.rgb(63, 44, 35)
         val grey = Color.rgb(142, 140, 136)
         val white = Color.rgb(221, 217, 207)
         val shadedGrey = List(40) { Color.rgb(72, 71, 70) } + List(60) { Color.rgb(112, 110, 108) }
         val saltAndPepper = List(55) { black } + List(45) { Color.rgb(146, 144, 140) }
+        val sunlitBlack = List(60) { Color.rgb(44, 42, 40) } + List(40) { Color.rgb(92, 86, 80) }
         assertEquals(grey, PortraitAppearance.hairShade(shadedGrey, null))
         assertEquals(grey, PortraitAppearance.hairShade(saltAndPepper, null))
+        assertEquals(black, PortraitAppearance.hairShade(sunlitBlack, null))
+        assertEquals(darkBrown, PortraitAppearance.hairShade(List(100) { darkBrown }, null))
         assertEquals(grey, PortraitAppearance.naturalHair(Color.rgb(130, 128, 125)))
         assertEquals(white, PortraitAppearance.naturalHair(Color.rgb(218, 215, 208)))
     }

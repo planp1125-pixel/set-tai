@@ -576,14 +576,17 @@ object PhotoCompanionAnalyzer {
             bodyDetectedClearly = false,
             suggestionPrompt = suggestionPrompt,
         )
+        val childLikeFace = torsoFitsInFrame && headToShoulder >= 0.84f &&
+            (measuredFace?.eyeAspect ?: 0f) >= 0.44f &&
+            measuredFace != null && (measuredFace.faceWidth / measuredFace.faceHeight.coerceAtLeast(1f)) >= 0.82f
+        val longHair = (measuredFace?.hair?.sideLength ?: 0f) >= 0.8f
         val suggestedGender = when {
             measuredFace == null -> newSpec.gender
             facialHair != FacialHairStyle.NONE -> CompanionGender.MALE
-            baseSpec.gender.isChildDefault -> baseSpec.gender
-            torsoFitsInFrame && headToShoulder >= 0.76f ->
-                if (baseSpec.gender.isFemale || (measuredFace.hair?.sideLength ?: 0f) >= 0.8f)
-                    CompanionGender.GIRL_CHILD else CompanionGender.BOY_CHILD
-            (measuredFace.hair?.sideLength ?: 0f) >= 0.8f -> CompanionGender.FEMALE
+            childLikeFace -> if (baseSpec.gender.isFemale || longHair) CompanionGender.GIRL_CHILD else CompanionGender.BOY_CHILD
+            longHair -> CompanionGender.FEMALE
+            baseSpec.gender == CompanionGender.BOY_CHILD -> CompanionGender.MALE
+            baseSpec.gender == CompanionGender.GIRL_CHILD -> CompanionGender.FEMALE
             else -> baseSpec.gender
         }
         return DetectionResult(

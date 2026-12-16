@@ -211,8 +211,51 @@ class LookTracerTest {
         val straight = checkNotNull(tracePortrait(150))
         val textureOnly = checkNotNull(tracePortrait(150, hairSpots = true))
         assertTrue(curls.curlyHair && curls.hair.isNotEmpty())
-        assertTrue(textureOnly.curlyHair && textureOnly.hair.isNotEmpty())
+        assertTrue(!textureOnly.curlyHair && textureOnly.hair.isNotEmpty())
         assertTrue(!straight.curlyHair && straight.hair.isNotEmpty())
+    }
+
+    @Test
+    fun glassesAndBrowsInsideTheFaceNeverFillTheForeheadWithHair() {
+        val size = 128
+        val labels = ByteArray(size * size)
+        val pixels = IntArray(size * size) { Color.WHITE }
+        for (y in 10..109) {
+            for (x in 22..105) {
+                val i = y * size + x
+                val topHair = x in 24..103 && y in 10..20
+                val sideHair = (x in 22..33 || x in 94..105) && y in 16..52
+                val glassesTop = x in 30..97 && y in 36..41
+                val faceSkin = x in 30..97 && y in 21..109 && !sideHair && !glassesTop
+                when {
+                    topHair || sideHair || glassesTop -> {
+                        labels[i] = PersonParts.HAIR.toByte()
+                        pixels[i] = Color.rgb(32, 30, 30)
+                    }
+                    faceSkin -> {
+                        labels[i] = PersonParts.FACE_SKIN.toByte()
+                        pixels[i] = Color.rgb(155, 150, 145)
+                    }
+                }
+            }
+        }
+        val bitmap = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+        val look = checkNotNull(
+            LookTracer.trace(
+                bitmap, PersonParts(size, size, labels),
+                listOf(30f to 20f, 98f to 20f, 98f to 110f, 30f to 110f),
+                FaceUnits(47f to 49f, 81f to 49f), 18f / 34f, RectF(56f, 76f, 73f, 83f),
+                browTop = -0.40f,
+            )
+        )
+        val spec = CustomCompanionSpec(
+            hairColor = Color.rgb(32, 30, 30),
+            skinColor = Color.rgb(190, 140, 105),
+            lookShapes = look,
+        )
+        val rendered = render(spec)
+        // Center forehead above the brows stays clean skin, not filled solid black hair.
+        assertNotEquals(spec.hairColor, rendered.getPixel(80, 68))
     }
 
     @Test
@@ -258,6 +301,8 @@ class LookTracerTest {
             moustache.getPixel(76, y) == pigment && moustache.getPixel(84, y) == pigment &&
                 moustache.getPixel(80, y) != pigment
         })
+        // Soft rounded ends stay above the mouth corners (no long drooping fangs).
+        assertTrue((68..92).none { x -> moustache.getPixel(x, 100) == pigment })
     }
 
     @Test

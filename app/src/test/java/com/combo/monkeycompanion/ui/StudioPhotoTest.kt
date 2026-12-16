@@ -83,6 +83,10 @@ class StudioPhotoTest {
         assertEquals(1f + (64f / 80f / 0.65f - 1f) * k, fit.faceMesh.noseLengthRatio, 0.001f)
         assertEquals(1f + (76f / 80f / 0.86f - 1f) * k, fit.faceMesh.mouthWidthRatio, 0.001f)
         assertFalse(fit.analysisSummary.contains("%"))
+
+        val cleanAdult = face.copy(eyeAspect = 0.36f, lookShapes = LookShapes(faceOutline = face.lookShapes!!.faceOutline, beardTraced = true))
+        val adultGuess = PhotoCompanionAnalyzer.analyze(bitmap, chosen.copy(gender = CompanionGender.BOY_CHILD), cleanAdult).suggestedGender
+        assertEquals(CompanionGender.MALE, adultGuess)
     }
 
     @Test

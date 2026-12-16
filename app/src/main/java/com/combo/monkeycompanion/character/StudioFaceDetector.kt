@@ -79,6 +79,10 @@ internal object StudioFaceDetector {
         val units = FaceUnits(left.x to left.y, right.x to right.y)
         val nosePoints = face.getContour(FaceContour.NOSE_BOTTOM)?.points.orEmpty()
         val noseWing = noseWingLevel(nosePoints, units)
+        val browTop = listOfNotNull(
+            face.getContour(FaceContour.LEFT_EYEBROW_TOP)?.points,
+            face.getContour(FaceContour.RIGHT_EYEBROW_TOP)?.points,
+        ).flatten().map { units.project(it.x, it.y).second }.minOrNull()?.coerceIn(-0.62f, -0.25f) ?: -0.38f
         val masks = parts?.let {
             runCatching {
                 LookTracer.trace(
@@ -86,6 +90,7 @@ internal object StudioFaceDetector {
                     units, noseWing,
                     RectF(minOf(upperLip.left, lowerLip.left), minOf(upperLip.top, lowerLip.top),
                         maxOf(upperLip.right, lowerLip.right), maxOf(upperLip.bottom, lowerLip.bottom)),
+                    browTop = browTop,
                 )
             }.getOrNull()
         }

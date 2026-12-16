@@ -61,6 +61,40 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
         }
     }
 
+    /** Exact left and right head edges at ear height so ears never float away from an asymmetric face outline. */
+    fun earEdges(points: List<Float>, earY: Float): Pair<Float, Float>? {
+        val scale = gap
+        val baseline = eyeLine
+        val count = points.size / 2
+        if (count < 3) return null
+        fun sx(i: Int): Float {
+            val u = points[i * 2]
+            val v = points[i * 2 + 1]
+            val cheek = 1f + 0.06f * (1f - abs(v - 0.5f) / 0.8f).coerceIn(0f, 1f)
+            return (u + mesh.templeShift(u, v)) * scale * cheek
+        }
+        fun sy(i: Int): Float {
+            val v = points[i * 2 + 1]
+            return baseline + (v - (v - 0.9f).coerceAtLeast(0f) * 0.08f) * scale
+        }
+        var minX = Float.POSITIVE_INFINITY
+        var maxX = Float.NEGATIVE_INFINITY
+        for (i in 0 until count) {
+            val j = (i + 1) % count
+            val ax = sx(i)
+            val ay = sy(i)
+            val bx = sx(j)
+            val by = sy(j)
+            if ((ay <= earY && by >= earY) || (by <= earY && ay >= earY)) {
+                val x = if (abs(by - ay) < 0.001f) (ax + bx) * 0.5f
+                else ax + (bx - ax) * (earY - ay) / (by - ay)
+                minX = minOf(minX, x)
+                maxX = maxOf(maxX, x)
+            }
+        }
+        return if (minX.isFinite() && maxX.isFinite() && maxX - minX >= 10f) minX to maxX else null
+    }
+
     private inline fun append(
         target: Path, points: List<Float>, scale: Float, baseline: Float, closed: Boolean = true, rounded: Boolean = false,
         transform: (Float, Float) -> Pair<Float, Float>,
@@ -209,8 +243,8 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
         val lipTop = (1 until lips.size step 2).minOf { lips[it] }
         val noseBase = (1 until nose.size step 2).maxOf { nose[it] }
         val top = maxOf(noseBase - 0.045f, lipTop - 0.31f)
-        val bottom = lipTop + 0.03f
-        if (bottom - top < 0.065f) return null
+        val bottom = lipTop - 0.005f
+        if (bottom - top < 0.06f) return null
         val width = ((lipX.max() - lipX.min()) * 0.62f).coerceIn(0.24f, 0.68f)
         fun lobe(side: Int): Float {
             var extent = 0f
@@ -251,17 +285,19 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
 
     fun moustache(c: Canvas, x: Float, y: Float, left: Float, right: Float, thickness: Float, colour: Int, alpha: Int = 255) {
         val gap = 0.60f
+        val maxDrop = (left + right) * 0.14f
+        val tipDrop = minOf(thickness * 0.35f, maxDrop)
+        val topH = thickness * 0.68f
+        val botH = thickness * 0.48f
         path.reset()
         for (side in intArrayOf(-1, 1)) {
             val width = if (side < 0) left else right
             fun at(fraction: Float) = x + side * width * fraction
             path.moveTo(x + side * gap, y)
-            path.cubicTo(x + side * gap, y - thickness * 0.85f, at(0.55f), y - thickness * 0.76f,
-                at(0.81f), y + thickness * 0.29f)
-            path.quadTo(at(0.94f), y + thickness * 0.76f, at(1f), y + thickness * 0.87f)
-            path.quadTo(at(0.92f), y + thickness * 1.22f, at(0.74f), y + thickness * 0.95f)
-            path.cubicTo(at(0.55f), y + thickness * 0.66f, x + side * gap, y + thickness * 0.82f,
-                x + side * gap, y)
+            // Soft rounded arch with rounded outer ends curving down gently (never sharp hanging fangs).
+            path.cubicTo(x + side * gap, y - topH, at(0.55f), y - topH * 0.95f, at(0.88f), y - topH * 0.18f)
+            path.cubicTo(at(1.02f), y + tipDrop * 0.35f, at(1.00f), y + tipDrop + botH * 0.85f, at(0.84f), y + tipDrop + botH * 0.65f)
+            path.cubicTo(at(0.55f), y + botH * 0.50f, x + side * gap, y + botH * 0.72f, x + side * gap, y)
             path.close()
         }
         stroke(c, colour, 0.9f, 55 * alpha / 255)
@@ -413,28 +449,31 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
         val resting = (mesh.photoShape?.smile ?: 0.32f).coerceIn(0.25f, 1.25f)
         val smile = (p.mouthSmile * 0.75f + resting).coerceIn(-0.7f, 1.8f) * 3.8f / scale
         val talk = p.mouthOpen.coerceIn(0f, 1f) * LookStyle.CHIN_OPEN / scale
-        val grin = ((resting - 0.95f) / 0.30f).coerceIn(0f, 1f) * LookStyle.CHIN_OPEN * 0.45f / scale
+        val grin = ((resting - 0.88f) / 0.32f).coerceIn(0f, 1f) * LookStyle.CHIN_OPEN * 0.68f / scale
         val opening = maxOf(talk, grin)
         val dx = p.lookX * 0.5f
         val dy = mesh.mouthYOffset * 42f
         c.save()
         c.translate(dx, dy)
         if (opening > 0.001f) {
-            val cornerY = baseline + (mouthY - smile) * scale
+            val insetL = (minX + width * 0.14f) * scale
+            val insetR = (maxX - width * 0.14f) * scale
+            val topY = baseline + upperBottom * scale
+            val cornerY = baseline + (mouthY - smile * 0.45f) * scale
             val centerY = baseline + mouthY * scale
             path.reset()
-            path.moveTo(minX * scale, cornerY)
-            path.quadTo(cx * scale, centerY - 0.8f, maxX * scale, cornerY)
-            // v10.68.1: the dark inside stays between the lips (1.85 made it show below the lower lip while talking)
-            path.quadTo(cx * scale, centerY + opening * scale * 1.0f, minX * scale, cornerY)
+            path.moveTo(insetL, cornerY)
+            path.quadTo(cx * scale, topY - 0.3f, insetR, cornerY)
+            // Keep the dark mouth cavity and teeth strictly between the inner lip edges.
+            path.quadTo(cx * scale, centerY + opening * scale * 1.0f, insetL, cornerY)
             path.close()
             fill(c, Color.rgb(61, 26, 29))
             if (grin > 0.001f) {
-                // upper teeth: a soft white band along the top of the open smile
+                // upper teeth: a soft white band tucked neatly under the upper lip
                 path.reset()
-                path.moveTo(minX * scale * 0.92f + cx * scale * 0.08f, cornerY + 0.3f)
-                path.quadTo(cx * scale, centerY - 0.5f, maxX * scale * 0.92f + cx * scale * 0.08f, cornerY + 0.3f)
-                path.quadTo(cx * scale, centerY + opening * scale * 0.95f, minX * scale * 0.92f + cx * scale * 0.08f, cornerY + 0.3f)
+                path.moveTo(insetL + 0.6f, cornerY + 0.25f)
+                path.quadTo(cx * scale, topY, insetR - 0.6f, cornerY + 0.25f)
+                path.quadTo(cx * scale, topY + opening * scale * 0.72f, insetL + 0.6f, cornerY + 0.25f)
                 path.close()
                 fill(c, Color.rgb(250, 248, 242))
             }

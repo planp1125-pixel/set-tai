@@ -651,12 +651,19 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
 
         // (Back hair is drawn in drawBehind() behind the torso & neck so the neck and jawline stay 100% clean and uncovered!)
 
-        // 3. Proportionate Human Ears tucked neatly against the head in matching warm skin tone
+        // 3. Proportionate Human Ears tucked neatly against each side of the head outline in matching warm skin tone
         fill.shader = null
-        val earX = rx - 0.6f
         val ey = -36.5f
+        val meshForEars = spec.faceMesh
+        val tracedForEars = spec.lookShapes?.faceOutline
+        val earSpan = if (tracedForEars != null) {
+            val edited = meshForEars.photoShape?.outline?.takeIf { it.size * 2 == tracedForEars.points.size }
+            tracedFace.earEdges(edited?.flatMap { (x, y) -> listOf(x, y) } ?: tracedForEars.points, ey)
+        } else null
+        val leftEarX = earSpan?.first?.plus(0.6f) ?: -(rx - 0.6f)
+        val rightEarX = earSpan?.second?.minus(0.6f) ?: (rx - 0.6f)
         for (side in intArrayOf(-1, 1)) {
-            val ex = side * earX
+            val ex = if (side < 0) leftEarX else rightEarX
             fill.color = skin
             oval.set(ex - 4.2f, ey - 6.8f, ex + 4.2f, ey + 6.8f)
             c.drawOval(oval, fill)
@@ -1270,14 +1277,30 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
     override fun drawNose(c: Canvas, p: Pose) {
         if (hasRealHeadPortrait()) return
         tracedFace.beard(c, p, headShapePath)
+        val isChild = spec.ageGroup == AgeGroup.CHILD_KUTTY || spec.gender.isChildDefault
+        val isFem = spec.gender.isFemale
+        // Draw the selected Studio preset moustache before drawMouth so lips and teeth always sit on top.
+        if (spec.lookShapes?.beardTraced != true &&
+            !isFem && !isChild && !spec.hairStyle.isFemaleStyle && spec.facialHair != FacialHairStyle.NONE
+        ) {
+            val mx = p.lookX * 0.5f + spec.faceMesh.mouthXOffset * 28f
+            val my = mouthCenterY(spec.faceMesh) - 4.7f - p.mouthSmile.coerceIn(-0.5f, 1f) * 0.8f
+            val w = if (spec.faceMesh.photoShape != null) (8.2f * spec.faceMesh.mouthWidthRatio).coerceIn(6f, 12f)
+                else if (spec.facialHair == FacialHairStyle.FULL_BEARD_MADRAS) 14.5f else 12.2f
+            val thickness = when (spec.facialHair) {
+                FacialHairStyle.FULL_BEARD_MADRAS -> 3.6f
+                FacialHairStyle.STUBBLE_3DAY -> 1.8f
+                else -> 2.9f
+            }
+            val alpha = if (spec.facialHair == FacialHairStyle.STUBBLE_3DAY) 77 else 255
+            tracedFace.moustache(c, mx, my, w, w, thickness, spec.hairColor, alpha)
+        }
         val traced = spec.lookShapes?.nose
         if (traced != null) {
             tracedFace.nose(c, p, traced)
             return
         }
         val mesh = spec.faceMesh
-        val isChild = spec.ageGroup == AgeGroup.CHILD_KUTTY || spec.gender.isChildDefault
-        val isFem = spec.gender.isFemale
         val baseNw = if (isChild) 3.1f else if (isFem) 3.4f else 4.1f
         val nw = (baseNw * mesh.noseWidthRatio).coerceIn(2.6f, 5.8f)
         val nx = p.lookX * 0.55f + mesh.noseXOffset * 28f
@@ -1308,23 +1331,6 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         val isFem = spec.gender.isFemale
 
         if (!hasRealHeadPortrait()) {
-            // Draw the selected Studio preset when there is no photo-derived beard.
-            if (spec.lookShapes?.beardTraced != true &&
-                !isFem && !isChild && !spec.hairStyle.isFemaleStyle && spec.facialHair != FacialHairStyle.NONE
-            ) {
-                val mx = p.lookX * 0.5f + spec.faceMesh.mouthXOffset * 28f
-                val my = mouthCenterY(spec.faceMesh) - 4.7f - p.mouthSmile.coerceIn(-0.5f, 1f) * 0.8f
-                val w = if (spec.faceMesh.photoShape != null) (8.2f * spec.faceMesh.mouthWidthRatio).coerceIn(6f, 12f)
-                    else if (spec.facialHair == FacialHairStyle.FULL_BEARD_MADRAS) 14.5f else 12.2f
-                val thickness = when (spec.facialHair) {
-                    FacialHairStyle.FULL_BEARD_MADRAS -> 3.6f
-                    FacialHairStyle.STUBBLE_3DAY -> 1.8f
-                    else -> 2.9f
-                }
-                val alpha = if (spec.facialHair == FacialHairStyle.STUBBLE_3DAY) 77 else 255
-                tracedFace.moustache(c, mx, my, w, w, thickness, hCol, alpha)
-            }
-
             // 2. Full-Crown Haircut Silhouettes (Anchored above `topY` so NEVER a bald skin cap above the hair!)
             val lift = if (p.anger > 0.2f || p.size > 1.02f) 6f else 0f
             val crownControlY = topY - 17f - lift

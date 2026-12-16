@@ -52,7 +52,7 @@ internal object PortraitAppearance {
             val representative = averageColor(corrected.subList(from, to))
             return closestHair(representative, lightNeutral = true, greyOnly = true)
         }
-        val dark = corrected.take((corrected.size * 0.40f).roundToInt().coerceAtLeast(1))
+        val dark = corrected.take((corrected.size * 0.25f).roundToInt().coerceAtLeast(1))
         val representative = averageColor(dark)
         return closestHair(representative, lightNeutral = false)
     }
@@ -90,6 +90,10 @@ internal object PortraitAppearance {
         val g = Color.green(pixel)
         val b = Color.blue(pixel)
         val brightness = light(pixel)
+        // Sunlit black hair stays black instead of snapping to warm dark brown.
+        if (!greyOnly && !lightNeutral && brightness <= 64 && maxOf(r, g, b) - minOf(r, g, b) <= 14) {
+            return palette[0]
+        }
         // Cool or green casts are not pigments in the automatic hair palette.
         val corrected = if (g > r + 5 || b > r + 5) Color.rgb(brightness, brightness, brightness) else pixel
         val candidates = when {
@@ -127,6 +131,7 @@ internal object PortraitAppearance {
             val darkCore: Boolean = false,
             val strongLower: Boolean = false,
             val thinLower: Boolean = false,
+            val topRim: Boolean = false,
             val strongSide: Boolean = false,
             val thinSide: Boolean = false,
         )
@@ -171,12 +176,12 @@ internal object PortraitAppearance {
             }
             val longestRim = longestRun(rimRows, maxStep = 3)
 
-            // Track curved lower rims (round, oval, square, or deeper lenses) across columns.
-            fun lowerRimRun(darkCeiling: Float, minDrop: Float, contrastFraction: Float): Int {
+            // Track curved horizontal rims across columns (lower rim below the eyelid, or top rim below the brow).
+            fun horizontalRimRun(rows: IntRange, darkCeiling: Float, minDrop: Float, contrastFraction: Float): Int {
                 val threshold = maxOf(minDrop, cheek * contrastFraction)
                 val columns = (-6..6).map { column ->
                     val u = x + column * 0.040f
-                    (5..18).filter { row ->
+                    rows.filter { row ->
                         val v = row * 0.025f
                         val here = brightness(u, v)
                         val above = maxOf(brightness(u, v - 0.055f), brightness(u, v - 0.080f))
@@ -217,16 +222,19 @@ internal object PortraitAppearance {
                     best
                 }
             }
-            val strongLower = lowerRimRun(0.78f, 13f, 0.11f) >= 6
-            val thinLower = strongLower || lowerRimRun(0.90f, 10f, 0.075f) >= 7
-            val strongSide = sideRimRun(0.78f, 13f, 0.11f) >= 4
-            val thinSide = strongSide || sideRimRun(0.90f, 10f, 0.075f) >= 5
+            val topStart = ((browLine + 0.04f) / 0.025f).roundToInt().coerceIn(-12, -7)
+            val strongLower = horizontalRimRun(6..18, 0.76f, 14f, 0.12f) >= 6
+            val thinLower = strongLower || horizontalRimRun(7..18, 0.88f, 11f, 0.085f) >= 7
+            val topRim = horizontalRimRun(topStart..-6, 0.80f, 13f, 0.11f) >= 6
+            val strongSide = sideRimRun(0.76f, 14f, 0.12f) >= 4
+            val thinSide = strongSide || sideRimRun(0.88f, 11f, 0.085f) >= 5
             return EyeEvidence(
                 cheek = cheek,
                 covered = core && coversOutside && coversBrow && !visibleEye && longestRim >= 5,
                 darkCore = core,
                 strongLower = strongLower,
                 thinLower = thinLower,
+                topRim = topRim,
                 strongSide = strongSide,
                 thinSide = thinSide,
             )
@@ -234,27 +242,31 @@ internal object PortraitAppearance {
         val left = sideEvidence(-1, features?.eyeL, features?.browL)
         val right = sideEvidence(1, features?.eyeR, features?.browR)
         val avgCheek = (left.cheek + right.cheek) / 2
-        // Thin horizontal frame bridge crossing the nose below the eyebrows corroborates wire/round frames.
+        // Thin horizontal frame bridge crossing the nose between the eyes (below the brow furrow).
         val bridge = avgCheek >= 36 && run {
-            val threshold = maxOf(10f, avgCheek * 0.08f)
+            val threshold = maxOf(13f, avgCheek * 0.11f)
             val columns = (-3..3).map { column ->
                 val u = column * 0.040f
-                (-6..3).filter { row ->
+                (-4..3).filter { row ->
                     val v = row * 0.025f
                     val here = brightness(u, v)
                     val above = maxOf(brightness(u, v - 0.055f), brightness(u, v - 0.080f))
                     val below = maxOf(brightness(u, v + 0.055f), brightness(u, v + 0.080f))
-                    here < avgCheek * 0.88f && minOf(above, below) - here >= threshold
+                    here < avgCheek * 0.84f && minOf(above, below) - here >= threshold
                 }
             }
             longestRun(columns, maxStep = 1) >= 5
         }
+        val topOrBridge = bridge || (left.topRim && right.topRim)
         val strongBoth = left.strongLower && right.strongLower && left.strongSide && right.strongSide
-        val unevenPair = (left.strongLower && left.strongSide && right.thinLower && right.thinSide) ||
+        val unevenPair = topOrBridge && (
+            (left.strongLower && left.strongSide && right.thinLower && right.thinSide) ||
             (right.strongLower && right.strongSide && left.thinLower && left.thinSide)
-        val bridgedPair = bridge && ((left.thinLower && right.thinLower) ||
-            (left.strongSide && right.strongSide) ||
-            (left.thinSide && right.thinSide && (left.thinLower || right.thinLower)))
+        )
+        val bridgedPair = bridge && (
+            (left.thinLower && right.thinLower && (left.thinSide || right.thinSide)) ||
+            (left.strongSide && right.strongSide)
+        )
         return when {
             left.covered && right.covered -> PhotoEyewear.SUNGLASSES
             left.darkCore || right.darkCore -> PhotoEyewear.NONE
