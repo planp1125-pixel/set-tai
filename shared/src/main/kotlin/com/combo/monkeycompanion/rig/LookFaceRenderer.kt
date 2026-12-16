@@ -228,7 +228,7 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
             val centre = fit.centre * scale + p.lookX * 0.5f
             val middle = baseline + (fit.top + fit.bottom) * 0.5f * scale
             moustache(c, centre, middle, fit.left * scale, fit.right * scale,
-                ((fit.bottom - fit.top) * scale * 0.72f).coerceIn(2.0f, 4.5f), colour)
+                ((fit.bottom - fit.top) * scale * 0.85f).coerceIn(2.4f, 4.8f), colour)
         }
         c.restore()
     }
@@ -245,7 +245,7 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
         val top = maxOf(noseBase - 0.045f, lipTop - 0.31f)
         val bottom = lipTop - 0.005f
         if (bottom - top < 0.06f) return null
-        val width = ((lipX.max() - lipX.min()) * 0.62f).coerceIn(0.24f, 0.68f)
+        val width = ((lipX.max() - lipX.min()) * 0.68f).coerceIn(0.26f, 0.72f)
         fun lobe(side: Int): Float {
             var extent = 0f
             var hits = 0
@@ -284,22 +284,24 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
     }
 
     fun moustache(c: Canvas, x: Float, y: Float, left: Float, right: Float, thickness: Float, colour: Int, alpha: Int = 255) {
-        val gap = 0.60f
-        val maxDrop = (left + right) * 0.14f
-        val tipDrop = minOf(thickness * 0.35f, maxDrop)
-        val topH = thickness * 0.68f
-        val botH = thickness * 0.48f
+        val topH = thickness * 0.78f
+        val botH = thickness * 0.52f
+        val endDrop = minOf(thickness * 0.16f, (left + right) * 0.08f)
+        val lx = x - left
+        val rx = x + right
+        // Natural full moustache bar: subtle top philtrum dip, even fullness across the upper lip,
+        // and blunt rounded ends (no thin pinched middle or tapering rat-tail tips).
         path.reset()
-        for (side in intArrayOf(-1, 1)) {
-            val width = if (side < 0) left else right
-            fun at(fraction: Float) = x + side * width * fraction
-            path.moveTo(x + side * gap, y)
-            // Soft rounded arch with rounded outer ends curving down gently (never sharp hanging fangs).
-            path.cubicTo(x + side * gap, y - topH, at(0.55f), y - topH * 0.95f, at(0.88f), y - topH * 0.18f)
-            path.cubicTo(at(1.02f), y + tipDrop * 0.35f, at(1.00f), y + tipDrop + botH * 0.85f, at(0.84f), y + tipDrop + botH * 0.65f)
-            path.cubicTo(at(0.55f), y + botH * 0.50f, x + side * gap, y + botH * 0.72f, x + side * gap, y)
-            path.close()
-        }
+        path.moveTo(x, y + topH * 0.05f)
+        // Right upper arch to soft rounded right end
+        path.cubicTo(x + right * 0.26f, y - topH * 1.18f, x + right * 0.74f, y - topH * 1.08f, rx, y + endDrop - botH * 0.25f)
+        path.cubicTo(rx + thickness * 0.22f, y + endDrop + botH * 0.35f, rx - right * 0.06f, y + endDrop + botH, x + right * 0.74f, y + botH * 0.78f)
+        // Smooth continuous bottom curve across the upper lip to left rounded end
+        path.cubicTo(x + right * 0.38f, y + botH * 0.55f, x - left * 0.38f, y + botH * 0.55f, x - left * 0.74f, y + botH * 0.78f)
+        path.cubicTo(lx + left * 0.06f, y + endDrop + botH, lx - thickness * 0.22f, y + endDrop + botH * 0.35f, lx, y + endDrop - botH * 0.25f)
+        // Left upper arch returning to subtle top philtrum dip
+        path.cubicTo(x - left * 0.74f, y - topH * 1.08f, x - left * 0.26f, y - topH * 1.18f, x, y + topH * 0.05f)
+        path.close()
         stroke(c, colour, 0.9f, 55 * alpha / 255)
         fill(c, colour, alpha)
     }
