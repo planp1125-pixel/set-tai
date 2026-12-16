@@ -65,7 +65,7 @@ internal object StudioFaceDetector {
             hair = runCatching { traceHair(bitmap, face, outline, centerX, eyeLine, eyeDistance, parts) }.getOrNull(),
             skin = parts?.let { runCatching { regionColour(bitmap, it, PersonParts.FACE_SKIN, face.boundingBox, keepDark = false) }.getOrNull() },
             hairColour = parts?.let { runCatching { regionColour(bitmap, it, PersonParts.HAIR, face.boundingBox, keepDark = true) }.getOrNull() },
-            beard = parts?.let { runCatching { beardZones(face, it, centerX, eyeDistance) }.getOrNull() },
+            beard = parts?.let { runCatching { beardZones(bitmap, face, it, centerX, eyeLine, eyeDistance) }.getOrNull() },
         )
     }
 
@@ -96,7 +96,22 @@ internal object StudioFaceDetector {
     }
 
     /** v10.61: how much of each beard zone is hair (not face skin): upper lip, chin, jaw sides, cheeks. */
-    private fun beardZones(face: Face, parts: PersonParts, cx: Float, eyeDist: Float): BeardZones? {
+    private fun beardZones(bmp: Bitmap, face: Face, parts: PersonParts, cx: Float, eyeY: Float, eyeDist: Float): BeardZones? {
+        fun lum(x: Float, y: Float): Int? {
+            val ix = x.toInt(); val iy = y.toInt()
+            if (ix !in 0 until bmp.width || iy !in 0 until bmp.height) return null
+            val c = bmp.getPixel(ix, iy)
+            return (android.graphics.Color.red(c) * 3 + android.graphics.Color.green(c) * 4 + android.graphics.Color.blue(c)) / 8
+        }
+        // clean skin brightness from the upper cheeks (under the eyes, beside the nose)
+        val cheek = ArrayList<Int>()
+        for (sign in listOf(-1f, 1f)) for (dy in -3..3) for (dx in -3..3)
+            lum(cx + sign * eyeDist * 0.42f + dx * 2, eyeY + eyeDist * 0.42f + dy * 2)?.let { cheek += it }
+        if (cheek.isEmpty()) return null
+        cheek.sort()
+        val skinLum = cheek[cheek.size / 2]
+        // the model counts a beard as face skin, so skin clearly darker than the cheeks is beard too
+        val beardBelow = (skinLum * 0.72f).toInt()
         val noseBottom = face.getContour(FaceContour.NOSE_BOTTOM)?.points ?: return null
         val upperLip = face.getContour(FaceContour.UPPER_LIP_TOP)?.points ?: return null
         val lowerLip = face.getContour(FaceContour.LOWER_LIP_BOTTOM)?.points ?: return null
@@ -113,7 +128,7 @@ internal object StudioFaceDetector {
                 var x = x0
                 while (x < x1) {
                     when (parts.at(x, y)) {
-                        PersonParts.FACE_SKIN -> all++
+                        PersonParts.FACE_SKIN -> { all++; if ((lum(x, y) ?: 255) < beardBelow) hair++ }
                         PersonParts.HAIR, PersonParts.OTHERS -> { hair++; all++ }
                     }
                     x += 1.5f
@@ -193,8 +208,11 @@ internal object StudioFaceDetector {
             val dx = kotlin.math.cos(a).toFloat(); val dy = -kotlin.math.sin(a).toFloat()
             val r0 = faceRadius(a)
             val step = maxOf(1f, r0 / 60f)
-            var r = r0 * 0.92f; var last = r0; var gap = 0f
-            while (r < r0 * 2.2f && gap < r0 * 0.07f) {
+            // v10.61.1: first find where the hair starts (skin / forehead comes first), then follow it outward
+            var r = r0 * 0.85f
+            while (r < r0 * 1.35f && !isHair(cx + dx * r, eyeY + dy * r)) r += step
+            var last = r0; var gap = 0f
+            if (r < r0 * 1.35f) while (r < r0 * 2.2f && gap < r0 * 0.10f) {
                 if (isHair(cx + dx * r, eyeY + dy * r)) { last = r; gap = 0f } else gap += step
                 r += step
             }
