@@ -1334,7 +1334,7 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
                 tracedFace.hair(c, tracedHair, highlight = true)
             } else when (spec.hairStyle) {
                 HairStyle.TRACED -> drawTracedHair(c, rx, topY, lift, hCol, hLight)
-                HairStyle.BALD_OR_BUZZ -> {
+                HairStyle.BALD_OR_BUZZ -> if (spec.lookShapes?.beardTraced != true) {
                     fill.shader = null; fill.color = Color.argb(65, Color.red(hCol), Color.green(hCol), Color.blue(hCol))
                     oval.set(-rx * 0.92f, topY - 1f, rx * 0.92f, -50f)
                     c.drawArc(oval, 180f, 180f, false, fill)

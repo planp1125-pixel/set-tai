@@ -458,8 +458,13 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
 
     /** v10.63: brows are a darker, calmer version of the hair colour (never reddish); grey hair keeps grey brows. */
     private fun browColour(hair: Int): Int {
-        val light = (Color.red(hair) * 3 + Color.green(hair) * 4 + Color.blue(hair)) / 8
-        if (light > 150) return ChibiHumanRenderer.darken(hair, 0.80f)
+        val r = Color.red(hair)
+        val g = Color.green(hair)
+        val b = Color.blue(hair)
+        val light = (r * 3 + g * 4 + b) / 8
+        if (light > 150 || (light >= 115 && maxOf(r, g, b) - minOf(r, g, b) <= 24)) {
+            return ChibiHumanRenderer.darken(hair, 0.80f)
+        }
         val dark = ChibiHumanRenderer.darken(hair, 0.72f)
         return Color.rgb((Color.red(dark) + 0x2A) / 2, (Color.green(dark) + 0x1E) / 2, (Color.blue(dark) + 0x18) / 2)
     }

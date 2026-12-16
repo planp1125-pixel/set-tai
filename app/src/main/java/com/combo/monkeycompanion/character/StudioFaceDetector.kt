@@ -129,17 +129,27 @@ internal object StudioFaceDetector {
     /** v10.61: true colour of a region (skin or hair) near the face; shine and deep shadow are left out. */
     private fun regionSamples(bmp: Bitmap, parts: PersonParts, label: Int, box: Rect): List<Int>? {
         val pad = box.width() / 2
-        val pixels = ArrayList<Int>()
-        var y = (box.top - pad).coerceAtLeast(0)
-        while (y < (box.bottom + pad / 2).coerceAtMost(bmp.height)) {
-            var x = (box.left - pad).coerceAtLeast(0)
-            while (x < (box.right + pad).coerceAtMost(bmp.width)) {
-                if (parts.at(x.toFloat(), y.toFloat()) == label) pixels += bmp.getPixel(x, y)
-                x += 2
+        val y0 = (box.top - pad).coerceAtLeast(0)
+        val y1 = (box.bottom + pad / 2).coerceAtMost(bmp.height)
+        val x0 = (box.left - pad).coerceAtLeast(0)
+        val x1 = (box.right + pad).coerceAtMost(bmp.width)
+        fun sample(step: Int): ArrayList<Int> {
+            val pixels = ArrayList<Int>()
+            var y = y0
+            while (y < y1) {
+                var x = x0
+                while (x < x1) {
+                    if (parts.at(x.toFloat(), y.toFloat()) == label) pixels += bmp.getPixel(x, y)
+                    x += step
+                }
+                y += step
             }
-            y += 2
+            return pixels
         }
-        return pixels.takeIf { it.size >= 40 }
+        val coarse = sample(2)
+        val pixels = if (coarse.size >= 40) coarse else sample(1)
+        val minCount = if (label == PersonParts.HAIR) 16 else 40
+        return pixels.takeIf { it.size >= minCount }
     }
 
     private fun skinColour(pixels: List<Int>): Int {

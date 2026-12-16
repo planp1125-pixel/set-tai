@@ -464,8 +464,13 @@ object PhotoCompanionAnalyzer {
             // with the segmentation model (skin measured) the side length is exact; colour guessing needs the guard
             if (measuredFace.skin == null && !hasLongSideHair && trace.sideLength > 0.2f) trace.copy(sideLength = 0.2f) else trace
         }
-        val useTrace = tracedHair != null && hairStyle !in setOf(HairStyle.PIGTAILS_RIBBONS, HairStyle.TWO_BRAIDS_JASMINE, HairStyle.CURLY_PUFF)
-        val finalHairStyle = if (useTrace) HairStyle.TRACED else hairStyle
+        val tracedBald = look?.beardTraced == true && look.hair.isEmpty() && look.hairBack.isEmpty()
+        val useTrace = !tracedBald && tracedHair != null && hairStyle !in setOf(HairStyle.PIGTAILS_RIBBONS, HairStyle.TWO_BRAIDS_JASMINE, HairStyle.CURLY_PUFF)
+        val finalHairStyle = when {
+            tracedBald -> HairStyle.BALD_OR_BUZZ
+            useTrace -> HairStyle.TRACED
+            else -> hairStyle
+        }
         val hairTraceText = if (useTrace) tracedHair!!.encode() else ""
 
         // 10. High-Res 320×320 Smooth-Contour Segmented Head + Hair + Beard Cutout with Bilateral Toon Polish

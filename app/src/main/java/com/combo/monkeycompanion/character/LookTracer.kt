@@ -40,6 +40,8 @@ internal object LookTracer {
         val tolerance = faceWidth * scale * 0.012f
         val inside = BooleanArray(colours.size)
         val face = BooleanArray(colours.size)
+        val faceSkin = BooleanArray(colours.size)
+        val mouthMask = BooleanArray(colours.size)
         val hair = BooleanArray(colours.size)
         val lower = BooleanArray(colours.size)
         val beard = BooleanArray(colours.size)
@@ -58,19 +60,35 @@ internal object LookTracer {
                 val i = y * width + x
                 val label = parts.at(px, py)
                 hair[i] = label == HAIR
+                faceSkin[i] = label == FACE_SKIN
+                mouthMask[i] = mouth.contains(px, py)
                 if (px !in left..right || py !in faceTop..faceBottom || !contains(outline, px, py)) continue
                 inside[i] = true
                 val (u, v) = units.project(px, py)
                 face[i] = label == FACE_SKIN || (v >= noseWingLine && (label == HAIR || label == OTHERS))
                 faceU[i] = u
                 faceV[i] = v
-                lower[i] = face[i] && v >= noseWingLine && !mouth.contains(px, py)
+                lower[i] = face[i] && v >= noseWingLine && !mouthMask[i]
             }
         }
 
         if (face.count { it } < inside.count { it } * 0.70f) return null
+        extendRecedingForehead(face, faceSkin, hair, width, height, scale, units)
         val faceMask = majority(face, width, height)
-        val hairOnHead = connectedHair(hair, width, height, left * scale, right * scale, faceTop * scale, eyeGap * scale)
+        var extendedFaceTop = faceTop * scale
+        for (i in faceMask.indices) {
+            if (faceMask[i]) {
+                extendedFaceTop = (i / width).toFloat()
+                break
+            }
+        }
+        val hairOnHead = connectedHair(
+            hair, width, height,
+            (left - 0.30f * eyeGap) * scale,
+            (right + 0.30f * eyeGap) * scale,
+            extendedFaceTop - 0.55f * eyeGap * scale,
+            (units.centerY + 0.15f * eyeGap) * scale,
+        )
         val hairFront = BooleanArray(colours.size)
         val hairBack = BooleanArray(colours.size)
         for (i in hairOnHead.indices) {
@@ -87,7 +105,7 @@ internal object LookTracer {
         val faceOutline = paths(faceMask, width, height, minArea, tolerance, scale, units, 1)
             .firstOrNull() ?: return null
         val curly = hasCurls(hairFront, colours, width, eyeGap * scale)
-        if (!curly) frontMask = open(frontMask, width, height, (eyeGap * scale * 0.045f).roundToInt().coerceIn(1, 4))
+        if (!curly) frontMask = open(frontMask, width, height, (eyeGap * scale * 0.032f).roundToInt().coerceIn(1, 3))
         val leveledOutline = outline.map { (x, y) -> units.project(x, y) }
         val chinBottom = leveledOutline.maxOf { it.second }
         val chinCentre = leveledOutline.filter { it.second >= chinBottom - 0.12f }
@@ -147,18 +165,39 @@ internal object LookTracer {
         }
         val enoughBeard = fullBeard || compactBeard
 
-        if (enoughBeard) for (mask in listOf(beard, stubble)) {
-            val smoothed = majority(close(mask, width, height), width, height)
-            for (i in mask.indices) mask[i] = smoothed[i] && lower[i]
+        if (enoughBeard) {
+            val closeRadius = (eyeGap * scale * 0.10f).roundToInt().coerceIn(3, 14)
+            val smoothRadius = (eyeGap * scale * 0.035f).roundToInt().coerceIn(1, 4)
+            val mouthTopY = (lips.top * scale).roundToInt()
+            val mouthLeftX = ((lips.left - 0.25f * eyeGap) * scale).roundToInt()
+            val mouthRightX = ((lips.right + 0.25f * eyeGap) * scale).roundToInt()
+            val minBeardPixels = (minArea * 0.5f).roundToInt()
+            for (mask in listOf(beard, stubble)) {
+                if (mask.none { it }) continue
+                val closed = close(mask, width, height, closeRadius)
+                for (i in mask.indices) mask[i] = closed[i] && lower[i]
+                fillNonMouthHoles(mask, mouthMask, lower, width, height)
+                val smoothed = smoothMajority(mask, width, height, smoothRadius)
+                for (i in mask.indices) mask[i] = smoothed[i] && lower[i]
+                fillNonMouthHoles(mask, mouthMask, lower, width, height)
+                keepUnifiedBeard(
+                    mask, width, height,
+                    keepMoustache = !compactBeard,
+                    mouthTopY = mouthTopY,
+                    mouthLeftX = mouthLeftX,
+                    mouthRightX = mouthRightX,
+                    minPixels = minBeardPixels,
+                )
+            }
         }
-        val beardPaths = if (enoughBeard) paths(beard, width, height, minArea * 0.5f, tolerance * 0.70f, scale, units, 3,
+        val beardPaths = if (enoughBeard) paths(beard, width, height, minArea * 0.5f, tolerance * 1.20f, scale, units, 3,
             passes = 3, keepHoles = true) else emptyList()
-        val stubblePaths = if (enoughBeard) paths(stubble, width, height, minArea * 0.5f, tolerance, scale, units, 2,
+        val stubblePaths = if (enoughBeard) paths(stubble, width, height, minArea * 0.5f, tolerance * 1.25f, scale, units, 2,
             passes = 3, maxPoints = 24, keepHoles = true) else emptyList()
         val hairTolerance = if (curly) tolerance * 0.55f else tolerance
         return LookShapes(
             version = 3,
-            hair = paths(frontMask, width, height, minArea, hairTolerance, scale, units, 3, passes = if (curly) 2 else 3),
+            hair = paths(frontMask, width, height, minArea * 0.45f, hairTolerance, scale, units, 3, passes = if (curly) 2 else 3),
             hairBack = paths(majority(hairBack, width, height), width, height, minArea, tolerance, scale, units, 3, passes = 3),
             beard = beardPaths,
             stubble = stubblePaths,
@@ -168,14 +207,43 @@ internal object LookTracer {
         )
     }
 
+    /** Include connected forehead/scalp FACE_SKIN above the ML Kit contour for receding or bald heads. */
+    private fun extendRecedingForehead(
+        face: BooleanArray, faceSkin: BooleanArray, hair: BooleanArray, width: Int, height: Int, scale: Float, units: FaceUnits,
+    ) {
+        val queue = IntArray(face.size)
+        var tail = 0
+        for (i in face.indices) {
+            if (face[i]) queue[tail++] = i
+        }
+        var head = 0
+        while (head < tail) {
+            val i = queue[head++]
+            val x = i % width
+            val y = i / width
+            fun visit(n: Int) {
+                if (face[n] || !faceSkin[n] || hair[n]) return
+                val (u, v) = units.project((n % width + 0.5f) / scale, (n / width + 0.5f) / scale)
+                if (abs(u) <= 1.25f && v in -1.95f..-0.45f) {
+                    face[n] = true
+                    queue[tail++] = n
+                }
+            }
+            if (x > 0) visit(i - 1)
+            if (x < width - 1) visit(i + 1)
+            if (y > 0) visit(i - width)
+            if (y < height - 1) visit(i + width)
+        }
+    }
+
     /** Local second differences remove gradual lighting changes. Sample only inside each region. */
     /** v10.63: morphological opening (erode then dilate) removes thin hair spikes, keeps the hair mass. */
     private fun open(mask: BooleanArray, width: Int, height: Int, r: Int): BooleanArray {
-        fun pass(src: BooleanArray, erode: Boolean): BooleanArray {
+        fun pass(src: BooleanArray, erode: Boolean, radius: Int): BooleanArray {
             val h = BooleanArray(src.size)
             for (y in 0 until height) for (x in 0 until width) {
                 var v = erode
-                for (k in -r..r) {
+                for (k in -radius..radius) {
                     val xx = x + k
                     val s = xx in 0 until width && src[y * width + xx]
                     if (erode && !s) { v = false; break }
@@ -186,7 +254,7 @@ internal object LookTracer {
             val out = BooleanArray(src.size)
             for (y in 0 until height) for (x in 0 until width) {
                 var v = erode
-                for (k in -r..r) {
+                for (k in -radius..radius) {
                     val yy = y + k
                     val s = yy in 0 until height && h[yy * width + x]
                     if (erode && !s) { v = false; break }
@@ -196,9 +264,15 @@ internal object LookTracer {
             }
             return out
         }
-        val opened = pass(pass(mask, true), false)
-        // never lose the whole mask (very short hair): keep the original then
-        return if (opened.count { it } < mask.count { it } * 0.5f) mask else opened
+        val original = mask.count { it }
+        val opened = pass(pass(mask, true, r), false, r)
+        if (opened.count { it } >= original * 0.65f) return opened
+        if (r > 1) {
+            val gentle = pass(pass(mask, true, 1), false, 1)
+            if (gentle.count { it } >= original * 0.65f) return gentle
+        }
+        // never erase thin/receding hair: keep the original then
+        return mask
     }
 
     private fun texture(mask: BooleanArray, luminance: IntArray, width: Int, radius: Int): Float {
@@ -269,13 +343,14 @@ internal object LookTracer {
     ) {
         val first = (centreX - eyeGap).toInt().coerceIn(0, width - 1)
         val last = (centreX + eyeGap).toInt().coerceIn(0, width - 1)
+        val maxGap = maxOf(4, (eyeGap * 0.35f).roundToInt())
         for (x in first..last) {
             var lastHair = -1
             for (y in 0..eyeY.coerceIn(0, height - 1)) {
                 val i = y * width + x
                 if (hair[i]) lastHair = y
                 if (!face[i]) continue
-                if (lastHair >= 0 && y - lastHair <= eyeGap) {
+                if (lastHair >= 0 && y - lastHair <= maxGap) {
                     for (bridgeY in maxOf(0, lastHair - 3)..y) face[bridgeY * width + x] = true
                 }
                 break
@@ -308,7 +383,7 @@ internal object LookTracer {
     }
 
     private fun connectedHair(
-        mask: BooleanArray, width: Int, height: Int, left: Float, right: Float, top: Float, eyeGap: Float,
+        mask: BooleanArray, width: Int, height: Int, left: Float, right: Float, top: Float, bottom: Float,
     ): BooleanArray {
         val kept = BooleanArray(mask.size)
         val queue = IntArray(mask.size)
@@ -319,10 +394,12 @@ internal object LookTracer {
                 queue[tail++] = i
             }
         }
-        val start = (top - eyeGap * 0.4f).roundToInt().coerceIn(0, height - 1)
-        val end = (top + eyeGap * 0.6f).roundToInt().coerceIn(0, height - 1)
+        val start = top.roundToInt().coerceIn(0, height - 1)
+        val end = bottom.roundToInt().coerceIn(start, height - 1)
+        val x0 = left.roundToInt().coerceIn(0, width - 1)
+        val x1 = right.roundToInt().coerceIn(x0, width - 1)
         for (y in start..end) {
-            for (x in left.roundToInt().coerceIn(0, width - 1)..right.roundToInt().coerceIn(0, width - 1)) {
+            for (x in x0..x1) {
                 add(y * width + x)
             }
         }
@@ -337,15 +414,149 @@ internal object LookTracer {
         return kept
     }
 
+    /** Fill interior blotch holes inside the beard while leaving the mouth cutout open. */
+    private fun fillNonMouthHoles(
+        mask: BooleanArray, mouthMask: BooleanArray, lower: BooleanArray, width: Int, height: Int,
+    ) {
+        val outside = BooleanArray(mask.size)
+        val queue = IntArray(mask.size)
+        var tail = 0
+        fun add(i: Int) {
+            if (!mask[i] && !outside[i]) {
+                outside[i] = true
+                queue[tail++] = i
+            }
+        }
+        for (x in 0 until width) {
+            add(x)
+            add((height - 1) * width + x)
+        }
+        for (y in 0 until height) {
+            add(y * width)
+            add(y * width + width - 1)
+        }
+        for (i in mouthMask.indices) {
+            if (mouthMask[i]) add(i)
+        }
+        var head = 0
+        while (head < tail) {
+            val i = queue[head++]
+            val x = i % width
+            if (x > 0) add(i - 1)
+            if (x < width - 1) add(i + 1)
+            if (i >= width) add(i - width)
+            if (i < mask.size - width) add(i + width)
+        }
+        for (i in mask.indices) {
+            if (!outside[i] && lower[i]) mask[i] = true
+        }
+    }
+
+    /** Keep one unified beard shape (plus a separate centred moustache/chin counterpart if detached by the mouth). */
+    private fun keepUnifiedBeard(
+        mask: BooleanArray, width: Int, height: Int,
+        keepMoustache: Boolean, mouthTopY: Int, mouthLeftX: Int, mouthRightX: Int, minPixels: Int,
+    ) {
+        val labels = IntArray(mask.size)
+        val queue = IntArray(mask.size)
+        val sizes = ArrayList<Int>()
+        val sumX = ArrayList<Long>()
+        val sumY = ArrayList<Long>()
+        var nextLabel = 0
+        for (start in mask.indices) {
+            if (!mask[start] || labels[start] != 0) continue
+            nextLabel++
+            var head = 0
+            var tail = 0
+            labels[start] = nextLabel
+            queue[tail++] = start
+            var count = 0
+            var sx = 0L
+            var sy = 0L
+            while (head < tail) {
+                val i = queue[head++]
+                val x = i % width
+                val y = i / width
+                count++
+                sx += x
+                sy += y
+                fun visit(n: Int) {
+                    if (mask[n] && labels[n] == 0) {
+                        labels[n] = nextLabel
+                        queue[tail++] = n
+                    }
+                }
+                if (x > 0) visit(i - 1)
+                if (x < width - 1) visit(i + 1)
+                if (i >= width) visit(i - width)
+                if (i < mask.size - width) visit(i + width)
+            }
+            sizes += count
+            sumX += sx
+            sumY += sy
+        }
+        if (nextLabel <= 1) return
+        val mainIndex = sizes.indices.maxBy { sizes[it] }
+        val mainAboveMouth = (sumY[mainIndex] / sizes[mainIndex]).toInt() <= mouthTopY
+        val partnerIndex = if (keepMoustache) {
+            sizes.indices.filter { idx ->
+                if (idx == mainIndex || sizes[idx] < minPixels) return@filter false
+                val cx = (sumX[idx] / sizes[idx]).toInt()
+                val cy = (sumY[idx] / sizes[idx]).toInt()
+                val oppositeSideOfMouth = if (mainAboveMouth) cy > mouthTopY else cy <= mouthTopY
+                oppositeSideOfMouth && cx in mouthLeftX..mouthRightX
+            }.maxByOrNull { sizes[it] }
+        } else null
+        val mainLabel = mainIndex + 1
+        val partnerLabel = partnerIndex?.plus(1) ?: -1
+        for (i in mask.indices) {
+            if (mask[i] && labels[i] != mainLabel && labels[i] != partnerLabel) mask[i] = false
+        }
+    }
+
     private fun majority(mask: BooleanArray, width: Int, height: Int): BooleanArray =
         neighbourhood(mask, width, height, radius = 1, threshold = 5)
 
-    private fun close(mask: BooleanArray, width: Int, height: Int): BooleanArray {
-        val expanded = neighbourhood(mask, width, height, radius = 2, threshold = 1)
-        return neighbourhood(expanded, width, height, radius = 2, threshold = 25)
+    private fun smoothMajority(mask: BooleanArray, width: Int, height: Int, radius: Int): BooleanArray {
+        if (radius <= 1) return majority(mask, width, height)
+        val stride = width + 1
+        val sums = integral(mask, width, height)
+        val out = BooleanArray(mask.size) { i ->
+            val x = i % width
+            val y = i / width
+            val left = (x - radius).coerceAtLeast(0)
+            val right = (x + radius + 1).coerceAtMost(width)
+            val top = (y - radius).coerceAtLeast(0)
+            val bottom = (y + radius + 1).coerceAtMost(height)
+            val area = (right - left) * (bottom - top)
+            (sums[bottom * stride + right] - sums[top * stride + right] -
+                sums[bottom * stride + left] + sums[top * stride + left]) * 2 > area
+        }
+        return if (out.count { it } < mask.count { it } * 0.60f) majority(mask, width, height) else out
     }
 
-    private fun neighbourhood(mask: BooleanArray, width: Int, height: Int, radius: Int, threshold: Int): BooleanArray {
+    private fun close(mask: BooleanArray, width: Int, height: Int, radius: Int = 2): BooleanArray {
+        val expanded = neighbourhood(mask, width, height, radius = radius, threshold = 1)
+        return erode(expanded, width, height, radius = radius)
+    }
+
+    private fun erode(mask: BooleanArray, width: Int, height: Int, radius: Int): BooleanArray {
+        val stride = width + 1
+        val sums = integral(mask, width, height)
+        return BooleanArray(mask.size) { i ->
+            val x = i % width
+            val y = i / width
+            val left = (x - radius).coerceAtLeast(0)
+            val right = (x + radius + 1).coerceAtMost(width)
+            val top = (y - radius).coerceAtLeast(0)
+            val bottom = (y + radius + 1).coerceAtMost(height)
+            val area = (right - left) * (bottom - top)
+            sums[bottom * stride + right] - sums[top * stride + right] -
+                sums[bottom * stride + left] + sums[top * stride + left] == area
+        }
+    }
+
+    private fun integral(mask: BooleanArray, width: Int, height: Int): IntArray {
         val stride = width + 1
         val sums = IntArray(stride * (height + 1))
         for (y in 0 until height) {
@@ -355,6 +566,12 @@ internal object LookTracer {
                 sums[(y + 1) * stride + x + 1] = row + sums[y * stride + x + 1]
             }
         }
+        return sums
+    }
+
+    private fun neighbourhood(mask: BooleanArray, width: Int, height: Int, radius: Int, threshold: Int): BooleanArray {
+        val stride = width + 1
+        val sums = integral(mask, width, height)
         return BooleanArray(mask.size) { i ->
             val x = i % width
             val y = i / width

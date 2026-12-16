@@ -135,6 +135,77 @@ class LookTracerTest {
     }
 
     @Test
+    fun preservesRecedingForeheadAndSideHairTufts() {
+        val size = 128
+        val labels = ByteArray(size * size)
+        val pixels = IntArray(size * size) { Color.WHITE }
+        for (y in 14..109) {
+            for (x in 24..103) {
+                val i = y * size + x
+                val sideHair = (x in 24..33 || x in 94..103) && y in 16..50
+                val faceSkin = !sideHair && ((x in 30..97 && y in 26..109) || (x in 36..92 && y in 14..25))
+                if (sideHair) {
+                    labels[i] = PersonParts.HAIR.toByte()
+                    pixels[i] = Color.rgb(132, 130, 128)
+                } else if (faceSkin) {
+                    labels[i] = PersonParts.FACE_SKIN.toByte()
+                    pixels[i] = Color.rgb(150, 150, 150)
+                }
+            }
+        }
+        val bitmap = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+        val look = checkNotNull(
+            LookTracer.trace(
+                bitmap, PersonParts(size, size, labels),
+                listOf(30f to 26f, 98f to 26f, 98f to 110f, 30f to 110f),
+                FaceUnits(47f to 49f, 81f to 49f), 18f / 34f, RectF(56f, 76f, 73f, 83f),
+            )
+        )
+        val face = checkNotNull(look.faceOutline)
+        val foreheadTop = face.points.filterIndexed { i, _ -> i % 2 == 1 }.min()
+        val hairX = look.hair.flatMap { it.points.filterIndexed { i, _ -> i % 2 == 0 } }
+        assertTrue(foreheadTop < -0.90f)
+        assertEquals(2, look.hair.size)
+        assertTrue(hairX.min() < -0.85f && hairX.max() > 0.85f)
+    }
+
+    @Test
+    fun mergesBeardBlotchesAndFillsInteriorHolesIntoOneSmoothShape() {
+        val size = 128
+        val labels = ByteArray(size * size)
+        val pixels = IntArray(size * size) { Color.WHITE }
+        for (y in 12..109) {
+            for (x in 30..97) {
+                val i = y * size + x
+                val hair = x in 31..96 && y in 12..34
+                val mainBlotch = (x in 36..51 || x in 55..73 || x in 77..92) && y in 88..106 &&
+                    !(x in 63..65 && y in 95..97)
+                val strayCheek = x in 31..35 && y in 69..74
+                if (hair) labels[i] = PersonParts.HAIR.toByte()
+                else if (y >= 38) labels[i] = PersonParts.FACE_SKIN.toByte()
+                val grain = (x * 7 + y * 13) % 21 - 10
+                val value = when {
+                    hair -> 35
+                    mainBlotch || strayCheek -> 72 + grain
+                    else -> 150
+                }
+                pixels[i] = Color.rgb(value, value, value)
+            }
+        }
+        val bitmap = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+        val look = checkNotNull(
+            LookTracer.trace(
+                bitmap, PersonParts(size, size, labels),
+                listOf(30f to 20f, 98f to 20f, 98f to 110f, 30f to 110f),
+                FaceUnits(47f to 49f, 81f to 49f), 18f / 34f, RectF(56f, 76f, 73f, 83f),
+            )
+        )
+        assertEquals(1, look.beard.size)
+        val xs = look.beard.single().points.filterIndexed { i, _ -> i % 2 == 0 }
+        assertTrue(xs.min() < -0.75f && xs.max() > 0.75f)
+    }
+
+    @Test
     fun tracedHairRetainsABumpyForeheadWhenItHasCurlTexture() {
         val curls = checkNotNull(tracePortrait(150, curly = true))
         val straight = checkNotNull(tracePortrait(150))

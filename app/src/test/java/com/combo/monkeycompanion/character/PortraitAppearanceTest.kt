@@ -11,6 +11,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
+import kotlin.math.hypot
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
@@ -98,6 +99,53 @@ class PortraitAppearanceTest {
         assertEquals(grey, PortraitAppearance.hairShade(List(88) { grey } + List(12) { white }, null))
         assertEquals(white, PortraitAppearance.hairShade(List(70) { white } + List(30) { Color.rgb(254, 254, 254) }, null))
         assertEquals(blonde, PortraitAppearance.hairShade(List(90) { blonde } + List(10) { white }, null))
+    }
+
+    @Test
+    fun detectsRoundAndThinBridgedGlassesWithoutTriggeringOnEyeBagsOrBrows() {
+        val units = FaceUnits(44f to 40f, 84f to 40f)
+        fun render(pixel: (Int, Int) -> Int): Bitmap = Bitmap.createBitmap(
+            IntArray(128 * 100) { i ->
+                val v = pixel(i % 128, i / 128)
+                Color.rgb(v, v, v)
+            },
+            128, 100, Bitmap.Config.ARGB_8888,
+        )
+        val roundDark = render { x, y ->
+            val r = minOf(hypot((x - 44).toFloat(), (y - 40).toFloat()), hypot((x - 84).toFloat(), (y - 40).toFloat()))
+            if (r in 10.2f..12.2f) 50 else 179
+        }
+        val thinWire = render { x, y ->
+            val r = minOf(hypot((x - 44).toFloat(), (y - 40).toFloat()), hypot((x - 84).toFloat(), (y - 40).toFloat()))
+            val bridge = y in 39..40 && x in 55..73
+            if (r in 10.5f..11.7f || bridge) 148 else 179
+        }
+        val bareBagsAndBrows = render { x, y ->
+            val dx = minOf(abs(x - 44), abs(x - 84))
+            val dy = abs(y - 40)
+            when {
+                dx <= 6 && dy <= 2 -> 40
+                x in 32..96 && y in 27..30 -> 40
+                dx <= 9 && y in 47..48 -> 140
+                else -> 179
+            }
+        }
+        assertEquals(PhotoEyewear.GLASSES, PortraitAppearance.eyewear(roundDark, units))
+        assertEquals(PhotoEyewear.GLASSES, PortraitAppearance.eyewear(thinWire, units))
+        assertEquals(PhotoEyewear.NONE, PortraitAppearance.eyewear(bareBagsAndBrows, units))
+    }
+
+    @Test
+    fun detectsShadedGreySaltAndPepperAndNaturalGreyHair() {
+        val black = Color.rgb(27, 22, 20)
+        val grey = Color.rgb(142, 140, 136)
+        val white = Color.rgb(221, 217, 207)
+        val shadedGrey = List(40) { Color.rgb(72, 71, 70) } + List(60) { Color.rgb(112, 110, 108) }
+        val saltAndPepper = List(55) { black } + List(45) { Color.rgb(146, 144, 140) }
+        assertEquals(grey, PortraitAppearance.hairShade(shadedGrey, null))
+        assertEquals(grey, PortraitAppearance.hairShade(saltAndPepper, null))
+        assertEquals(grey, PortraitAppearance.naturalHair(Color.rgb(130, 128, 125)))
+        assertEquals(white, PortraitAppearance.naturalHair(Color.rgb(218, 215, 208)))
     }
 
     @Test
