@@ -6,7 +6,6 @@ import android.graphics.RectF
 import com.combo.monkeycompanion.character.PersonParts.Companion.FACE_SKIN
 import com.combo.monkeycompanion.character.PersonParts.Companion.HAIR
 import com.combo.monkeycompanion.character.PersonParts.Companion.OTHERS
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal object LookTracer {
@@ -40,8 +39,12 @@ internal object LookTracer {
         val lower = BooleanArray(colours.size)
         val beard = BooleanArray(colours.size)
         val stubble = BooleanArray(colours.size)
-        val cheek = mutableListOf<Int>()
+        val faceU = FloatArray(colours.size)
+        val faceV = FloatArray(colours.size)
         val eyeGap = units.eyeGap
+        // Mask out lip colour, tooth shadows, and the dark corners of a wide smile.
+        val mouth = RectF(lips.left - 0.14f * eyeGap, lips.top - 0.035f * eyeGap,
+            lips.right + 0.14f * eyeGap, lips.bottom + 0.10f * eyeGap)
 
         fun brightness(index: Int): Int {
             val c = colours[index]
@@ -59,10 +62,9 @@ internal object LookTracer {
                 inside[i] = true
                 val (u, v) = units.project(px, py)
                 face[i] = label == FACE_SKIN || (v >= noseWingLine && (label == HAIR || label == OTHERS))
-                if (label == FACE_SKIN && abs(abs(u) - 0.43f) < 0.17f && v in 0.23f..0.49f && v < noseWingLine) {
-                    cheek += brightness(i)
-                }
-                lower[i] = face[i] && v >= noseWingLine && !lips.contains(px, py)
+                faceU[i] = u
+                faceV[i] = v
+                lower[i] = face[i] && v >= noseWingLine && !mouth.contains(px, py)
             }
         }
 
@@ -82,35 +84,89 @@ internal object LookTracer {
 
         val frontMask = majority(hairFront, width, height)
         joinHairline(frontMask, faceMask, width, height, (units.centerY * scale).toInt(), (eyeGap * scale * 0.26f).roundToInt())
-        val reliableBeard = cheek.size >= 8
-        if (reliableBeard) {
-            cheek.sort()
-            val reference = cheek[cheek.size / 2]
-            for (i in beard.indices) {
-                if (!lower[i]) continue
-                val luminance = brightness(i)
-                beard[i] = luminance < reference * 0.60f
-                stubble[i] = luminance < reference * 0.80f
-            }
-            for (mask in listOf(beard, stubble)) {
-                val smoothed = majority(close(mask, width, height), width, height)
-                for (i in mask.indices) mask[i] = smoothed[i] && lower[i]
-            }
+        val chin = outline.maxOf { (x, y) -> units.project(x, y).second }
+        val lowerHeight = (chin - noseWingLine).coerceAtLeast(0f)
+        val lowerArea = inside.indices.count { inside[it] && faceV[it] >= noseWingLine }
+        val rowsPerUnit = eyeGap * scale
+        val rowCount = (lowerHeight * rowsPerUnit).roundToInt() + 1
+        val rows = IntArray(colours.size) { i ->
+            ((faceV[i] - noseWingLine) * rowsPerUnit).roundToInt().coerceIn(0, rowCount - 1)
         }
-        // Preserve lighter openings in facial hair with opposite-winding inner contours.
-        val beardPaths = paths(beard, width, height, minArea * 0.5f, tolerance, scale, units, 3,
-            passes = 3, keepHoles = true)
-        val stubblePaths = paths(stubble, width, height, minArea * 0.5f, tolerance, scale, units, 2,
-            passes = 3, maxPoints = 24, keepHoles = true)
+        val cheekLeft = FloatArray(rowCount)
+        val cheekRight = FloatArray(rowCount)
+        for (i in inside.indices) {
+            if (!inside[i] || faceV[i] < noseWingLine) continue
+            val row = rows[i]
+            cheekLeft[row] = minOf(cheekLeft[row], faceU[i])
+            cheekRight[row] = maxOf(cheekRight[row], faceU[i])
+        }
+        val samples = Array(rowCount * 2) { mutableListOf<Int>() }
+        fun sideIndex(i: Int) = rows[i] * 2 + if (faceU[i] < 0f) 0 else 1
+        for (i in lower.indices) {
+            if (!lower[i]) continue
+            val row = rows[i]
+            val edge = if (faceU[i] < 0f) cheekLeft[row] else cheekRight[row]
+            if (edge == 0f || faceU[i] / edge !in 0.58f..0.87f) continue
+            val x = (i % width + 0.5f) / scale
+            val y = (i / width + 0.5f) / scale
+            if (parts.isFaceSkin(x, y)) samples[sideIndex(i)] += brightness(i)
+        }
+        val cheek = IntArray(samples.size) { i ->
+            // Narrow, leveled rows keep the reference under the same lighting as the candidate.
+            val local = mutableListOf<Int>()
+            for (j in i - 4..i + 4 step 2) if (j in samples.indices) local.addAll(samples[j])
+            local.sort()
+            if (local.size >= 5) local[local.size * 3 / 4] else 0
+        }
+        val chinGuard = chin - maxOf(0.045f, lowerHeight * 0.055f)
+        for (i in beard.indices) {
+            lower[i] = lower[i] && faceV[i] < chinGuard
+            val reference = cheek[sideIndex(i)]
+            if (!lower[i] || reference <= 0) continue
+            val value = brightness(i)
+            beard[i] = value < reference * 0.60f
+            stubble[i] = value < reference * 0.80f
+        }
+        for (mask in listOf(beard, stubble)) {
+            val smoothed = majority(close(mask, width, height), width, height)
+            for (i in mask.indices) mask[i] = smoothed[i] && mask[i]
+        }
+        val enoughBeard = lowerArea > 0 && stubble.count { it } >= lowerArea * 0.08f &&
+            stubble.indices.any { stubble[it] && faceV[it] <= chin - lowerHeight * 0.23f }
+        // A lone blob at the edge of the face is likely a cast shadow, even if it covers 8%.
+        // Use the retained outer paths so small flecks on the other cheek cannot validate it.
+        val lightPaths = if (enoughBeard) paths(stubble, width, height, minArea * 0.5f, tolerance, scale, units, 2,
+            passes = 3, maxPoints = 24, keepHoles = true) else emptyList()
+        val spans = lightPaths.filter { path ->
+            val y = (1 until path.points.size step 2).map { path.points[it] }
+            signedArea(path) > 0f && y.max() - y.min() >= 0.15f
+        }.map { path ->
+            val x = (path.points.indices step 2).map { path.points[it] }
+            x.min() to x.max()
+        }
+        val supported = spans.any { (l, r) -> minOf(r, 0.34f) - maxOf(l, -0.34f) >= 0.22f } ||
+            (spans.any { it.first < -0.50f } && spans.any { it.second > 0.50f })
+        val beardPaths = if (supported) paths(beard, width, height, minArea * 0.5f, tolerance, scale, units, 3,
+            passes = 3, keepHoles = true) else emptyList()
         return LookShapes(
             version = 2,
             hair = paths(frontMask, width, height, minArea, tolerance, scale, units, 3, passes = 3),
             hairBack = paths(majority(hairBack, width, height), width, height, minArea, tolerance, scale, units, 3, passes = 3),
             beard = beardPaths,
-            stubble = stubblePaths,
+            stubble = if (supported) lightPaths else emptyList(),
             faceOutline = faceOutline,
-            beardTraced = reliableBeard && (stubblePaths.isNotEmpty() || stubble.none { it }),
+            beardTraced = true,
         )
+    }
+
+    private fun signedArea(path: ShapePath): Float {
+        val p = path.points
+        var area = 0f
+        for (i in p.indices step 2) {
+            val next = (i + 2) % p.size
+            area += p[i] * p[next + 1] - p[next] * p[i + 1]
+        }
+        return area * 0.5f
     }
 
     /** Bridge a narrow gap between independently traced mask edges and overlap the forehead slightly. */

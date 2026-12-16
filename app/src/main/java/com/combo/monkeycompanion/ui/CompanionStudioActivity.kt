@@ -70,6 +70,7 @@ import com.combo.monkeycompanion.character.MeshFeatureTarget
 import com.combo.monkeycompanion.character.HairStyle
 import com.combo.monkeycompanion.character.OutfitStyle
 import com.combo.monkeycompanion.character.PhotoCompanionAnalyzer
+import com.combo.monkeycompanion.character.applyConfirmedPhotoChoice
 import com.combo.monkeycompanion.character.PhotoFaceShape
 import com.combo.monkeycompanion.character.StudioFaceDetector
 import androidx.lifecycle.lifecycleScope
@@ -680,6 +681,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
 
     private var photoCrop by androidx.compose.runtime.mutableStateOf<StudioPhoto?>(null)
     private var photoFinding by androidx.compose.runtime.mutableStateOf(false)
+    private var pendingPhoto by androidx.compose.runtime.mutableStateOf<PhotoCompanionAnalyzer.DetectionResult?>(null)
     private var photoFitting by androidx.compose.runtime.mutableStateOf(false)
     private var photoError by androidx.compose.runtime.mutableStateOf<String?>(null)
     private var photoJob: Job? = null
@@ -728,10 +730,8 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                 if (result == null) {
                     photoError = "Keep one face inside the crop, with both eyes and the chin visible."
                 } else {
-                    updateDraft(result.spec)
-                    stageView?.uploadedPhotoThumb = result.portraitBitmap
                     photoCrop = null
-                    showPhotoMatch()
+                    pendingPhoto = result
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
@@ -747,9 +747,49 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
         photoOperation++
         photoJob?.cancel()
         photoCrop = null
+        pendingPhoto = null
         photoError = null
         photoFinding = false
         photoFitting = false
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun ConfirmPhotoPerson(result: PhotoCompanionAnalyzer.DetectionResult) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = ::closePhoto,
+            title = { androidx.compose.material3.Text("Who’s in the photo?") },
+            text = {
+                androidx.compose.foundation.layout.Column {
+                    for (row in listOf(
+                        listOf("Man" to CompanionGender.MALE, "Woman" to CompanionGender.FEMALE),
+                        listOf("Boy" to CompanionGender.BOY_CHILD, "Girl" to CompanionGender.GIRL_CHILD),
+                    )) {
+                        androidx.compose.foundation.layout.Row(
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+                        ) {
+                            for ((label, choice) in row) {
+                                androidx.compose.material3.FilterChip(
+                                    selected = result.suggestedGender == choice,
+                                    onClick = {
+                                        pendingPhoto = null
+                                        updateDraft(applyConfirmedPhotoChoice(result.spec, choice))
+                                        ensureStage().uploadedPhotoThumb = result.portraitBitmap
+                                        showPhotoMatch()
+                                    },
+                                    label = { androidx.compose.material3.Text(label) },
+                                    modifier = androidx.compose.ui.Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = ::closePhoto) {
+                    androidx.compose.material3.Text("Cancel")
+                }
+            },
+        )
     }
 
     /**
@@ -1067,6 +1107,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                 } },
                 dismissButton = { androidx.compose.material3.TextButton(onClick = ::closePhoto) { androidx.compose.material3.Text("Cancel") } }
             )
+            pendingPhoto?.let { ConfirmPhotoPerson(it) }
             if (whoDialogOpen) WhoIsInPhotoDialog()
             if (importOpen) ImportDialog()
             if (inspectorOpen) FullscreenFaceEditor()

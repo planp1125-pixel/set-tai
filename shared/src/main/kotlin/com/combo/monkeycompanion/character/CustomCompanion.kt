@@ -881,6 +881,7 @@ data class CustomCompanionSpec(
     val hairBow: Boolean = false,
     val jasmine: Boolean = false,
     val glasses: Boolean = false,
+    val darkLenses: Boolean = false,
     val wings: Boolean = false,
     val cape: Boolean = false,
     val selectedPowers: Set<String> = CustomPowerCatalog.ALL_POWER_IDS,
@@ -901,12 +902,6 @@ data class CustomCompanionSpec(
     fun applyGenderAndAge(newGender: CompanionGender = this.gender, newAge: AgeGroup? = null): CustomCompanionSpec {
         val defaultNames = setOf("manik", "mani", "priya", "kuttyma", "chottu", "bala", "karthik")
         val isPlaceholderName = name.isBlank() || name.lowercase().trim() in defaultNames
-        val targetAgeForHair = newAge ?: ageGroup
-        val cleanHairColor = run {
-            val r = Color.red(hairColor); val g = Color.green(hairColor); val b = Color.blue(hairColor)
-            val lum = (r * 3 + g * 4 + b) / 8
-            if (targetAgeForHair != AgeGroup.SENIOR_ELDER && lum > 55) Color.rgb(0x22, 0x18, 0x15) else hairColor
-        }
         return when (newGender) {
             CompanionGender.GIRL_CHILD -> {
                 val targetAge = newAge ?: AgeGroup.CHILD_KUTTY
@@ -918,7 +913,6 @@ data class CustomCompanionSpec(
                     name = if (isPlaceholderName) "Kuttyma" else name,
                     gender = CompanionGender.GIRL_CHILD,
                     ageGroup = targetAge,
-                    hairColor = cleanHairColor,
                     relationship = RelationshipPreset.DAUGHTER_KID,
                     bodyBuild = BodyBuild.SLIM,
                     bodyWidthScale = 0.88f,
@@ -954,7 +948,6 @@ data class CustomCompanionSpec(
                     name = if (isPlaceholderName) "Chottu" else name,
                     gender = CompanionGender.BOY_CHILD,
                     ageGroup = targetAge,
-                    hairColor = cleanHairColor,
                     relationship = RelationshipPreset.DAUGHTER_KID,
                     bodyBuild = BodyBuild.SLIM,
                     bodyWidthScale = 0.90f,
@@ -991,7 +984,6 @@ data class CustomCompanionSpec(
                     name = if (isPlaceholderName) "Priya" else name,
                     gender = CompanionGender.FEMALE,
                     ageGroup = targetAge,
-                    hairColor = cleanHairColor,
                     relationship = if (relationship == RelationshipPreset.DAUGHTER_KID) RelationshipPreset.SELF_TWIN else relationship,
                     bodyBuild = nextBuild,
                     bodyWidthScale = nextBuild.defaultWidthScale * 0.92f,
@@ -1030,7 +1022,6 @@ data class CustomCompanionSpec(
                     name = if (isPlaceholderName) "Manik" else name,
                     gender = CompanionGender.MALE,
                     ageGroup = targetAge,
-                    hairColor = cleanHairColor,
                     relationship = if (relationship == RelationshipPreset.DAUGHTER_KID) RelationshipPreset.SELF_TWIN else relationship,
                     heightScale = targetAge.torsoHeightScale,
                     facialHair = nextBeard,
@@ -1145,6 +1136,7 @@ data class CustomCompanionSpec(
             append("\"hairBow\":$hairBow,")
             append("\"jasmine\":$jasmine,")
             append("\"glasses\":$glasses,")
+            if (darkLenses) append("\"darkLenses\":true,")
             append("\"wings\":$wings,")
             append("\"cape\":$cape,")
             append("\"selectedPowers\":[$powersStr],")
@@ -1231,10 +1223,7 @@ data class CustomCompanionSpec(
                 outfitStyle = OutfitStyle.of(str("outfitStyle", "tshirt_cargo")),
                 flightStyle = FlightStyle.of(str("flightStyle", "all_hero")),
                 skinColor = int("skinColor", Color.rgb(0xC6, 0x8E, 0x68)),
-                hairColor = int("hairColor", Color.rgb(0x1C, 0x16, 0x14)).let { hc ->
-                    val lum = (Color.red(hc) * 3 + Color.green(hc) * 4 + Color.blue(hc)) / 8
-                    if (age != AgeGroup.SENIOR_ELDER && lum > 58) Color.rgb(0x22, 0x18, 0x15) else hc
-                },
+                hairColor = int("hairColor", Color.rgb(0x1C, 0x16, 0x14)),
                 outfitColor = int("outfitColor", Color.rgb(0xE6, 0xD2, 0x4A)),
                 accentColor = int("accentColor", Color.rgb(0xFF, 0xC1, 0x07)),
                 pantsColor = int("pantsColor", Color.rgb(0x26, 0x32, 0x38)),
@@ -1242,6 +1231,7 @@ data class CustomCompanionSpec(
                 hairBow = bool("hairBow", false),
                 jasmine = bool("jasmine", false),
                 glasses = bool("glasses", false),
+                darkLenses = bool("darkLenses", false),
                 wings = bool("wings", false),
                 cape = bool("cape", false),
                 selectedPowers = powers,

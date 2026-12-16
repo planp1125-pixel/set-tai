@@ -92,6 +92,18 @@ class LookTracerTest {
     }
 
     @Test
+    fun rejectsSmallMarksEveningShadowsAndTheBandUnderTheChin() {
+        val tiny = tracePortrait(45, beardX = 61..66, beardY = 93..100)
+        val shadow = tracePortrait(45, beardX = 30..97, beardY = 84..107)
+        val jaw = tracePortrait(35, beardX = 39..89, beardY = 101..109)
+        val side = tracePortrait(50, beardX = 36..51, beardY = 68..100)
+        for (trace in listOf(tiny, shadow, jaw, side)) {
+            val result = checkNotNull(trace)
+            assertTrue(result.beardTraced && result.beard.isEmpty() && result.stubble.isEmpty())
+        }
+    }
+
+    @Test
     fun noseInterpolationPreservesTheWingEndpoints() {
         val nose = checkNotNull(smoothFeature(listOf(-0.3f to 0.5f, 0f to 0.64f, 0.33f to 0.52f), closed = false))
         assertEquals(listOf(-0.3f, 0.5f), nose.points.take(2))
@@ -149,7 +161,12 @@ class LookTracerTest {
         return bitmap
     }
 
-    private fun tracePortrait(beardBrightness: Int, modelFoundFace: Boolean = true): LookShapes? {
+    private fun tracePortrait(
+        beardBrightness: Int,
+        modelFoundFace: Boolean = true,
+        beardX: IntRange = 42..85,
+        beardY: IntRange = 85..106,
+    ): LookShapes? {
         val size = 128
         val labels = ByteArray(size * size)
         val pixels = IntArray(size * size) { Color.WHITE }
@@ -157,7 +174,7 @@ class LookTracerTest {
             for (x in 30..97) {
                 val i = y * size + x
                 val hair = x in 31..96 && y <= 34
-                val beard = x in 42..85 && y in 85..106
+                val beard = x in beardX && y in beardY
                 if (hair) labels[i] = PersonParts.HAIR.toByte()
                 else if (modelFoundFace && y >= 38) labels[i] = PersonParts.FACE_SKIN.toByte()
                 val value = if (hair || (x in 31..44 && y in 57..65)) 35 else if (beard) beardBrightness else 150

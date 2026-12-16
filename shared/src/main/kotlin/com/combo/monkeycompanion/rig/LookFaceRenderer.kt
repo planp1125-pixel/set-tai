@@ -15,7 +15,7 @@ private object LookStyle {
     const val BROW_THICKNESS = 1.15f
     const val LIP_FULLNESS = 1.15f
     const val CHIN_OPEN = 3.5f
-    const val STUBBLE_ALPHA = 89
+    const val STUBBLE_ALPHA = 77
 }
 
 internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSpec) {
@@ -25,6 +25,7 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
     private val eyeLine get() = PhotoFaceShape.EYE_Y + mesh.eyeYOffset * 42f
     private val path = Path()
     private val bounds = RectF()
+    private val eyeVertices = FloatArray(96)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
@@ -107,34 +108,82 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
         val cy = bounds.centerY()
         val open = if (left && p.wink > 0.5f) 0.08f else p.eyeOpen.coerceIn(0.08f, 1.25f)
         val width = bounds.width() * scale * LookStyle.EYE_SCALE
-        val height = bounds.height() * scale * LookStyle.EYE_SCALE
-        val gazeX = p.lookX.coerceIn(-width * 0.15f, width * 0.15f)
-        val gazeY = p.lookY.coerceIn(-height * 0.15f, height * 0.15f)
-        path.reset()
-        append(path, shape.points, scale, baseline) { x, y ->
-            (cx + (x - cx) * LookStyle.EYE_SCALE) to (cy + (y - cy) * LookStyle.EYE_SCALE * open)
+        val height = maxOf(bounds.height(), bounds.width() * 0.23f) * scale * LookStyle.EYE_SCALE
+        val verticalScale = height / (bounds.height() * scale).coerceAtLeast(0.01f)
+        val gazeX = p.lookX.coerceIn(-width * 0.14f, width * 0.14f)
+        val gazeY = p.lookY.coerceIn(-height * 0.12f, height * 0.12f)
+        val points = shape.points
+        val count = points.size / 2
+        var leftCorner = 0
+        var rightCorner = 0
+        for (i in 1 until count) {
+            if (points[i * 2] < points[leftCorner * 2]) leftCorner = i
+            if (points[i * 2] > points[rightCorner * 2]) rightCorner = i
         }
-        val ink = ChibiHumanRenderer.darken(spec.hairColor, 0.74f)
+        if (leftCorner == rightCorner) return
+        val lidTilt = (points[rightCorner * 2 + 1] - points[leftCorner * 2 + 1]) /
+            bounds.width().coerceAtLeast(0.01f)
+        val softenTilt = lidTilt - lidTilt.coerceIn(-0.13f, 0.13f)
+        for (i in 0 until count) {
+            val relativeX = points[i * 2] - cx
+            eyeVertices[i * 2] = (cx + relativeX * LookStyle.EYE_SCALE) * scale
+            eyeVertices[i * 2 + 1] = baseline +
+                (cy + (points[i * 2 + 1] - cy - relativeX * softenTilt) * verticalScale * open) * scale
+        }
+
+        path.reset()
+        val last = (count - 1) * 2
+        path.moveTo((eyeVertices[last] + eyeVertices[0]) * 0.5f, (eyeVertices[last + 1] + eyeVertices[1]) * 0.5f)
+        for (i in 0 until count) {
+            val at = i * 2
+            val next = ((i + 1) % count) * 2
+            path.quadTo(eyeVertices[at], eyeVertices[at + 1],
+                (eyeVertices[at] + eyeVertices[next]) * 0.5f, (eyeVertices[at + 1] + eyeVertices[next + 1]) * 0.5f)
+        }
+        path.close()
         if (open > 0.22f) {
-            fill(c, Color.rgb(255, 247, 236))
+            fill(c, Color.rgb(248, 235, 221))
             c.save()
             c.clipPath(path)
             val x = cx * scale + gazeX
             val y = cy * scale + baseline + gazeY
-            val iris = height * 0.35f
+            val iris = height * 0.375f
             paint.style = Paint.Style.FILL
-            paint.color = Color.rgb(83, 49, 31)
+            paint.color = Color.rgb(68, 39, 26)
             c.drawCircle(x, y, iris, paint)
-            paint.color = Color.rgb(36, 22, 14)
-            c.drawCircle(x, y, iris * 0.63f, paint)
+            paint.color = Color.rgb(31, 21, 17)
+            c.drawCircle(x, y, iris * 0.67f, paint)
             paint.color = Color.WHITE
-            c.drawCircle(x - iris * 0.29f, y - iris * 0.34f, iris * 0.23f, paint)
-            c.drawCircle(x + iris * 0.38f, y + iris * 0.18f, iris * 0.13f, paint)
+            c.drawCircle(x - iris * 0.30f, y - iris * 0.34f, iris * 0.23f, paint)
+            c.drawCircle(x + iris * 0.38f, y + iris * 0.21f, iris * 0.14f, paint)
             c.restore()
-        } else {
-            fill(c, ink)
         }
-        stroke(c, ink, if (open > 0.22f) 1.35f else 1.6f)
+
+        // Trace only the upper edge. The lower lid blends into the skin.
+        fun lidY(direction: Int): Float {
+            var i = (leftCorner + direction + count) % count
+            var sum = 0f
+            var n = 0
+            while (i != rightCorner) {
+                sum += eyeVertices[i * 2 + 1]
+                n++
+                i = (i + direction + count) % count
+            }
+            return if (n > 0) sum / n else (eyeVertices[leftCorner * 2 + 1] + eyeVertices[rightCorner * 2 + 1]) * 0.5f
+        }
+        val direction = if (lidY(1) <= lidY(-1)) 1 else -1
+        path.reset()
+        path.moveTo(eyeVertices[leftCorner * 2], eyeVertices[leftCorner * 2 + 1])
+        var i = (leftCorner + direction + count) % count
+        while (i != rightCorner) {
+            val next = (i + direction + count) % count
+            path.quadTo(eyeVertices[i * 2], eyeVertices[i * 2 + 1],
+                (eyeVertices[i * 2] + eyeVertices[next * 2]) * 0.5f,
+                (eyeVertices[i * 2 + 1] + eyeVertices[next * 2 + 1]) * 0.5f)
+            i = next
+        }
+        path.lineTo(eyeVertices[rightCorner * 2], eyeVertices[rightCorner * 2 + 1])
+        stroke(c, ChibiHumanRenderer.darken(spec.skinColor, 0.40f), if (open > 0.22f) 1.15f else 1.35f)
     }
 
     fun brow(c: Canvas, p: Pose, shape: ShapePath, side: Int) {
@@ -144,7 +193,15 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
         val cx = bounds.centerX()
         val cy = bounds.centerY()
         path.reset()
-        append(path, shape.points, scale, baseline) { x, y -> x to (cy + (y - cy) * LookStyle.BROW_THICKNESS) }
+        val points = shape.points
+        val left = (points.indices step 2).minBy { points[it] }
+        val right = (points.indices step 2).maxBy { points[it] }
+        val inwardDrop = (points[right + 1] - points[left + 1]) * -side
+        val lift = (inwardDrop - 0.025f).coerceAtLeast(0f)
+        append(path, points, scale, baseline) { x, y ->
+            val across = ((x - cx) / (bounds.width() * 0.5f).coerceAtLeast(0.01f)).coerceIn(-1f, 1f)
+            x to (cy + (y - cy) * LookStyle.BROW_THICKNESS + side * across * lift * 0.5f)
+        }
         c.save()
         c.translate(p.lookX * 0.6f, p.browY + mesh.browYOffset * 42f)
         c.rotate(-side * p.browAngle.coerceIn(-8f, 8f), cx * scale, cy * scale + baseline)
@@ -174,7 +231,8 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
         val width = (maxX - minX).coerceAtLeast(0.01f)
         val cx = (minX + maxX) / 2f
         val mouthY = (upperBottom + bounds.top) / 2f
-        val smile = (p.mouthSmile * 0.75f + 0.32f).coerceIn(-0.7f, 1.1f) * 2.6f / scale
+        val resting = (mesh.photoShape?.smile ?: 0.32f).coerceIn(0.25f, 0.88f)
+        val smile = (p.mouthSmile * 0.75f + resting).coerceIn(-0.7f, 1.6f) * 2.6f / scale
         val opening = p.mouthOpen.coerceIn(0f, 1f) * LookStyle.CHIN_OPEN / scale
         val dx = p.lookX * 0.5f
         val dy = mesh.mouthYOffset * 42f

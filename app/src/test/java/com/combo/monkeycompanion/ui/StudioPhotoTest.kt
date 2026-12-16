@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.PointF
 import android.graphics.Rect
 import androidx.compose.ui.geometry.Offset
+import com.combo.monkeycompanion.character.CompanionGender
 import com.combo.monkeycompanion.character.BodyBuild
 import com.combo.monkeycompanion.character.CustomCharacter
 import com.combo.monkeycompanion.character.FaceLandmarkMesh
@@ -40,17 +41,24 @@ class StudioPhotoTest {
         val bitmap = Bitmap.createBitmap(300, 360, Bitmap.Config.ARGB_8888).apply {
             eraseColor(Color.rgb(173, 112, 78))
         }
-        val chosen = CustomCompanionSpec(name = "Asha", bodyBuild = BodyBuild.ATHLETIC_BROAD,
+        val chosen = CustomCompanionSpec(name = "Asha", gender = CompanionGender.FEMALE, bodyBuild = BodyBuild.ATHLETIC_BROAD,
             outfitStyle = OutfitStyle.NINJA_SHINOBI_SUIT, glasses = true,
             facePortraitBase64 = "previous-photo", faceGridColors = listOf(Color.BLUE), torsoGridColors = listOf(Color.RED))
         val face = StudioFaceGeometry(
             PointF(156f, 118f), eyeDistance = 80f, faceWidth = 180f, faceHeight = 234f, eyeAspect = 0.44f,
             noseWidth = 38f, noseLength = 64f, noseOffset = 0.03f, mouthWidth = 76f, mouthOffset = -0.02f,
             jawWidth = 126f, chinLength = 36f, lipHeight = 20f,
-            lookShapes = LookShapes(faceOutline = ShapePath(listOf(-1f, -1f, 1f, -1f, 0f, 1f)))
+            lookShapes = LookShapes(
+                faceOutline = ShapePath(listOf(-1f, -1f, 1f, -1f, 0f, 1f)),
+                beard = listOf(ShapePath(listOf(-0.4f, 0.9f, 0.4f, 0.9f, 0f, 1.4f))),
+                beardTraced = true,
+            )
         )
-        val fit = PhotoCompanionAnalyzer.analyze(bitmap, chosen, face).spec
+        val result = PhotoCompanionAnalyzer.analyze(bitmap, chosen, face)
+        val fit = result.spec
 
+        assertEquals(CompanionGender.MALE, result.suggestedGender)
+        assertEquals(CompanionGender.FEMALE, fit.gender)
         assertEquals("Asha", fit.name)
         assertEquals(chosen.bodyBuild, fit.bodyBuild)
         assertEquals(chosen.outfitStyle, fit.outfitStyle)

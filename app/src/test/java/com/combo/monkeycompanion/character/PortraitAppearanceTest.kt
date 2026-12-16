@@ -1,0 +1,85 @@
+package com.combo.monkeycompanion.character
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Color
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class PortraitAppearanceTest {
+    @Test
+    fun distinguishesFramesDarkLensesAndShadedBareEyes() {
+        val units = FaceUnits(44f to 40f, 84f to 40f)
+        for (kind in PhotoEyewear.entries) {
+            val colors = IntArray(128 * 100) { i ->
+                val x = i % 128
+                val y = i / 128
+                val dx = minOf(abs(x - 44), abs(x - 84))
+                val dy = abs(y - 40)
+                val eye = dx <= 7 && dy <= 2
+                val lens = dx <= 11 && dy <= 10
+                val frame = lens && (dx >= 9 || dy >= 8)
+                val value = when {
+                    eye || (lens && kind == PhotoEyewear.SUNGLASSES) -> 40
+                    frame && kind == PhotoEyewear.GLASSES -> 45
+                    dy <= 6 && dx <= 8 -> 125
+                    else -> 179
+                }
+                Color.rgb(value, value, value)
+            }
+            val bitmap = Bitmap.createBitmap(colors, 128, 100, Bitmap.Config.ARGB_8888)
+            assertEquals(kind, PortraitAppearance.eyewear(bitmap, units))
+        }
+    }
+
+    @Test
+    fun correctsCoolTintAndKeepsNaturalAndManuallyChosenColoursOnReload() {
+        val blueCast = Color.rgb(25, 34, 46)
+        val blueWhite = Color.rgb(169, 196, 228)
+        assertEquals(Color.rgb(27, 22, 20), PortraitAppearance.naturalHair(blueCast, blueWhite))
+        val teal = PortraitAppearance.naturalHair(Color.rgb(27, 115, 136))
+        assertTrue(Color.red(teal) >= Color.blue(teal) && Color.red(teal) >= Color.green(teal))
+        for (color in listOf(Color.rgb(142, 140, 136), Color.rgb(221, 217, 207),
+            Color.rgb(194, 155, 91), Color.rgb(10, 80, 220))) {
+            val spec = CustomCompanionSpec(hairColor = color, glasses = true, darkLenses = true)
+            assertEquals(color, CustomCompanionSpec.fromJson(spec.toJson())?.hairColor)
+            assertEquals(true, CustomCompanionSpec.fromJson(spec.toJson())?.darkLenses)
+        }
+    }
+
+    @Test
+    fun smilesMoreWhenTheClassifierFindsASmile() {
+        assertTrue(photoRestingSmile(0.93f, -0.3f) > photoRestingSmile(0.04f, 0.85f))
+        assertEquals(0.25f, photoRestingSmile(null, -0.3f), 0.001f)
+    }
+
+    @Test
+    fun onlyAppliesTheBodyChoiceWhenExplicitlySelected() {
+        val beard = ShapePath(listOf(-0.4f, 0.9f, 0.4f, 0.9f, 0f, 1.4f))
+        val spec = CustomCompanionSpec(
+            gender = CompanionGender.FEMALE,
+            facialHair = FacialHairStyle.SHORT_BOXED_BEARD,
+            hairColor = Color.rgb(194, 155, 91),
+            lookShapes = LookShapes(beard = listOf(beard), beardTraced = true),
+        )
+        val man = applyConfirmedPhotoChoice(spec, CompanionGender.MALE)
+        val girl = applyConfirmedPhotoChoice(spec, CompanionGender.GIRL_CHILD)
+        assertEquals(CompanionGender.MALE, man.gender)
+        assertEquals(listOf(beard), man.lookShapes?.beard)
+        assertEquals(CompanionGender.GIRL_CHILD, girl.gender)
+        assertEquals(AgeGroup.CHILD_KUTTY, girl.ageGroup)
+        assertEquals(FacialHairStyle.NONE, girl.facialHair)
+        assertTrue(checkNotNull(girl.lookShapes).beard.isEmpty())
+        assertEquals(spec.hairColor, girl.hairColor)
+        assertEquals(spec.faceMesh, girl.faceMesh)
+    }
+}

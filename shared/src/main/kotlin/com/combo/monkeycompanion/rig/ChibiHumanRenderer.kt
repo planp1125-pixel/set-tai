@@ -1484,6 +1484,12 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         }
 
         if (showAcc("glasses", spec.glasses)) {
+            if (spec.darkLenses) {
+                fill.shader = null
+                fill.color = Color.rgb(34, 38, 48)
+                oval.set(-20.5f, -45.5f, -3.5f, -34.5f); c.drawRoundRect(oval, 3.5f, 3.5f, fill)
+                oval.set(3.5f, -45.5f, 20.5f, -34.5f); c.drawRoundRect(oval, 3.5f, 3.5f, fill)
+            }
             stroke.shader = null; stroke.color = Color.rgb(0x26, 0x32, 0x38); stroke.strokeWidth = 2.2f
             oval.set(-20.5f, -45.5f, -3.5f, -34.5f); c.drawRoundRect(oval, 3.5f, 3.5f, stroke)
             oval.set(3.5f, -45.5f, 20.5f, -34.5f); c.drawRoundRect(oval, 3.5f, 3.5f, stroke)

@@ -28,6 +28,9 @@ class FaceUnits(firstEye: Pair<Float, Float>, secondEye: Pair<Float, Float>) {
         val sin = dy / eyeGap
         return (px * cos + py * sin) to (py * cos - px * sin)
     }
+    fun pixel(u: Float, v: Float): Pair<Float, Float> =
+        (centerX + u * dx - v * dy) to (centerY + u * dy + v * dx)
+
 }
 
 /** One closed path, with interleaved x/y coordinates in face units. */
