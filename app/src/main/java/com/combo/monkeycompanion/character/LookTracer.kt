@@ -55,9 +55,9 @@ internal object LookTracer {
         val faceU = FloatArray(colours.size)
         val faceV = FloatArray(colours.size)
         val eyeGap = units.eyeGap
-        // Mask out lip colour, tooth shadows, and the dark corners of a wide smile.
-        val mouth = RectF(lips.left - 0.14f * eyeGap, lips.top - 0.035f * eyeGap,
-            lips.right + 0.14f * eyeGap, lips.bottom + 0.10f * eyeGap)
+        // Mask out lip colour and smile corners without erasing the soul patch right under the lower lip.
+        val mouth = RectF(lips.left - 0.07f * eyeGap, lips.top - 0.025f * eyeGap,
+            lips.right + 0.07f * eyeGap, lips.bottom + 0.03f * eyeGap)
 
         for (y in 0 until height) {
             val py = (y + 0.5f) / scale
@@ -356,23 +356,30 @@ internal object LookTracer {
             bottom[x] = maxOf(bottom[x], y)
         }
         val step = (eyeGap * 0.065f).roundToInt().coerceAtLeast(2)
-        var bumps = 0
-        var valid = 0
-        for ((edge, empty) in listOf(top to Int.MAX_VALUE, bottom to Int.MIN_VALUE)) {
+        var topBumps = 0
+        var topValid = 0
+        var bottomBumps = 0
+        var bottomValid = 0
+        for ((isTop, edge, empty) in listOf(Triple(true, top, Int.MAX_VALUE), Triple(false, bottom, Int.MIN_VALUE))) {
             for (x in step until width - step step step) {
                 val l = edge[x - step]
                 val m = edge[x]
                 val r = edge[x + step]
                 if (l == empty || m == empty || r == empty) continue
-                valid++
+                if (isTop) topValid++ else bottomValid++
                 val deviation = abs(m - (l + r) / 2f)
-                if (deviation in maxOf(1.5f, eyeGap * 0.027f)..(eyeGap * 0.24f)) bumps++
+                if (deviation in maxOf(1.5f, eyeGap * 0.027f)..(eyeGap * 0.24f)) {
+                    if (isTop) topBumps++ else bottomBumps++
+                }
             }
         }
         val radius = (eyeGap * 0.035f).roundToInt().coerceIn(1, 4)
         val detail = texture(hair, luminance, width, radius)
-        // Only mark curly when the hair outline itself has many round bumps; inside texture alone is not enough.
-        return valid >= 12 && bumps >= 6 && bumps >= valid * 0.32f && detail >= 0.032f
+        val valid = topValid + bottomValid
+        val bumps = topBumps + bottomBumps
+        // Straight bangs can have jagged tips on the bottom edge; require round bumps on the top crown itself.
+        return topValid >= 8 && topBumps >= 4 && topBumps >= topValid * 0.28f &&
+            valid >= 12 && bumps >= 6 && bumps >= valid * 0.32f && detail >= 0.032f
     }
 
     /** Extend skin under the measured bangs when the landmark forehead starts too low. */

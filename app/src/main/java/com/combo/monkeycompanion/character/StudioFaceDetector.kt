@@ -138,22 +138,38 @@ internal object StudioFaceDetector {
         val y1 = (box.bottom + pad / 2).coerceAtMost(bmp.height)
         val x0 = (box.left - pad).coerceAtLeast(0)
         val x1 = (box.right + pad).coerceAtMost(bmp.width)
-        fun sample(step: Int): ArrayList<Int> {
+        fun sample(step: Int, skipBgEdge: Boolean): ArrayList<Int> {
             val pixels = ArrayList<Int>()
             var y = y0
             while (y < y1) {
                 var x = x0
                 while (x < x1) {
-                    if (parts.at(x.toFloat(), y.toFloat()) == label) pixels += bmp.getPixel(x, y)
+                    val fx = x.toFloat()
+                    val fy = y.toFloat()
+                    if (parts.at(fx, fy) == label) {
+                        val onBgEdge = skipBgEdge && (
+                            parts.at(fx - 2f, fy) == PersonParts.BACKGROUND ||
+                            parts.at(fx + 2f, fy) == PersonParts.BACKGROUND ||
+                            parts.at(fx, fy - 2f) == PersonParts.BACKGROUND ||
+                            parts.at(fx, fy + 2f) == PersonParts.BACKGROUND
+                        )
+                        if (!onBgEdge) pixels += bmp.getPixel(x, y)
+                    }
                     x += step
                 }
                 y += step
             }
             return pixels
         }
-        val coarse = sample(2)
-        val pixels = if (coarse.size >= 40) coarse else sample(1)
         val minCount = if (label == PersonParts.HAIR) 16 else 40
+        if (label == PersonParts.HAIR) {
+            val interior = sample(2, skipBgEdge = true)
+            if (interior.size >= 40) return interior
+            val fineInterior = sample(1, skipBgEdge = true)
+            if (fineInterior.size >= minCount) return fineInterior
+        }
+        val coarse = sample(2, skipBgEdge = false)
+        val pixels = if (coarse.size >= 40) coarse else sample(1, skipBgEdge = false)
         return pixels.takeIf { it.size >= minCount }
     }
 

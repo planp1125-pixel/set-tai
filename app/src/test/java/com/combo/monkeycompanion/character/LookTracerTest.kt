@@ -216,6 +216,37 @@ class LookTracerTest {
     }
 
     @Test
+    fun straightBangsWithSmoothCrownAreNotMarkedCurly() {
+        val size = 128
+        val labels = ByteArray(size * size)
+        val pixels = IntArray(size * size) { Color.WHITE }
+        for (y in 12..109) {
+            for (x in 30..97) {
+                val i = y * size + x
+                val bangs = intArrayOf(0, 3, 5, 2, 0, 4)[x % 6]
+                val hair = x in 31..96 && y in 12..(32 + bangs)
+                if (hair) {
+                    labels[i] = PersonParts.HAIR.toByte()
+                    val v = 35 + if ((x + y) % 2 == 0) 18 else -14
+                    pixels[i] = Color.rgb(v, v, v)
+                } else if (y >= 38) {
+                    labels[i] = PersonParts.FACE_SKIN.toByte()
+                    pixels[i] = Color.rgb(150, 150, 150)
+                }
+            }
+        }
+        val bitmap = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+        val look = checkNotNull(
+            LookTracer.trace(
+                bitmap, PersonParts(size, size, labels),
+                listOf(30f to 20f, 98f to 20f, 98f to 110f, 30f to 110f),
+                FaceUnits(47f to 49f, 81f to 49f), 18f / 34f, RectF(56f, 76f, 73f, 83f),
+            )
+        )
+        assertTrue(!look.curlyHair && look.hair.isNotEmpty())
+    }
+
+    @Test
     fun glassesAndBrowsInsideTheFaceNeverFillTheForeheadWithHair() {
         val size = 128
         val labels = ByteArray(size * size)

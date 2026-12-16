@@ -207,10 +207,10 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
             moustacheCutout.reset()
             moustacheCutout.fillType = Path.FillType.EVEN_ODD
             moustacheCutout.addRect(-256f, -256f, 256f, 256f, Path.Direction.CW)
-            val left = (fit.centre - fit.left) * scale - 0.45f
-            val right = (fit.centre + fit.right) * scale + 0.45f
-            val top = baseline + fit.top * scale - 0.55f
-            val bottom = baseline + fit.bottom * scale + 0.45f
+            val left = (fit.centre - fit.left) * scale - 1.6f
+            val right = (fit.centre + fit.right) * scale + 1.6f
+            val top = baseline + fit.top * scale - 1.8f
+            val bottom = baseline + fit.bottom * scale + 0.8f
             val r = (bottom - top) * 0.5f
             moustacheCutout.addRoundRect(RectF(left, top, right, bottom), r, r, Path.Direction.CW)
             c.clipPath(moustacheCutout)
@@ -245,7 +245,8 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
         val top = maxOf(noseBase - 0.045f, lipTop - 0.31f)
         val bottom = lipTop - 0.005f
         if (bottom - top < 0.06f) return null
-        val width = ((lipX.max() - lipX.min()) * 0.68f).coerceIn(0.26f, 0.72f)
+        val halfMouth = ((lipX.max() - lipX.min()) * 0.5f).coerceIn(0.20f, 0.55f)
+        val width = (halfMouth * 1.36f).coerceIn(0.28f, 0.74f)
         fun lobe(side: Int): Float {
             var extent = 0f
             var hits = 0
@@ -263,7 +264,9 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
         }
         val left = lobe(-1)
         val right = lobe(1)
-        return if (minOf(left, right) >= 0.13f) MoustacheFit(centre, top, bottom, left, right) else null
+        if (minOf(left, right) < 0.13f) return null
+        val minSpan = halfMouth * 0.94f
+        return MoustacheFit(centre, top, bottom, maxOf(left, minSpan), maxOf(right, minSpan))
     }
 
     private fun containsDenseBeard(paths: List<ShapePath>, x: Float, y: Float): Boolean {
@@ -284,23 +287,23 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
     }
 
     fun moustache(c: Canvas, x: Float, y: Float, left: Float, right: Float, thickness: Float, colour: Int, alpha: Int = 255) {
-        val topH = thickness * 0.78f
+        val topH = thickness * 0.82f
         val botH = thickness * 0.52f
         val endDrop = minOf(thickness * 0.16f, (left + right) * 0.08f)
         val lx = x - left
         val rx = x + right
-        // Natural full moustache bar: subtle top philtrum dip, even fullness across the upper lip,
-        // and blunt rounded ends (no thin pinched middle or tapering rat-tail tips).
+        // Natural full moustache bar: gentle top philtrum dip, smooth arch across the upper lip,
+        // and blunt rounded ends (no deep center split and no tapering rat-tail tips).
         path.reset()
-        path.moveTo(x, y + topH * 0.05f)
+        path.moveTo(x, y - topH * 0.12f)
         // Right upper arch to soft rounded right end
-        path.cubicTo(x + right * 0.26f, y - topH * 1.18f, x + right * 0.74f, y - topH * 1.08f, rx, y + endDrop - botH * 0.25f)
+        path.cubicTo(x + right * 0.24f, y - topH * 1.32f, x + right * 0.74f, y - topH * 1.18f, rx, y + endDrop - botH * 0.25f)
         path.cubicTo(rx + thickness * 0.22f, y + endDrop + botH * 0.35f, rx - right * 0.06f, y + endDrop + botH, x + right * 0.74f, y + botH * 0.78f)
         // Smooth continuous bottom curve across the upper lip to left rounded end
         path.cubicTo(x + right * 0.38f, y + botH * 0.55f, x - left * 0.38f, y + botH * 0.55f, x - left * 0.74f, y + botH * 0.78f)
         path.cubicTo(lx + left * 0.06f, y + endDrop + botH, lx - thickness * 0.22f, y + endDrop + botH * 0.35f, lx, y + endDrop - botH * 0.25f)
-        // Left upper arch returning to subtle top philtrum dip
-        path.cubicTo(x - left * 0.74f, y - topH * 1.08f, x - left * 0.26f, y - topH * 1.18f, x, y + topH * 0.05f)
+        // Left upper arch returning to gentle top philtrum dip
+        path.cubicTo(x - left * 0.74f, y - topH * 1.18f, x - left * 0.24f, y - topH * 1.32f, x, y - topH * 0.12f)
         path.close()
         stroke(c, colour, 0.9f, 55 * alpha / 255)
         fill(c, colour, alpha)

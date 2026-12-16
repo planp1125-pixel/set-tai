@@ -41,11 +41,11 @@ internal object PortraitAppearance {
     fun hairShade(pixels: List<Int>, highlight: Int?): Int? {
         if (pixels.size < 16) return null
         val corrected = pixels.map { whiteBalance(it, highlight) }.sortedBy(::light)
-        val neutralGrey = corrected.count { light(it) >= 88 && isNeutral(it, 24) }
-        val midGrey = corrected.count { light(it) in 88..198 && isNeutral(it, 24) }
+        val neutralGrey = corrected.count { light(it) >= 105 && isNeutral(it, 24) }
+        val midGrey = corrected.count { light(it) in 105..198 && isNeutral(it, 24) }
         val brightNeutral = corrected.count { light(it) >= 185 && isNeutral(it, 24) }
-        val greyHair = neutralGrey > corrected.size * 0.48f ||
-            (midGrey >= corrected.size * 0.28f && midGrey + brightNeutral >= corrected.size * 0.36f)
+        val greyHair = neutralGrey > corrected.size * 0.50f ||
+            (midGrey >= corrected.size * 0.35f && midGrey + brightNeutral >= corrected.size * 0.44f)
         if (greyHair) {
             val darkStrands = corrected.count { light(it) < 120 }
             // Salt-and-pepper or flash-lit grey hair stays grey unless almost all hair is genuinely white.
@@ -226,9 +226,9 @@ internal object PortraitAppearance {
                 }
             }
             val topStart = ((browLine + 0.04f) / 0.025f).roundToInt().coerceIn(-12, -7)
-            val strongLower = horizontalRimRun(6..18, 0.78f, 13f, 0.11f) >= 6
+            val strongLower = horizontalRimRun(7..18, 0.78f, 13f, 0.11f) >= 6
             val thinLower = strongLower || horizontalRimRun(7..18, 0.88f, 11f, 0.085f) >= 7
-            val topRim = horizontalRimRun(topStart..-6, 0.80f, 13f, 0.11f) >= 6
+            val topRim = horizontalRimRun(topStart..-7, 0.80f, 13f, 0.11f) >= 6
             val strongSide = sideRimRun(0.78f, 13f, 0.11f) >= 4
             val thinSide = strongSide || sideRimRun(0.88f, 11f, 0.085f) >= 5
             return EyeEvidence(
@@ -263,7 +263,7 @@ internal object PortraitAppearance {
         val topOrBridge = bridge || (left.topRim && right.topRim)
         val strongBoth = left.strongLower && right.strongLower && left.strongSide && right.strongSide
         val strongLowerPair = left.strongLower && right.strongLower &&
-            (left.strongSide || right.strongSide) && (bridge || left.topRim || right.topRim)
+            (left.strongSide || right.strongSide) && bridge
         val unevenPair = topOrBridge && (
             (left.strongLower && left.strongSide && right.thinLower && right.thinSide) ||
             (right.strongLower && right.strongSide && left.thinLower && left.thinSide)
