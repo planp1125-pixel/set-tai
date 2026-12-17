@@ -132,6 +132,9 @@ internal object PortraitAppearance {
             val cheek: Int = 0,
             val covered: Boolean = false,
             val darkCore: Boolean = false,
+            val coversOutside: Boolean = false,
+            val visibleEye: Boolean = false,
+            val hasLensRim: Boolean = false,
             val strongLower: Boolean = false,
             val thinLower: Boolean = false,
             val topRim: Boolean = false,
@@ -180,6 +183,7 @@ internal object PortraitAppearance {
             val longestRim = longestRun(rimRows, maxStep = 3)
 
             // Track curved horizontal rims across columns (lower rim below the eyelid, or top rim below the brow).
+            // Sample up to 0.115 eye-gaps away so thick dark plastic frames also see the bright skin outside.
             fun horizontalRimRun(rows: IntRange, darkCeiling: Float, minDrop: Float, contrastFraction: Float): Int {
                 val threshold = maxOf(minDrop, cheek * contrastFraction)
                 val columns = (-6..6).map { column ->
@@ -187,8 +191,8 @@ internal object PortraitAppearance {
                     rows.filter { row ->
                         val v = row * 0.025f
                         val here = brightness(u, v)
-                        val above = maxOf(brightness(u, v - 0.055f), brightness(u, v - 0.080f))
-                        val below = maxOf(brightness(u, v + 0.055f), brightness(u, v + 0.080f))
+                        val above = maxOf(brightness(u, v - 0.055f), brightness(u, v - 0.085f), brightness(u, v - 0.115f))
+                        val below = maxOf(brightness(u, v + 0.055f), brightness(u, v + 0.085f), brightness(u, v + 0.115f))
                         here < cheek * darkCeiling && minOf(above, below) - here >= threshold
                     }
                 }
@@ -198,7 +202,7 @@ internal object PortraitAppearance {
             fun sideRimRun(darkCeiling: Float, minDrop: Float, contrastFraction: Float): Int {
                 val threshold = maxOf(minDrop, cheek * contrastFraction)
                 return listOf(-1, 1).maxOf { edge ->
-                    val maxColumn = if (edge == side) 13 else 11
+                    val maxColumn = if (edge == side) 14 else 11
                     var runs = emptyMap<Int, Int>()
                     var best = 0
                     for (row in -4..5) {
@@ -208,8 +212,16 @@ internal object PortraitAppearance {
                             val u = x + edge * column * 0.030f
                             val here = brightness(u, v)
                             if (here >= cheek * darkCeiling) continue
-                            val inset = maxOf(brightness(u - edge * 0.055f, v), brightness(u - edge * 0.085f, v))
-                            val outside = maxOf(brightness(u + edge * 0.055f, v), brightness(u + edge * 0.085f, v))
+                            val inset = maxOf(
+                                brightness(u - edge * 0.055f, v),
+                                brightness(u - edge * 0.085f, v),
+                                brightness(u - edge * 0.120f, v),
+                            )
+                            val outside = maxOf(
+                                brightness(u + edge * 0.055f, v),
+                                brightness(u + edge * 0.085f, v),
+                                brightness(u + edge * 0.120f, v),
+                            )
                             val prev = (column - 1..column + 1).maxOf { runs[it] ?: 0 }
                             if (minOf(inset, outside) - here >= threshold) {
                                 val length = prev + 1
@@ -235,6 +247,9 @@ internal object PortraitAppearance {
                 cheek = cheek,
                 covered = core && coversOutside && coversBrow && !visibleEye && longestRim >= 5,
                 darkCore = core,
+                coversOutside = coversOutside,
+                visibleEye = visibleEye,
+                hasLensRim = longestRim >= 5,
                 strongLower = strongLower,
                 thinLower = thinLower,
                 topRim = topRim,
@@ -245,25 +260,31 @@ internal object PortraitAppearance {
         val left = sideEvidence(-1, features?.eyeL, features?.browL)
         val right = sideEvidence(1, features?.eyeR, features?.browR)
         val avgCheek = (left.cheek + right.cheek) / 2
-        // Thin horizontal frame bridge crossing the nose between the eyes (below the brow furrow).
+        // Horizontal frame bridge crossing the nose between the eyes (including high-set dark plastic bridges).
         val bridge = avgCheek >= 36 && run {
             val threshold = maxOf(12f, avgCheek * 0.095f)
             val columns = (-3..3).map { column ->
                 val u = column * 0.040f
-                (-4..3).filter { row ->
+                (-6..3).filter { row ->
                     val v = row * 0.025f
                     val here = brightness(u, v)
-                    val above = maxOf(brightness(u, v - 0.055f), brightness(u, v - 0.080f))
-                    val below = maxOf(brightness(u, v + 0.055f), brightness(u, v + 0.080f))
-                    here < avgCheek * 0.85f && minOf(above, below) - here >= threshold
+                    val above = maxOf(brightness(u, v - 0.055f), brightness(u, v - 0.085f), brightness(u, v - 0.115f))
+                    val below = maxOf(brightness(u, v + 0.055f), brightness(u, v + 0.085f), brightness(u, v + 0.115f))
+                    // Above eye level (row < -4), require a genuinely dark bridge so soft brow shadows never trigger.
+                    val ceiling = if (row < -4) 0.70f else 0.85f
+                    val needDrop = if (row < -4) maxOf(18f, avgCheek * 0.18f) else threshold
+                    here < avgCheek * ceiling && minOf(above, below) - here >= needDrop
                 }
             }
             longestRun(columns, maxStep = 1) >= 5
         }
+        val aviatorSunglasses = bridge && left.darkCore && right.darkCore &&
+            left.coversOutside && right.coversOutside &&
+            left.hasLensRim && right.hasLensRim && !left.visibleEye && !right.visibleEye
         val topOrBridge = bridge || (left.topRim && right.topRim)
         val strongBoth = left.strongLower && right.strongLower && left.strongSide && right.strongSide
         val strongLowerPair = left.strongLower && right.strongLower &&
-            (left.strongSide || right.strongSide) && bridge
+            (left.strongSide || right.strongSide) && topOrBridge
         val unevenPair = topOrBridge && (
             (left.strongLower && left.strongSide && right.thinLower && right.thinSide) ||
             (right.strongLower && right.strongSide && left.thinLower && left.thinSide)
@@ -273,7 +294,7 @@ internal object PortraitAppearance {
             (left.strongSide && right.strongSide)
         )
         return when {
-            left.covered && right.covered -> PhotoEyewear.SUNGLASSES
+            (left.covered && right.covered) || aviatorSunglasses -> PhotoEyewear.SUNGLASSES
             left.darkCore || right.darkCore -> PhotoEyewear.NONE
             strongBoth || strongLowerPair || unevenPair || bridgedPair -> PhotoEyewear.GLASSES
             else -> PhotoEyewear.NONE

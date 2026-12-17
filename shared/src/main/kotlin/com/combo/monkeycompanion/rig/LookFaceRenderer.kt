@@ -193,6 +193,7 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
     }
 
     fun beard(c: Canvas, p: Pose, head: Path) {
+        if (spec.gender.isFemale || spec.gender.isChildDefault || spec.ageGroup == AgeGroup.CHILD_KUTTY) return
         val look = spec.lookShapes?.takeIf { it.beardTraced } ?: return
         val scale = gap
         val baseline = eyeLine

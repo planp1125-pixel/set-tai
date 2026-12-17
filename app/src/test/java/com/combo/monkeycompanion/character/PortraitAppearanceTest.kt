@@ -175,10 +175,33 @@ class PortraitAppearanceTest {
                 else -> 179
             }
         }
+        val thickHighBridgeFrames = render { x, y ->
+            val dx = minOf(abs(x - 44), abs(x - 84))
+            val dy = abs(y - 40)
+            val eye = dx <= 6 && dy <= 2
+            val rim = (dx in 9..13 && y in 30..51) || (dx <= 13 && (y in 30..34 || y in 47..51))
+            val highBridge = y in 33..36 && x in 55..73
+            when {
+                eye -> 40
+                rim || highBridge -> 38
+                else -> 179
+            }
+        }
+        val aviatorSunglassesBelowBrows = render { x, y ->
+            val dx = minOf(abs(x - 44), abs(x - 84))
+            val lens = dx <= 13 && y in 33..52
+            val bridge = y in 38..40 && x in 55..73
+            when {
+                lens || bridge -> 42
+                else -> 179
+            }
+        }
         assertEquals(PhotoEyewear.GLASSES, PortraitAppearance.eyewear(roundDark, units))
         assertEquals(PhotoEyewear.GLASSES, PortraitAppearance.eyewear(thinWire, units))
         assertEquals(PhotoEyewear.GLASSES, PortraitAppearance.eyewear(womanWithDarkGlasses, units))
         assertEquals(PhotoEyewear.GLASSES, PortraitAppearance.eyewear(womanWithOneSideOccludedGlasses, units))
+        assertEquals(PhotoEyewear.GLASSES, PortraitAppearance.eyewear(thickHighBridgeFrames, units))
+        assertEquals(PhotoEyewear.SUNGLASSES, PortraitAppearance.eyewear(aviatorSunglassesBelowBrows, units))
         assertEquals(PhotoEyewear.NONE, PortraitAppearance.eyewear(bareBagsAndBrows, units))
         assertEquals(PhotoEyewear.NONE, PortraitAppearance.eyewear(manWithEyeBagsAndBrowShadow, units))
         assertEquals(PhotoEyewear.NONE, PortraitAppearance.eyewear(childWithDoubleEyelids, units))

@@ -631,6 +631,61 @@ class LookTracerTest {
         assertTrue("voluminous cropped curly coils are marked curly", look.curlyHair)
     }
 
+    @Test
+    fun sideLitUnevenBeardIsBalancedSymmetricallyAcrossTheChin() {
+        val size = 128
+        val labels = ByteArray(size * size)
+        val pixels = IntArray(size * size) { Color.WHITE }
+        for (y in 12..109) {
+            for (x in 30..97) {
+                val i = y * size + x
+                val hair = x in 31..96 && y in 12..34
+                val shadedLeft = x in 34..64 && y in 74..106
+                val sunlitRight = x in 64..80 && y in 90..106
+                if (hair) labels[i] = PersonParts.HAIR.toByte()
+                else if (y >= 38) labels[i] = PersonParts.FACE_SKIN.toByte()
+                val grain = (x * 7 + y * 13) % 21 - 10
+                val value = when {
+                    hair -> 35
+                    shadedLeft || sunlitRight -> 64 + grain
+                    else -> 150
+                }
+                pixels[i] = Color.rgb(value, value, value)
+            }
+        }
+        val bitmap = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+        val look = checkNotNull(
+            LookTracer.trace(
+                bitmap, PersonParts(size, size, labels),
+                listOf(30f to 20f, 98f to 20f, 98f to 110f, 30f to 110f),
+                FaceUnits(47f to 49f, 81f to 49f), 18f / 34f, RectF(56f, 76f, 73f, 83f),
+            )
+        )
+        assertTrue(look.beard.isNotEmpty())
+        val xs = look.beard.flatMap { it.points.filterIndexed { i, _ -> i % 2 == 0 } }
+        assertTrue("left beard preserved (${xs.min()})", xs.min() < -0.75f)
+        assertTrue("sunlit right beard mirrored evenly (${xs.max()})", xs.max() > 0.75f)
+    }
+
+    @Test
+    fun femaleAndChildCharactersNeverRenderTracedBeardOrSoulPatch() {
+        val hairColour = Color.rgb(30, 20, 16)
+        val skinColour = Color.rgb(190, 140, 105)
+        val shapes = LookShapes(
+            version = 4,
+            faceOutline = rectangle(-1.1f, -1.1f, 1.1f, 1.65f),
+            lowerLip = rectangle(-0.38f, 0.86f, 0.38f, 1.00f),
+            beard = listOf(rectangle(-0.5f, 0.95f, 0.5f, 1.55f)),
+            beardTraced = true,
+            beardDensity = 3,
+            soulPatch = true,
+        )
+        val woman = render(CustomCompanionSpec(gender = CompanionGender.FEMALE, hairColor = hairColour, skinColor = skinColour, lookShapes = shapes))
+        val child = render(CustomCompanionSpec(gender = CompanionGender.BOY_CHILD, ageGroup = AgeGroup.CHILD_KUTTY, hairColor = hairColour, skinColor = skinColour, lookShapes = shapes))
+        assertNotEquals(hairColour, woman.getPixel(80, 110))
+        assertNotEquals(hairColour, child.getPixel(80, 110))
+    }
+
     private fun rectangle(left: Float, top: Float, right: Float, bottom: Float) =
         ShapePath(listOf(left, top, right, top, right, bottom, left, bottom))
 

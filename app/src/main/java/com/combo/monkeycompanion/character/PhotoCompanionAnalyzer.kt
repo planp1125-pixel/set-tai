@@ -544,7 +544,7 @@ object PhotoCompanionAnalyzer {
             accentColor = accentColor,
             hasBindi = hasBindi,
             hairBow = isKidFemale,
-            jasmine = isKidFemale,
+            jasmine = false,
             glasses = false,
             wings = false,
             cape = false,
