@@ -256,7 +256,7 @@ internal object PortraitAppearance {
                     best
                 }
             }
-            val topStart = ((browLine + 0.04f) / 0.025f).roundToInt().coerceIn(-12, -7)
+            val topStart = ((browLine + 0.01f) / 0.025f).roundToInt().coerceIn(-12, -7)
             val strongLower = horizontalRimRun(7..18, 0.78f, 13f, 0.11f) >= 6
             val thinLower = strongLower || horizontalRimRun(7..18, 0.88f, 11f, 0.085f) >= 7
             val topRim = horizontalRimRun(topStart..-7, 0.80f, 13f, 0.11f) >= 6
