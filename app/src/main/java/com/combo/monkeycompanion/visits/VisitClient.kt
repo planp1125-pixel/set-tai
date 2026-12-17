@@ -65,6 +65,14 @@ internal data class VisitMessage(
     val receipt: VisitReceipt = VisitReceipt.SENT,
 ) {
     fun renderCharacter(): Character = renderVisitCharacter(character, appearance)
+
+    /** Optional 1-line sender note attached to a gift, or null when using the default gift label. */
+    fun giftNote(): String? = text.trim().takeIf {
+        kind.isGift && it.isNotEmpty() && it != kind.actionLabel && it != kind.label
+    }
+
+    /** Short line shown in the visitor's cloud bubble during a gift/power reveal. */
+    fun revealLine(): String = giftNote() ?: kind.defaultRevealLine.ifEmpty { kind.actionLabel }
 }
 
 private fun renderVisitCharacter(character: String, appearance: String?): Character =
@@ -78,19 +86,66 @@ internal data class VisitSyncPage(val messages: List<VisitMessage>, val receipts
 internal data class VisitHistory(val messages: List<VisitMessage>, val firstUnread: Long)
 internal data class VisitAppearance(val character: String, val custom: String? = null, val wardrobe: String? = null)
 
-internal enum class VisitKind(val wire: String, val label: String, val emoji: String = "") {
-    TEXT("text", ""), HEART("heart", "Heart"), SAFE("safe", "Reached safely"),
-    DANCE("dance", "Dance", "💃"), CRACK("crack", "Screen crack", "⚡"),
-    HUG("hug", "Hug", "🤗"), KISS("kiss", "Kiss", "💋"), PARTY("party", "Party", "🎉"),
-    SPLASH("splash", "Splash", "💦"), POWER("power", "Superpower", "✨"), SLEEP("sleep", "Sleep", "💤"),
-    NUDGE("nudge", "Nudge", "👋");
+internal enum class VisitCategory { QUICK, GIFT, POWER, ACTION }
+
+internal const val GIFT_NOTE_MAX_CHARS = 80
+
+private val hiddenNoteCharacters = Regex("[\\p{Cc}\u202A-\u202E\u2066-\u2069]")
+
+internal fun sanitizeGiftNote(raw: String): String {
+    val cleaned = raw.replace(hiddenNoteCharacters, " ").replace(Regex("\\s+"), " ").trim()
+    if (cleaned.isEmpty()) return ""
+    var count = 0
+    var index = 0
+    while (index < cleaned.length && count < GIFT_NOTE_MAX_CHARS) {
+        index += java.lang.Character.charCount(cleaned.codePointAt(index))
+        count++
+    }
+    return cleaned.substring(0, index).trimEnd()
+}
+
+internal enum class VisitKind(
+    val wire: String,
+    val label: String,
+    val emoji: String = "",
+    val category: VisitCategory = VisitCategory.ACTION,
+    val askBeforeShow: Boolean = false,
+    val fullScreenFx: Boolean = false,
+    val defaultPrompt: String = "I want to show you something! May I show?",
+    val defaultRevealLine: String = "",
+) {
+    TEXT("text", "", category = VisitCategory.QUICK),
+    HEART("heart", "Heart", category = VisitCategory.QUICK),
+    SAFE("safe", "Reached safely", category = VisitCategory.QUICK),
+    SMILE("smile", "Smile", category = VisitCategory.QUICK),
+    DANCE("dance", "Dance", "💃", VisitCategory.ACTION),
+    CRACK("crack", "Screen crack", "⚡", VisitCategory.POWER, askBeforeShow = true, fullScreenFx = true,
+        defaultPrompt = "Watch out! I want to show you something… May I show?", defaultRevealLine = "Gotcha! ⚡"),
+    HUG("hug", "Hug", "🤗", VisitCategory.ACTION),
+    KISS("kiss", "Kiss", "💋", VisitCategory.ACTION),
+    PARTY("party", "Party", "🎉", VisitCategory.ACTION),
+    SPLASH("splash", "Splash", "💦", VisitCategory.ACTION),
+    POWER("power", "Superpower", "✨", VisitCategory.POWER, askBeforeShow = true, fullScreenFx = true,
+        defaultPrompt = "I want to show you my power! May I show?", defaultRevealLine = "Power up! ✨"),
+    SLEEP("sleep", "Sleep", "💤", VisitCategory.ACTION),
+    NUDGE("nudge", "Nudge", "👋", VisitCategory.ACTION),
+    FLOWER_SHOWER("flower_shower", "Flower shower", "🌸", VisitCategory.GIFT, askBeforeShow = true, fullScreenFx = true,
+        defaultPrompt = "I want to show you something! May I show?", defaultRevealLine = "Flower shower for you!"),
+    CAKE("cake", "Surprise cake", "🎂", VisitCategory.GIFT, askBeforeShow = true, fullScreenFx = true,
+        defaultPrompt = "I brought a surprise for you! May I show?", defaultRevealLine = "Make a wish!"),
+    FIREWORKS("fireworks", "Fireworks", "🎆", VisitCategory.GIFT, askBeforeShow = true, fullScreenFx = true,
+        defaultPrompt = "I want to show you something! May I show?", defaultRevealLine = "Celebration time!");
 
     val isAction get() = emoji.isNotEmpty()
+    val isGift get() = category == VisitCategory.GIFT
     val actionLabel get() = "$emoji $label"
 
     companion object {
         val quick = listOf(HEART, NUDGE, SAFE)
         val actions = entries.filter { it.isAction }
+        val gifts = entries.filter { it.isGift }
+        val powers = entries.filter { it.category == VisitCategory.POWER }
+        val emotes = entries.filter { it.category == VisitCategory.ACTION && it.isAction }
         fun fromWire(value: String) = entries.firstOrNull { it.wire == value } ?: TEXT
     }
 }
@@ -584,13 +639,17 @@ internal class VisitClient(
     suspend fun history(handle: String) = api.history(handle)
     suspend fun send(handle: String, text: String, nonce: String, kind: VisitKind = VisitKind.TEXT): Long {
         val avatar = selectedAppearance()
-        val result = api.send(handle, text, nonce, kind, avatar,
+        val payloadText = if (kind.isGift) sanitizeGiftNote(text) else text
+        val result = api.send(handle, payloadText, nonce, kind, avatar,
             journey = overlayEnabled && MonkeyOverlayService.running)
         withContext(Dispatchers.IO) {
             archive.accountHandle()?.let { sender ->
-                val body = when (kind) {
-                    VisitKind.TEXT -> text.trim()
-                    VisitKind.HEART -> "❤️"
+                val body = when {
+                    kind == VisitKind.TEXT -> text.trim()
+                    kind == VisitKind.HEART -> "❤️"
+                    kind == VisitKind.SMILE -> "😊"
+                    kind.isGift && payloadText.isNotEmpty() -> payloadText
+                    kind.isAction -> kind.actionLabel
                     else -> kind.label
                 }
                 archive.saveOutgoing(VisitMessage(result.id, sender, avatar.character, body, kind,

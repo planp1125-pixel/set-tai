@@ -23,6 +23,10 @@ class PlaygroundRulesTest {
         val dance = VisitMessage(1, "anu", "monkey", "", VisitKind.DANCE)
         assertEquals(MonkeyState.DANCE, dance.reaction())
         assertEquals(MonkeyState.HAPPY_PAT, dance.copy(kind = VisitKind.HUG).reaction())
+        assertEquals(MonkeyState.DANCE, dance.copy(kind = VisitKind.FLOWER_SHOWER).reaction())
+        assertEquals(MonkeyState.HAPPY_PAT, dance.copy(kind = VisitKind.CAKE).reaction())
+        assertEquals(MonkeyState.DANCE, dance.copy(kind = VisitKind.FIREWORKS).reaction())
+        assertEquals(MonkeyState.GIGGLE, dance.copy(kind = VisitKind.SMILE).reaction())
     }
 
     @Test fun bellCountsRequestsWaitingFriendsAndEndingStreaks() {

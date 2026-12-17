@@ -79,4 +79,48 @@ class VisitDeliveryRulesTest {
         assertEquals("I got\nhome. ❤️", script.revealed(script.wordsAt(script.spokenAt)))
         assertEquals(4, script.wordsAt(script.spokenAt + 30_000))
     }
+
+    @Test
+    fun askFirstFlowWaitsForYesThenRevealsAndSupportsTapToSkip() {
+        val walk = VisitAskRules.WALK_MS
+        val reveal = VisitAskRules.REVEAL_MS
+        val bye = VisitAskRules.GOODBYE_MS
+        assertEquals(VisitPhase.ARRIVING, VisitAskRules.phaseAt(0, AskDecision.NONE, null))
+        assertEquals(VisitPhase.ASKING, VisitAskRules.phaseAt(walk, AskDecision.NONE, null))
+        assertEquals(VisitPhase.ASKING, VisitAskRules.phaseAt(walk + VisitAskRules.ASK_TIMEOUT_MS - 1, AskDecision.NONE, null))
+
+        val acceptedAt = walk + 2_000L
+        assertEquals(VisitPhase.REVEAL, VisitAskRules.phaseAt(acceptedAt, AskDecision.ACCEPTED, acceptedAt))
+        assertEquals(0.5f, VisitAskRules.revealProgress(acceptedAt + reveal / 2, acceptedAt, reveal), 0.001f)
+        assertEquals(VisitPhase.GOODBYE, VisitAskRules.phaseAt(acceptedAt + reveal, AskDecision.ACCEPTED, acceptedAt))
+        assertEquals(VisitPhase.LEAVING, VisitAskRules.phaseAt(acceptedAt + reveal + bye, AskDecision.ACCEPTED, acceptedAt))
+        assertEquals(VisitPhase.GONE, VisitAskRules.phaseAt(acceptedAt + reveal + bye + walk, AskDecision.ACCEPTED, acceptedAt))
+
+        // Tap-to-skip at acceptedAt + 1_200 immediately moves into GOODBYE -> LEAVING -> GONE.
+        val skipAt = acceptedAt + 1_200L
+        assertEquals(VisitPhase.GOODBYE, VisitAskRules.phaseAt(skipAt, AskDecision.ACCEPTED, acceptedAt, departureAt = skipAt))
+        assertEquals(VisitPhase.LEAVING, VisitAskRules.phaseAt(skipAt + bye, AskDecision.ACCEPTED, acceptedAt, departureAt = skipAt))
+        assertEquals(VisitPhase.GONE, VisitAskRules.phaseAt(skipAt + bye + walk, AskDecision.ACCEPTED, acceptedAt, departureAt = skipAt))
+    }
+
+    @Test
+    fun askFirstFlowDeclinesPolitelyOnNoOrTimeout() {
+        val walk = VisitAskRules.WALK_MS
+        val declinedAt = walk + 1_500L
+        assertEquals(VisitPhase.DECLINED, VisitAskRules.phaseAt(declinedAt, AskDecision.DECLINED, declinedAt))
+        assertEquals(VisitPhase.LEAVING, VisitAskRules.phaseAt(declinedAt + VisitAskRules.DECLINED_MS, AskDecision.DECLINED, declinedAt))
+        assertEquals(VisitPhase.GONE, VisitAskRules.phaseAt(declinedAt + VisitAskRules.DECLINED_MS + walk, AskDecision.DECLINED, declinedAt))
+
+        val timeoutAt = walk + VisitAskRules.ASK_TIMEOUT_MS
+        assertEquals(VisitPhase.DECLINED, VisitAskRules.phaseAt(timeoutAt, AskDecision.NONE, null))
+        assertEquals(VisitPhase.LEAVING, VisitAskRules.phaseAt(timeoutAt + VisitAskRules.DECLINED_MS, AskDecision.NONE, null))
+        assertEquals(VisitPhase.GONE, VisitAskRules.phaseAt(timeoutAt + VisitAskRules.DECLINED_MS + walk, AskDecision.NONE, null))
+    }
+
+    @Test
+    fun giftsStaySeparateFromTextBatches() {
+        val gift = FloatingVisit(VisitMessage(1, "maya", "monkey", "🌸 Flower shower", VisitKind.FLOWER_SHOWER, sent = 10_000), "Maya", true)
+        val text = FloatingVisit(VisitMessage(2, "maya", "monkey", "Look!", VisitKind.TEXT, sent = 10_200), "Maya", true)
+        assertEquals(listOf(gift), nextVisitBatch(listOf(gift, text), 15_000))
+    }
 }

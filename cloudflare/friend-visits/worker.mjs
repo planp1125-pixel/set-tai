@@ -10,12 +10,20 @@ const dayMs = 24 * 60 * minute;
 const retention = 7 * 24 * 60 * minute;
 const inviteLifetime = 24 * 60 * minute;
 const invitePattern = /^[a-f0-9]{64}$/;
-const quickMessages = new Map([["nudge", "Nudge"], ["heart", "❤️"], ["safe", "Reached safely"]]);
+const quickMessages = new Map([["nudge", "Nudge"], ["heart", "❤️"], ["safe", "Reached safely"], ["smile", "😊"]]);
 const actions = new Map([
   ["dance", "💃 Dance"], ["crack", "⚡ Screen crack"], ["hug", "🤗 Hug"], ["kiss", "💋 Kiss"],
   ["party", "🎉 Party"], ["splash", "💦 Splash"], ["power", "✨ Superpower"], ["sleep", "💤 Sleep"],
   ["nudge", "👋 Nudge"]
 ]);
+// v10.69 gifts: the visitor asks "May I show?" first. The body is an optional one-line note (or this default label).
+const gifts = new Map([
+  ["flower_shower", "🌸 Flower shower"], ["cake", "🎂 Surprise cake"], ["fireworks", "🎆 Fireworks"]
+]);
+// Animated kinds share the friend's action settings and the per-minute action limit, and never count toward streaks.
+const animated = [...new Set([...actions.keys(), ...gifts.keys()])];
+const animatedList = animated.map(() => "?").join(", ");
+const giftNoteLimit = 80;
 const stages = new Set(["in_class", "exam", "free", "sleeping", "eating"]);
 const campusPattern = /^[a-z0-9-]{8,32}$/;
 const dayAt = (time = Date.now()) => Math.floor(time / dayMs);
@@ -588,9 +596,9 @@ export class Visits {
       COUNT(CASE WHEN created_at >= ? THEN 1 END) AS users_today,
       COUNT(CASE WHEN active_at >= ? THEN 1 END) AS active_today,
       COUNT(CASE WHEN active_at >= ? THEN 1 END) AS active_this_week FROM profiles`, today, today, today - 6 * dayMs);
-    const [traffic] = this.rows(`SELECT COUNT(CASE WHEN kind NOT IN (?, ?, ?, ?, ?, ?, ?, ?, ?) THEN 1 END) AS messages_today,
-      COUNT(CASE WHEN kind IN (?, ?, ?, ?, ?, ?, ?, ?, ?) THEN 1 END) AS actions_today FROM messages WHERE sent >= ?`,
-      ...actions.keys(), ...actions.keys(), today);
+    const [traffic] = this.rows(`SELECT COUNT(CASE WHEN kind NOT IN (${animatedList}) THEN 1 END) AS messages_today,
+      COUNT(CASE WHEN kind IN (${animatedList}) THEN 1 END) AS actions_today FROM messages WHERE sent >= ?`,
+      ...animated, ...animated, today);
     const [requests] = this.rows(`SELECT COUNT(*) AS requests_sent,
       COUNT(CASE WHEN state = 'accepted' THEN 1 END) AS requests_accepted FROM friend_requests`);
     const [invites] = this.rows(`SELECT COALESCE(SUM(CASE WHEN day = ? THEN created ELSE 0 END), 0) AS invites_today,
@@ -754,8 +762,13 @@ export class Visits {
     }
     if (method === "POST" && !action) {
       const kind = body.kind ?? "text";
-      requireValue(kind === "text" || quickMessages.has(kind) || actions.has(kind), 400, "Unknown message kind.");
-      const text = kind === "text" ? (typeof body.text === "string" ? body.text.trim() : "") : (quickMessages.get(kind) ?? actions.get(kind));
+      requireValue(kind === "text" || quickMessages.has(kind) || actions.has(kind) || gifts.has(kind), 400, "Unknown message kind.");
+      const typed = typeof body.text === "string" ? body.text.trim() : "";
+      if (gifts.has(kind)) {
+        requireValue([...typed].length <= giftNoteLimit && !/[\p{Cc}\u202A-\u202E\u2066-\u2069]/u.test(typed),
+          400, "Gift notes can be one line of up to 80 characters.");
+      }
+      const text = kind === "text" ? typed : gifts.has(kind) ? (typed || gifts.get(kind)) : (quickMessages.get(kind) ?? actions.get(kind));
       requireValue(text.length >= 1 && text.length <= 500, 400, "Messages can be up to 500 characters.");
       requireValue(typeof body.nonce === "string" && uuidPattern.test(body.nonce), 400, "Invalid message ID.");
       const { character, appearance, wardrobe } = this.avatar(body);
@@ -765,13 +778,14 @@ export class Visits {
         return { id: existing.id, journey: existing.journey === 1 };
       }
       this.limit("send", me, 60, minute);
-      if (actions.has(kind)) {
+      const isAnimated = actions.has(kind) || gifts.has(kind);
+      if (isAnimated) {
         const settings = this.actionSettings(peer);
         requireValue(settings.mode === "everyone" || (settings.mode === "chosen" && settings.chosen.includes(me)),
           403, "This friend has turned off actions from you.");
         // Use a rolling window so the limit applies across minute boundaries.
-        const [recent] = this.rows("SELECT COUNT(*) AS sent FROM messages WHERE sender = ? AND recipient = ? AND sent > ? AND kind IN (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-          me, peer, Date.now() - minute, ...actions.keys());
+        const [recent] = this.rows(`SELECT COUNT(*) AS sent FROM messages WHERE sender = ? AND recipient = ? AND sent > ? AND kind IN (${animatedList})`,
+          me, peer, Date.now() - minute, ...animated);
         requireValue(recent.sent < 3, 429, "You can send this friend up to 3 actions per minute.");
       }
       return this.storage.transactionSync(() => {
@@ -780,7 +794,7 @@ export class Visits {
         const journey = body.journey === true;
         const [message] = this.rows(`INSERT INTO messages (sender, recipient, character, body, nonce, sent, kind, appearance, wardrobe, journey)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, me, peer, character, text, body.nonce, Date.now(), kind, appearance, wardrobe, journey ? 1 : 0);
-        if (!actions.has(kind)) this.recordStreak(me, peer);
+        if (!isAnimated) this.recordStreak(me, peer);
         return { id: message.id, journey };
       });
     }

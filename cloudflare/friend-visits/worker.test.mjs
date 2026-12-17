@@ -472,3 +472,40 @@ test("verifyGoogleIdToken checks signature, issuer, audience and expiry", async 
   await assert.rejects(verifyGoogleIdToken(await token(good, "k9"), ["web-client"], opts), GoogleTokenError);
   await assert.rejects(verifyGoogleIdToken(await token(good), [], opts), GoogleTokenError);
 });
+
+test("gifts support optional one-line notes, respect action settings and rate limits, and smile quick reply works", async (t) => {
+  const { anu, maya, stats, ownerKey } = setup(t);
+  let now = 80 * day + 100;
+  t.mock.method(Date, "now", () => now);
+  await anu("register", { handle: "anu", character: "monkey" });
+  await maya("register", { handle: "maya", character: "billa" });
+  await maya("invites/redeem", await anu("invites", {}));
+
+  const makeGift = (kind, text) => ({ character: "monkey", kind, nonce: randomUUID(), ...(text === undefined ? {} : { text }) });
+  // Action settings off blocks gifts too, while smile quick reply still goes through.
+  await maya("action-settings", { mode: "off", chosen: [] });
+  await anu("messages/maya", makeGift("flower_shower"), 403);
+  const smile = await anu("messages/maya", { character: "monkey", kind: "smile", nonce: randomUUID() });
+  assert.equal((await maya("messages/anu")).messages.find((m) => m.id === smile.id).body, "😊");
+
+  await maya("action-settings", { mode: "everyone", chosen: [] });
+  // Note validation: >80 chars or newline rejected.
+  await anu("messages/maya", makeGift("cake", "a".repeat(81)), 400);
+  await anu("messages/maya", makeGift("cake", "Happy\nBirthday"), 400);
+
+  // Valid gifts: blank note falls back to default label; custom 1-line note is preserved.
+  const g1 = await anu("messages/maya", makeGift("flower_shower", ""));
+  const g2 = await anu("messages/maya", makeGift("cake", "  Happy Birthday Maya!  "));
+  const g3 = await anu("messages/maya", makeGift("fireworks", "Boom! 🎆"));
+  // 4th animated action/gift in same rolling minute hits 429.
+  await anu("messages/maya", makeGift("flower_shower"), 429);
+
+  const thread = (await maya("messages/anu")).messages;
+  assert.equal(thread.find((m) => m.id === g1.id).body, "🌸 Flower shower");
+  assert.equal(thread.find((m) => m.id === g2.id).body, "Happy Birthday Maya!");
+  assert.equal(thread.find((m) => m.id === g3.id).body, "Boom! 🎆");
+
+  const counts = await (await stats(ownerKey)).json();
+  assert.equal(counts.actions_today, 3);
+  assert.equal(counts.messages_today, 1);
+});

@@ -155,6 +155,33 @@ class VisitClientTest {
         assertEquals("That invite has expired.", failure?.message)
     }
 
+    @Test
+    fun giftsUseOptionAAskFirstRulesAndSanitizeOneLineNotes() {
+        // Option A: gifts, powers and full-screen actions ask first; light emotes play directly.
+        assertTrue(VisitKind.FLOWER_SHOWER.askBeforeShow && VisitKind.FLOWER_SHOWER.fullScreenFx)
+        assertTrue(VisitKind.CAKE.askBeforeShow && VisitKind.CAKE.fullScreenFx)
+        assertTrue(VisitKind.FIREWORKS.askBeforeShow && VisitKind.FIREWORKS.fullScreenFx)
+        assertTrue(VisitKind.POWER.askBeforeShow && VisitKind.CRACK.askBeforeShow)
+        assertTrue(!VisitKind.DANCE.askBeforeShow && !VisitKind.HUG.askBeforeShow && !VisitKind.NUDGE.askBeforeShow)
+
+        assertEquals(VisitKind.FLOWER_SHOWER, VisitKind.fromWire("flower_shower"))
+        assertEquals(VisitKind.CAKE, VisitKind.fromWire("cake"))
+        assertEquals(VisitKind.FIREWORKS, VisitKind.fromWire("fireworks"))
+        assertEquals(VisitKind.SMILE, VisitKind.fromWire("smile"))
+        assertEquals(VisitKind.TEXT, VisitKind.fromWire("unknown_future_gift"))
+
+        assertEquals("Happy Birthday!", sanitizeGiftNote("  Happy\nBirthday!  "))
+        assertEquals(GIFT_NOTE_MAX_CHARS, sanitizeGiftNote("a".repeat(120)).length)
+
+        val defaultCake = VisitMessage(1, "maya", "billa", VisitKind.CAKE.actionLabel, VisitKind.CAKE)
+        assertNull(defaultCake.giftNote())
+        assertEquals(VisitKind.CAKE.defaultRevealLine, defaultCake.revealLine())
+
+        val notedCake = VisitMessage(2, "maya", "billa", "Happy Birthday Maya!", VisitKind.CAKE)
+        assertEquals("Happy Birthday Maya!", notedCake.giftNote())
+        assertEquals("Happy Birthday Maya!", notedCake.revealLine())
+    }
+
     private fun Request.bodyJson(): JSONObject {
         val buffer = Buffer()
         checkNotNull(body).writeTo(buffer)

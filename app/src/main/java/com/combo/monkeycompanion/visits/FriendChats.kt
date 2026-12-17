@@ -337,9 +337,9 @@ internal fun FriendChats(
                     PlaygroundToggle(listMode) { listMode = it }
                     Playground(home, client.registered, !busy, openAi = openAi, changeBrain = changeBrain,
                         open = { error = null; notice = null; selected = it.handle },
-                        send = { friend, kind ->
+                        send = { friend, kind, note ->
                             val id = UUID.randomUUID().toString()
-                            attempt { client.send(friend.handle, "", id, kind); notice = "${kind.icon} sent to ${friend.displayName}" }
+                            attempt { client.send(friend.handle, note, id, kind); notice = "${kind.icon} sent to ${friend.displayName}" }
                         },
                         setStatus = { status ->
                             attempt {
@@ -450,10 +450,13 @@ private fun ChatThread(
     attempt: (suspend () -> Unit) -> Unit, modifier: Modifier, canReplay: (() -> Boolean)?, compact: Boolean = false,
 ) {
     val revision by VisitClient.chatsChanged.collectAsState()
+    val stageScope = rememberCoroutineScope()
     var messages by remember { mutableStateOf<List<VisitMessage>>(emptyList()) }
     var draft by remember { mutableStateOf("") }
     var nonce by remember { mutableStateOf(UUID.randomUUID().toString()) }
     var replay by remember { mutableStateOf<VisitMessage?>(null) }
+    var replayProgress by remember { mutableFloatStateOf(0f) }
+    var surpriseSheetOpen by remember { mutableStateOf(false) }
     val messageList = rememberLazyListState()
     val unreadIds by rememberUpdatedState(messages.filter { it.sender == peer.handle && !it.read }.mapTo(hashSetOf()) { it.id })
     LaunchedEffect(revision) {
@@ -492,12 +495,14 @@ private fun ChatThread(
     }
     LaunchedEffect(visible, replay?.id, messages) {
         if (!visible || replay != null) return@LaunchedEffect
-        val pending = messages.filter { it.sender == peer.handle && it.kind.isAction && it.delivery.canPlayOnStage }
+        val pending = messages.filter {
+            it.sender == peer.handle && it.kind.isAction && !it.kind.askBeforeShow && it.delivery.canPlayOnStage
+        }
         if (pending.isEmpty()) return@LaunchedEffect
         while (!canPlay()) delay(300)
         for (action in pending) {
             if (kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
-                client.claimStage(action.id).also { if (it) replay = action }
+                client.claimStage(action.id).also { if (it) { replayProgress = 0f; replay = action } }
             }) break
         }
     }
@@ -515,80 +520,122 @@ private fun ChatThread(
         friendState = peer.status.pose()
         myState = com.combo.monkeycompanion.brain.MonkeyState.IDLE
     }
-    fun sendKind(kind: VisitKind) {
+    fun sendKind(kind: VisitKind, note: String = "") {
         val actionNonce = UUID.randomUUID().toString()
-        attempt { client.send(peer.handle, "", actionNonce, kind) }
+        attempt { client.send(peer.handle, note, actionNonce, kind) }
     }
-    Column(modifier.fillMaxWidth()) {
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = messageList, reverseLayout = true,
-            contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            items(messages.asReversed(), key = { it.id }) { message ->
-                val incoming = message.sender == peer.handle
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (incoming) Arrangement.Start else Arrangement.End) {
-                    if (incoming) ChatAvatar(VisitProfile(peer.handle, message.character, peer.displayName, message.appearance, message.wardrobe),
-                        modifier = Modifier.padding(end = 6.dp).size(34.dp))
-                    Surface(Modifier.widthIn(max = 310.dp).weight(1f, fill = false), shape = RoundedCornerShape(20.dp),
-                        shadowElevation = if (incoming) 1.dp else 0.dp,
-                        color = if (message.kind.isAction) MaterialTheme.colorScheme.tertiaryContainer
-                            else if (incoming) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.primaryContainer) {
-                        Column(Modifier.padding(horizontal = 12.dp, vertical = 7.dp)) {
-                            Text(if (message.kind.isAction) "${if (incoming) peer.displayName else "You"} sent ${message.kind.actionLabel}" else message.text)
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (message.sent > 0) Text(chatTime(message.sent), style = MaterialTheme.typography.labelSmall)
-                                if (!incoming) ReceiptMark(message.receipt)
-                                if (message.kind.isAction) TextButton(onClick = { replay = message }) { Text("Replay") }
+    Box(modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = messageList, reverseLayout = true,
+                contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                items(messages.asReversed(), key = { it.id }) { message ->
+                    val incoming = message.sender == peer.handle
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (incoming) Arrangement.Start else Arrangement.End) {
+                        if (incoming) ChatAvatar(VisitProfile(peer.handle, message.character, peer.displayName, message.appearance, message.wardrobe),
+                            modifier = Modifier.padding(end = 6.dp).size(34.dp))
+                        Surface(Modifier.widthIn(max = 310.dp).weight(1f, fill = false), shape = RoundedCornerShape(20.dp),
+                            shadowElevation = if (incoming) 1.dp else 0.dp,
+                            color = if (message.kind.isGift) MaterialTheme.colorScheme.secondaryContainer
+                                else if (message.kind.isAction) MaterialTheme.colorScheme.tertiaryContainer
+                                else if (incoming) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.primaryContainer) {
+                            Column(Modifier.padding(horizontal = 12.dp, vertical = 7.dp)) {
+                                Text(
+                                    if (message.kind.isAction) "${if (incoming) peer.displayName else "You"} sent ${message.kind.actionLabel}"
+                                    else message.text,
+                                    fontWeight = if (message.kind.isGift) FontWeight.SemiBold else FontWeight.Normal,
+                                )
+                                message.giftNote()?.let { note ->
+                                    Text("“$note”", style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer)
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    if (message.sent > 0) Text(chatTime(message.sent), style = MaterialTheme.typography.labelSmall)
+                                    if (!incoming) ReceiptMark(message.receipt)
+                                    if (message.kind.isAction) TextButton(onClick = {
+                                        if (incoming && message.delivery.canPlayOnStage) {
+                                            stageScope.launch { runCatching { client.claimStage(message.id) } }
+                                        }
+                                        replayProgress = 0f
+                                        replay = message
+                                    }) {
+                                        Text(if (message.kind.askBeforeShow && incoming && message.delivery.canPlayOnStage) "Open ✨" else "Replay")
+                                    }
+                                    if (message.kind.isGift && incoming) {
+                                        TextButton(enabled = !busy, contentPadding = PaddingValues(horizontal = 6.dp), onClick = { sendKind(VisitKind.HEART) }) { Text("❤️") }
+                                        TextButton(enabled = !busy, contentPadding = PaddingValues(horizontal = 6.dp), onClick = { sendKind(VisitKind.SMILE) }) { Text("😊") }
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
-        }
-        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 12.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
-            val stage = if (compact) 72.dp else 104.dp
-            val playing = replay
-            val actsForFriend = playing?.sender == peer.handle
-            val own = VisitProfile("me", CharacterRegistry.current.id, "You")
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (actingOnStage(playing, actsForFriend)) StageActor(checkNotNull(playing), peer.displayName, canPlay,
-                    Modifier.fillMaxWidth().height(stage)) { replay = null }
-                else LivingCharacter(peer, friendState, Modifier.size(stage))
-                Text(peer.displayName, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-            }
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (actingOnStage(playing, !actsForFriend)) StageActor(checkNotNull(playing), "You", canPlay,
-                    Modifier.fillMaxWidth().height(stage)) { replay = null }
-                else LivingCharacter(own, myState, Modifier.size(stage), me = true)
-                Text("You", style = MaterialTheme.typography.labelSmall)
-            }
-        }
-        var actionsOpen by remember { mutableStateOf(false) }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                VisitKind.quick.forEach { kind ->
-                    AssistChip(onClick = { sendKind(kind) }, label = { Text(kind.label) }, enabled = !busy)
+            Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+                val stage = if (compact) 72.dp else 104.dp
+                val playing = replay
+                val actsForFriend = playing?.sender == peer.handle
+                val own = VisitProfile("me", CharacterRegistry.current.id, "You")
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (actingOnStage(playing, actsForFriend)) StageActor(checkNotNull(playing), peer.displayName, canPlay,
+                        Modifier.fillMaxWidth().height(stage), onProgress = { activeFx, p -> replayProgress = if (activeFx) p else 0f }) {
+                        replayProgress = 0f; replay = null
+                    }
+                    else LivingCharacter(peer, friendState, Modifier.size(stage))
+                    Text(peer.displayName, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                }
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (actingOnStage(playing, !actsForFriend)) StageActor(checkNotNull(playing), "You", canPlay,
+                        Modifier.fillMaxWidth().height(stage), onProgress = { activeFx, p -> replayProgress = if (activeFx) p else 0f }) {
+                        replayProgress = 0f; replay = null
+                    }
+                    else LivingCharacter(own, myState, Modifier.size(stage), me = true)
+                    Text("You", style = MaterialTheme.typography.labelSmall)
                 }
             }
-            TextButton(onClick = { actionsOpen = !actionsOpen }) { Text(if (actionsOpen) "Close" else "Actions") }
-        }
-        if (actionsOpen) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            VisitKind.actions.forEach { kind ->
-                AssistChip(onClick = { actionsOpen = false; sendKind(kind) },
-                    label = { Text(kind.actionLabel) }, enabled = !busy)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    VisitKind.quick.forEach { kind ->
+                        AssistChip(onClick = { sendKind(kind) }, label = { Text(kind.label) }, enabled = !busy)
+                    }
+                }
+                FilledTonalButton(onClick = { surpriseSheetOpen = true }, enabled = !busy,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
+                    Text("🎁 Surprises")
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (LocalActivityResultRegistryOwner.current != null) SpeechToText(enabled = !busy) { heard ->
+                    draft = (if (draft.isBlank()) heard else "$draft $heard").take(500); nonce = UUID.randomUUID().toString()
+                }
+                OutlinedTextField(draft, { draft = it.take(500); nonce = UUID.randomUUID().toString() },
+                    modifier = Modifier.weight(1f), placeholder = { Text("Message") }, maxLines = 3, enabled = !busy)
+                TextButton(enabled = draft.isNotBlank() && !busy, onClick = {
+                    val text = draft
+                    val id = nonce
+                    attempt { client.send(peer.handle, text, id); draft = ""; nonce = UUID.randomUUID().toString() }
+                }) { Text("Send") }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (LocalActivityResultRegistryOwner.current != null) SpeechToText(enabled = !busy) { heard ->
-                draft = (if (draft.isBlank()) heard else "$draft $heard").take(500); nonce = UUID.randomUUID().toString()
+        val activeReplay = replay
+        if (activeReplay != null && activeReplay.kind.fullScreenFx && replayProgress > 0f) {
+            key(activeReplay.id) {
+                AndroidView(
+                    factory = { ctx -> VisitFullScreenFxView(ctx, activeReplay.kind, activeReplay.character) },
+                    update = { it.updateProgress(replayProgress) },
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
-            OutlinedTextField(draft, { draft = it.take(500); nonce = UUID.randomUUID().toString() },
-                modifier = Modifier.weight(1f), placeholder = { Text("Message") }, maxLines = 3, enabled = !busy)
-            TextButton(enabled = draft.isNotBlank() && !busy, onClick = {
-                val text = draft
-                val id = nonce
-                attempt { client.send(peer.handle, text, id); draft = ""; nonce = UUID.randomUUID().toString() }
-            }) { Text("Send") }
+        }
+        if (surpriseSheetOpen) {
+            SendSurpriseSheet(
+                friend = peer,
+                enabled = !busy,
+                compact = compact,
+                close = { surpriseSheetOpen = false },
+                send = { kind, note -> sendKind(kind, note) },
+            )
         }
     }
 }
@@ -596,13 +643,28 @@ private fun ChatThread(
 private fun actingOnStage(playing: VisitMessage?, actor: Boolean) = playing != null && actor
 
 @Composable
-private fun StageActor(message: VisitMessage, name: String, allowed: () -> Boolean, modifier: Modifier, done: () -> Unit) {
+private fun StageActor(
+    message: VisitMessage,
+    name: String,
+    allowed: () -> Boolean,
+    modifier: Modifier,
+    onProgress: (Boolean, Float) -> Unit = { _, _ -> },
+    done: () -> Unit,
+) {
     val currentAllowed by rememberUpdatedState(allowed)
     val onDone by rememberUpdatedState(done)
+    val currentProgress by rememberUpdatedState(onProgress)
     key(message.id) {
         AndroidView(factory = { context ->
-            VisitActorView(context, message, name, allowed = { currentAllowed() },
-                onDeparted = { onDone() }, onStage = true).apply { setOnClickListener { onDone() } }
+            VisitActorView(
+                context = context,
+                message = message,
+                senderName = name,
+                allowed = { currentAllowed() },
+                onDeparted = { onDone() },
+                onStage = true,
+                onRevealProgress = { activeFx, p -> currentProgress(activeFx, p) },
+            ).apply { setOnClickListener { onDone() } }
         }, modifier = modifier)
     }
 }

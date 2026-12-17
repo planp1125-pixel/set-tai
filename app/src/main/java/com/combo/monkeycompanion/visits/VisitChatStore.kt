@@ -308,7 +308,7 @@ internal class VisitChatStore(context: Context, path: String, private val now: (
             for (id in ids) {
                 val match = "incoming = 1 AND seen = 0 AND peer = ? AND id = ?"
                 db.execSQL("INSERT OR IGNORE INTO read_outbox SELECT id, peer FROM messages WHERE $match", arrayOf<Any>(peer, id))
-                val pendingText = "$match AND delivery = 0 AND kind IN ('text', 'heart', 'safe')"
+                val pendingText = "$match AND delivery = 0 AND kind IN ('text', 'heart', 'safe', 'smile')"
                 db.execSQL("INSERT OR IGNORE INTO return_outbox SELECT id, ? FROM messages WHERE $pendingText",
                     arrayOf<Any>(now(), peer, id))
                 db.execSQL("UPDATE messages SET delivery = ? WHERE $pendingText",

@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.media.AudioManager
+import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
 import android.view.Gravity
@@ -18,6 +19,9 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
 import com.combo.monkeycompanion.agent.ForegroundAppTracker
+import com.combo.monkeycompanion.audio.Sfx
+import com.combo.monkeycompanion.overlay.Feel
+import com.combo.monkeycompanion.overlay.OverlayPassThrough
 import com.combo.monkeycompanion.powers.LaunchGate
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -53,9 +57,11 @@ internal class VisitOverlay(
     private var lastUnreadShown = -1
     private var leftEnvelope = false
     private var actor: VisitActorView? = null
+    private var fxWindow: VisitFullScreenFxView? = null
     private var afterDeparture: (() -> Unit)? = null
     private var window: View? = null
     private var presentation = VisitPresentation.HIDDEN
+    private var declinedActive = false
     private var lastRequestCheck = 0L
     private var nextPollAt = 0L
     private var checking = false
@@ -195,9 +201,14 @@ internal class VisitOverlay(
             var delivery = emptyList<FloatingVisit>()
             var attached = false
             try {
+                val first = batch.first()
                 val text = batch.joinToString("\n") { it.message.text }
-                val end = maxOf(VisitScript(text).goodbyeAt, VisitScript.WALK_MS + 6_200)
-                val timeout = end + VisitScript.GOODBYE_MS + VisitScript.WALK_MS + 5_000
+                val timeout = if (first.message.kind.askBeforeShow) {
+                    VisitAskRules.totalTimeoutMs()
+                } else {
+                    val end = maxOf(VisitScript(text).goodbyeAt, VisitScript.WALK_MS + 6_200)
+                    end + VisitScript.GOODBYE_MS + VisitScript.WALK_MS + 5_000
+                }
                 withContext(NonCancellable) {
                     delivery = client.claimOverlay(batch, System.currentTimeMillis() + timeout)
                 }
@@ -216,24 +227,54 @@ internal class VisitOverlay(
     private fun drawVisitor(delivery: List<FloatingVisit>): Boolean {
         val first = delivery.first()
         showNothing()
+        declinedActive = false
         val message = if (delivery.size == 1) first.message else first.message.copy(
             text = delivery.joinToString("\n") { it.message.text }
         )
-        val width = dp(if (message.kind == VisitKind.CRACK) 340 else 276).coerceAtMost(context.resources.displayMetrics.widthPixels)
-        val height = dp(265).coerceAtMost(context.resources.displayMetrics.heightPixels)
+        val askStyle = message.kind.askBeforeShow || message.kind.fullScreenFx
+        val width = dp(if (askStyle) 304 else 276).coerceAtMost(context.resources.displayMetrics.widthPixels)
+        val height = dp(if (askStyle) 316 else 265).coerceAtMost(context.resources.displayMetrics.heightPixels)
         val frame = FrameLayout(context)
-        val visitor = VisitActorView(context, message, first.senderName, allowed = ::canDraw, onDeparted = {
-            if (active === delivery) finishVisit(delivery)
-        })
+        val visitor = VisitActorView(
+            context = context,
+            message = message,
+            senderName = first.senderName,
+            allowed = ::canDraw,
+            onDeparted = { if (active === delivery) finishVisit(delivery) },
+            onAccepted = {
+                if (active === delivery) {
+                    playRevealFeedback(message.kind)
+                    if (message.kind.fullScreenFx) attachFullScreenFx(message.kind, message.character)
+                }
+            },
+            onDeclined = {
+                if (active === delivery) {
+                    declinedActive = true
+                    removeFullScreenFx()
+                }
+            },
+            onRevealProgress = { activeReveal, progress ->
+                if (active !== delivery) return@VisitActorView
+                if (activeReveal && message.kind.fullScreenFx) {
+                    val fx = fxWindow ?: attachFullScreenFx(message.kind, message.character)
+                    fx?.updateProgress(progress)
+                } else if (!activeReveal) {
+                    removeFullScreenFx()
+                }
+            },
+            onQuickReply = if (message.kind.askBeforeShow) { replyKind -> sendQuickReply(delivery, replyKind) } else null,
+        )
         visitor.setActions(
             reply = { leaveVisit(delivery) { openChat(message.sender) } },
-            heart = { sendHeart(delivery) },
+            heart = { sendQuickReply(delivery, VisitKind.HEART, leaveAfter = true) },
             dismiss = { leaveVisit(delivery) }
         )
         frame.addView(visitor, FrameLayout.LayoutParams(-1, -1))
         // v10.56: no floating × / ⋯ beside the visitor (they looked detached): swipe it away to dismiss,
-        // tap to reply, long-press for a heart; Block / Report live in the friend's ⋮ menu in the chat.
-        if (attach(frame, width, height, VisitPresentation.VISIT, true)) {
+        // tap to reply (or tap to skip during a reveal), long-press for a heart.
+        val gravity = if (askStyle) Gravity.END or Gravity.BOTTOM else Gravity.RIGHT or Gravity.CENTER_VERTICAL
+        val yOffset = if (askStyle) dp(84) else 0
+        if (attach(frame, width, height, VisitPresentation.VISIT, touchable = true, gravity = gravity, yOffset = yOffset)) {
             active = delivery
             actor = visitor
             val ids = delivery.mapTo(hashSetOf()) { it.message.id }
@@ -243,18 +284,70 @@ internal class VisitOverlay(
         return false
     }
 
-    private fun sendHeart(delivery: List<FloatingVisit>) {
+    private fun playRevealFeedback(kind: VisitKind) {
+        runCatching {
+            Feel.playPop(context)
+            val sfx = when (kind) {
+                VisitKind.CAKE -> Sfx.S.TADA
+                VisitKind.FIREWORKS -> Sfx.S.FW_BOOM
+                VisitKind.CRACK -> Sfx.S.CRACK
+                else -> Sfx.S.POP
+            }
+            Sfx.play(context, sfx, vol = 0.85f)
+        }
+    }
+
+    private fun attachFullScreenFx(kind: VisitKind, characterId: String): VisitFullScreenFxView? {
+        removeFullScreenFx()
+        val view = VisitFullScreenFxView(context, kind, characterId)
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            title = "Friend visit effects"
+            OverlayPassThrough.applyIfNotTouchable(context, this)
+            if (Build.VERSION.SDK_INT >= 28) {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+            if (Build.VERSION.SDK_INT >= 30) fitInsetsTypes = 0
+        }
+        return try {
+            windows.addView(view, params)
+            fxWindow = view
+            view
+        } catch (_: WindowManager.BadTokenException) {
+            null
+        } catch (_: SecurityException) {
+            null
+        }
+    }
+
+    private fun removeFullScreenFx() {
+        val fx = fxWindow ?: return
+        fxWindow = null
+        if (fx.isAttachedToWindow) runCatching { windows.removeViewImmediate(fx) }
+    }
+
+    private fun sendQuickReply(delivery: List<FloatingVisit>, kind: VisitKind, leaveAfter: Boolean = false) {
         if (sendingHeart) return
         sendingHeart = true
         scope.launch {
             try {
-                client.send(delivery.first().message.sender, "", UUID.randomUUID().toString(), VisitKind.HEART)
-                if (active === delivery) leaveVisit(delivery)
-                Toast.makeText(context, "Heart sent", Toast.LENGTH_SHORT).show()
+                client.send(delivery.first().message.sender, "", UUID.randomUUID().toString(), kind)
+                if (leaveAfter && active === delivery) leaveVisit(delivery)
+                val label = if (kind == VisitKind.SMILE) "😊 sent" else "Heart sent"
+                Toast.makeText(context, label, Toast.LENGTH_SHORT).show()
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
-                Toast.makeText(context, "Couldn’t send the heart", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "Couldn’t send reply", Toast.LENGTH_SHORT).show()
             } finally {
                 sendingHeart = false
             }
@@ -269,11 +362,13 @@ internal class VisitOverlay(
 
     private fun finishVisit(delivery: List<FloatingVisit>) {
         val after = afterDeparture
-        scope.launch { client.finishOverlay(delivery.map { it.message.id }, missed = after == null) }
+        val missed = after == null || declinedActive
+        scope.launch { client.finishOverlay(delivery.map { it.message.id }, missed = missed) }
         active = null
         actor = null
         afterDeparture = null
-        leftEnvelope = after == null
+        declinedActive = false
+        leftEnvelope = missed
         nextPollAt = 0
         showNothing()
         after?.invoke()
@@ -315,13 +410,22 @@ internal class VisitOverlay(
         attach(tab, dp(36), dp(40), VisitPresentation.KNOCK, touchable)
     }
 
-    private fun attach(view: View, width: Int, height: Int, mode: VisitPresentation, touchable: Boolean): Boolean {
+    private fun attach(
+        view: View,
+        width: Int,
+        height: Int,
+        mode: VisitPresentation,
+        touchable: Boolean,
+        gravity: Int = Gravity.RIGHT or Gravity.CENTER_VERTICAL,
+        yOffset: Int = 0,
+    ): Boolean {
         val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
         val params = WindowManager.LayoutParams(width, height, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             flags or if (touchable) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE, PixelFormat.TRANSLUCENT).apply {
-            gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
+            this.gravity = gravity
+            this.y = yOffset
             title = if (touchable) "Friend visit" else "Friend visit waiting"
-            if (!touchable) com.combo.monkeycompanion.overlay.OverlayPassThrough.applyIfNotTouchable(context, this, 0.75f)
+            if (!touchable) OverlayPassThrough.applyIfNotTouchable(context, this, 0.75f)
         }
         try {
             windows.addView(view, params)
@@ -338,6 +442,7 @@ internal class VisitOverlay(
     private fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()
 
     private fun showNothing() {
+        removeFullScreenFx()
         val view = window ?: return
         window = null
         presentation = VisitPresentation.HIDDEN

@@ -64,8 +64,9 @@ internal fun VisitStatus?.pose(): MonkeyState = when (this) {
 
 /** How a character reacts to a message (comic chat stage). */
 internal fun VisitMessage.reaction(): MonkeyState = when (kind) {
-    VisitKind.HEART, VisitKind.HUG, VisitKind.KISS -> MonkeyState.HAPPY_PAT
-    VisitKind.DANCE, VisitKind.PARTY -> MonkeyState.DANCE
+    VisitKind.HEART, VisitKind.HUG, VisitKind.KISS, VisitKind.CAKE -> MonkeyState.HAPPY_PAT
+    VisitKind.SMILE -> MonkeyState.GIGGLE
+    VisitKind.DANCE, VisitKind.PARTY, VisitKind.FLOWER_SHOWER, VisitKind.FIREWORKS -> MonkeyState.DANCE
     VisitKind.SLEEP -> MonkeyState.SLEEP
     VisitKind.NUDGE, VisitKind.SAFE -> MonkeyState.WAVE
     VisitKind.CRACK, VisitKind.POWER, VisitKind.SPLASH -> MonkeyState.PLAYFUL
@@ -107,7 +108,7 @@ internal fun Playground(
     openAi: () -> Unit,
     changeBrain: (() -> Unit)? = null,
     open: (VisitProfile) -> Unit,
-    send: (VisitProfile, VisitKind) -> Unit,
+    send: (VisitProfile, VisitKind, String) -> Unit,
     setStatus: (VisitStatus) -> Unit,
     invite: () -> Unit,
     safety: (VisitProfile) -> Unit,
@@ -228,7 +229,7 @@ internal fun Playground(
                     items(peers, key = { it.profile.handle }) { peer ->
                         ListItem(headlineContent = { Text(peer.profile.displayName) },
                             leadingContent = { ChatAvatar(peer.profile, Modifier.size(36.dp)) },
-                            modifier = Modifier.clickable { quickAction = null; send(peer.profile, action) })
+                            modifier = Modifier.clickable { quickAction = null; send(peer.profile, action, "") })
                     }
                 }
             },
@@ -236,7 +237,10 @@ internal fun Playground(
     }
 
     wheelFor?.let { friend ->
-        ActionWheel(friend, enabled, close = { wheelFor = null }) { kind -> wheelFor = null; send(friend, kind) }
+        SendSurpriseSheet(friend, enabled, compact = false, close = { wheelFor = null }) { kind, note ->
+            wheelFor = null
+            send(friend, kind, note)
+        }
     }
 }
 
@@ -300,6 +304,7 @@ internal fun StatusChip(status: VisitStatus?, enabled: Boolean, change: (VisitSt
 private fun VisitKind.glyph() = when (this) {
     VisitKind.HEART -> "❤️"
     VisitKind.SAFE -> "🏠"
+    VisitKind.SMILE -> "😊"
     else -> emoji
 }
 
@@ -346,6 +351,7 @@ internal fun ActionWheel(friend: VisitProfile, enabled: Boolean, close: () -> Un
 internal val VisitKind.icon: String get() = when (this) {
     VisitKind.HEART -> "❤️"
     VisitKind.SAFE -> "✅"
+    VisitKind.SMILE -> "😊"
     VisitKind.TEXT -> "💬"
     else -> emoji
 }
