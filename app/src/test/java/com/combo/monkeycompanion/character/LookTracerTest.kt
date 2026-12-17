@@ -223,7 +223,11 @@ class LookTracerTest {
         for (y in 12..109) {
             for (x in 30..97) {
                 val i = y * size + x
-                val bangs = intArrayOf(0, 3, 5, 2, 0, 4)[x % 6]
+                val bangs = when (x % 9) {
+                    0 -> 4
+                    1 -> 2
+                    else -> 0
+                }
                 val hair = x in 31..96 && y in 12..(32 + bangs)
                 if (hair) {
                     labels[i] = PersonParts.HAIR.toByte()

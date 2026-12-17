@@ -186,6 +186,8 @@ internal class VisitOverlay(
     fun canReplay(): Boolean =
         visitPresentation(true, screen.situation(ignoreInbox = true)) == VisitPresentation.VISIT
 
+    internal fun isOtherAppFullscreenOrGame(): Boolean = screen.isOtherAppFullscreenOrGame()
+
     private fun showVisitor(batch: List<FloatingVisit>) {
         if (!canDraw() || batch.first().message.sender in client.locallyBlocked()) return
         claiming = true
@@ -319,7 +321,7 @@ internal class VisitOverlay(
             flags or if (touchable) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE, PixelFormat.TRANSLUCENT).apply {
             gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
             title = if (touchable) "Friend visit" else "Friend visit waiting"
-            if (!touchable) alpha = 0.75f
+            if (!touchable) com.combo.monkeycompanion.overlay.OverlayPassThrough.applyIfNotTouchable(context, this, 0.75f)
         }
         try {
             windows.addView(view, params)
@@ -382,6 +384,14 @@ internal class VisitScreenProbe(
         val overlayGame = inGame()
         if (checkForInterruption && unlocked && !inbox && !call && !overlayGame) scan()
         return VisitSituation(unlocked, inbox, call = call, fullscreen = fullscreen, game = overlayGame || foregroundGame)
+    }
+
+    fun isOtherAppFullscreenOrGame(): Boolean {
+        val unlocked = context.getSystemService(PowerManager::class.java).isInteractive &&
+            !context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        if (!unlocked || LaunchGate.foregroundActivities > 0 || inGame()) return false
+        scan()
+        return fullscreen || foregroundGame
     }
 
     private fun scan() {

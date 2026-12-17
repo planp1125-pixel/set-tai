@@ -45,6 +45,8 @@ class V1037Test {
         CharacterRegistry.select("monkey"); ChatHub.settings.touchFeel = true; ChatHub.settings.flickThrow = false
     }
 
+    private var lastHost: LandingE2ETest.Host? = null
+
     private fun view(id: String): MonkeyView {
         ctx.getSharedPreferences("settai_v3", 0).edit().clear().commit()
         ChatHub.settings.gags = false; ChatHub.settings.livingReactions = true; ChatHub.settings.batterySaver = false
@@ -52,7 +54,9 @@ class V1037Test {
         ChatHub.settings.roam = false // isolate user swipes from the pre-existing random idle patrol / edge-crash gag
         ChatHub.settings.power = com.combo.monkeycompanion.brain.Superpowers.RANDOM
         CharacterRegistry.select(id)
-        val v = MonkeyView(ctx, LandingE2ETest.Host())
+        val host = LandingE2ETest.Host()
+        lastHost = host
+        val v = MonkeyView(ctx, host)
         v.layout(0, 0, 1080, 2340)
         v.debugFrames(60)
         v.debugSurf("FLOOR", frac = 0.45f)
@@ -173,13 +177,18 @@ class V1037Test {
         return (c*p.w + ss*p.h)/2f to (ss*p.w + c*p.h)/2f
     }
     private fun contain(v: MonkeyView) {
+        // Scattered armour pieces render in the full-screen untouchable FX window (0..1080 x 0..2340),
+        // keeping the touchable character window tight to the body.
+        assertTrue("FX window active while armour scattered", v.debugFxOn)
         val w = v.debugWin()
+        assertEquals("character window width stays tight", v.boxW, w[2])
+        assertTrue("character window height stays tight (${w[3]} vs ${v.boxH})", w[3] <= v.boxH + 30)
         for (p in v.debugArmorPieces) {
             val (rx, ry) = extents(p)
-            assertTrue("${p.id} outside window left $w", p.x-rx >= w[0]-1f)
-            assertTrue("${p.id} outside window right", p.x+rx <= w[0]+w[2]+1f)
-            assertTrue("${p.id} outside window top win=${w.toList()} piece=$p body=${v.debugBox()} phase=${v.debugArmorShedPhase}", p.y-ry >= w[1]-1f)
-            assertTrue("${p.id} outside window bottom", p.y+ry <= w[1]+w[3]+1f)
+            assertTrue("${p.id} outside screen left", p.x - rx >= -1f)
+            assertTrue("${p.id} outside screen right", p.x + rx <= 1081f)
+            assertTrue("${p.id} outside screen top piece=$p body=${v.debugBox()} phase=${v.debugArmorShedPhase}", p.y - ry >= -1f)
+            assertTrue("${p.id} outside screen bottom", p.y + ry <= 2341f)
         }
     }
     @Test fun actualMarbleFirstHitTriggersOnceAndWindowContainsWholeLifecycle() {
@@ -199,7 +208,6 @@ class V1037Test {
                 if (v.debugArmorShedPhase == 3) sawHome = true
                 assertFalse("later bounce restarted scatter", previousPhase == 2 && v.debugArmorShedPhase == 1)
                 maxBounces = maxOf(maxBounces, v.debugMarbleBounces)
-                assertTrue("extra scatter padding", v.debugWin()[2] > v.debugBox().width())
                 previousPhase = v.debugArmorShedPhase
             }
         }
@@ -247,13 +255,15 @@ class V1037Test {
             if (!found && v.debugImpactPhase == "HOLD" && v.debugArmorShedPhase != 0) {
                 assertEquals("SPLAT", v.debugImpactKind)
                 val bmp = Bitmap.createBitmap(1080, 2340, Bitmap.Config.ARGB_8888)
-                v.draw(Canvas(bmp))
-                val w = v.debugWin()
-                // Interior center and several nearby points must remain metal colored, even though
-                // his body is a thin splat on the edge. This exercises the actual production draw pass.
+                val canvas = Canvas(bmp)
+                val fx = lastHost?.fx
+                assertNotNull("FX drawer active during armour scatter", fx)
+                fx!!.invoke(canvas)
+                // Interior center and several nearby points must remain metal colored in the untouchable FX pass,
+                // even though his body is a thin splat on the edge.
                 var readable = 0
                 for (p in v.debugArmorPieces) {
-                    val cx = (p.x - w[0]).toInt(); val cy = (p.y - w[1]).toInt()
+                    val cx = p.x.toInt(); val cy = p.y.toInt()
                     if (cx in 6 until 1074 && cy in 6 until 2334) {
                         val color = bmp.getPixel(cx, cy)
                         if (color == ArmourRenderer.SAFFRON || color == ArmourRenderer.CORE || color == ArmourRenderer.GUN) readable++

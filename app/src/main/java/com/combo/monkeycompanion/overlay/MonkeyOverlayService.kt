@@ -67,6 +67,10 @@ class MonkeyOverlayService : Service(), OverlayHost {
         var slotView: MonkeyView? = null
         var slotRoot: OverlayRoot? = null
         var slotParams: WindowManager.LayoutParams? = null
+        private var slotFxView: FxView? = null
+        private var slotBubbleRoot: OverlayRoot? = null
+        private var slotBubbleView: BubbleView? = null
+        private var slotBubbleParams: WindowManager.LayoutParams? = null
 
         override fun screenWidth(): Int = screenW
         override fun screenHeight(): Int = screenH
@@ -74,12 +78,73 @@ class MonkeyOverlayService : Service(), OverlayHost {
         override fun bottomInset(): Int = insetBottom
         override fun openChat() = this@MonkeyOverlayService.openChat()
         override fun openFriendChats() = this@MonkeyOverlayService.openFriendChats(null)
+        override fun isFullscreenOrGame(): Boolean = this@MonkeyOverlayService.isFullscreenOrGame()
         override fun placeWindow(x: Int, y: Int, w: Int, h: Int) {
             val lp = slotParams ?: return
             val r = slotRoot ?: return
             if (lp.x == x && lp.y == y && lp.width == w && lp.height == h) return
             lp.x = x; lp.y = y; lp.width = w; lp.height = h
             if (r.isAttachedToWindow) runCatching { wm.updateViewLayout(r, lp) }
+        }
+        override fun showFx(draw: ((android.graphics.Canvas) -> Unit)?): Boolean {
+            if (draw == null) {
+                slotFxView?.let { v -> v.drawer = null; runCatching { if (v.isAttachedToWindow) wm.removeView(v) } }
+                slotFxView = null
+                return false
+            }
+            slotFxView?.let { it.drawer = draw; return true }
+            if (!Settings.canDrawOverlays(this@MonkeyOverlayService)) return false
+            val v = FxView(uiContext).apply { drawer = draw }
+            val lp = newFxLayoutParams("SettaiFx_$charId")
+            return runCatching { wm.addView(v, lp); slotFxView = v; true }.getOrDefault(false)
+        }
+        override fun invalidateFx() { slotFxView?.invalidate() }
+        override fun placeBubbleWindow(
+            x: Int, y: Int, w: Int, h: Int,
+            focusable: Boolean,
+            draw: ((android.graphics.Canvas) -> Unit)?,
+            onTouch: ((android.view.MotionEvent) -> Boolean)?,
+        ): Boolean {
+            if (draw == null || w <= 0 || h <= 0) {
+                removeBubble()
+                return false
+            }
+            if (!Settings.canDrawOverlays(this@MonkeyOverlayService)) return false
+            val existingRoot = slotBubbleRoot
+            val existingView = slotBubbleView
+            val existingLp = slotBubbleParams
+            if (existingRoot != null && existingView != null && existingLp != null) {
+                existingView.drawer = draw
+                existingView.touchHandler = onTouch
+                val newFlags = bubbleFlags(focusable)
+                if (existingLp.x != x || existingLp.y != y || existingLp.width != w || existingLp.height != h || existingLp.flags != newFlags) {
+                    existingLp.x = x; existingLp.y = y; existingLp.width = w; existingLp.height = h; existingLp.flags = newFlags
+                    if (existingRoot.isAttachedToWindow) runCatching { wm.updateViewLayout(existingRoot, existingLp) }
+                }
+                existingView.invalidate()
+                return true
+            }
+            val bv = BubbleView(uiContext).apply { drawer = draw; touchHandler = onTouch }
+            val br = OverlayRoot(uiContext) { slotView?.onOutsideOrBack() == true }.apply {
+                keepScreenOn = false
+                addView(bv, android.widget.FrameLayout.LayoutParams(-1, -1))
+            }
+            val blp = newBubbleLayoutParams(x, y, w, h, focusable, "SettaiBubble_$charId")
+            return runCatching {
+                wm.addView(br, blp)
+                slotBubbleRoot = br; slotBubbleView = bv; slotBubbleParams = blp
+                true
+            }.getOrDefault(false)
+        }
+        override fun invalidateBubbleWindow() { slotBubbleView?.invalidate() }
+        fun removeAuxWindows() {
+            showFx(null)
+            removeBubble()
+        }
+        private fun removeBubble() {
+            slotBubbleView?.let { it.drawer = null; it.touchHandler = null }
+            slotBubbleRoot?.let { r -> runCatching { if (r.isAttachedToWindow) wm.removeView(r) } }
+            slotBubbleRoot = null; slotBubbleView = null; slotBubbleParams = null
         }
     }
 
@@ -179,7 +244,7 @@ class MonkeyOverlayService : Service(), OverlayHost {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             gravity = Gravity.CENTER_VERTICAL or Gravity.START
         }
-        r.addView(edit, android.widget.FrameLayout.LayoutParams(1, 1))
+        bubbleEdit = edit
         v.attachReplyField(edit)
         // v10.56: the friends chat icon is drawn by MonkeyView on the character (no separate view / X / badge)
         val lp = WindowManager.LayoutParams(
@@ -307,6 +372,7 @@ class MonkeyOverlayService : Service(), OverlayHost {
         // Remove any secondary slots that are no longer in extraIds
         val toRemove = secondarySlots.filter { it.charId !in extraIds }
         for (slot in toRemove) {
+            slot.removeAuxWindows()
             slot.slotRoot?.let { if (it.isAttachedToWindow) runCatching { wm.removeView(it) } }
             secondarySlots.remove(slot)
         }
@@ -577,53 +643,161 @@ class MonkeyOverlayService : Service(), OverlayHost {
         if (r.isAttachedToWindow) wm.updateViewLayout(r, lp)
     }
 
-    // ---- v4 effects window (particles / screen FX): full screen, untouchable, only while effects run ----
+    // ---- v4 effects window (particles / screen FX / armour): full screen, untouchable, only while effects run ----
     private var fxView: FxView? = null
+    private var fxParams: WindowManager.LayoutParams? = null
+    // ---- Separate small touchable speech bubble window: exists ONLY while a speech bubble is showing ----
+    private var bubbleRoot: OverlayRoot? = null
+    private var bubbleView: BubbleView? = null
+    private var bubbleParams: WindowManager.LayoutParams? = null
+    private var bubbleEdit: ReplyEditText? = null
 
     private class FxView(c: android.content.Context) : android.view.View(c) {
         var drawer: ((android.graphics.Canvas) -> Unit)? = null
         override fun onDraw(canvas: android.graphics.Canvas) { drawer?.invoke(canvas) }
     }
 
+    private class BubbleView(c: android.content.Context) : android.view.View(c) {
+        var drawer: ((android.graphics.Canvas) -> Unit)? = null
+        var touchHandler: ((android.view.MotionEvent) -> Boolean)? = null
+        override fun onDraw(canvas: android.graphics.Canvas) { drawer?.invoke(canvas) }
+        @android.annotation.SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(event: android.view.MotionEvent): Boolean = touchHandler?.invoke(event) ?: false
+    }
+
+    private fun newFxLayoutParams(windowTitle: String): WindowManager.LayoutParams = WindowManager.LayoutParams(
+        WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+        PixelFormat.TRANSLUCENT
+    ).apply {
+        gravity = Gravity.TOP or Gravity.START
+        title = windowTitle
+        // Android 12+ only lets touches through an untouchable overlay at <= InputManager.maximumObscuringOpacityForTouch (0.8f).
+        OverlayPassThrough.applyIfNotTouchable(this@MonkeyOverlayService, this)
+        if (Build.VERSION.SDK_INT >= 28) layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        if (Build.VERSION.SDK_INT >= 30) fitInsetsTypes = 0
+    }
+
+    private fun bubbleFlags(focusable: Boolean): Int {
+        val base = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+        return if (focusable) base else base or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+    }
+
+    private fun newBubbleLayoutParams(x: Int, y: Int, w: Int, h: Int, focusable: Boolean, windowTitle: String): WindowManager.LayoutParams =
+        WindowManager.LayoutParams(w, h, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, bubbleFlags(focusable), PixelFormat.TRANSLUCENT).apply {
+            gravity = Gravity.TOP or Gravity.START
+            this.x = x; this.y = y
+            title = windowTitle
+            if (Build.VERSION.SDK_INT >= 28) layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            if (Build.VERSION.SDK_INT >= 30) fitInsetsTypes = 0
+            @Suppress("DEPRECATION")
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+        }
+
     override fun showFx(draw: ((android.graphics.Canvas) -> Unit)?): Boolean {
         if (draw == null) {
             fxView?.let { v -> v.drawer = null; runCatching { if (v.isAttachedToWindow) wm.removeView(v) } }
             fxView = null
+            fxParams = null
             return false
         }
         fxView?.let { it.drawer = draw; return true }
         if (!Settings.canDrawOverlays(this)) return false
         val v = FxView(uiContext).apply { drawer = draw }
-        val lp = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            title = "SettaiFx"
-            // Android 12+ only lets touches through an untouchable overlay at <= 0.8 opacity; say so explicitly.
-            alpha = MonkeyView.FX_ALPHA / 255f
-            if (Build.VERSION.SDK_INT >= 28) layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-            if (Build.VERSION.SDK_INT >= 30) fitInsetsTypes = 0
-        }
-        return runCatching { wm.addView(v, lp); fxView = v; true }.getOrDefault(false)
+        val lp = newFxLayoutParams("SettaiFx")
+        return runCatching { wm.addView(v, lp); fxView = v; fxParams = lp; true }.getOrDefault(false)
     }
 
     override fun invalidateFx() { fxView?.invalidate() }
+
+    private fun removeBubbleWindow() {
+        bubbleView?.let { it.drawer = null; it.touchHandler = null }
+        bubbleEdit?.let { e -> (e.parent as? android.view.ViewGroup)?.removeView(e) }
+        bubbleRoot?.let { r -> runCatching { if (r.isAttachedToWindow) wm.removeView(r) } }
+        bubbleRoot = null; bubbleView = null; bubbleParams = null
+    }
+
+    override fun placeBubbleWindow(
+        x: Int, y: Int, w: Int, h: Int,
+        focusable: Boolean,
+        draw: ((android.graphics.Canvas) -> Unit)?,
+        onTouch: ((android.view.MotionEvent) -> Boolean)?,
+    ): Boolean {
+        if (draw == null || w <= 0 || h <= 0) {
+            removeBubbleWindow()
+            return false
+        }
+        if (!Settings.canDrawOverlays(this)) return false
+        val existingRoot = bubbleRoot
+        val existingView = bubbleView
+        val existingLp = bubbleParams
+        if (existingRoot != null && existingView != null && existingLp != null) {
+            existingView.drawer = draw
+            existingView.touchHandler = onTouch
+            val newFlags = bubbleFlags(focusable)
+            if (existingLp.x != x || existingLp.y != y || existingLp.width != w || existingLp.height != h || existingLp.flags != newFlags) {
+                existingLp.x = x; existingLp.y = y; existingLp.width = w; existingLp.height = h; existingLp.flags = newFlags
+                if (existingRoot.isAttachedToWindow) runCatching { wm.updateViewLayout(existingRoot, existingLp) }
+            }
+            existingView.invalidate()
+            return true
+        }
+        val bv = BubbleView(uiContext).apply { drawer = draw; touchHandler = onTouch }
+        val br = OverlayRoot(uiContext) { view?.onOutsideOrBack() == true }.apply {
+            keepScreenOn = false
+            addView(bv, android.widget.FrameLayout.LayoutParams(-1, -1))
+            bubbleEdit?.let { e ->
+                (e.parent as? android.view.ViewGroup)?.removeView(e)
+                addView(e, android.widget.FrameLayout.LayoutParams(1, 1))
+            }
+        }
+        val blp = newBubbleLayoutParams(x, y, w, h, focusable, "SettaiBubble")
+        return runCatching {
+            wm.addView(br, blp)
+            bubbleRoot = br; bubbleView = bv; bubbleParams = blp
+            true
+        }.getOrDefault(false)
+    }
+
+    override fun invalidateBubbleWindow() { bubbleView?.invalidate() }
+
+    override fun isFullscreenOrGame(): Boolean {
+        if (smashPlaying || LaunchGate.foregroundActivities > 0) return false
+        if (visitFullscreen()) return true
+        if (friendVisits?.isOtherAppFullscreenOrGame() == true) return true
+        return runCatching {
+            com.combo.monkeycompanion.agent.Proactive.situation().let { it.fullscreen || it.game }
+        }.getOrDefault(false)
+    }
 
     override fun setTouchThrough(on: Boolean) {
         val lp = params ?: return
         val r = root ?: return
         val f = if (on) lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         else lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-        if (f == lp.flags) return
+        val targetAlpha = if (on) OverlayPassThrough.safeAlpha(this) else 1f
+        if (f == lp.flags && lp.alpha == targetAlpha) return
         lp.flags = f
+        lp.alpha = targetAlpha
         if (r.isAttachedToWindow) wm.updateViewLayout(r, lp)
     }
 
     override fun setWindowFocusable(on: Boolean) {
+        val br = bubbleRoot
+        val blp = bubbleParams
+        if (br != null && blp != null && br.isAttachedToWindow) {
+            val f = bubbleFlags(on)
+            if (f != blp.flags) {
+                blp.flags = f
+                runCatching { wm.updateViewLayout(br, blp) }
+            }
+            return
+        }
         val lp = params ?: return
         val r = root ?: return
         val f = if (on) lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
@@ -646,11 +820,13 @@ class MonkeyOverlayService : Service(), OverlayHost {
      */
     override fun quitSettai() {
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_QUIT, true).apply()
+        showFx(null)
+        removeBubbleWindow()
         closeChat()
         imeProbe?.let { if (it.isAttachedToWindow) runCatching { wm.removeView(it) } }
         imeProbe = null
         com.combo.monkeycompanion.fun5.Stage.reportProbeIme(false, 0f)
-        secondarySlots.forEach { s -> s.slotRoot?.let { if (it.isAttachedToWindow) runCatching { wm.removeView(it) } } }
+        secondarySlots.forEach { s -> s.removeAuxWindows(); s.slotRoot?.let { if (it.isAttachedToWindow) runCatching { wm.removeView(it) } } }
         secondarySlots.clear()
         root?.let { if (it.isAttachedToWindow) runCatching { wm.removeView(it) } }
         root = null; view = null
@@ -670,13 +846,14 @@ class MonkeyOverlayService : Service(), OverlayHost {
         com.combo.monkeycompanion.agent.RoutineEvents.stop()
         com.combo.monkeycompanion.agent.Proactive.stop()
         showFx(null)
+        removeBubbleWindow()
         closeFriendChats()
         closeChat()
         if (screenReceiverOn) { unregisterReceiver(screenReceiver); screenReceiverOn = false }
         imeProbe?.let { if (it.isAttachedToWindow) runCatching { wm.removeView(it) } }
         imeProbe = null
         com.combo.monkeycompanion.fun5.Stage.reportProbeIme(false, 0f)
-        secondarySlots.forEach { s -> s.slotRoot?.let { if (it.isAttachedToWindow) runCatching { wm.removeView(it) } } }
+        secondarySlots.forEach { s -> s.removeAuxWindows(); s.slotRoot?.let { if (it.isAttachedToWindow) runCatching { wm.removeView(it) } } }
         secondarySlots.clear()
         root?.let { if (it.isAttachedToWindow) wm.removeView(it) }
         view = null; root = null

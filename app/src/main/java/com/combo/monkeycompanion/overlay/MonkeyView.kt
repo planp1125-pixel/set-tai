@@ -119,6 +119,20 @@ interface OverlayHost {
      */
     fun showFx(draw: ((Canvas) -> Unit)?): Boolean = false
     fun invalidateFx() {}
+    /**
+     * Separate small touchable overlay window strictly for the speech bubble while it is visible,
+     * removed immediately when the bubble hides so the character window stays tight to the body.
+     * Returns false when the host draws the bubble inline (wallpaper / launcher / in-app preview).
+     */
+    fun placeBubbleWindow(
+        x: Int, y: Int, w: Int, h: Int,
+        focusable: Boolean,
+        draw: ((Canvas) -> Unit)?,
+        onTouch: ((MotionEvent) -> Boolean)?,
+    ): Boolean = false
+    fun invalidateBubbleWindow() {}
+    /** True when a full-screen video or game app is in front, so the character tucks to the edge. */
+    fun isFullscreenOrGame(): Boolean = false
     /** Live wallpaper: the view covers the whole screen, there is no window to move and no dragging. */
     val wallpaper: Boolean get() = false
     /** v7.0 Settai Launcher home screen: full-screen with live widget/icon spots, dual Z-layers (behind/front), dragging & Mind/World. */
@@ -450,6 +464,41 @@ class MonkeyView(
                 if (abs(mx - fx) > 1f || abs(my - fy) > 1f) slideFrom(fx, fy, 0.24f)
                 updateGeometry(); invalidate()
                 if (!running && live && !paused) start()
+            }
+        }
+    }
+
+    /** Auto-tuck to the screen edge while a full-screen video or game is in front; never overrides userHidden. */
+    var fullscreenHidden = false; private set
+    private var fullscreenDismissed = false
+    private var fullscreenCheckAt = 0L
+    private val fullscreenPoll = Runnable { syncFullscreenDodge(force = true) }
+
+    fun syncFullscreenDodge(force: Boolean = false) {
+        val h = host ?: return
+        if (wp || ln) return
+        val now = SystemClock.uptimeMillis()
+        if (!force && now - fullscreenCheckAt < 500L) return
+        fullscreenCheckAt = now
+        val full = h.isFullscreenOrGame()
+        if (full) {
+            if (!fullscreenHidden && !fullscreenDismissed && !hiddenTab && hideAnim < 0f && !dragging && !exiting && !typing) {
+                fullscreenHidden = true
+                val side = if (mx + boxW / 2f < sw() / 2f) -1 else 1
+                hideToEdge(side, rest = true)
+                ui.removeCallbacks(fullscreenPoll)
+                ui.postDelayed(fullscreenPoll, 1000L)
+            } else if (fullscreenHidden) {
+                ui.removeCallbacks(fullscreenPoll)
+                ui.postDelayed(fullscreenPoll, 1000L)
+            }
+        } else {
+            fullscreenDismissed = false
+            ui.removeCallbacks(fullscreenPoll)
+            if (fullscreenHidden) {
+                fullscreenHidden = false
+                if (!hiddenTab && hideAnim >= 0f) stepHide(0.43f)
+                if (hiddenTab && !userHidden) autoUnhide()
             }
         }
     }
@@ -1863,10 +1912,12 @@ class MonkeyView(
         // Keep the field above the keyboard: hop Settai up if the bubble is low on the screen.
         val h = host
         if (h != null) {
-            val fieldBottom = winY + bubbleTop + bubble.fieldRect.bottom
+            val fieldBottom = if (bubbleHosted) bubbleWinY + bubbleWinLocalTop + bubble.fieldRect.bottom
+            else winY + bubbleTop + bubble.fieldRect.bottom
             val limit = h.screenHeight() * 0.42f
             if (fieldBottom > limit) typeLift = fieldBottom - limit
         }
+        updateGeometry()
         e.visibility = VISIBLE
         positionReplyField()
         h?.setWindowFocusable(true)
@@ -1906,7 +1957,9 @@ class MonkeyView(
         if (!typing) return
         val r = bubble.fieldRect
         val lp = e.layoutParams as? FrameLayout.LayoutParams ?: return
-        val l = (bubbleLeft + r.left).toInt(); val tp = (bubbleTop + r.top).toInt()
+        val baseL = if (bubbleHosted) bubbleWinLocalLeft else bubbleLeft
+        val baseT = if (bubbleHosted) bubbleWinLocalTop else bubbleTop
+        val l = (baseL + r.left).toInt(); val tp = (baseT + r.top).toInt()
         val w = r.width().toInt(); val hh = r.height().toInt()
         if (lp.leftMargin != l || lp.topMargin != tp || lp.width != w || lp.height != hh) {
             lp.leftMargin = l; lp.topMargin = tp; lp.width = w; lp.height = hh
@@ -2873,6 +2926,8 @@ class MonkeyView(
         if (!live) return
         live = false
         ui.removeCallbacksAndMessages(null)
+        closeBubbleWindow()
+        if (fxHosted) { host?.showFx(null); fxHosted = false }
         if (skitGuestOnly) {
             stop()
             return
@@ -3286,7 +3341,7 @@ class MonkeyView(
         val st = controller.state
         val calm = (st == MonkeyState.IDLE || st == MonkeyState.HIDDEN || st == MonkeyState.SIT || st == MonkeyState.SLEEP) && !bubbleOn &&
             chatBtnUntil <= 0f && hintUntil <= 0f && !climber.active && blinkT < 0f && !(v5On && stage.active) && !juggleOn
-        invalidate(); host?.onFrame()
+        invalidate(); if (bubbleHosted) host?.invalidateBubbleWindow(); host?.onFrame()
         EnergyMeter.addFrame(Debug.threadCpuTimeNanos() - cpu0)
         if (!running) return
         // Wallpaper nap: once curled up, stop drawing entirely (a touch or an event restarts the loop).
@@ -3342,6 +3397,7 @@ class MonkeyView(
         if (host == null) return
         if (stepChaseShow()) return
         syncImeDodge()
+        syncFullscreenDodge()
         if (rotEase != 0f) { rotEase *= exp(-dt * 9f); if (abs(rotEase) < 0.3f) rotEase = 0f }
         if (pinchSpring) stepPinchSpring(dt)
         if (rocketFlyOn) { if (dragging) { rocketFlyOn = false; rocketFly.cancel(); arcRot = 0f } else { stepRocketFly(dt); return } }
@@ -3739,7 +3795,7 @@ class MonkeyView(
     }
 
     private fun saveHidden() {
-        if (friendTrip) return
+        if (friendTrip || fullscreenHidden) return
         prefs.edit().putBoolean("hidden", hiddenTab).putBoolean("resting", hiddenTab && resting).putInt("hideSide", hideSide).putFloat("tabPos", tabPos).apply()
     }
 
@@ -3754,13 +3810,18 @@ class MonkeyView(
     /** Come out on our own (not asked by you). Returns false (and stays hidden) if you hid it. */
     private fun autoUnhide(): Boolean {
         if (!hiddenTab) return true
-        if (userHidden || friendTrip) return false
+        if (userHidden || friendTrip || fullscreenHidden) return false
         unhide(); return true
     }
 
     /** Tab tapped / dragged out: peek and climb back onto the screen. */
     fun unhide() {
         if (!hiddenTab || host == null) return
+        if (fullscreenHidden) {
+            fullscreenHidden = false
+            fullscreenDismissed = true
+            ui.removeCallbacks(fullscreenPoll)
+        }
         friendTrip = false
         hiddenTab = false
         // v10.21.1: ask about notifications only once (one character, new ones, or after "Later" + an unlock)
@@ -3901,6 +3962,8 @@ class MonkeyView(
         pages.clear(); thinkingBubble = false; pendingShown = false
         notifCardOpen = false
         bubbleOn = false; chatBtnUntil = 0f; hintUntil = 0f
+        closeBubbleWindow()
+        if (fxHosted) { host.showFx(null); fxHosted = false }
         tweenT = -1f; tweenDone = null; falling = false; dragging = false; tracking = false; afterLand = null
         ui.removeCallbacks(longPress)
         endEntrance(); hideAnim = -1f
@@ -3961,28 +4024,159 @@ class MonkeyView(
 
     private fun freeSurf(y: Float) = Surf(SK.FLOOR, y, 0f, max(0f, sw() - boxW), y + boxH - groundPad, 0f, sw(), -2)
 
+    // ---------------- Separate speech bubble window ----------------
+    private var bubbleHosted = false
+    private var bubbleWinX = 0
+    private var bubbleWinY = 0
+    private var bubbleWinW = 0
+    private var bubbleWinH = 0
+    private var bubbleWinLocalLeft = 0f
+    private var bubbleWinLocalTop = 0f
+    val debugBubbleHosted: Boolean get() = bubbleHosted
+    fun debugBubbleWin(): IntArray = intArrayOf(bubbleWinX, bubbleWinY, bubbleWinW, bubbleWinH)
+
+    private val bubbleDraw: (Canvas) -> Unit = { c ->
+        if (bubbleOn && !hiddenTab) drawSpeechBubble(c, bubbleWinLocalLeft, bubbleWinLocalTop, bubbleWinX.toFloat(), bubbleWinY.toFloat())
+    }
+    private val bubbleTouch: (MotionEvent) -> Boolean = { e -> handleBubbleWindowTouch(e) }
+
+    private fun closeBubbleWindow() {
+        if (bubbleHosted) {
+            host?.placeBubbleWindow(0, 0, 0, 0, false, null, null)
+            bubbleHosted = false
+        }
+        bubbleWinW = 0; bubbleWinH = 0
+    }
+
+    private fun syncBubbleWindow(sw: Int, sh: Int, boxY: Float) {
+        val h = host ?: return
+        if (!bubbleOn || hiddenTab || notifCardOpen || wp || ln) {
+            closeBubbleWindow()
+            return
+        }
+        val bw = bubble.width
+        val bh = bubble.height
+        val pad = 6f * d
+        val bsx = (mx + boxW / 2f - bw / 2f).coerceIn(0f, max(0f, sw - bw))
+        val above = bh + bubble.trailSpace - bubbleOverlap()
+        val wl: Int; val wt: Int; val wr: Int; val wb: Int; val bsy: Float
+        if (boxY - above >= topY()) {
+            bsy = (boxY - above).coerceAtLeast(topY())
+            wl = (bsx - pad).toInt().coerceIn(0, max(0, sw - 1))
+            wt = (bsy - pad).toInt().coerceIn(0, max(0, sh - 1))
+            wr = (bsx + bw + pad).toInt().coerceIn(wl + 1, sw)
+            wb = (bsy + bh + bubble.trailSpace + pad).toInt().coerceIn(wt + 1, sh)
+        } else {
+            bsy = (boxY + boxH + bubble.trailSpace).coerceAtMost(max(0f, sh - bh))
+            wl = (bsx - pad).toInt().coerceIn(0, max(0, sw - 1))
+            wt = (bsy - bubble.trailSpace - pad).toInt().coerceIn(0, max(0, sh - 1))
+            wr = (bsx + bw + pad).toInt().coerceIn(wl + 1, sw)
+            wb = (bsy + bh + pad).toInt().coerceIn(wt + 1, sh)
+        }
+        bubbleWinX = wl; bubbleWinY = wt; bubbleWinW = wr - wl; bubbleWinH = wb - wt
+        bubbleWinLocalLeft = bsx - wl; bubbleWinLocalTop = bsy - wt
+        bubbleLeft = bsx - winX; bubbleTop = bsy - winY
+        bubbleHosted = h.placeBubbleWindow(bubbleWinX, bubbleWinY, bubbleWinW, bubbleWinH, typing, bubbleDraw, bubbleTouch)
+    }
+
+    private fun handleBubbleWindowTouch(e: MotionEvent): Boolean {
+        if (!bubbleOn || hiddenTab) return false
+        when (e.actionMasked) {
+            MotionEvent.ACTION_OUTSIDE -> { onOutsideOrBack(); return true }
+            MotionEvent.ACTION_DOWN -> {
+                noteInteraction(); chatFab.wake(); micFab.wake(); if (!running && live && !paused) start()
+                if (listenTap && com.combo.monkeycompanion.agent.Voice.listening) {
+                    listenTap = false; tracking = false; listenSendSwallow = true
+                    showBubble("🎤 Sending…", 6f, talk = false, reply = false)
+                    com.combo.monkeycompanion.agent.Voice.stopListening()
+                    return true
+                }
+                val lx = e.x - bubbleWinLocalLeft; val ly = e.y - bubbleWinLocalTop
+                if (lx < 0f || lx > bubble.width || ly < 0f || ly > bubble.height) return false
+                tracking = false
+                if (!pendingShown && bubble.reportAt(lx, ly)) {
+                    aiReply?.let { com.combo.monkeycompanion.agent.ReplyReports.report(context, it) }
+                    aiReply = null; endTyping()
+                    showBubble("⚑ Reported, thanks! Saved on this phone only (Phone powers > Reported replies).", 3.5f, reply = false)
+                    return true
+                }
+                if (bubble.closeAt(lx, ly) && !thinkingBubble) { closeChat(); return true }
+                bubbleScrollArmed = bubble.scrollable && bubble.inText(lx, ly)
+                bubbleScrolled = false; bubbleScrollLast = e.rawY; bubbleScrollDownY = e.rawY
+                if (typing && bubbleScrollArmed) { bubbleSwipe = true; bubbleScrollOnly = true; swipeDownX = e.rawX; bubbleDragX = 0f; return true }
+                bubbleScrollOnly = false
+                when (if (bubble.hasReply && !thinkingBubble) bubble.replyAt(lx, ly) else -1) {
+                    0 -> { startTyping(); return true }
+                    1 -> { if (typing) sendReply() else startTyping(); return true }
+                    2 -> { endTyping(); host?.openChat(); return true }
+                }
+                if (typing) return true
+                if (bubbleChips.isNotEmpty() && !pendingShown) {
+                    val ci = bubble.buttonAt(lx, ly)
+                    if (ci >= 0) { val c = bubbleChips.getOrNull(ci); if (c != null) tapChip(c); return true }
+                    if (arcOn && bubble.titleAt(lx, ly)) { tapChip(com.combo.monkeycompanion.agent.QuickChip.THINK); return true }
+                    if (arcOn) { arcOn = false; bubbleChips = emptyList(); bubbleLife = bubbleAge; return true }
+                }
+                val b = if (pendingShown) bubble.buttonAt(lx, ly) else -1
+                if (b >= 0 && quitAsk) answerQuit(b == 0)
+                else if (b >= 0) { pendingShown = false; ChatHub.confirmPending(b == 0) }
+                else if (!pendingShown) { bubbleSwipe = true; swipeDownX = e.rawX; bubbleDragX = 0f }
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!bubbleSwipe) return false
+                val dx = e.rawX - swipeDownX
+                val dyAll = e.rawY - bubbleScrollDownY
+                if (bubbleScrollArmed && (bubbleScrolled || (abs(dyAll) > slop * 0.6f && abs(dyAll) > abs(dx)))) {
+                    bubbleScrolled = true; bubbleDragX = 0f
+                    if (bubble.scrollBy(bubbleScrollLast - e.rawY)) {
+                        host?.invalidateBubbleWindow()
+                        if (bubbleOn && !chatOpen) bubbleLife = max(bubbleLife, bubbleAge + 6f)
+                        chatActiveAt = SystemClock.elapsedRealtime(); lastChatAt = SystemClock.elapsedRealtime()
+                    }
+                    bubbleScrollLast = e.rawY
+                    return true
+                }
+                if (!bubbleScrollOnly && abs(dx) > slop) { bubbleDragX = dx; host?.invalidateBubbleWindow() }
+                return true
+            }
+            MotionEvent.ACTION_UP -> {
+                if (!bubbleSwipe) return false
+                bubbleSwipe = false
+                if (bubbleScrolled || bubbleScrollOnly) { bubbleScrolled = false; bubbleScrollOnly = false; bubbleDragX = 0f; host?.invalidateBubbleWindow(); return true }
+                val dx = e.rawX - swipeDownX
+                if (abs(dx) > 56 * d) {
+                    if (host != null && !wp) com.combo.monkeycompanion.mind.MindHub.event(com.combo.monkeycompanion.mind.MindEvent.SWIPE_AWAY)
+                    if (chatOpen) closeChat(if (dx > 0) 1 else -1)
+                    else { bubbleFlyV = (if (dx > 0) 1 else -1) * 1800f * d / 2.6f; hush(); if (bubbleOn) bubbleLife = bubbleAge }
+                } else {
+                    bubbleDragX = 0f
+                    if (abs(dx) <= slop) {
+                        if (pacing && !pacer.finished) { pacer.skip(); host?.invalidateBubbleWindow(); return true }
+                        if (bubbleQuoted && pages.isEmpty()) {
+                            if (chatOpen) closeChat() else if (bubbleOn) bubbleLife = bubbleAge
+                            host?.openChat() ?: onChatRequest?.invoke()
+                        } else if (chatOpen) closeChat()
+                        else { if (pages.isEmpty()) convoUntil = -1f; hush() }
+                    }
+                }
+                host?.invalidateBubbleWindow()
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                bubbleSwipe = false; bubbleDragX = 0f; bubbleScrollArmed = false; bubbleScrolled = false; bubbleScrollOnly = false
+                host?.invalidateBubbleWindow()
+                return true
+            }
+        }
+        return false
+    }
+
     // ---------------- Geometry ----------------
 
-    /** Union with a stable screen-space scatter envelope; only window origin changes, never mx/my. */
+    /** Place the tight touchable character window (scattered armour renders in the separate untouchable FX window). */
     private fun placeWindowWithArmorEnvelope() {
         val h = host ?: return
-        if (armorScatter.active && !wp && !ln) {
-            val e = android.graphics.RectF(armorScatter.envelope)
-            // Docking follows his live bones, not the launch pose. Include generous plate corner room
-            // around the moving body too (even when he has crossed to the opposite edge).
-            val plateRoom = 64f * effectiveRigScale()
-            e.union(mx - plateRoom, my - typeLift - plateRoom,
-                mx + boxW + plateRoom, my - typeLift + boxH + plateRoom)
-            val oldX = winX; val oldY = winY
-            val right = max(winX + winW, kotlin.math.ceil(e.right).toInt()).coerceAtMost(h.screenWidth())
-            val bottom = max(winY + winH, kotlin.math.ceil(e.bottom).toInt()).coerceAtMost(h.screenHeight())
-            winX = min(winX, kotlin.math.floor(e.left).toInt()).coerceAtLeast(0)
-            winY = min(winY, kotlin.math.floor(e.top).toInt()).coerceAtLeast(0)
-            winW = (right - winX).coerceAtLeast(1); winH = (bottom - winY).coerceAtLeast(1)
-            val dx = (oldX - winX).toFloat(); val dy = (oldY - winY).toFloat()
-            ox += dx; oy += dy; bubbleLeft += dx; bubbleTop += dy
-            notifCardLeft += dx; notifCardTop += dy
-        }
         h.placeWindow(winX, winY, winW, winH)
     }
 
@@ -4005,6 +4199,7 @@ class MonkeyView(
         val sw = host.screenWidth(); val sh = host.screenHeight()
         if (hiddenTab && !wp) {
             // Only the little tab: a tiny window on the edge.
+            closeBubbleWindow()
             clampTab()
             val thick = (tabW + tabPeekAmount() * tabW).toInt()
             if (hideSide == 2) { winW = tabL.toInt(); winH = thick; winX = (tabPos - tabL / 2).toInt(); winY = sh - host.bottomInset() - winH }
@@ -4015,60 +4210,26 @@ class MonkeyView(
         }
         val boxY = my - typeLift
         if (moment == PhoneMoments.Moment.CHARGE && chargeTrip && !(wp || ln)) {
-            // v6 charger moment: one window from the top of the screen (battery icon) down to Settai, so the bolt is ours.
+            // v6 charger moment: reaches the battery icon for the plug-in bolt (bubble stays in its own window).
             val pad = (24f * d).toInt()
             val l = min(mx - pad, momentTarget[0] - 50f * d).toInt().coerceIn(0, sw)
             val r = max(mx + boxW + pad, momentTarget[0] + 50f * d).toInt().coerceIn(l + 1, sw)
-            val bubH = if (bubbleOn) (bubble.height + bubble.trailSpace).toInt() else 0
-            winX = l; winW = r - l; winY = 0; winH = min(sh, (boxY + boxH).toInt() + pad + bubH)
+            winX = l; winW = r - l; winY = 0; winH = min(sh, (boxY + boxH).toInt() + pad)
             ox = mx - winX; oy = boxY - winY
-            if (bubbleOn) {
-                val bw = bubble.width
-                bubbleLeft = (ox + boxW / 2f - bw / 2f).coerceIn(0f, max(0f, winW - bw))
-                bubbleTop = oy + boxH + bubble.trailSpace
-            }
-            placeWindowWithArmorEnvelope()
-            return
-        }
-        if (powerOn && !(wp || ln)) {
-            // Flying: a window that follows the monkey with room for the cape / jets / palm rings. It stays TOUCHABLE and
-            // fully opaque (v4 fix: FLAG_NOT_TOUCHABLE made Android 12+ clamp it to 80% alpha); trails go to the FX window.
-            val big = flight.power.let { it == Superpower.KovamMode || it == Superpower.NinjaSettai || it == Superpower.TimeFreeze }
-            val pad = (boxW * (if (big) 0.6f else if (fxHosted) 0.35f else 0.9f)).toInt()
-            winW = min(sw, boxW + 2 * pad); winH = min(sh, boxH + 2 * pad)
-            winX = (mx - pad).toInt().coerceIn(0, max(0, sw - winW)); winY = (boxY - pad).toInt().coerceIn(0, max(0, sh - winH))
-            ox = mx - winX; oy = boxY - winY
-            if (bubbleOn) {
-                val bw = bubble.width
-                bubbleLeft = (ox + boxW / 2f - bw / 2f).coerceIn(0f, max(0f, winW - bw))
-                bubbleTop = max(0f, oy + bubbleOverlap() - bubble.trailSpace - bubble.height)
-            }
-            placeWindowWithArmorEnvelope()
-            return
-        }
-        if ((arc != null || (falling && landStyle.fx && (landStyle.power || landStyle == Landings.Style.CROW_CARRY))) && !(wp || ln)) {
-            // v5 power landing in flight: a window with room for the banked body and its flames (drawn in our own
-            // window, so they show even when the effects window is unavailable).
-            val pad = (max(boxW, boxH) * 0.32f).toInt()      // v6: snug, so the window itself travels along the path
-            winW = min(sw, boxW + 2 * pad); winH = min(sh, boxH + 2 * pad)
-            winX = (mx - pad).toInt().coerceIn(0, max(0, sw - winW)); winY = (boxY - pad).toInt().coerceIn(0, max(0, sh - winH))
-            ox = mx - winX; oy = boxY - winY
-            if (bubbleOn) {
-                val bw = bubble.width
-                bubbleLeft = (ox + boxW / 2f - bw / 2f).coerceIn(0f, max(0f, winW - bw))
-                bubbleTop = max(0f, oy + bubbleOverlap() - bubble.trailSpace - bubble.height)
-            }
+            syncBubbleWindow(sw, sh, boxY)
             placeWindowWithArmorEnvelope()
             return
         }
         if (exiting && exitKind == com.combo.monkeycompanion.brain.Exit.ROCKET && controller.state == MonkeyState.EXIT && controller.stateTime > 1.2f && !(wp || ln)) {
             // Lift-off: a tall, narrow window from the top of the screen down to the launch spot.
+            closeBubbleWindow()
             winX = mx.toInt(); winW = boxW; winY = 0; winH = (boxY + boxH).toInt().coerceAtLeast(boxH)
             ox = 0f; oy = boxY - winY
             placeWindowWithArmorEnvelope()
             return
         }
         if (notifCardOpen && !wp) {
+            closeBubbleWindow()
             val cw = notifCard.width
             val ch = notifCard.height
             val gap = 8f * d
@@ -4090,70 +4251,42 @@ class MonkeyView(
             placeWindowWithArmorEnvelope()
             return
         }
-        if (!showBubble) {
-            winX = mx.toInt(); winY = boxY.toInt(); winW = boxW; winH = boxH
-            ox = 0f; oy = 0f
-        } else {
-            val bw = bubble.width
-            winW = max(boxW.toFloat(), bw).toInt()
-            winX = (mx + boxW / 2f - winW / 2f).toInt().coerceIn(0, max(0, sw - winW))
-            val above = bubble.height + bubble.trailSpace - bubbleOverlap()
-            val minTop = if (wp) topY() else 0f
-            if (boxY - above >= minTop) {
-                winH = (boxH + above).toInt()
-                winY = (boxY - above).toInt()
-                bubbleTop = 0f
-            } else {
-                val below = bubble.height + bubble.trailSpace
-                winH = (boxH + below).toInt()
-                winY = boxY.toInt()
-                bubbleTop = boxH + bubble.trailSpace
-            }
-            oy = boxY - winY
-            ox = mx - winX
-            bubbleLeft = (ox + boxW / 2f - bw / 2f).coerceIn(0f, max(0f, winW - bw))
-        }
-        if (!wp && hoverOn && character.usesHoverJets) {
-            // Room below the boots for hover jets (compact 18*rigScale for custom companions so it never blocks touches below).
-            val jetPad = profile.hoverJetPadRig * rigScale
-            val need = (boxY - winY + boxH + jetPad).toInt()
-            if (winH < need) winH = min(need, max(winH, sh - winY))
-        }
-        val jh = if (!wp) juggleHeadroom() else 0
-        if (jh > 0 && winY > 0) {
-            // v10.4: room above the hat for the juggling balls.
-            val lift = min(winY, jh)
-            winY -= lift; winH = min(sh - winY, winH + lift); oy += lift; if (showBubble) bubbleTop += lift
-        }
-        if (!wp && (reactionNeedsRoom() || comfortKind != null || com.combo.monkeycompanion.mind.MindHub.focusBuddy.active || com.combo.monkeycompanion.mind.MindHub.breatheBuddy.active || (com.combo.monkeycompanion.mind.MindHub.campfire.active && com.combo.monkeycompanion.mind.MindHub.campfire.manual))) {
-            val topExtra = (56f * rigScale).toInt()
-            val sideExtra = (36f * rigScale).toInt()
-            if (oy < topExtra && winY > 0) {
-                val lift = min(winY, topExtra - oy.toInt())
-                winY -= lift; winH = min(sh - winY, winH + lift); oy += lift; if (showBubble) bubbleTop += lift
-            }
-            val shiftL = min(winX, sideExtra)
-            winX -= shiftL; ox += shiftL; if (showBubble) bubbleLeft += shiftL
-            winW = min(sw - winX, max(winW + shiftL, (ox + boxW + sideExtra).toInt()))
-        }
-        if (!wp && neighbourOverlayVisible()) {
-            // v7.0: widen this single window so the visiting neighbour draws inside the same window & frame loop.
-            val extra = (boxW * 0.78f).toInt()
-            val putRight = mx + boxW / 2f <= sw / 2f
-            if (putRight) {
-                winW = min(sw - winX, max(winW, (ox + boxW + extra).toInt()))
-            } else {
-                val shift = min(winX, extra)
-                winX -= shift; winW = min(sw - winX, winW + shift)
-                ox += shift; if (showBubble) bubbleLeft += shift
-            }
-        }
         if (wp || ln) {
-            // Whole-screen view: same layout, in screen coordinates.
-            ox += winX; oy += winY; bubbleLeft += winX; bubbleTop += winY
+            // Whole-screen view (wallpaper / launcher): draw body and bubble in screen coordinates.
             winX = 0; winY = 0; winW = sw; winH = sh
+            ox = mx; oy = boxY
+            if (showBubble) {
+                val bw = bubble.width
+                bubbleLeft = (ox + boxW / 2f - bw / 2f).coerceIn(0f, max(0f, sw - bw))
+                val above = bubble.height + bubble.trailSpace - bubbleOverlap()
+                bubbleTop = if (boxY - above >= topY()) boxY - above else boxY + boxH + bubble.trailSpace
+            }
             return
         }
+        // Tight touchable character window: strictly covers the character's body bounds (boxW x boxH, already includes
+        // ~8dp grab margin). Speech bubbles use their own small touchable window only while showing; power effects,
+        // scattered armour plates, comfort/buddy FX and neighbours draw in the separate untouchable FX window.
+        if (powerOn || arc != null || (falling && landStyle.fx && (landStyle.power || landStyle == Landings.Style.CROW_CARRY))) {
+            winW = boxW; winH = boxH
+            winX = mx.toInt().coerceIn(0, max(0, sw - winW))
+            winY = boxY.toInt().coerceIn(0, max(0, sh - winH))
+            ox = mx - winX; oy = boxY - winY
+        } else {
+            winX = mx.toInt(); winY = boxY.toInt(); winW = boxW; winH = boxH
+            ox = 0f; oy = 0f
+            if (hoverOn && character.usesHoverJets) {
+                // Keep hover flame margin tight (<= 8dp) so touches right below the boots still reach app icons.
+                val jetPad = min(profile.hoverJetPadRig * rigScale, 8f * d)
+                val need = (boxY - winY + boxH + jetPad).toInt()
+                if (winH < need) winH = min(need, max(winH, sh - winY))
+            }
+            val jh = juggleHeadroom()
+            if (jh > 0 && winY > 0) {
+                val lift = min(winY, jh)
+                winY -= lift; winH = min(sh - winY, winH + lift); oy += lift
+            }
+        }
+        syncBubbleWindow(sw, sh, boxY)
         placeWindowWithArmorEnvelope()
     }
 
@@ -5575,6 +5708,49 @@ class MonkeyView(
             stage.draw(c, front = false); stage.draw(c, front = true)
             c.restore()
         }
+        if (!hiddenTab) {
+            if (drawPose.clones > 0.02f && !climber.active) {
+                c.save()
+                c.clipOutRect(winX.toFloat(), winY.toFloat(), (winX + winW).toFloat(), (winY + winH).toFloat())
+                c.translate(winX.toFloat(), winY.toFloat())
+                drawClones(c)
+                c.restore()
+            }
+            if (falling && landBeat <= 0f && !saver) {
+                c.save()
+                c.clipOutRect(winX.toFloat(), winY.toFloat(), (winX + winW).toFloat(), (winY + winH).toFloat())
+                c.translate(winX.toFloat(), winY.toFloat())
+                drawLandingBack(c)
+                c.restore()
+            }
+            if (neighbourOverlayVisible()) {
+                c.save()
+                c.clipOutRect(winX.toFloat(), winY.toFloat(), (winX + winW).toFloat(), (winY + winH).toFloat())
+                c.translate(winX.toFloat(), winY.toFloat())
+                drawNeighbours(c)
+                c.restore()
+            }
+            if (falling || landStyle == Landings.Style.CROW_CARRY) {
+                c.save()
+                c.translate(winX.toFloat(), winY.toFloat())
+                drawLandingFront(c)
+                c.restore()
+            }
+            if (comfortKind != null || com.combo.monkeycompanion.mind.MindHub.focusBuddy.active ||
+                com.combo.monkeycompanion.mind.MindHub.breatheBuddy.active ||
+                (com.combo.monkeycompanion.mind.MindHub.campfire.active && com.combo.monkeycompanion.mind.MindHub.campfire.manual)) {
+                c.save()
+                c.translate(winX.toFloat(), winY.toFloat())
+                drawHeartAndCoPresenceFx(c)
+                c.restore()
+            }
+            if (armorScatter.active) {
+                c.save()
+                c.translate(winX.toFloat(), winY.toFloat())
+                armorScatter.draw(c, rig, winX.toFloat(), winY.toFloat())
+                c.restore()
+            }
+        }
         ScreenFxHook.draw?.invoke(c)
     }
 
@@ -5642,7 +5818,7 @@ class MonkeyView(
         if (ph == com.combo.monkeycompanion.brain.PowerPhase.DODGE || ph == com.combo.monkeycompanion.brain.PowerPhase.BLUR) {
             val dir = -renderFacing()
             for (i in 3 downTo 1) {
-                canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), (70 * cl / i).toInt())
+                canvas.saveLayerAlpha(null, (70 * cl / i).toInt())
                 canvas.translate(dir * i * 14f * rigScale, 0f)
                 renderer.draw(canvas, rig, drawPose, t - i * 0.08f)
                 canvas.restore()
@@ -5652,7 +5828,7 @@ class MonkeyView(
         // Three dark clones dancing in sync: left, right, and a smaller one behind.
         val spread = 120f * rigScale * cl
         for (i in 0 until 3) {
-            canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), (150 * cl).toInt())
+            canvas.saveLayerAlpha(null, (150 * cl).toInt())
             when (i) {
                 0 -> canvas.translate(-spread, 0f)
                 1 -> canvas.translate(spread, 0f)
@@ -5663,11 +5839,17 @@ class MonkeyView(
         }
     }
 
-    /** Opens the effects window while particles / screen FX are alive, closes it right after (battery). */
+    /** Opens the untouchable effects window while particles / power FX / scattered armour are alive, closes it right after. */
     private fun syncFx() {
         val h = host ?: return
         if (wp) return
-        val need = slingOn || powerOn || particles.active || fireworks.active || skyActive || balls.looseActive || ScreenFxHook.active() || momentFxOn() || vineOn || (v5On && stage.active)
+        val need = slingOn || powerOn || particles.active || fireworks.active || skyActive || balls.looseActive ||
+            ScreenFxHook.active() || momentFxOn() || vineOn || (v5On && stage.active) ||
+            armorScatter.active || arc != null || (falling && landStyle.fx && (landStyle.power || landStyle == Landings.Style.CROW_CARRY)) ||
+            comfortKind != null || com.combo.monkeycompanion.mind.MindHub.focusBuddy.active ||
+            com.combo.monkeycompanion.mind.MindHub.breatheBuddy.active ||
+            (com.combo.monkeycompanion.mind.MindHub.campfire.active && com.combo.monkeycompanion.mind.MindHub.campfire.manual) ||
+            neighbourOverlayVisible()
         if (need && !fxHosted) fxHosted = h.showFx(fxDraw)
         else if (!need && fxHosted) { h.showFx(null); fxHosted = false }
         if (fxHosted) h.invalidateFx()
@@ -5751,7 +5933,7 @@ class MonkeyView(
         }
         drawMomentProps(canvas)
         drawHeartAndCoPresence(canvas)
-        drawLandingFront(canvas)
+        if (!fxHosted) drawLandingFront(canvas)
         if (v5On && stage.active) { canvas.save(); canvas.translate(-winX.toFloat(), -winY.toFloat()); stage.draw(canvas, front = true); canvas.restore() }
         if (!showOn) {   // v10.22: during the drama the heart and chat button go with the character (hidden)
             if ((chatBtnUntil > 0f || hintUntil > 0f) && !chatFabOn) drawChatBtn(canvas)
@@ -5762,21 +5944,26 @@ class MonkeyView(
         if (notifCardOpen) {
             notifCard.draw(canvas, notifCardLeft, notifCardTop)
         }
-        if (bubbleOn) {
-            if (climber.active) {
-                climber.headTop(head); head[0] += sinkX - winX; head[1] += sinkY - winY
-                if (bubbleTop > oy + boxH / 2f) head[1] = climber.headC.y - winY + 34f * rigScale
-            } else {
-                rig.headTop(head); head[0] += sinkX
-                if (bubbleTop > oy + boxH / 2f) head[1] += (2 * MonkeyRig.HEAD_R + 30f) * rigScale  // bubble below: point at the chin
-            }
-            val k = (bubbleAge / POP).coerceIn(0f, 1f)
-            val c1 = if (smoothAnim) profile.anim.overshoot else 1.70158f; val c3 = c1 + 1f
-            val pop = 1f + c3 * (k - 1f).pow(3) + c1 * (k - 1f).pow(2)
-            var alpha = if (bubbleAge > bubbleLife) 1f - (bubbleAge - bubbleLife) / FADE else min(1f, k * 3f)
-            if (bubbleDragX != 0f) alpha *= (1f - abs(bubbleDragX) / (bubble.width * 1.2f)).coerceIn(0.15f, 1f)
-            bubble.draw(canvas, bubbleLeft + bubbleDragX, bubbleTop, head[0], head[1] - 2 * d, max(0.01f, pop), alpha * (if (typing || arcOn) 1f else 0.9f))
+        if (bubbleOn && !bubbleHosted) {
+            drawSpeechBubble(canvas, bubbleLeft, bubbleTop, winX.toFloat(), winY.toFloat())
         }
+    }
+
+    private fun drawSpeechBubble(canvas: Canvas, bLeft: Float, bTop: Float, canvasOriginX: Float, canvasOriginY: Float) {
+        val bodyMidScreenY = my - typeLift + boxH / 2f
+        if (climber.active) {
+            climber.headTop(head); head[0] += sinkX - canvasOriginX; head[1] += sinkY - canvasOriginY
+            if (bTop + canvasOriginY > bodyMidScreenY) head[1] = climber.headC.y - canvasOriginY + 34f * rigScale
+        } else {
+            rig.headTop(head); head[0] += sinkX + winX - canvasOriginX; head[1] += winY - canvasOriginY
+            if (bTop + canvasOriginY > bodyMidScreenY) head[1] += (2 * MonkeyRig.HEAD_R + 30f) * rigScale  // bubble below: point at the chin
+        }
+        val k = (bubbleAge / POP).coerceIn(0f, 1f)
+        val c1 = if (smoothAnim) profile.anim.overshoot else 1.70158f; val c3 = c1 + 1f
+        val pop = 1f + c3 * (k - 1f).pow(3) + c1 * (k - 1f).pow(2)
+        var alpha = if (bubbleAge > bubbleLife) 1f - (bubbleAge - bubbleLife) / FADE else min(1f, k * 3f)
+        if (bubbleDragX != 0f) alpha *= (1f - abs(bubbleDragX) / (bubble.width * 1.2f)).coerceIn(0.15f, 1f)
+        bubble.draw(canvas, bLeft + bubbleDragX, bTop, head[0], head[1] - 2 * d, max(0.01f, pop), alpha * (if (typing || arcOn) 1f else 0.9f))
     }
 
     // ---------------- v8.0 "What You Missed" Compact Notification Summary Card ----------------
@@ -6069,7 +6256,7 @@ class MonkeyView(
     /** Tests / previews: don't auto-light the 23:00-05:00 night campfire (the box clock is UTC, so it is "night" there). */
     var debugNoNightCampfire = false
 
-    private fun drawHeartAndCoPresence(canvas: Canvas) {
+    private fun drawHeartAndCoPresenceFx(canvas: Canvas) {
         if (hiddenTab || controller.state == MonkeyState.HIDDEN) return
         rig.headTop(head)
         val hx = head[0]; val hy = head[1]
@@ -6092,6 +6279,12 @@ class MonkeyView(
             val fireX = if (neighbourOverlayVisible()) fx + (if (putRight) 1 else -1) * boxW * 0.34f else fx + 34f * rigScale
             com.combo.monkeycompanion.rig.HeartFx.drawCampfire(canvas, fireX, fy, rigScale, t)
         }
+    }
+
+    private fun drawHeartAndCoPresence(canvas: Canvas) {
+        if (hiddenTab || controller.state == MonkeyState.HIDDEN) return
+        if (!fxHosted) drawHeartAndCoPresenceFx(canvas)
+        val fx = ox + boxW / 2f
         if (forcedCharacterId == null && SHOW_UTILITY_PILL) {
             com.combo.monkeycompanion.agent.DailyUtilityEngine.drawOverlayPill(
                 canvas,
@@ -6692,7 +6885,7 @@ class MonkeyView(
         }
         if (impact?.stars == true) drawEdgeCrashStarsOverlay(canvas)   // v10.20 dizzy
         canvas.restore()
-        armorScatter.draw(canvas, rig, winX.toFloat(), winY.toFloat())
+        if (!fxHosted) armorScatter.draw(canvas, rig, winX.toFloat(), winY.toFloat())
         drawImpactWord(canvas)
     }
 

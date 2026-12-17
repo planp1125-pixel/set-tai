@@ -377,9 +377,12 @@ internal object LookTracer {
         val detail = texture(hair, luminance, width, radius)
         val valid = topValid + bottomValid
         val bumps = topBumps + bottomBumps
-        // Straight bangs can have jagged tips on the bottom edge; require round bumps on the top crown itself.
-        return topValid >= 8 && topBumps >= 4 && topBumps >= topValid * 0.28f &&
-            valid >= 12 && bumps >= 6 && bumps >= valid * 0.32f && detail >= 0.032f
+        // Straight bangs can have sparse jagged tips on the bottom edge; require round bumps on the top crown,
+        // or dense scalloped curls all along the forehead edge when the top crown is cropped flat.
+        val crownCurly = topValid >= 8 && topBumps >= 4 && topBumps >= topValid * 0.28f &&
+            valid >= 12 && bumps >= 6 && bumps >= valid * 0.32f
+        val fullScallopForehead = bottomValid >= 12 && bottomBumps >= bottomValid * 0.65f
+        return (crownCurly || fullScallopForehead) && detail >= 0.032f
     }
 
     /** Extend skin under the measured bangs when the landmark forehead starts too low. */
