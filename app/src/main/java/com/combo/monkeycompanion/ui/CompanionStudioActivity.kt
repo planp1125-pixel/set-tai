@@ -1322,8 +1322,71 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                     androidx.compose.material3.AssistChip(onClick = { studioTab = 2 }, label = { androidx.compose.material3.Text("Body") })
                     androidx.compose.material3.AssistChip(onClick = { studioTab = 3 }, label = { androidx.compose.material3.Text("Hair & outfit") })
                     androidx.compose.material3.FilterChip(selected = draft.glasses,
-                        onClick = { updateDraft(draft.copy(glasses = !draft.glasses)) },
+                        onClick = { updateDraft(draft.copy(glasses = !draft.glasses, darkLenses = if (draft.glasses) false else draft.darkLenses)) },
                         label = { androidx.compose.material3.Text("Glasses") })
+                    if (draft.glasses) {
+                        androidx.compose.material3.FilterChip(selected = draft.darkLenses,
+                            onClick = { updateDraft(draft.copy(darkLenses = !draft.darkLenses)) },
+                            label = { androidx.compose.material3.Text("Shades") })
+                    }
+                    val look = draft.lookShapes
+                    if (look != null && look.hair.isNotEmpty()) {
+                        androidx.compose.material3.FilterChip(selected = look.curlyHair,
+                            onClick = { updateDraft(draft.copy(lookShapes = look.copy(curlyHair = !look.curlyHair))) },
+                            label = { androidx.compose.material3.Text("Curly") })
+                    }
+                    val canBeard = !draft.gender.isFemale && !draft.gender.isChildDefault && draft.ageGroup != AgeGroup.CHILD_KUTTY
+                    if (canBeard) {
+                        val beardLabel = if (look?.beardTraced == true) {
+                            "Beard: Auto"
+                        } else {
+                            when (draft.facialHair) {
+                                FacialHairStyle.NONE -> "Beard: Clean"
+                                FacialHairStyle.MOUSTACHE_CLASSIC -> "Beard: Moustache"
+                                FacialHairStyle.GOATEE_SOUL -> "Beard: French"
+                                FacialHairStyle.STUBBLE_3DAY -> "Beard: Stubble"
+                                FacialHairStyle.SHORT_BOXED_BEARD -> "Beard: Short"
+                                FacialHairStyle.FULL_BEARD_MADRAS -> "Beard: Long"
+                            }
+                        }
+                        androidx.compose.material3.AssistChip(
+                            onClick = {
+                                val nextSpec = if (look?.beardTraced == true) {
+                                    draft.copy(facialHair = FacialHairStyle.NONE, lookShapes = look.copy(beardTraced = false))
+                                } else {
+                                    when (draft.facialHair) {
+                                        FacialHairStyle.NONE -> draft.copy(facialHair = FacialHairStyle.MOUSTACHE_CLASSIC)
+                                        FacialHairStyle.MOUSTACHE_CLASSIC -> draft.copy(facialHair = FacialHairStyle.GOATEE_SOUL)
+                                        FacialHairStyle.GOATEE_SOUL -> draft.copy(facialHair = FacialHairStyle.STUBBLE_3DAY)
+                                        FacialHairStyle.STUBBLE_3DAY -> draft.copy(facialHair = FacialHairStyle.SHORT_BOXED_BEARD)
+                                        FacialHairStyle.SHORT_BOXED_BEARD -> draft.copy(facialHair = FacialHairStyle.FULL_BEARD_MADRAS)
+                                        FacialHairStyle.FULL_BEARD_MADRAS -> if (look != null) {
+                                            draft.copy(lookShapes = look.copy(beardTraced = true))
+                                        } else {
+                                            draft.copy(facialHair = FacialHairStyle.NONE)
+                                        }
+                                    }
+                                }
+                                updateDraft(nextSpec)
+                            },
+                            label = { androidx.compose.material3.Text(beardLabel) }
+                        )
+                    }
+                    val shades = listOf(
+                        Color.rgb(27, 22, 20) to "Black",
+                        Color.rgb(63, 44, 35) to "Brown",
+                        Color.rgb(142, 140, 136) to "Grey",
+                        Color.rgb(221, 217, 207) to "White",
+                    )
+                    val curIdx = shades.indexOfFirst { it.first == draft.hairColor }
+                    val hairToneLabel = if (curIdx >= 0) "Hair: ${shades[curIdx].second}" else "Hair tone"
+                    androidx.compose.material3.AssistChip(
+                        onClick = {
+                            val nextColor = shades[(curIdx + 1) % shades.size].first
+                            updateDraft(draft.copy(hairColor = nextColor))
+                        },
+                        label = { androidx.compose.material3.Text(hairToneLabel) }
+                    )
                 }
             }
         }

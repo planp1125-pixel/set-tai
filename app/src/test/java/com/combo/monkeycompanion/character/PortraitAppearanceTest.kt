@@ -218,11 +218,15 @@ class PortraitAppearanceTest {
         val flashLitGrey = List(25) { Color.rgb(82, 80, 78) } + List(40) { Color.rgb(156, 154, 150) } + List(35) { Color.rgb(230, 228, 224) }
         val thinDarkWithGlare = List(62) { Color.rgb(42, 38, 36) } + List(28) { Color.rgb(100, 98, 95) } + List(10) { Color.rgb(190, 188, 185) }
         val sunlitBlack = List(60) { Color.rgb(44, 42, 40) } + List(40) { Color.rgb(92, 86, 80) }
+        val studioLitBlack = List(100) { Color.rgb(82, 79, 76) }
+        val coolStudioBlack = List(100) { Color.rgb(62, 78, 84) }
         assertEquals(grey, PortraitAppearance.hairShade(shadedGrey, null))
         assertEquals(grey, PortraitAppearance.hairShade(saltAndPepper, null))
         assertEquals(grey, PortraitAppearance.hairShade(flashLitGrey, null))
         assertEquals(black, PortraitAppearance.hairShade(thinDarkWithGlare, null))
         assertEquals(black, PortraitAppearance.hairShade(sunlitBlack, null))
+        assertEquals(black, PortraitAppearance.hairShade(studioLitBlack, null))
+        assertEquals(black, PortraitAppearance.hairShade(coolStudioBlack, null))
         assertEquals(darkBrown, PortraitAppearance.hairShade(List(100) { darkBrown }, null))
         assertEquals(grey, PortraitAppearance.naturalHair(Color.rgb(130, 128, 125)))
         assertEquals(white, PortraitAppearance.naturalHair(Color.rgb(218, 215, 208)))

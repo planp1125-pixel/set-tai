@@ -109,13 +109,14 @@ internal object LookTracer {
         }
         val reference = cheeks.map { samples ->
             samples.sort()
-            if (samples.size >= 8) samples[samples.size * 2 / 3] else 0
+            if (samples.size >= 8) samples[samples.size / 2] else 0
         }
         val refChroma = cheekChromas.map { samples ->
             samples.sort()
             if (samples.size >= 8) samples[samples.size / 2] else 0
         }
         val avgCheek = reference.filter { it > 0 }.let { if (it.isEmpty()) 0 else it.sum() / it.size }
+        val avgChroma = refChroma.filter { it > 0 }.let { if (it.isEmpty()) 0 else it.sum() / it.size }
         val outerHairSamples = ArrayList<Int>()
         var greyHairCount = 0
         var midGreyHairCount = 0
@@ -163,16 +164,41 @@ internal object LookTracer {
         val lowerHeight = chinBottom - noseWingLine
         val lowerArea = inside.indices.count { inside[it] && faceV[it] >= noseWingLine }
         val chinGuard = chinBottom - maxOf(0.025f, lowerHeight * 0.025f)
+        val cheekJawLine = chinBottom - lowerHeight * 0.36f
         for (i in beard.indices) {
             lower[i] = lower[i] && faceV[i] < chinGuard
             val side = if (faceU[i] < 0f) 0 else 1
             if (!lower[i] || reference[side] <= 0) continue
             val neutralSilver = greyScalpHair && refChroma[side] >= 22 &&
                 chroma[i] <= minOf(28, (refChroma[side] * 0.62f).roundToInt())
+            // Curved outer upper cheeks fall into natural lighting shade; require a stronger drop there than on the jaw/chin.
+            val outerCheek = abs(faceU[i] - chinCentre) > 0.62f && faceV[i] < cheekJawLine
+            val stubbleRatio = if (outerCheek) 0.72f else 0.81f
             beard[i] = colours[i] < reference[side] * 0.58f ||
                 (neutralSilver && (colours[i] >= reference[side] * 1.12f || colours[i] < reference[side] * 0.65f))
-            stubble[i] = colours[i] < reference[side] * 0.85f ||
+            stubble[i] = colours[i] < reference[side] * stubbleRatio ||
                 (neutralSilver && (colours[i] >= reference[side] * 1.02f || colours[i] < reference[side] * 0.82f))
+        }
+        val radius = (eyeGap * scale * 0.025f).roundToInt().coerceIn(1, 4)
+        val smoothSkin = texture(cheekMask, colours, width, radius, avgCheek)
+        // Bright silver/white facial hair has a larger luminance denominator in texture(), so scale the floor gently.
+        val texScale = if (greyScalpHair) 0.55f else 1f
+        // Strip smooth cheek-shade zones on the upper outer cheeks before classifying/closing so cheek shadow never becomes beard.
+        for (side in 0..1) {
+            val sideUpperStubble = BooleanArray(stubble.size) { i ->
+                stubble[i] && !beard[i] && (if (faceU[i] < 0f) 0 else 1) == side &&
+                    abs(faceU[i] - chinCentre) > 0.52f && faceV[i] < cheekJawLine
+            }
+            val count = sideUpperStubble.count { it }
+            if (count >= 16) {
+                val sideTex = maxOf(
+                    texture(sideUpperStubble, colours, width, radius, avgCheek),
+                    texture(sideUpperStubble, colours, width, 1, avgCheek),
+                )
+                if (sideTex < maxOf(0.024f * texScale, smoothSkin * 1.15f + 0.003f)) {
+                    for (i in sideUpperStubble.indices) if (sideUpperStubble[i]) stubble[i] = false
+                }
+            }
         }
         var leftHair = 0
         var rightHair = 0
@@ -184,12 +210,8 @@ internal object LookTracer {
         }
         val totalHair = leftHair + rightHair
         val bilateral = minOf(leftHair, rightHair) >= maxOf(lowerArea * 0.010f, totalHair * 0.10f)
-        val radius = (eyeGap * scale * 0.025f).roundToInt().coerceIn(1, 4)
-        val smoothSkin = texture(cheekMask, colours, width, radius)
-        // Bright silver/white facial hair has a larger luminance denominator in texture(), so scale the floor gently.
-        val texScale = if (greyScalpHair) 0.55f else 1f
         val fullBeard = lowerArea > 0 && totalHair >= lowerArea * 0.06f && bilateral && aboveJaw &&
-            texture(stubble, colours, width, radius) >= maxOf(0.024f * texScale, smoothSkin * 1.08f + 0.002f)
+            texture(stubble, colours, width, radius, avgCheek) >= maxOf(0.024f * texScale, smoothSkin * 1.12f + 0.002f)
         // A small goatee can cover less than 6% of the face. Require stronger texture and keep
         // the fallback confined to the centre below the lip, above the under-chin shadow.
         val compact = BooleanArray(stubble.size) { i ->
@@ -198,7 +220,10 @@ internal object LookTracer {
         }
         val compactLeft = compact.indices.count { compact[it] && faceU[it] < chinCentre }
         val compactRight = compact.count { it } - compactLeft
-        val compactTex = texture(compact, colours, width, radius)
+        val compactTex = maxOf(
+            texture(compact, colours, width, radius, avgCheek),
+            texture(compact, colours, width, 1, avgCheek),
+        )
         val hasCompactChin = !fullBeard && compactLeft + compactRight >= maxOf(18f, lowerArea * 0.024f) &&
             minOf(compactLeft, compactRight) >= maxOf(5f, lowerArea * 0.005f) &&
             compactTex >= maxOf(0.030f * texScale, smoothSkin * 1.22f + 0.003f)
@@ -210,28 +235,49 @@ internal object LookTracer {
         }
         val moustacheLeft = moustacheBand.indices.count { moustacheBand[it] && faceU[it] < chinCentre }
         val moustacheRight = moustacheBand.count { it } - moustacheLeft
+        val moustacheTex = maxOf(
+            texture(moustacheBand, colours, width, radius, avgCheek),
+            texture(moustacheBand, colours, width, 1, avgCheek),
+        )
         val hasMoustacheBand = !fullBeard &&
             moustacheLeft + moustacheRight >= maxOf(15f, lowerArea * 0.018f) &&
             minOf(moustacheLeft, moustacheRight) >= maxOf(5f, lowerArea * 0.005f) &&
-            texture(moustacheBand, colours, width, radius) >= maxOf(0.032f * texScale, smoothSkin * 1.20f + 0.003f)
-        // French beard: moustache + compact centred chin goatee together (with optional mouth-corner connectors).
+            moustacheTex >= maxOf(0.030f * texScale, smoothSkin * 1.18f + 0.003f)
+        // French beard: moustache + compact centred chin goatee down to chinGuard (with mouth-corner connectors).
+        val frenchChinMask = BooleanArray(stubble.size) { i ->
+            stubble[i] && abs(faceU[i] - chinCentre) <= 0.46f && (i / width + 0.5f) / scale > mouth.bottom &&
+                faceV[i] < chinGuard
+        }
+        val frenchLeft = frenchChinMask.indices.count { frenchChinMask[it] && faceU[it] < chinCentre }
+        val frenchRight = frenchChinMask.count { it } - frenchLeft
+        val frenchDenseLeft = frenchChinMask.indices.count { frenchChinMask[it] && beard[it] && faceU[it] < chinCentre }
+        val frenchDenseRight = frenchChinMask.indices.count { frenchChinMask[it] && beard[it] && faceU[it] >= chinCentre }
+        val frenchTex = maxOf(
+            texture(frenchChinMask, colours, width, radius, avgCheek),
+            texture(frenchChinMask, colours, width, 1, avgCheek),
+        )
         val frenchChin = hasMoustacheBand && (
             hasCompactChin || (
-                compactLeft + compactRight >= maxOf(10f, lowerArea * 0.012f) &&
-                    minOf(compactLeft, compactRight) >= maxOf(3f, lowerArea * 0.003f) &&
-                    compactTex >= maxOf(0.026f * texScale, smoothSkin * 1.15f + 0.002f)
+                frenchLeft + frenchRight >= maxOf(10f, lowerArea * 0.010f) &&
+                    minOf(frenchLeft, frenchRight) >= maxOf(3f, lowerArea * 0.0025f) &&
+                    (
+                        frenchTex >= maxOf(0.022f * texScale, smoothSkin * 1.12f + 0.002f) ||
+                            (frenchDenseLeft + frenchDenseRight >= maxOf(8f, lowerArea * 0.007f) &&
+                                minOf(frenchDenseLeft, frenchDenseRight) >= 2 &&
+                                frenchTex >= maxOf(0.015f * texScale, smoothSkin * 1.05f + 0.001f))
+                        )
                 )
             )
         val frenchBeard = !fullBeard && hasMoustacheBand && frenchChin
         val compactBeard = !fullBeard && hasCompactChin && !frenchBeard
         val moustacheOnly = !fullBeard && hasMoustacheBand && !frenchBeard
         if (frenchBeard) {
-            val sideTop = lips.top
-            val sideBottom = lips.bottom + 0.25f * eyeGap
+            val sideTop = lips.top - 0.04f * eyeGap
+            val sideBottom = lips.bottom + 0.30f * eyeGap
             for (i in lower.indices) {
                 val py = (i / width + 0.5f) / scale
-                val cornerConnector = stubble[i] && abs(faceU[i] - chinCentre) in 0.20f..0.52f && py in sideTop..sideBottom
-                val keep = compact[i] || moustacheBand[i] || cornerConnector
+                val cornerConnector = stubble[i] && abs(faceU[i] - chinCentre) in 0.18f..0.54f && py in sideTop..sideBottom
+                val keep = frenchChinMask[i] || moustacheBand[i] || cornerConnector
                 lower[i] = keep
                 stubble[i] = keep
                 beard[i] = beard[i] && keep
@@ -247,11 +293,11 @@ internal object LookTracer {
         }
         val enoughBeard = fullBeard || frenchBeard || compactBeard || moustacheOnly
 
-        // Extend long beards below ML Kit's bony chin oval when connected dark beard hair hangs past the chin.
+        // Extend long beards below ML Kit's bony chin oval when connected real beard hair hangs past the chin.
         if (fullBeard && avgCheek > 0) {
             extendLongBeard(
-                beard, stubble, lower, faceU, faceV, parts, colours,
-                width, height, scale, units, chinCentre, chinBottom, lowerHeight, avgCheek,
+                beard, stubble, lower, faceU, faceV, parts, colours, chroma,
+                width, height, scale, units, chinCentre, chinBottom, lowerHeight, avgCheek, avgChroma, smoothSkin,
             )
         }
 
@@ -286,7 +332,8 @@ internal object LookTracer {
             (soulDense >= soulTotal * 0.12f || soulStubble >= soulTotal * 0.42f)
 
         if (enoughBeard) {
-            val closeRadius = (eyeGap * scale * 0.10f).roundToInt().coerceIn(3, 14)
+            val baseClose = (eyeGap * scale * 0.10f).roundToInt().coerceIn(3, 14)
+            val closeRadius = if (frenchBeard) minOf(baseClose, maxOf(2, (eyeGap * scale * 0.055f).roundToInt())) else baseClose
             val smoothRadius = (eyeGap * scale * 0.035f).roundToInt().coerceIn(1, 4)
             val mouthTopY = (lips.top * scale).roundToInt()
             val mouthLeftX = ((lips.left - 0.25f * eyeGap) * scale).roundToInt()
@@ -306,10 +353,10 @@ internal object LookTracer {
                     mouthTopY = mouthTopY,
                     mouthLeftX = mouthLeftX,
                     mouthRightX = mouthRightX,
-                    minPixels = if (frenchBeard) maxOf(8, minBeardPixels / 3) else minBeardPixels,
+                    minPixels = if (frenchBeard) maxOf(6, (minArea * 0.16f).roundToInt()) else minBeardPixels,
                 )
-                // Balance left/right beard symmetry on angled or side-lit photos when a bilateral full beard is confirmed.
-                if (fullBeard && minOf(leftHair, rightHair) >= totalHair * 0.16f) {
+                // Balance left/right dense beard symmetry on angled/side-lit photos; never mirror loose stubble shadows onto clean cheeks.
+                if (mask === beard && fullBeard && minOf(leftHair, rightHair) >= totalHair * 0.16f) {
                     val mirrored = mask.copyOf()
                     for (i in mask.indices) {
                         if (!lower[i] || mirrored[i]) continue
@@ -326,9 +373,10 @@ internal object LookTracer {
                 }
             }
         }
-        val beardPaths = if (enoughBeard) paths(beard, width, height, minArea * 0.5f, tolerance * 1.20f, scale, units, 3,
+        val beardMinArea = if (frenchBeard) minArea * 0.16f else minArea * 0.5f
+        val beardPaths = if (enoughBeard) paths(beard, width, height, beardMinArea, tolerance * 1.20f, scale, units, 3,
             passes = 3, keepHoles = true) else emptyList()
-        val stubblePaths = if (enoughBeard) paths(stubble, width, height, minArea * 0.5f, tolerance * 1.25f, scale, units, 2,
+        val stubblePaths = if (enoughBeard) paths(stubble, width, height, beardMinArea, tolerance * 1.25f, scale, units, 2,
             passes = 3, maxPoints = 24, keepHoles = true) else emptyList()
         val beardDensity = when {
             !enoughBeard || (beardPaths.isEmpty() && stubblePaths.isEmpty()) -> 3
@@ -357,17 +405,17 @@ internal object LookTracer {
         )
     }
 
-    /** Extend a confirmed full beard below ML Kit's bony chin contour when dark beard hair hangs past the chin. */
+    /** Extend a confirmed full beard below ML Kit's bony chin contour only on real hanging beard hair (never neck shadow). */
     private fun extendLongBeard(
         beard: BooleanArray, stubble: BooleanArray, lower: BooleanArray,
-        faceU: FloatArray, faceV: FloatArray, parts: PersonParts, colours: IntArray,
+        faceU: FloatArray, faceV: FloatArray, parts: PersonParts, colours: IntArray, chroma: IntArray,
         width: Int, height: Int, scale: Float, units: FaceUnits,
-        chinCentre: Float, chinBottom: Float, lowerHeight: Float, avgCheek: Int,
+        chinCentre: Float, chinBottom: Float, lowerHeight: Float, avgCheek: Int, avgChroma: Int, smoothSkin: Float,
     ) {
         val queue = IntArray(beard.size)
         val visited = BooleanArray(beard.size)
         var tail = 0
-        val seedTop = chinBottom - lowerHeight * 0.28f
+        val seedTop = chinBottom - lowerHeight * 0.25f
         for (i in beard.indices) {
             if (beard[i] && faceV[i] >= seedTop) {
                 visited[i] = true
@@ -376,8 +424,11 @@ internal object LookTracer {
         }
         if (tail < 10) return
         val maxV = chinBottom + 0.65f
-        val darkCutoff = (avgCheek * 0.56f).roundToInt()
+        val darkCutoff = (avgCheek * 0.48f).roundToInt()
+        val hairCutoff = (avgCheek * 0.58f).roundToInt()
+        val maxHairChroma = if (avgChroma >= 20) minOf(30, (avgChroma * 0.72f).roundToInt()) else 255
         val added = ArrayList<Int>()
+        var hairLabeledBelow = 0
         var head = 0
         while (head < tail) {
             val i = queue[head++]
@@ -390,18 +441,23 @@ internal object LookTracer {
                 val py = (n / width + 0.5f) / scale
                 val (u, v) = units.project(px, py)
                 if (v < seedTop || v > maxV) return
-                // Taper allowed horizontal spread smoothly below the chin so neck/collar shadows never leak in.
+                // Taper naturally below the chin so a hanging beard keeps its real V/rounded silhouette and never grabs the neck.
                 val drop = (v - chinBottom).coerceAtLeast(0f)
-                val maxU = (0.90f - drop * 0.55f).coerceAtLeast(0.40f)
+                val maxU = (0.76f - drop * 0.72f).coerceAtLeast(0.24f)
                 if (abs(u - chinCentre) > maxU) return
                 val label = parts.at(px, py)
-                if (label == PersonParts.BACKGROUND || label == PersonParts.CLOTHES) return
-                val isDarkHair = label == HAIR || colours[n] < darkCutoff
-                if (!isDarkHair) return
+                // Never flood-fill into BACKGROUND, CLOTHES, or BODY_SKIN (shadowed neck under the chin!).
+                if (label == PersonParts.BACKGROUND || label == PersonParts.CLOTHES || label == PersonParts.BODY_SKIN) return
+                val isRealBeard = when (label) {
+                    HAIR -> colours[n] < hairCutoff || colours[n] >= avgCheek * 1.08f
+                    else -> colours[n] < darkCutoff && chroma[n] <= maxHairChroma
+                }
+                if (!isRealBeard) return
                 if (!lower[n]) {
                     faceU[n] = u
                     faceV[n] = v
                     added += n
+                    if (v > chinBottom + 0.04f && label == HAIR) hairLabeledBelow++
                 }
                 queue[tail++] = n
             }
@@ -410,9 +466,15 @@ internal object LookTracer {
             if (y > 0) visit(i - width)
             if (y < height - 1) visit(i + width)
         }
-        // Only keep the extension when it adds a real beard mass below the chin (not a 1px chin shadow rim).
-        val belowChin = added.count { faceV[it] > chinBottom + 0.04f }
-        if (belowChin < 14) return
+        val belowChinPixels = added.filter { faceV[it] > chinBottom + 0.04f }
+        if (belowChinPixels.size < 16) return
+        // Unless MediaPipe explicitly segmented the hanging beard as HAIR, confirm coarse hair texture (not smooth chin shadow).
+        if (hairLabeledBelow < belowChinPixels.size * 0.35f) {
+            val belowMask = BooleanArray(beard.size)
+            for (n in belowChinPixels) belowMask[n] = true
+            val belowTex = texture(belowMask, colours, width, 1, avgCheek)
+            if (belowTex < maxOf(0.022f, smoothSkin * 1.15f + 0.002f)) return
+        }
         for (n in added) {
             lower[n] = true
             beard[n] = true
@@ -488,7 +550,7 @@ internal object LookTracer {
         return mask
     }
 
-    private fun texture(mask: BooleanArray, luminance: IntArray, width: Int, radius: Int): Float {
+    private fun texture(mask: BooleanArray, luminance: IntArray, width: Int, radius: Int, normRef: Int = 0): Float {
         val dy = radius * width
         var sum = 0f
         var count = 0
@@ -498,7 +560,8 @@ internal object LookTracer {
             val centre = luminance[i]
             val detail = abs(luminance[i - radius] + luminance[i + radius] - 2 * centre) +
                 abs(luminance[i - dy] + luminance[i + dy] - 2 * centre)
-            sum += (detail / (4f * (centre + 35f))).coerceAtMost(0.4f)
+            val denom = if (normRef > 0) maxOf(centre, normRef) + 35f else centre + 35f
+            sum += (detail / (4f * denom)).coerceAtMost(0.4f)
             count++
         }
         return if (count >= 12) sum / count else 0f
@@ -593,11 +656,11 @@ internal object LookTracer {
         val sideCurly = (leftV1 + rightV1) >= 12 && leftF1 >= 3 && rightF1 >= 3 &&
             (leftB1 + rightB1) >= (leftV1 + rightV1) * 0.35f && detail >= 0.050f
         // Full fluffy curly hair that fills the portrait crop can have its outer contour clipped by the frame,
-        // but still shows tall/wide hair mass AND coil-scale highlight/shadow texture.
+        // but still shows genuinely wide/tall hair mass AND strong coil-scale highlight/shadow texture.
         val hairSpanW = (maxHairX - minHairX).coerceAtLeast(0).toFloat()
         val hairSpanH = (maxHairY - minHairY).coerceAtLeast(0).toFloat()
-        val voluminousCoils = hairSpanW >= faceWidthPx * 1.04f && hairSpanH >= eyeGap * 1.15f &&
-            detail >= 0.048f && coilDetail >= 0.058f
+        val voluminousCoils = hairSpanW >= faceWidthPx * 1.28f && hairSpanH >= eyeGap * 1.45f &&
+            detail >= 0.062f && coilDetail >= 0.088f
         // Straight bangs can have sparse jagged tips on the bottom edge; require oscillating ripples on the crown/sides,
         // voluminous coil texture, or dense scalloped curls all along the forehead edge when the crown is cropped flat.
         val fullScallopForehead = botV >= 12 && botF >= 6 && botB >= botV * 0.65f

@@ -93,12 +93,20 @@ internal object PortraitAppearance {
         val g = Color.green(pixel)
         val b = Color.blue(pixel)
         val brightness = light(pixel)
-        // Sunlit or cool-lit black hair stays black instead of snapping to warm dark brown.
-        if (!greyOnly && !lightNeutral && brightness <= 68 && maxOf(r, g, b) - minOf(r, g, b) <= 18) {
+        // Cool or green casts (e.g. fluorescent/blue studio light on black hair) are not brown pigments.
+        val corrected = if (g > r + 5 || b > r + 5) Color.rgb(brightness, brightness, brightness) else pixel
+        val cr = Color.red(corrected)
+        val cg = Color.green(corrected)
+        val cb = Color.blue(corrected)
+        val chroma = maxOf(cr, cg, cb) - minOf(cr, cg, cb)
+        // Sunlit, studio-lit, or cool-lit neutral black hair stays black instead of snapping to warm brown.
+        if (!greyOnly && !lightNeutral && (
+                (brightness <= 68 && chroma <= 18) ||
+                    (brightness < 105 && chroma <= 14)
+                )
+        ) {
             return palette[0]
         }
-        // Cool or green casts are not pigments in the automatic hair palette.
-        val corrected = if (g > r + 5 || b > r + 5) Color.rgb(brightness, brightness, brightness) else pixel
         val candidates = when {
             greyOnly -> listOf(3, 4)
             lightNeutral -> palette.indices.toList()

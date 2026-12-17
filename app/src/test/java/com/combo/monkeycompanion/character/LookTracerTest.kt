@@ -768,6 +768,163 @@ class LookTracerTest {
         assertTrue("French beard keeps cheeks bare (${xs.max() - xs.min()})", xs.max() - xs.min() < 0.90f)
     }
 
+    @Test
+    fun shortBeardWithDarkNeckShadowDoesNotExtendBelowChin() {
+        val size = 140
+        val labels = ByteArray(size * size)
+        val pixels = IntArray(size * size) { Color.WHITE }
+        for (y in 12..130) {
+            for (x in 30..97) {
+                val i = y * size + x
+                val hair = x in 31..96 && y in 12..34
+                val shortBeard = x in 36..91 && y in 78..109
+                val darkNeck = y in 110..128 && x in 42..86
+                when {
+                    hair -> labels[i] = PersonParts.HAIR.toByte()
+                    darkNeck -> labels[i] = PersonParts.BODY_SKIN.toByte()
+                    y in 38..109 -> labels[i] = PersonParts.FACE_SKIN.toByte()
+                }
+                val grain = (x * 7 + y * 13) % 21 - 10
+                val value = when {
+                    hair -> 35
+                    shortBeard -> 42 + grain
+                    darkNeck -> 40
+                    y in 38..109 -> 150
+                    else -> 240
+                }
+                pixels[i] = Color.rgb(value, value, value)
+            }
+        }
+        val bitmap = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+        val look = checkNotNull(
+            LookTracer.trace(
+                bitmap, PersonParts(size, size, labels),
+                listOf(30f to 20f, 98f to 20f, 98f to 110f, 30f to 110f),
+                FaceUnits(47f to 49f, 81f to 49f), 18f / 34f, RectF(56f, 76f, 73f, 83f),
+            )
+        )
+        val faceMaxY = checkNotNull(look.faceOutline).points.filterIndexed { i, _ -> i % 2 == 1 }.max()
+        val beardMaxY = look.beard.flatMap { it.points.filterIndexed { i, _ -> i % 2 == 1 } }.max()
+        assertTrue("short beard must not leak into shadowed neck ($beardMaxY <= ${faceMaxY + 0.05f})", beardMaxY <= faceMaxY + 0.05f)
+    }
+
+    @Test
+    fun smoothCheekShadeDoesNotCreateBeardOrStubble() {
+        val size = 128
+        val labels = ByteArray(size * size)
+        val pixels = IntArray(size * size) { Color.WHITE }
+        for (y in 12..109) {
+            for (x in 30..97) {
+                val i = y * size + x
+                val hair = x in 31..96 && y in 12..34
+                val shadedCheek = y in 68..104 && (x in 30..48 || x in 79..97)
+                if (hair) labels[i] = PersonParts.HAIR.toByte()
+                else if (y >= 38) labels[i] = PersonParts.FACE_SKIN.toByte()
+                val noise = ((x + y) % 3) - 1
+                pixels[i] = when {
+                    hair -> Color.rgb(35, 35, 35)
+                    shadedCheek -> Color.rgb(122 + noise, 95 + noise, 78 + noise)
+                    y >= 38 -> Color.rgb(165 + noise, 130 + noise, 108 + noise)
+                    else -> Color.WHITE
+                }
+            }
+        }
+        val bitmap = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+        val look = checkNotNull(
+            LookTracer.trace(
+                bitmap, PersonParts(size, size, labels),
+                listOf(30f to 20f, 98f to 20f, 98f to 110f, 30f to 110f),
+                FaceUnits(47f to 49f, 81f to 49f), 18f / 34f, RectF(56f, 76f, 73f, 83f),
+            )
+        )
+        assertTrue("smooth cheek shade must stay bare skin", look.beard.isEmpty() && look.stubble.isEmpty())
+    }
+
+    @Test
+    fun thinChinStripFrenchBeardKeepsBothMoustacheAndGoatee() {
+        val size = 128
+        val labels = ByteArray(size * size)
+        val pixels = IntArray(size * size) { Color.WHITE }
+        for (y in 12..109) {
+            for (x in 30..97) {
+                val i = y * size + x
+                val hair = x in 31..96 && y in 12..34
+                val moustache = x in 56..71 && y in 70..74
+                val thinChinStrip = x in 57..70 && y in 103..107
+                if (hair) labels[i] = PersonParts.HAIR.toByte()
+                else if (y >= 38) labels[i] = PersonParts.FACE_SKIN.toByte()
+                val grain = (x * 7 + y * 13) % 21 - 10
+                val value = when {
+                    hair -> 35
+                    moustache || thinChinStrip -> 55 + grain
+                    else -> 150
+                }
+                pixels[i] = Color.rgb(value, value, value)
+            }
+        }
+        val bitmap = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+        val look = checkNotNull(
+            LookTracer.trace(
+                bitmap, PersonParts(size, size, labels),
+                listOf(30f to 20f, 98f to 20f, 98f to 110f, 30f to 110f),
+                FaceUnits(47f to 49f, 81f to 49f), 18f / 34f, RectF(56f, 76f, 73f, 88f),
+            )
+        )
+        val ys = look.beard.flatMap { it.points.filterIndexed { i, _ -> i % 2 == 1 } }
+        assertTrue("French beard keeps moustache (${ys.minOrNull()})", (ys.minOrNull() ?: 9f) < 0.78f)
+        assertTrue("French beard keeps low thin chin strip (${ys.maxOrNull()})", (ys.maxOrNull() ?: 0f) > 1.50f)
+    }
+
+    @Test
+    fun shortStraightHairSlightlyWiderThanFaceIsNotMarkedCurly() {
+        val size = 128
+        val labels = ByteArray(size * size)
+        val pixels = IntArray(size * size) { Color.WHITE }
+        for (y in 12..109) {
+            for (x in 26..101) {
+                val i = y * size + x
+                val topHair = x in 26..101 && y in 12..34
+                val sideHair = y in 34..54 && (x in 26..30 || x in 97..101)
+                if (topHair || sideHair) {
+                    labels[i] = PersonParts.HAIR.toByte()
+                    val v = 36 + (((x / 4) + (y / 4)) % 2) * 14
+                    pixels[i] = Color.rgb(v, v, v)
+                } else if (x in 30..97 && y >= 38) {
+                    labels[i] = PersonParts.FACE_SKIN.toByte()
+                    pixels[i] = Color.rgb(150, 150, 150)
+                }
+            }
+        }
+        val bitmap = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+        val look = checkNotNull(
+            LookTracer.trace(
+                bitmap, PersonParts(size, size, labels),
+                listOf(30f to 20f, 98f to 20f, 98f to 110f, 30f to 110f),
+                FaceUnits(47f to 49f, 81f to 49f), 18f / 34f, RectF(56f, 76f, 73f, 83f),
+            )
+        )
+        assertTrue("normal short straight hair must not be marked curly", !look.curlyHair && look.hair.isNotEmpty())
+    }
+
+    @Test
+    fun connectedFullBeardMoustacheDoesNotCarveSkinGapAtMouthCorners() {
+        val hairColour = Color.rgb(32, 22, 18)
+        val skinColour = Color.rgb(200, 150, 115)
+        val shapes = LookShapes(
+            version = 4,
+            faceOutline = rectangle(-1.1f, -1.1f, 1.1f, 1.65f),
+            nose = ShapePath(listOf(-0.18f, 0.50f, 0f, 0.56f, 0.18f, 0.50f)),
+            upperLip = rectangle(-0.32f, 0.80f, 0.32f, 0.90f),
+            lowerLip = rectangle(-0.32f, 0.91f, 0.32f, 1.04f),
+            beard = listOf(rectangle(-0.85f, 0.56f, 0.85f, 1.58f)),
+            beardTraced = true,
+            beardDensity = 3,
+        )
+        val rendered = render(CustomCompanionSpec(hairColor = hairColour, skinColor = skinColour, lookShapes = shapes))
+        assertTrue("connected moustache must not carve bare skin gaps beside the mouth",
+            (62..98).none { x -> rendered.getPixel(x, 96) == skinColour })
+    }
+
     private fun rectangle(left: Float, top: Float, right: Float, bottom: Float) =
         ShapePath(listOf(left, top, right, top, right, bottom, left, bottom))
 
