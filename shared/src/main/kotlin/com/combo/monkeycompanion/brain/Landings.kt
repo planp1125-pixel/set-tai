@@ -53,6 +53,7 @@ object Landings {
     val ARC_IDS = setOf("armour", "superboy", "rocketgirl")
     fun canArc(characterId: String): Boolean {
         if (characterId in ARC_IDS) return true
+        if (!characterId.startsWith("custom")) return false
         val spec = com.combo.monkeycompanion.character.CustomCompanionRegistry.specById(characterId) ?: return false
         return spec.flightStyle in setOf(
             com.combo.monkeycompanion.character.FlightStyle.SUPERBOY_CAPE_FLY,
