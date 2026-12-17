@@ -633,7 +633,7 @@ class MonkeyView(
         override fun startFall() {
             if (chargeTrip) return            // v6: perched under the battery icon for the charger moment
             when {
-                hovers && selfLand -> { selfLand = false; beginSmartFall(false, if (character.id in Landings.ARC_IDS) Landings.Style.ROCKET_ARC else null, "long idle: lands by itself") }
+                hovers && selfLand -> { selfLand = false; beginSmartFall(false, if (Landings.canArc(character.id)) Landings.Style.ROCKET_ARC else null, "long idle: lands by itself") }
                 hovers -> patrolFlight()          // v5: flying heroes don't drop, they float somewhere else
                 else -> beginSmartFall(byUser = false)   // v4.5: its own drops get smart landings too
             }
@@ -4367,17 +4367,18 @@ class MonkeyView(
                 }
                 startRocketFly(fvx, fvy, sp); return true
             }
-            if (sp > fast && abs(fvx) >= abs(fvy)) {
+            val flySpeed = if (character is com.combo.monkeycompanion.character.CustomCharacter && Landings.canArc(character.id)) 650 * d else fast
+            if (sp > flySpeed && abs(fvx) >= abs(fvy)) {
                 val side = if (fvx < 0) -1 else 1
                 val cx = mx + boxW / 2f
                 val nearEdge = if (side < 0) cx < sw() * 0.22f else cx > sw() * 0.78f      // flung at a close edge: hide there
-                if (nearEdge) { hideToEdge(side); return false }      // edge-hide still works
+                if (sp > fast && nearEdge) { hideToEdge(side); return false }      // edge-hide still works
                 val tx = (mx + boxW / 2f + side * sw() * (0.35f + 0.2f * Random.nextFloat())).coerceIn(boxW / 2f + 10 * d, sw() - boxW / 2f - 10 * d)
                 val ty = (my + boxH / 2f + (Random.nextFloat() - 0.5f) * 300f * d).coerceIn(hoverMinY() + boxH / 2f, ground() + boxH / 2f - 60 * d)
                 if (swipeTripInsteadOfArc(tx, ty)) return true   // v10.25.1: no looping jet arc for non-jet bodies
                 flyTo(tx, ty, 1f, "you flung me ${if (side < 0) "left" else "right"}"); return true
             }
-            if (sp > fast && fvy < 0) {
+            if (sp > flySpeed && fvy < 0) {
                 val ux = boxW / 2f + Random.nextFloat() * (sw() - boxW); val uy = hoverMinY() + boxH / 2f + Random.nextFloat() * 200f * d
                 if (swipeTripInsteadOfArc(ux, uy)) return true
                 flyTo(ux, uy, 1f, "you flung me up"); return true
@@ -4590,7 +4591,7 @@ class MonkeyView(
 
     /** Fly along a random curve to the box centre ([tx], [ty]) and hover there ([slow] > 1 = lazy patrol). */
     private fun flyTo(tx: Float, ty: Float, slow: Float, why: String?) {
-        if (why == null && character.id !in Landings.ARC_IDS) {   // v10.25.1 idle patrol: a gentle glide, no loop, no jets
+        if (why == null && !Landings.canArc(character.id)) {   // v10.25.1 idle patrol: a gentle glide, no loop, no jets
             val fx = mx; val fy = my
             mx = (tx - boxW / 2f).coerceIn(10 * d, max(10 * d, sw() - boxW - 10 * d)); my = (ty - boxH / 2f).coerceIn(hoverMinY(), ground())
             surf = freeSurf(my); slideFrom(fx, fy, 1.8f); return
@@ -4615,7 +4616,7 @@ class MonkeyView(
      * first, Bolt jet-brake + thud). Battery saver only trims particles; the flight and the flames stay.
      */
     private fun rocketLanding(v: Float) {
-        if (character.id !in Landings.ARC_IDS) { beginSmartFall(true, Landings.Style.SIMPLE, "you swiped down"); return }   // v10.25.1: straight drop, no looping arc
+        if (!Landings.canArc(character.id)) { beginSmartFall(true, Landings.Style.SIMPLE, "you swiped down"); return }   // v10.25.1: straight drop, no looping arc
         val fx = mx; val fy = my
         beginFall()
         mx = fx; my = fy
@@ -6523,7 +6524,7 @@ class MonkeyView(
     val debugSwipeTrip get() = swipeTrip
     /** v10.25.1: a body without jets never flies the looping rocket arc when swiped: it plays its own trip to ([cx], [cy]) (centre). */
     private fun swipeTripInsteadOfArc(cx: Float, cy: Float): Boolean {
-        if (character.id in Landings.ARC_IDS) return false
+        if (Landings.canArc(character.id)) return false
         val style = com.combo.monkeycompanion.engine.swipe.SwipeTravel.styleFor(character.id,
             com.combo.monkeycompanion.character.CustomCompanionRegistry.byId(character.id) != null) ?: return false
         val tx = (cx - boxW / 2f).coerceIn(10 * d, max(10 * d, sw() - boxW - 10 * d))

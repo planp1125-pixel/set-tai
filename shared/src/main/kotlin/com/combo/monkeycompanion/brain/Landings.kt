@@ -49,10 +49,19 @@ object Landings {
      * about half the weight (monkey 11/20, Masko 4/9 + his umbrella; Zoom and Bolt are mostly powered).
      */
     /** v10.25.1: bodies without jets never pick a jet / rocket landing (it flew them UP with thrust). */
-    /** v10.25.1: ONLY these bodies may loop / arc / use jets when landing; every other body never does. */
+    /** v10.25.1: ONLY built-in flyers + flying custom characters may loop / arc / use jets when swiping or landing. */
     val ARC_IDS = setOf("armour", "superboy", "rocketgirl")
+    fun canArc(characterId: String): Boolean {
+        if (characterId in ARC_IDS) return true
+        val spec = com.combo.monkeycompanion.character.CustomCompanionRegistry.specById(characterId) ?: return false
+        return spec.flightStyle in setOf(
+            com.combo.monkeycompanion.character.FlightStyle.SUPERBOY_CAPE_FLY,
+            com.combo.monkeycompanion.character.FlightStyle.IRONBOY_JET_FLY,
+            com.combo.monkeycompanion.character.FlightStyle.ALL_HERO_MOVES,
+        )
+    }
     fun pool(characterId: String, umbrella: Boolean): List<Pair<Style, Int>> = poolRaw(characterId, umbrella).let { l ->
-        if (characterId !in ARC_IDS) l.filter { it.first != Style.JETS && it.first != Style.SCREAM_JETS && it.first != Style.ROCKET_ARC }.ifEmpty { listOf(Style.SIMPLE to 1) } else l
+        if (!canArc(characterId)) l.filter { it.first != Style.JETS && it.first != Style.SCREAM_JETS && it.first != Style.ROCKET_ARC }.ifEmpty { listOf(Style.SIMPLE to 1) } else l
     }
     private fun poolRaw(characterId: String, umbrella: Boolean): List<Pair<Style, Int>> = when {
         characterId == "superboy" -> listOf(Style.ROCKET_ARC to 5, Style.CAPE_FLOAT to 2, Style.SPEED_DIVE to 2, Style.CANNONBALL to 1)

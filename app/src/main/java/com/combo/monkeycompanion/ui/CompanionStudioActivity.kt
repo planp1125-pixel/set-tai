@@ -1262,9 +1262,21 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                                 onToggle = { id, enabled ->
                                     val next = draft.selectedPowers.toMutableSet()
                                     if (enabled) next.add(id) else if (next.size > 1) next.remove(id)
-                                    updateDraft(draft.copy(selectedPowers = next))
+                                    val nextFlight = when {
+                                        enabled && draft.flightStyle == FlightStyle.WALK_AND_HOP && id == "superboy_flight" -> FlightStyle.SUPERBOY_CAPE_FLY
+                                        enabled && draft.flightStyle == FlightStyle.WALK_AND_HOP && id == "ironboy_flight" -> FlightStyle.IRONBOY_JET_FLY
+                                        else -> draft.flightStyle
+                                    }
+                                    updateDraft(draft.copy(selectedPowers = next, flightStyle = nextFlight))
                                 },
-                                onOnly = { id -> updateDraft(draft.copy(selectedPowers = setOf(id))) })
+                                onOnly = { id ->
+                                    val nextFlight = when (id) {
+                                        "superboy_flight" -> FlightStyle.SUPERBOY_CAPE_FLY
+                                        "ironboy_flight" -> FlightStyle.IRONBOY_JET_FLY
+                                        else -> draft.flightStyle
+                                    }
+                                    updateDraft(draft.copy(selectedPowers = setOf(id), flightStyle = nextFlight))
+                                })
                             SNote("Double-tap and the long-press ⚡ menu use only the powers ticked here. The first ticked power is the main one: it plays first. Tap \"Only this\" to keep just one power.")
                         }
                         else -> PersonalityTab(draftRevision)
