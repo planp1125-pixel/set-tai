@@ -61,10 +61,16 @@ data class LookShapes(
     val beardTraced: Boolean = false,
     val stubble: List<ShapePath> = emptyList(),
     val curlyHair: Boolean = false,
+    /** Facial hair fullness: 1 = 3-day light stubble, 2 = 1-week trimmed/medium beard, 3 = thick full beard. */
+    val beardDensity: Int = 3,
+    /** Small centred tuft of facial hair directly beneath the lower lip (soul patch). */
+    val soulPatch: Boolean = false,
 ) {
     fun encode(): String {
-        require(version in 1..3)
+        require(version in 1..4)
+        require(version >= 4 || (beardDensity == 3 && !soulPatch))
         require(version >= 3 || !curlyHair)
+        require(beardDensity in 1..3)
         require(stubble.size <= 2 && stubble.all { it.points.size <= 48 })
         require(version >= 2 || stubble.isEmpty())
         require(listOf(hair, hairBack, beard, shade).all { it.size <= 3 })
@@ -101,6 +107,7 @@ data class LookShapes(
                 stubble.forEach(::path)
             }
             if (version >= 3) out.writeBoolean(curlyHair)
+            if (version >= 4) out.writeByte(beardDensity or if (soulPatch) 4 else 0)
         }
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes.toByteArray()).also {
             require(it.length < 4096)
@@ -132,7 +139,7 @@ data class LookShapes(
                 }
                 fun optional(): ShapePath? = byte().let { if (it == 0) null else path(it) }
                 val version = byte()
-                if (version !in 1..3) return null
+                if (version !in 1..4) return null
                 val beardTraced = byte().let { require(it in 0..1); it == 1 }
                 val hair = paths()
                 val back = paths()
@@ -156,10 +163,15 @@ data class LookShapes(
                     require(paths.all { it.points.size <= 48 })
                 } else emptyList()
                 val curlyHair = if (version >= 3) byte().let { require(it in 0..1); it == 1 } else false
+                val beardMeta = if (version >= 4) byte() else 3
+                val beardDensity = beardMeta and 3
+                val soulPatch = (beardMeta and 4) != 0
+                require(beardDensity in 1..3 && (beardMeta and 7.inv()) == 0)
                 require(!data.hasRemaining())
                 LookShapes(version = version, hair = hair, hairBack = back, beard = beard, faceOutline = face,
                     browL = browL, browR = browR, eyeL = eyeL, eyeR = eyeR, upperLip = upperLip,
-                    lowerLip = lowerLip, nose = nose, shade = shades, beardTraced = beardTraced, stubble = stubble, curlyHair = curlyHair)
+                    lowerLip = lowerLip, nose = nose, shade = shades, beardTraced = beardTraced, stubble = stubble,
+                    curlyHair = curlyHair, beardDensity = beardDensity, soulPatch = soulPatch)
             } catch (_: IllegalArgumentException) {
                 null
             } catch (_: java.nio.BufferUnderflowException) {

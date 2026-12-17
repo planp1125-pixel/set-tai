@@ -456,6 +456,109 @@ class LookTracerTest {
         assertTrue((45..61).any { y -> fallback.getPixel(80, y) == hairColour })
     }
 
+    @Test
+    fun distinguishesThreeDayStubbleOneWeekBeardAndFullDarkBeard() {
+        val threeDay = checkNotNull(tracePortrait(beardBrightness = 115, textured = true))
+        val oneWeek = checkNotNull(tracePortrait(beardBrightness = 76, textured = true))
+        val fullDark = checkNotNull(tracePortrait(beardBrightness = 42, textured = true))
+        assertEquals(1, threeDay.beardDensity)
+        assertTrue(threeDay.beard.isEmpty() && threeDay.stubble.isNotEmpty())
+        assertEquals(2, oneWeek.beardDensity)
+        assertTrue(oneWeek.beard.isNotEmpty())
+        assertEquals(3, fullDark.beardDensity)
+        assertTrue(fullDark.beard.isNotEmpty())
+        assertEquals(oneWeek, LookShapes.decode(oneWeek.encode()))
+
+        // Medium 1-week beard renders softer (skin blends through) than thick full dark beard.
+        val hairColour = Color.rgb(32, 22, 18)
+        val base = CustomCompanionSpec(hairColor = hairColour, skinColor = Color.rgb(185, 130, 95))
+        val beardBox = listOf(rectangle(-0.5f, 0.95f, 0.5f, 1.55f))
+        val faceBox = rectangle(-1.1f, -1.1f, 1.1f, 1.65f)
+        val medBmp = render(base.copy(lookShapes = LookShapes(version = 4, faceOutline = faceBox, beard = beardBox, beardTraced = true, beardDensity = 2)))
+        val fullBmp = render(base.copy(lookShapes = LookShapes(version = 4, faceOutline = faceBox, beard = beardBox, beardTraced = true, beardDensity = 3)))
+        val medPx = medBmp.getPixel(80, 110)
+        val fullPx = fullBmp.getPixel(80, 110)
+        assertEquals(hairColour, fullPx)
+        assertNotEquals(hairColour, medPx)
+        assertTrue("1-week beard blends warmer than solid black", Color.red(medPx) > Color.red(fullPx) + 12)
+    }
+
+    @Test
+    fun detectsAndRendersUnderLipSoulPatch() {
+        val size = 128
+        val labels = ByteArray(size * size)
+        val pixels = IntArray(size * size) { Color.WHITE }
+        for (y in 12..109) {
+            for (x in 30..97) {
+                val i = y * size + x
+                val hair = x in 31..96 && y in 12..34
+                val chinBeard = x in 42..85 && y in 94..106
+                val soulPatch = x in 61..67 && y in 85..91
+                if (hair) labels[i] = PersonParts.HAIR.toByte()
+                else if (y >= 38) labels[i] = PersonParts.FACE_SKIN.toByte()
+                val grain = (x * 7 + y * 13) % 21 - 10
+                val value = when {
+                    hair -> 35
+                    chinBeard || soulPatch -> 68 + grain
+                    else -> 150
+                }
+                pixels[i] = Color.rgb(value, value, value)
+            }
+        }
+        val bitmap = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+        val look = checkNotNull(
+            LookTracer.trace(
+                bitmap, PersonParts(size, size, labels),
+                listOf(30f to 20f, 98f to 20f, 98f to 110f, 30f to 110f),
+                FaceUnits(47f to 49f, 81f to 49f), 18f / 34f, RectF(56f, 76f, 73f, 83f),
+            )
+        )
+        assertTrue("soul patch detected under lower lip", look.soulPatch)
+        assertEquals(look, LookShapes.decode(look.encode()))
+
+        val hairColour = Color.rgb(30, 20, 16)
+        val skinColour = Color.rgb(190, 140, 105)
+        val base = CustomCompanionSpec(hairColor = hairColour, skinColor = skinColour)
+        val faceBox = rectangle(-1.1f, -1.1f, 1.1f, 1.65f)
+        val lowerLip = rectangle(-0.38f, 0.86f, 0.38f, 1.00f)
+        val withPatch = render(base.copy(lookShapes = LookShapes(version = 4, faceOutline = faceBox, lowerLip = lowerLip, beardTraced = true, beardDensity = 2, soulPatch = true)))
+        val withoutPatch = render(base.copy(lookShapes = LookShapes(version = 4, faceOutline = faceBox, lowerLip = lowerLip, beardTraced = true, beardDensity = 2, soulPatch = false)))
+        assertTrue("soul patch darkens pixels directly below lower lip",
+            (100..112).any { y -> Color.red(withPatch.getPixel(80, y)) + 15 < Color.red(withoutPatch.getPixel(80, y)) })
+    }
+
+    @Test
+    fun curlySidesWithCurlTextureAreMarkedCurly() {
+        val size = 128
+        val labels = ByteArray(size * size)
+        val pixels = IntArray(size * size) { Color.WHITE }
+        for (y in 12..109) {
+            val sideWave = intArrayOf(0, 3, 5, 3, 0, -2)[y % 6]
+            for (x in 16..111) {
+                val i = y * size + x
+                val topHair = x in (20 + sideWave)..(107 - sideWave) && y in 12..34
+                val sideHair = y in 26..80 && (x in (18 + sideWave)..30 || x in 97..(109 - sideWave))
+                if (topHair || sideHair) {
+                    labels[i] = PersonParts.HAIR.toByte()
+                    val v = 35 + if ((x + y) % 2 == 0) 24 else -16
+                    pixels[i] = Color.rgb(v, v, v)
+                } else if (x in 30..97 && y >= 38) {
+                    labels[i] = PersonParts.FACE_SKIN.toByte()
+                    pixels[i] = Color.rgb(150, 150, 150)
+                }
+            }
+        }
+        val bitmap = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+        val look = checkNotNull(
+            LookTracer.trace(
+                bitmap, PersonParts(size, size, labels),
+                listOf(30f to 20f, 98f to 20f, 98f to 110f, 30f to 110f),
+                FaceUnits(47f to 49f, 81f to 49f), 18f / 34f, RectF(56f, 76f, 73f, 83f),
+            )
+        )
+        assertTrue("fluffy curly sides with curl texture are marked curly", look.curlyHair)
+    }
+
     private fun rectangle(left: Float, top: Float, right: Float, bottom: Float) =
         ShapePath(listOf(left, top, right, top, right, bottom, left, bottom))
 

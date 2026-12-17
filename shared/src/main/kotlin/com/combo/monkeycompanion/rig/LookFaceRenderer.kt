@@ -22,7 +22,9 @@ private object LookStyle {
     const val BROW_THICKNESS = 1.15f
     const val LIP_FULLNESS = 1.15f
     const val CHIN_OPEN = 3.5f
-    const val STUBBLE_ALPHA = 77
+    const val STUBBLE_ALPHA = 84
+    const val MEDIUM_STUBBLE_BASE_ALPHA = 68
+    const val MEDIUM_BEARD_ALPHA = 165
 }
 
 internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSpec) {
@@ -40,6 +42,7 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
 
     private data class MoustacheFit(
         val centre: Float, val top: Float, val bottom: Float, val left: Float, val right: Float,
+        val stubble: Boolean = false,
     )
     private val fallbackLeft = roundEye(-0.5f)
     private val fallbackRight = roundEye(0.5f)
@@ -129,7 +132,7 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
             path.reset()
             val scale = gap
             val baseline = eyeLine
-            val curls = spec.lookShapes?.curlyHair == true && highlight
+            val curls = spec.lookShapes?.curlyHair == true
             if (curls) curlyOutline(shape, scale, baseline)
             else append(path, shape.points, scale, baseline) { x, y -> x to y }
             fill(c, colour)
@@ -207,37 +210,79 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
             moustacheCutout.reset()
             moustacheCutout.fillType = Path.FillType.EVEN_ODD
             moustacheCutout.addRect(-256f, -256f, 256f, 256f, Path.Direction.CW)
-            val left = (fit.centre - fit.left) * scale - 1.6f
-            val right = (fit.centre + fit.right) * scale + 1.6f
-            val top = baseline + fit.top * scale - 1.8f
-            val bottom = baseline + fit.bottom * scale + 0.8f
+            val left = (fit.centre - fit.left) * scale - 1.8f
+            val right = (fit.centre + fit.right) * scale + 1.8f
+            val top = baseline + fit.top * scale - 2.0f
+            val bottom = baseline + fit.bottom * scale + 1.0f
             val r = (bottom - top) * 0.5f
             moustacheCutout.addRoundRect(RectF(left, top, right, bottom), r, r, Path.Direction.CW)
             c.clipPath(moustacheCutout)
         }
-        for ((paths, alpha) in listOf(look.stubble to LookStyle.STUBBLE_ALPHA, look.beard to 255)) {
+        val stubbleAlpha = if (look.beardDensity == 2) LookStyle.MEDIUM_STUBBLE_BASE_ALPHA else LookStyle.STUBBLE_ALPHA
+        val beardAlpha = when (look.beardDensity) {
+            1 -> LookStyle.STUBBLE_ALPHA
+            2 -> LookStyle.MEDIUM_BEARD_ALPHA
+            else -> 255
+        }
+        for ((paths, alpha) in listOf(look.stubble to stubbleAlpha, look.beard to beardAlpha)) {
+            if (paths.isEmpty()) continue
             path.reset()
             for (shape in paths) append(path, shape.points, scale, baseline, rounded = true) { x, y ->
                 x to (y + chinDrop * ((y - 0.95f) / 0.5f).coerceIn(0f, 1f))
             }
             if (alpha == 255) stroke(c, colour, 1.25f, 42)
+            else if (alpha >= LookStyle.MEDIUM_BEARD_ALPHA) stroke(c, colour, 1.0f, 24)
             fill(c, colour, alpha)
         }
         c.restore()
+        if (look.soulPatch) {
+            drawSoulPatch(c, look, scale, baseline, chinDrop, colour)
+        }
         if (fit != null) {
             val centre = fit.centre * scale + p.lookX * 0.5f
-            val middle = baseline + (fit.top + fit.bottom) * 0.5f * scale
+            val middle = baseline + (fit.top * 0.38f + fit.bottom * 0.62f) * scale
+            val stacheAlpha = when {
+                fit.stubble -> (LookStyle.STUBBLE_ALPHA + 24).coerceAtMost(255)
+                look.beardDensity == 2 -> 212
+                else -> 255
+            }
             moustache(c, centre, middle, fit.left * scale, fit.right * scale,
-                ((fit.bottom - fit.top) * scale * 0.85f).coerceIn(2.4f, 4.8f), colour)
+                ((fit.bottom - fit.top) * scale * 0.72f).coerceIn(2.1f, 4.1f), colour, stacheAlpha)
         }
         c.restore()
     }
 
-    /** Fit the two lobes to the dense band above the upper lip. Leave the jaw outline intact. */
+    /** Small centred tuft of facial hair directly beneath the lower lip (soul patch). */
+    private fun drawSoulPatch(c: Canvas, look: LookShapes, scale: Float, baseline: Float, chinDrop: Float, colour: Int) {
+        val lower = look.lowerLip?.points ?: return
+        val lipX = (lower.indices step 2).map { lower[it] }
+        val cx = (lipX.min() + lipX.max()) * 0.5f
+        val mouthWidth = (lipX.max() - lipX.min()).coerceIn(0.35f, 1.05f)
+        val lipBot = (1 until lower.size step 2).maxOf { lower[it] }
+        val drop = chinDrop * ((lipBot - 0.95f) / 0.5f).coerceIn(0f, 1f)
+        val x = cx * scale
+        val topY = baseline + (lipBot + drop + 0.015f) * scale
+        val halfW = (mouthWidth * 0.14f * scale).coerceIn(1.7f, 3.6f)
+        val h = (0.145f * scale).coerceIn(2.0f, 4.2f)
+        path.reset()
+        path.moveTo(x - halfW, topY)
+        path.quadTo(x, topY - h * 0.12f, x + halfW, topY)
+        path.cubicTo(x + halfW * 0.85f, topY + h * 0.62f, x + halfW * 0.35f, topY + h, x, topY + h)
+        path.cubicTo(x - halfW * 0.35f, topY + h, x - halfW * 0.85f, topY + h * 0.62f, x - halfW, topY)
+        path.close()
+        val alpha = when (look.beardDensity) {
+            1 -> LookStyle.STUBBLE_ALPHA + 12
+            2 -> 175
+            else -> 235
+        }
+        fill(c, colour, alpha)
+    }
+
+    /** Fit the moustache to the dense beard or stubble band above the upper lip. Leave the jaw outline intact. */
     private fun fitMoustache(look: LookShapes): MoustacheFit? {
         val lips = look.upperLip?.points ?: return null
         val nose = look.nose?.points ?: return null
-        if (look.beard.isEmpty()) return null
+        if (look.beard.isEmpty() && look.stubble.isEmpty()) return null
         val lipX = (lips.indices step 2).map { lips[it] }
         val centre = (lipX.min() + lipX.max()) * 0.5f
         val lipTop = (1 until lips.size step 2).minOf { lips[it] }
@@ -247,26 +292,30 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
         if (bottom - top < 0.06f) return null
         val halfMouth = ((lipX.max() - lipX.min()) * 0.5f).coerceIn(0.20f, 0.55f)
         val width = (halfMouth * 1.36f).coerceIn(0.28f, 0.74f)
-        fun lobe(side: Int): Float {
-            var extent = 0f
-            var hits = 0
-            for (column in 1..12) {
-                val dx = width * column / 12f
-                for (row in 0..5) {
-                    val y = top + (bottom - top) * (row + 0.5f) / 6f
-                    if (containsDenseBeard(look.beard, centre + side * dx, y)) {
-                        hits++
-                        extent = dx
+        fun fitIn(paths: List<ShapePath>, isStubble: Boolean): MoustacheFit? {
+            if (paths.isEmpty()) return null
+            fun lobe(side: Int): Float {
+                var extent = 0f
+                var hits = 0
+                for (column in 1..12) {
+                    val dx = width * column / 12f
+                    for (row in 0..5) {
+                        val y = top + (bottom - top) * (row + 0.5f) / 6f
+                        if (containsDenseBeard(paths, centre + side * dx, y)) {
+                            hits++
+                            extent = dx
+                        }
                     }
                 }
+                return if (hits >= 10) extent else 0f
             }
-            return if (hits >= 10) extent else 0f
+            val left = lobe(-1)
+            val right = lobe(1)
+            if (minOf(left, right) < 0.13f) return null
+            val minSpan = halfMouth * 0.94f
+            return MoustacheFit(centre, top, bottom, maxOf(left, minSpan), maxOf(right, minSpan), stubble = isStubble)
         }
-        val left = lobe(-1)
-        val right = lobe(1)
-        if (minOf(left, right) < 0.13f) return null
-        val minSpan = halfMouth * 0.94f
-        return MoustacheFit(centre, top, bottom, maxOf(left, minSpan), maxOf(right, minSpan))
+        return fitIn(look.beard, isStubble = false) ?: fitIn(look.stubble, isStubble = true)
     }
 
     private fun containsDenseBeard(paths: List<ShapePath>, x: Float, y: Float): Boolean {
@@ -287,25 +336,25 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
     }
 
     fun moustache(c: Canvas, x: Float, y: Float, left: Float, right: Float, thickness: Float, colour: Int, alpha: Int = 255) {
-        val topH = thickness * 0.82f
-        val botH = thickness * 0.52f
-        val endDrop = minOf(thickness * 0.16f, (left + right) * 0.08f)
+        val topH = thickness * 0.84f
+        val botH = thickness * 0.46f
+        val endDrop = minOf(thickness * 0.36f, (left + right) * 0.095f)
         val lx = x - left
         val rx = x + right
-        // Natural full moustache bar: gentle top philtrum dip, smooth arch across the upper lip,
-        // and blunt rounded ends (no deep center split and no tapering rat-tail tips).
+        // Natural curved moustache: gentle top philtrum dip, smooth arch hugging the upper lip,
+        // and softly rounded ends curving gently toward the mouth corners (never pointed fangs).
         path.reset()
-        path.moveTo(x, y - topH * 0.12f)
-        // Right upper arch to soft rounded right end
-        path.cubicTo(x + right * 0.24f, y - topH * 1.32f, x + right * 0.74f, y - topH * 1.18f, rx, y + endDrop - botH * 0.25f)
-        path.cubicTo(rx + thickness * 0.22f, y + endDrop + botH * 0.35f, rx - right * 0.06f, y + endDrop + botH, x + right * 0.74f, y + botH * 0.78f)
-        // Smooth continuous bottom curve across the upper lip to left rounded end
-        path.cubicTo(x + right * 0.38f, y + botH * 0.55f, x - left * 0.38f, y + botH * 0.55f, x - left * 0.74f, y + botH * 0.78f)
-        path.cubicTo(lx + left * 0.06f, y + endDrop + botH, lx - thickness * 0.22f, y + endDrop + botH * 0.35f, lx, y + endDrop - botH * 0.25f)
+        path.moveTo(x, y - topH * 0.10f)
+        // Right upper arch curving smoothly to soft rounded end
+        path.cubicTo(x + right * 0.22f, y - topH * 1.24f, x + right * 0.72f, y - topH * 1.08f, rx, y + endDrop - botH * 0.35f)
+        path.cubicTo(rx + thickness * 0.14f, y + endDrop + botH * 0.25f, rx - right * 0.08f, y + endDrop + botH * 0.92f, x + right * 0.72f, y + botH * 0.68f)
+        // Smooth arched bottom hugging the upper lip to left rounded end
+        path.cubicTo(x + right * 0.36f, y + botH * 0.32f, x - left * 0.36f, y + botH * 0.32f, x - left * 0.72f, y + botH * 0.68f)
+        path.cubicTo(lx + left * 0.08f, y + endDrop + botH * 0.92f, lx - thickness * 0.14f, y + endDrop + botH * 0.25f, lx, y + endDrop - botH * 0.35f)
         // Left upper arch returning to gentle top philtrum dip
-        path.cubicTo(x - left * 0.74f, y - topH * 1.18f, x - left * 0.24f, y - topH * 1.32f, x, y - topH * 0.12f)
+        path.cubicTo(x - left * 0.72f, y - topH * 1.08f, x - left * 0.22f, y - topH * 1.24f, x, y - topH * 0.10f)
         path.close()
-        stroke(c, colour, 0.9f, 55 * alpha / 255)
+        stroke(c, colour, 0.8f, 45 * alpha / 255)
         fill(c, colour, alpha)
     }
 
