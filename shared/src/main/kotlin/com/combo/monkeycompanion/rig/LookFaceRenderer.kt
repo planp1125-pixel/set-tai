@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import com.combo.monkeycompanion.character.AgeGroup
 import com.combo.monkeycompanion.character.CustomCompanionSpec
 import com.combo.monkeycompanion.character.LookShapes
 import com.combo.monkeycompanion.character.PhotoFaceShape
