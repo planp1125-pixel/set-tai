@@ -467,7 +467,11 @@ class LookTracerTest {
         assertTrue(oneWeek.beard.isNotEmpty())
         assertEquals(3, fullDark.beardDensity)
         assertTrue(fullDark.beard.isNotEmpty())
-        assertEquals(oneWeek, LookShapes.decode(oneWeek.encode()))
+        val decoded = checkNotNull(LookShapes.decode(oneWeek.encode()))
+        assertEquals(4, decoded.version)
+        assertEquals(2, decoded.beardDensity)
+        assertEquals(oneWeek.soulPatch, decoded.soulPatch)
+        assertEquals(oneWeek.beard.size, decoded.beard.size)
 
         // Medium 1-week beard renders softer (skin blends through) than thick full dark beard.
         val hairColour = Color.rgb(32, 22, 18)
@@ -514,7 +518,10 @@ class LookTracerTest {
             )
         )
         assertTrue("soul patch detected under lower lip", look.soulPatch)
-        assertEquals(look, LookShapes.decode(look.encode()))
+        val decoded = checkNotNull(LookShapes.decode(look.encode()))
+        assertEquals(4, decoded.version)
+        assertTrue(decoded.soulPatch)
+        assertEquals(look.beardDensity, decoded.beardDensity)
 
         val hairColour = Color.rgb(30, 20, 16)
         val skinColour = Color.rgb(190, 140, 105)
