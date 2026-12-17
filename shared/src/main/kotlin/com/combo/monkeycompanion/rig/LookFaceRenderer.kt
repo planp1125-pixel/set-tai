@@ -243,7 +243,13 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
                 c.clipPath(moustacheCutout)
             }
         }
-        val stubbleAlpha = if (look.beardDensity == 2) LookStyle.MEDIUM_STUBBLE_BASE_ALPHA else LookStyle.STUBBLE_ALPHA
+        val stubbleAlpha = when {
+            look.beard.isEmpty() && look.beardDensity == 2 -> LookStyle.MEDIUM_BEARD_ALPHA
+            look.beard.isEmpty() && look.beardDensity >= 3 -> 255
+            look.beardDensity == 1 && look.beard.isNotEmpty() -> 42
+            look.beardDensity == 2 -> LookStyle.MEDIUM_STUBBLE_BASE_ALPHA
+            else -> LookStyle.STUBBLE_ALPHA
+        }
         val beardAlpha = when (look.beardDensity) {
             1 -> LookStyle.STUBBLE_ALPHA
             2 -> LookStyle.MEDIUM_BEARD_ALPHA
@@ -271,11 +277,11 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
                 look.beardDensity == 2 -> 212
                 else -> 255
             }
-            val leftSpan = fit.left * scale * if (fit.connectsLeft) 1.08f else 1f
-            val rightSpan = fit.right * scale * if (fit.connectsRight) 1.08f else 1f
+            val leftSpan = fit.left * scale * if (fit.connectsLeft) 1.14f else 1f
+            val rightSpan = fit.right * scale * if (fit.connectsRight) 1.14f else 1f
             moustache(
                 c, centre, middle, leftSpan, rightSpan,
-                ((fit.bottom - fit.top) * scale * 0.84f).coerceIn(2.4f, 4.8f),
+                ((fit.bottom - fit.top) * scale * 0.86f).coerceIn(2.4f, 4.9f),
                 colour, stacheAlpha,
                 connectLeft = fit.connectsLeft,
                 connectRight = fit.connectsRight,
@@ -347,10 +353,10 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
             val minSpan = maxOf(halfMouth * 1.02f, 0.24f)
             fun connectsCorner(side: Int): Boolean {
                 val allBeard = if (isStubble) look.stubble else look.beard + look.stubble
-                val x0 = centre + side * (halfMouth * 0.85f)
-                val x1 = centre + side * maxOf(halfMouth * 1.48f, 0.60f)
-                val y0 = lipTop + 0.02f
-                val y1 = lipTop + 0.30f
+                val x0 = centre + side * (halfMouth * 0.82f)
+                val x1 = centre + side * maxOf(halfMouth * 1.65f, 0.72f)
+                val y0 = lipTop + 0.04f
+                val y1 = lipTop + 0.42f
                 var hits = 0
                 for (col in 0..5) {
                     val sx = x0 + (x1 - x0) * col / 5f
@@ -359,7 +365,7 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
                         if (containsDenseBeard(allBeard, sx, sy)) hits++
                     }
                 }
-                return hits >= 5
+                return hits >= 4
             }
             return MoustacheFit(
                 centre, top, bottom,
@@ -396,7 +402,7 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
         val topH = thickness * 0.84f
         val botH = thickness * 0.46f
         val baseDrop = minOf(thickness * 0.36f, (left + right) * 0.095f)
-        val connectedDrop = minOf(thickness * 0.96f, (left + right) * 0.19f)
+        val connectedDrop = minOf(thickness * 1.25f, (left + right) * 0.22f)
         val leftDrop = if (connectLeft) connectedDrop else baseDrop
         val rightDrop = if (connectRight) connectedDrop else baseDrop
         val lx = x - left

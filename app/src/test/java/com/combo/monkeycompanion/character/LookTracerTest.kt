@@ -925,6 +925,94 @@ class LookTracerTest {
             (62..98).none { x -> rendered.getPixel(x, 96) == skinColour })
     }
 
+    @Test
+    fun crushedJetBlackBeardOnBrightCheeksIsStillDetected() {
+        val size = 128
+        val labels = ByteArray(size * size)
+        val pixels = IntArray(size * size) { Color.WHITE }
+        for (y in 12..109) {
+            for (x in 30..97) {
+                val i = y * size + x
+                val hair = x in 31..96 && y in 12..34
+                val jetBlackBeard = x in 36..91 && y in 78..106
+                if (hair) labels[i] = PersonParts.HAIR.toByte()
+                else if (y >= 38) labels[i] = PersonParts.FACE_SKIN.toByte()
+                val v = when {
+                    hair -> 20
+                    jetBlackBeard -> 16 + ((x * 5 + y * 9) % 7) - 3
+                    y >= 38 -> 185
+                    else -> 255
+                }
+                pixels[i] = Color.rgb(v, v, v)
+            }
+        }
+        val bitmap = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+        val look = checkNotNull(
+            LookTracer.trace(
+                bitmap, PersonParts(size, size, labels),
+                listOf(30f to 20f, 98f to 20f, 98f to 110f, 30f to 110f),
+                FaceUnits(47f to 49f, 81f to 49f), 18f / 34f, RectF(56f, 76f, 73f, 83f),
+            )
+        )
+        assertTrue("crushed jet-black beard on bright cheeks must be detected", look.beard.isNotEmpty())
+    }
+
+    @Test
+    fun sunlitWhiteBeardOnTexturedWarmSkinIsStillDetected() {
+        val size = 128
+        val labels = ByteArray(size * size)
+        val pixels = IntArray(size * size) { Color.WHITE }
+        for (y in 12..109) {
+            for (x in 30..97) {
+                val i = y * size + x
+                val hair = x in 31..96 && y in 12..34
+                val whiteBeard = x in 38..89 && y in 78..106
+                if (hair) labels[i] = PersonParts.HAIR.toByte()
+                else if (y >= 38) labels[i] = PersonParts.FACE_SKIN.toByte()
+                pixels[i] = when {
+                    hair -> Color.rgb(224, 222, 220)
+                    whiteBeard -> {
+                        val v = 224 + ((x * 5 + y * 9) % 11) - 5
+                        Color.rgb(v, v, v)
+                    }
+                    y >= 38 -> {
+                        val g = ((x * 7 + y * 13) % 15) - 7
+                        Color.rgb(158 + g, 110 + g, 84 + g)
+                    }
+                    else -> Color.WHITE
+                }
+            }
+        }
+        val bitmap = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+        val look = checkNotNull(
+            LookTracer.trace(
+                bitmap, PersonParts(size, size, labels),
+                listOf(30f to 20f, 98f to 20f, 98f to 110f, 30f to 110f),
+                FaceUnits(47f to 49f, 81f to 49f), 18f / 34f, RectF(56f, 76f, 73f, 83f),
+            )
+        )
+        assertTrue("sunlit white/silver beard on warm weathered skin must be detected", look.beard.isNotEmpty())
+    }
+
+    @Test
+    fun evenBeardBalancesUnevenTracedBeardSymmetricallyAroundMouth() {
+        val uneven = LookShapes(
+            version = 4,
+            faceOutline = rectangle(-1.1f, -1.1f, 1.1f, 1.65f),
+            upperLip = rectangle(-0.30f, 0.78f, 0.30f, 0.88f),
+            lowerLip = rectangle(-0.30f, 0.89f, 0.30f, 1.02f),
+            beard = listOf(rectangle(-0.82f, 0.70f, 0.15f, 1.55f)),
+            beardTraced = true,
+            beardDensity = 2,
+        )
+        val balanced = LookTracer.evenBeard(uneven)
+        assertTrue(balanced.beard.isNotEmpty())
+        val xs = balanced.beard.flatMap { p -> p.points.filterIndexed { i, _ -> i % 2 == 0 } }
+        assertTrue("left side kept (${xs.min()})", xs.min() < -0.70f)
+        assertTrue("right side filled symmetrically (${xs.max()})", xs.max() > 0.70f)
+        assertTrue("balanced left & right evenly (${xs.min()}..${xs.max()})", kotlin.math.abs(xs.min() + xs.max()) < 0.12f)
+    }
+
     private fun rectangle(left: Float, top: Float, right: Float, bottom: Float) =
         ShapePath(listOf(left, top, right, top, right, bottom, left, bottom))
 

@@ -68,10 +68,12 @@ import com.combo.monkeycompanion.character.CustomPowerCatalog
 import com.combo.monkeycompanion.character.FaceMode
 import com.combo.monkeycompanion.character.FacialHairStyle
 import com.combo.monkeycompanion.character.FlightStyle
+import com.combo.monkeycompanion.character.LookTracer
 import com.combo.monkeycompanion.character.MeshFeatureTarget
 import com.combo.monkeycompanion.character.HairStyle
 import com.combo.monkeycompanion.character.OutfitStyle
 import com.combo.monkeycompanion.character.PhotoCompanionAnalyzer
+import com.combo.monkeycompanion.character.ShapePath
 import com.combo.monkeycompanion.character.applyConfirmedPhotoChoice
 import com.combo.monkeycompanion.character.PhotoFaceShape
 import com.combo.monkeycompanion.character.StudioFaceDetector
@@ -777,6 +779,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                             selected = result.suggestedGender == choice,
                             onClick = {
                                 pendingPhoto = null
+                                evenBeardBackup = null
                                 updateDraft(applyConfirmedPhotoChoice(result.spec, choice))
                                 ensureStage().uploadedPhotoThumb = result.portraitBitmap
                                 showPhotoMatch()
@@ -980,6 +983,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
     // preview updates at once (no screen rebuild, no jump back to the top).
     private var studioTab by androidx.compose.runtime.mutableIntStateOf(0)
     private var faceToolsOpen by androidx.compose.runtime.mutableStateOf(false)
+    private var evenBeardBackup: Pair<List<ShapePath>, List<ShapePath>>? = null
     private fun hasPhoto() = stageView?.uploadedPhotoThumb != null || draft.facePortraitBase64.isNotBlank()
 
     private fun showPhotoMatch() {
@@ -1321,6 +1325,17 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                 ) {
                     androidx.compose.material3.AssistChip(onClick = { studioTab = 2 }, label = { androidx.compose.material3.Text("Body") })
                     androidx.compose.material3.AssistChip(onClick = { studioTab = 3 }, label = { androidx.compose.material3.Text("Hair & outfit") })
+                }
+                androidx.compose.material3.Text(
+                    "Quick tweaks",
+                    style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                val look = draft.lookShapes
+                androidx.compose.foundation.layout.Row(
+                    androidx.compose.ui.Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
+                ) {
                     androidx.compose.material3.FilterChip(selected = draft.glasses,
                         onClick = { updateDraft(draft.copy(glasses = !draft.glasses, darkLenses = if (draft.glasses) false else draft.darkLenses)) },
                         label = { androidx.compose.material3.Text("Glasses") })
@@ -1329,48 +1344,10 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                             onClick = { updateDraft(draft.copy(darkLenses = !draft.darkLenses)) },
                             label = { androidx.compose.material3.Text("Shades") })
                     }
-                    val look = draft.lookShapes
                     if (look != null && look.hair.isNotEmpty()) {
                         androidx.compose.material3.FilterChip(selected = look.curlyHair,
                             onClick = { updateDraft(draft.copy(lookShapes = look.copy(curlyHair = !look.curlyHair))) },
                             label = { androidx.compose.material3.Text("Curly") })
-                    }
-                    val canBeard = !draft.gender.isFemale && !draft.gender.isChildDefault && draft.ageGroup != AgeGroup.CHILD_KUTTY
-                    if (canBeard) {
-                        val beardLabel = if (look?.beardTraced == true) {
-                            "Beard: Auto"
-                        } else {
-                            when (draft.facialHair) {
-                                FacialHairStyle.NONE -> "Beard: Clean"
-                                FacialHairStyle.MOUSTACHE_CLASSIC -> "Beard: Moustache"
-                                FacialHairStyle.GOATEE_SOUL -> "Beard: French"
-                                FacialHairStyle.STUBBLE_3DAY -> "Beard: Stubble"
-                                FacialHairStyle.SHORT_BOXED_BEARD -> "Beard: Short"
-                                FacialHairStyle.FULL_BEARD_MADRAS -> "Beard: Long"
-                            }
-                        }
-                        androidx.compose.material3.AssistChip(
-                            onClick = {
-                                val nextSpec = if (look?.beardTraced == true) {
-                                    draft.copy(facialHair = FacialHairStyle.NONE, lookShapes = look.copy(beardTraced = false))
-                                } else {
-                                    when (draft.facialHair) {
-                                        FacialHairStyle.NONE -> draft.copy(facialHair = FacialHairStyle.MOUSTACHE_CLASSIC)
-                                        FacialHairStyle.MOUSTACHE_CLASSIC -> draft.copy(facialHair = FacialHairStyle.GOATEE_SOUL)
-                                        FacialHairStyle.GOATEE_SOUL -> draft.copy(facialHair = FacialHairStyle.STUBBLE_3DAY)
-                                        FacialHairStyle.STUBBLE_3DAY -> draft.copy(facialHair = FacialHairStyle.SHORT_BOXED_BEARD)
-                                        FacialHairStyle.SHORT_BOXED_BEARD -> draft.copy(facialHair = FacialHairStyle.FULL_BEARD_MADRAS)
-                                        FacialHairStyle.FULL_BEARD_MADRAS -> if (look != null) {
-                                            draft.copy(lookShapes = look.copy(beardTraced = true))
-                                        } else {
-                                            draft.copy(facialHair = FacialHairStyle.NONE)
-                                        }
-                                    }
-                                }
-                                updateDraft(nextSpec)
-                            },
-                            label = { androidx.compose.material3.Text(beardLabel) }
-                        )
                     }
                     val shades = listOf(
                         Color.rgb(27, 22, 20) to "Black",
@@ -1387,6 +1364,55 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                         },
                         label = { androidx.compose.material3.Text(hairToneLabel) }
                     )
+                }
+                val canBeard = !draft.gender.isFemale && !draft.gender.isChildDefault && draft.ageGroup != AgeGroup.CHILD_KUTTY
+                val hasTracedBeard = look != null && (look.beard.isNotEmpty() || look.stubble.isNotEmpty())
+                if (canBeard && hasTracedBeard && look != null) {
+                    androidx.compose.foundation.layout.Row(
+                        androidx.compose.ui.Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
+                    ) {
+                        androidx.compose.material3.FilterChip(
+                            selected = evenBeardBackup != null && look.beardTraced,
+                            onClick = {
+                                val backup = evenBeardBackup
+                                if (backup != null && look.beardTraced) {
+                                    evenBeardBackup = null
+                                    updateDraft(draft.copy(lookShapes = look.copy(beard = backup.first, stubble = backup.second, beardTraced = true)))
+                                } else {
+                                    evenBeardBackup = look.beard to look.stubble
+                                    updateDraft(draft.copy(lookShapes = LookTracer.evenBeard(look)))
+                                }
+                            },
+                            label = { androidx.compose.material3.Text("Even beard") }
+                        )
+                        val beardToneLabel = if (!look.beardTraced && draft.facialHair == FacialHairStyle.NONE) {
+                            "Beard: Clean"
+                        } else if (look.beardTraced) {
+                            when (look.beardDensity) {
+                                1 -> "Beard: Light"
+                                2 -> "Beard: Medium"
+                                else -> "Beard: Dark"
+                            }
+                        } else {
+                            "Beard: Preset"
+                        }
+                        androidx.compose.material3.AssistChip(
+                            onClick = {
+                                val nextSpec = if (!look.beardTraced) {
+                                    draft.copy(lookShapes = look.copy(beardTraced = true, beardDensity = 1))
+                                } else {
+                                    when (look.beardDensity) {
+                                        1 -> draft.copy(lookShapes = look.copy(beardDensity = 2))
+                                        2 -> draft.copy(lookShapes = look.copy(beardDensity = 3))
+                                        else -> draft.copy(facialHair = FacialHairStyle.NONE, lookShapes = look.copy(beardTraced = false))
+                                    }
+                                }
+                                updateDraft(nextSpec)
+                            },
+                            label = { androidx.compose.material3.Text(beardToneLabel) }
+                        )
+                    }
                 }
             }
         }

@@ -203,26 +203,73 @@ internal object LookTracer {
         var leftHair = 0
         var rightHair = 0
         var aboveJaw = false
+        var denseLeft = 0
+        var denseRight = 0
+        var denseAboveJaw = false
+        val silverMask = BooleanArray(stubble.size)
+        var silverLeft = 0
+        var silverRight = 0
+        var silverAboveJaw = false
         for (i in stubble.indices) {
             if (!stubble[i]) continue
-            if (faceU[i] < chinCentre) leftHair++ else rightHair++
-            if (faceV[i] <= chinBottom - lowerHeight * 0.24f) aboveJaw = true
+            val isLeft = faceU[i] < chinCentre
+            val isAbove = faceV[i] <= chinBottom - lowerHeight * 0.24f
+            if (isLeft) leftHair++ else rightHair++
+            if (isAbove) aboveJaw = true
+            if (beard[i]) {
+                if (isLeft) denseLeft++ else denseRight++
+                if (isAbove) denseAboveJaw = true
+            }
+            if (greyScalpHair) {
+                val side = if (faceU[i] < 0f) 0 else 1
+                if (reference[side] > 0 && refChroma[side] >= 22 &&
+                    colours[i] >= reference[side] * 1.08f &&
+                    chroma[i] <= minOf(28, (refChroma[side] * 0.62f).roundToInt())
+                ) {
+                    silverMask[i] = true
+                    if (isLeft) silverLeft++ else silverRight++
+                    if (isAbove) silverAboveJaw = true
+                }
+            }
         }
         val totalHair = leftHair + rightHair
         val bilateral = minOf(leftHair, rightHair) >= maxOf(lowerArea * 0.010f, totalHair * 0.10f)
-        val fullBeard = lowerArea > 0 && totalHair >= lowerArea * 0.06f && bilateral && aboveJaw &&
-            texture(stubble, colours, width, radius, avgCheek) >= maxOf(0.024f * texScale, smoothSkin * 1.12f + 0.002f)
+        val stubbleTex = texture(stubble, colours, width, radius, avgCheek)
+        val denseTotal = denseLeft + denseRight
+        val denseBilateral = minOf(denseLeft, denseRight) >= maxOf(lowerArea * 0.008f, denseTotal * 0.10f)
+        // Dense jet-black beards have crushed low luminance on bright faces; measure their own local dark-hair contrast
+        // (smooth flat shadows still score ~0 and stay rejected, while real black hair strands pass cleanly).
+        val denseTex = maxOf(
+            texture(beard, colours, width, radius, 0),
+            texture(beard, colours, width, 1, 0),
+        )
+        val denseFullBeard = lowerArea > 0 && denseTotal >= lowerArea * 0.045f && denseBilateral && denseAboveJaw &&
+            denseTex >= maxOf(0.020f * texScale, smoothSkin * 1.05f + 0.002f)
+        // Sunlit bright white/silver beards on warm skin can clip near white; bilateral bright neutral hair on warm skin
+        // is unmistakably a beard even when weathered cheeks have higher local contrast.
+        val silverTotal = silverLeft + silverRight
+        val silverBilateral = minOf(silverLeft, silverRight) >= maxOf(lowerArea * 0.008f, silverTotal * 0.10f)
+        val silverTex = maxOf(
+            texture(silverMask, colours, width, radius, 0),
+            texture(silverMask, colours, width, 1, 0),
+        )
+        val silverFullBeard = greyScalpHair && lowerArea > 0 && silverTotal >= lowerArea * 0.045f &&
+            silverBilateral && silverAboveJaw && silverTex >= 0.008f
+        val fullBeard = (lowerArea > 0 && totalHair >= lowerArea * 0.06f && bilateral && aboveJaw &&
+            stubbleTex >= maxOf(0.024f * texScale, smoothSkin * 1.12f + 0.002f)) || denseFullBeard || silverFullBeard
         // A small goatee can cover less than 6% of the face. Require stronger texture and keep
         // the fallback confined to the centre below the lip, above the under-chin shadow.
         val compact = BooleanArray(stubble.size) { i ->
             stubble[i] && abs(faceU[i] - chinCentre) <= 0.43f && (i / width + 0.5f) / scale > mouth.bottom &&
                 faceV[i] < chinBottom - maxOf(0.05f, lowerHeight * 0.08f)
         }
+        val compactDense = BooleanArray(stubble.size) { i -> compact[i] && beard[i] }
         val compactLeft = compact.indices.count { compact[it] && faceU[it] < chinCentre }
         val compactRight = compact.count { it } - compactLeft
         val compactTex = maxOf(
             texture(compact, colours, width, radius, avgCheek),
             texture(compact, colours, width, 1, avgCheek),
+            texture(compactDense, colours, width, 1, 0),
         )
         val hasCompactChin = !fullBeard && compactLeft + compactRight >= maxOf(18f, lowerArea * 0.024f) &&
             minOf(compactLeft, compactRight) >= maxOf(5f, lowerArea * 0.005f) &&
@@ -233,11 +280,13 @@ internal object LookTracer {
                 (i / width + 0.5f) / scale < lips.top + 0.03f * eyeGap &&
                 faceV[i] >= noseWingLine
         }
+        val moustacheDense = BooleanArray(stubble.size) { i -> moustacheBand[i] && beard[i] }
         val moustacheLeft = moustacheBand.indices.count { moustacheBand[it] && faceU[it] < chinCentre }
         val moustacheRight = moustacheBand.count { it } - moustacheLeft
         val moustacheTex = maxOf(
             texture(moustacheBand, colours, width, radius, avgCheek),
             texture(moustacheBand, colours, width, 1, avgCheek),
+            texture(moustacheDense, colours, width, 1, 0),
         )
         val hasMoustacheBand = !fullBeard &&
             moustacheLeft + moustacheRight >= maxOf(15f, lowerArea * 0.018f) &&
@@ -248,13 +297,15 @@ internal object LookTracer {
             stubble[i] && abs(faceU[i] - chinCentre) <= 0.46f && (i / width + 0.5f) / scale > mouth.bottom &&
                 faceV[i] < chinGuard
         }
+        val frenchChinDense = BooleanArray(stubble.size) { i -> frenchChinMask[i] && beard[i] }
         val frenchLeft = frenchChinMask.indices.count { frenchChinMask[it] && faceU[it] < chinCentre }
         val frenchRight = frenchChinMask.count { it } - frenchLeft
-        val frenchDenseLeft = frenchChinMask.indices.count { frenchChinMask[it] && beard[it] && faceU[it] < chinCentre }
-        val frenchDenseRight = frenchChinMask.indices.count { frenchChinMask[it] && beard[it] && faceU[it] >= chinCentre }
+        val frenchDenseLeft = frenchChinDense.indices.count { frenchChinDense[it] && faceU[it] < chinCentre }
+        val frenchDenseRight = frenchChinDense.count { it } - frenchDenseLeft
         val frenchTex = maxOf(
             texture(frenchChinMask, colours, width, radius, avgCheek),
             texture(frenchChinMask, colours, width, 1, avgCheek),
+            texture(frenchChinDense, colours, width, 1, 0),
         )
         val frenchChin = hasMoustacheBand && (
             hasCompactChin || (
@@ -842,6 +893,110 @@ internal object LookTracer {
         for (i in mask.indices) {
             if (mask[i] && labels[i] != mainLabel && labels[i] != partnerLabel) mask[i] = false
         }
+    }
+
+    /**
+     * 1-tap photo tweak: symmetrically balance the left and right sides of the user's own traced beard
+     * and stubble around the mouth/chin centre without replacing it with a generic preset or causing
+     * overlapping semi-transparent shapes.
+     */
+    fun evenBeard(look: LookShapes): LookShapes {
+        if (look.beard.isEmpty() && look.stubble.isEmpty()) return look
+        val lipPts = look.upperLip?.points ?: look.lowerLip?.points
+        val cx = when {
+            lipPts != null && lipPts.size >= 4 -> {
+                val xs = (lipPts.indices step 2).map { lipPts[it] }
+                (xs.min() + xs.max()) * 0.5f
+            }
+            look.faceOutline != null && look.faceOutline.points.size >= 6 -> {
+                val pts = look.faceOutline.points
+                val maxV = (1 until pts.size step 2).maxOf { pts[it] }
+                val chinXs = (pts.indices step 2).filter { pts[it + 1] >= maxV - 0.14f }.map { pts[it] }
+                if (chinXs.isNotEmpty()) chinXs.average().toFloat() else 0f
+            }
+            else -> 0f
+        }
+        val allPaths = look.beard + look.stubble
+        val allXs = allPaths.flatMap { p -> (p.points.indices step 2).map { p.points[it] } }
+        val allYs = allPaths.flatMap { p -> (1 until p.points.size step 2).map { p.points[it] } }
+        if (allXs.isEmpty() || allYs.isEmpty()) return look
+        val halfSpanU = maxOf(
+            allXs.maxOf { abs(it - cx) } + 0.18f,
+            0.95f,
+        )
+        val minU = cx - halfSpanU
+        val maxU = cx + halfSpanU
+        val minV = minOf(allYs.min() - 0.14f, 0.35f)
+        val maxV = maxOf(allYs.max() + 0.14f, 1.85f)
+        val gridW = 96
+        val gridH = 96
+        val du = (maxU - minU) / gridW
+        val dv = (maxV - minV) / gridH
+
+        fun containsShape(shapes: List<ShapePath>, u: Float, v: Float): Boolean {
+            var inside = false
+            for (shape in shapes) {
+                val pts = shape.points
+                if (pts.size < 6) continue
+                var last = pts.size - 2
+                for (i in pts.indices step 2) {
+                    val ay = pts[last + 1]
+                    val by = pts[i + 1]
+                    if ((ay > v) != (by > v) && u < pts[last] + (pts[i] - pts[last]) * (v - ay) / (by - ay)) {
+                        inside = !inside
+                    }
+                    last = i
+                }
+            }
+            return inside
+        }
+
+        val lips = listOfNotNull(look.upperLip, look.lowerLip)
+        val mouthCutout = BooleanArray(gridW * gridH) { idx ->
+            if (lips.isEmpty()) false else {
+                val u = minU + (idx % gridW + 0.5f) * du
+                val v = minV + (idx / gridW + 0.5f) * dv
+                containsShape(lips, u, v)
+            }
+        }
+
+        fun mirrorShapes(shapes: List<ShapePath>, maxCount: Int, maxPoints: Int): List<ShapePath> {
+            if (shapes.isEmpty()) return emptyList()
+            val raw = BooleanArray(gridW * gridH) { idx ->
+                val u = minU + (idx % gridW + 0.5f) * du
+                val v = minV + (idx / gridW + 0.5f) * dv
+                containsShape(shapes, u, v)
+            }
+            val mirrored = BooleanArray(gridW * gridH)
+            for (gy in 0 until gridH) {
+                val row = gy * gridW
+                for (gx in 0 until gridW) {
+                    val idx = row + gx
+                    if (mouthCutout[idx]) continue
+                    val mx = (gridW - 1 - gx).coerceIn(0, gridW - 1)
+                    mirrored[idx] = raw[idx] || raw[row + mx]
+                }
+            }
+            val smoothed = majority(mirrored, gridW, gridH)
+            for (i in smoothed.indices) if (mouthCutout[i]) smoothed[i] = false
+            return LookContours.trace(
+                smoothed, gridW, gridH,
+                minArea = 6f, tolerance = 0.85f, limit = maxCount, passes = 3, maxPoints = maxPoints, keepHoles = true,
+            ).mapNotNull { loop ->
+                val pts = loop.flatMap { (gx, gy) ->
+                    listOf(minU + gx * du, minV + gy * dv)
+                }
+                if (pts.all { it in -8f..8f }) ShapePath(pts) else null
+            }
+        }
+
+        val balancedBeard = mirrorShapes(look.beard, maxCount = 3, maxPoints = 48)
+        val balancedStubble = mirrorShapes(look.stubble, maxCount = 2, maxPoints = 24)
+        return look.copy(
+            beard = if (balancedBeard.isNotEmpty()) balancedBeard else look.beard,
+            stubble = if (balancedStubble.isNotEmpty()) balancedStubble else look.stubble,
+            beardTraced = true,
+        )
     }
 
     private fun majority(mask: BooleanArray, width: Int, height: Int): BooleanArray =
