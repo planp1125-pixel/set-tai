@@ -1149,11 +1149,13 @@ object PhotoCompanionAnalyzer {
 internal fun applyConfirmedPhotoChoice(fit: CustomCompanionSpec, choice: CompanionGender): CustomCompanionSpec {
     val body = if (choice == fit.gender) fit else fit.applyGenderAndAge(choice)
     val man = choice == CompanionGender.MALE
+    val maleChoice = choice == CompanionGender.MALE || choice == CompanionGender.BOY_CHILD
+    val resolvedHairStyle = if (maleChoice && fit.hairStyle.isFemaleStyle) body.hairStyle else fit.hairStyle
     return body.copy(
         faceMesh = fit.faceMesh,
         faceShape = fit.faceShape,
         eyeStyle = fit.eyeStyle,
-        hairStyle = fit.hairStyle,
+        hairStyle = resolvedHairStyle,
         hairColor = fit.hairColor,
         facialHair = if (man) fit.facialHair else FacialHairStyle.NONE,
         lookShapes = if (man) fit.lookShapes else fit.lookShapes?.copy(beard = emptyList(), stubble = emptyList()),

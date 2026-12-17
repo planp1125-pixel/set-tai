@@ -79,7 +79,12 @@ internal object LookTracer {
             }
         }
 
-        if (face.count { it } < inside.count { it } * 0.70f) return null
+        val insideCount = inside.count { it }
+        val faceCount = face.count { it }
+        val headInsideCount = inside.indices.count { inside[it] && (face[it] || hair[it]) }
+        // Heavy curly bangs can cover >30% of the forehead inside the face oval; only abort when
+        // MediaPipe missed the face (background/clothes inside the oval), not when hair covers the forehead.
+        if (faceCount < insideCount * 0.45f || headInsideCount < insideCount * 0.70f) return null
         extendRecedingForehead(face, faceSkin, hair, width, height, scale, units)
         val faceMask = majority(face, width, height)
         var extendedFaceTop = faceTop * scale

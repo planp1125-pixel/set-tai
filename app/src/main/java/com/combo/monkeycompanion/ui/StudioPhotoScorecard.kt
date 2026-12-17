@@ -161,9 +161,9 @@ private fun comparePhoto(context: Context, uri: Uri, base: CustomCompanionSpec):
     try {
         val selected = StudioFaceDetector.faces(image).maxByOrNull { it.width() * it.height() }
         if (selected != null) {
-            val size = maxOf(selected.width(), selected.height()) * 1.65f
-            val center = Offset(selected.exactCenterX(), selected.exactCenterY() - selected.height() * 0.10f)
-            val crop = studioCropRect(image.width, image.height, center, size)
+            val size = maxOf(selected.width(), selected.height()) * 1.60f
+            val center = Offset(selected.exactCenterX(), selected.exactCenterY())
+            val crop = studioCropRect(image.width, image.height, center, size, aspectHeight = STUDIO_CROP_ASPECT_HEIGHT)
             photo = Bitmap.createBitmap(image, crop.left, crop.top, crop.width(), crop.height())
             val expected = Rect(selected).apply { offset(-crop.left, -crop.top) }
             val result = fitStudioPhoto(context, photo, expected, base)

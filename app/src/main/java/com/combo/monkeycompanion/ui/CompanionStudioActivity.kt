@@ -780,7 +780,10 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                             onClick = {
                                 pendingPhoto = null
                                 evenBeardBackup = null
-                                updateDraft(applyConfirmedPhotoChoice(result.spec, choice))
+                                val confirmed = applyConfirmedPhotoChoice(result.spec, choice)
+                                basePhotoSpec = confirmed
+                                lookVariantIndex = 0
+                                updateDraft(confirmed)
                                 ensureStage().uploadedPhotoThumb = result.portraitBitmap
                                 showPhotoMatch()
                             },
@@ -984,7 +987,53 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
     private var studioTab by androidx.compose.runtime.mutableIntStateOf(0)
     private var faceToolsOpen by androidx.compose.runtime.mutableStateOf(false)
     private var evenBeardBackup: Pair<List<ShapePath>, List<ShapePath>>? = null
+    private var basePhotoSpec: CustomCompanionSpec? = null
+    private var lookVariantIndex by androidx.compose.runtime.mutableIntStateOf(0)
     private fun hasPhoto() = stageView?.uploadedPhotoThumb != null || draft.facePortraitBase64.isNotBlank()
+
+    private fun buildPhotoLookVariants(base: CustomCompanionSpec): List<Pair<String, CustomCompanionSpec>> {
+        val look = base.lookShapes ?: return listOf("Original" to base)
+        val canBeard = !base.gender.isFemale && !base.gender.isChildDefault && base.ageGroup != AgeGroup.CHILD_KUTTY
+        val hasBeard = canBeard && (look.beard.isNotEmpty() || look.stubble.isNotEmpty())
+        val evenLook = if (hasBeard) LookTracer.evenBeard(look) else look
+        val raw = mutableListOf<Pair<String, CustomCompanionSpec>>()
+        raw += "Original" to base
+        if (hasBeard) {
+            raw += "Balanced beard" to base.copy(lookShapes = evenLook.copy(beardTraced = true))
+            val softerDensity = if (evenLook.beardDensity >= 3) 2 else 1
+            raw += "Softer beard" to base.copy(lookShapes = evenLook.copy(beardTraced = true, beardDensity = softerDensity))
+            if (evenLook.hair.isNotEmpty()) {
+                val altHairLabel = if (evenLook.curlyHair) "Smooth hair + even" else "Curly hair + even"
+                raw += altHairLabel to base.copy(lookShapes = evenLook.copy(beardTraced = true, curlyHair = !evenLook.curlyHair))
+            }
+            if (base.glasses) {
+                raw += "No glasses" to base.copy(glasses = false, darkLenses = false, lookShapes = evenLook.copy(beardTraced = true))
+            }
+        } else {
+            if (base.glasses) {
+                raw += "No glasses" to base.copy(glasses = false, darkLenses = false)
+            }
+            if (look.hair.isNotEmpty()) {
+                val altHairLabel = if (look.curlyHair) "Smooth hair" else "Curly hair"
+                raw += altHairLabel to base.copy(lookShapes = look.copy(curlyHair = !look.curlyHair))
+                if (base.glasses) {
+                    raw += "$altHairLabel · no glasses" to base.copy(
+                        glasses = false, darkLenses = false,
+                        lookShapes = look.copy(curlyHair = !look.curlyHair),
+                    )
+                }
+            }
+            val black = Color.rgb(27, 22, 20)
+            if (base.hairColor != black) {
+                raw += "Dark hair" to base.copy(hairColor = black)
+            }
+        }
+        val unique = ArrayList<Pair<String, CustomCompanionSpec>>()
+        for (entry in raw) {
+            if (unique.none { it.second == entry.second }) unique += entry
+        }
+        return unique
+    }
 
     private fun showPhotoMatch() {
         studioTab = 1
@@ -1319,6 +1368,24 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
             if (photo) {
                 androidx.compose.material3.OutlinedButton(onClick = { showPhotoMatch(); draftRevision++ },
                     modifier = androidx.compose.ui.Modifier.fillMaxWidth()) { androidx.compose.material3.Text("Compare photo and character") }
+                val baseForVariants = basePhotoSpec ?: draft
+                val variants = buildPhotoLookVariants(baseForVariants)
+                if (variants.size > 1) {
+                    val safeIdx = lookVariantIndex.coerceIn(0, variants.lastIndex)
+                    val curLabel = variants[safeIdx].first
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = {
+                            if (basePhotoSpec == null) basePhotoSpec = draft
+                            val nextIdx = (safeIdx + 1) % variants.size
+                            lookVariantIndex = nextIdx
+                            evenBeardBackup = null
+                            updateDraft(variants[nextIdx].second)
+                        },
+                        modifier = androidx.compose.ui.Modifier.fillMaxWidth()
+                    ) {
+                        androidx.compose.material3.Text("✨ Try another look (${safeIdx + 1}/${variants.size} · $curLabel)")
+                    }
+                }
                 androidx.compose.foundation.layout.Row(
                     androidx.compose.ui.Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
                     horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)

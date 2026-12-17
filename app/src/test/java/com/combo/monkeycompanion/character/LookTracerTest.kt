@@ -1013,6 +1013,38 @@ class LookTracerTest {
         assertTrue("balanced left & right evenly (${xs.min()}..${xs.max()})", kotlin.math.abs(xs.min() + xs.max()) < 0.12f)
     }
 
+    @Test
+    fun heavyCurlyBangsCoveringForeheadStillTraceFullCurlyHair() {
+        val size = 128
+        val labels = ByteArray(size * size)
+        val pixels = IntArray(size * size) { Color.WHITE }
+        for (y in 4..109) {
+            for (x in 14..113) {
+                val i = y * size + x
+                val heavyBangs = x in 14..113 && y in 4..48
+                val curlySides = y in 49..74 && (x in 14..30 || x in 97..113)
+                if (heavyBangs || curlySides) {
+                    labels[i] = PersonParts.HAIR.toByte()
+                    val coil = ((x / 4) + (y / 4)) % 2 == 0
+                    val v = if (coil) 95 else 24
+                    pixels[i] = Color.rgb(v, v, v)
+                } else if (x in 30..97 && y >= 49) {
+                    labels[i] = PersonParts.FACE_SKIN.toByte()
+                    pixels[i] = Color.rgb(150, 150, 150)
+                }
+            }
+        }
+        val bitmap = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+        val look = checkNotNull(
+            LookTracer.trace(
+                bitmap, PersonParts(size, size, labels),
+                listOf(30f to 20f, 98f to 20f, 98f to 110f, 30f to 110f),
+                FaceUnits(47f to 49f, 81f to 49f), 18f / 34f, RectF(56f, 76f, 73f, 83f),
+            )
+        )
+        assertTrue("heavy curly bangs must not abort LookTracer and must stay curly", look.hair.isNotEmpty() && look.curlyHair)
+    }
+
     private fun rectangle(left: Float, top: Float, right: Float, bottom: Float) =
         ShapePath(listOf(left, top, right, top, right, bottom, left, bottom))
 

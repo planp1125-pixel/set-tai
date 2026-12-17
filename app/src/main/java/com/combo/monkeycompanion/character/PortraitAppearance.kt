@@ -301,7 +301,7 @@ internal object PortraitAppearance {
             left.coversOutside && right.coversOutside &&
             left.hasLensRim && right.hasLensRim && !left.visibleEye && !right.visibleEye
         val topOrBridge = bridge || (left.topRim && right.topRim)
-        val strongBoth = left.strongLower && right.strongLower && left.strongSide && right.strongSide
+        val strongBoth = topOrBridge && left.strongLower && right.strongLower && left.strongSide && right.strongSide
         val strongLowerPair = left.strongLower && right.strongLower &&
             (left.strongSide || right.strongSide) && bridge
         val unevenPair = topOrBridge && (

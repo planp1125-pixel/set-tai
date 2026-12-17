@@ -44,6 +44,9 @@ class StudioPhotoTest {
     fun cropStaysInsideThePhotoWhenPannedOrZoomedOut() {
         assertEquals(Rect(80, 240, 240, 400), studioCropRect(240, 400, Offset(235f, 370f), 160f))
         assertEquals(Rect(0, 0, 240, 240), studioCropRect(240, 400, Offset(20f, 30f), 360f))
+        val portrait = studioCropRect(240, 400, Offset(120f, 200f), 180f, aspectHeight = STUDIO_CROP_ASPECT_HEIGHT)
+        assertTrue("portrait crop is taller than wide to fit hair and full beard", portrait.height() > portrait.width())
+        assertTrue(portrait.left >= 0 && portrait.top >= 0 && portrait.right <= 240 && portrait.bottom <= 400)
     }
 
     @Test

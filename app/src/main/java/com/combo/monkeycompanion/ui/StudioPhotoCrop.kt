@@ -43,15 +43,21 @@ import kotlin.math.roundToInt
 
 internal data class StudioPhoto(val bitmap: Bitmap, val faces: List<Rect>)
 
-internal fun studioCropRect(width: Int, height: Int, center: Offset, size: Float): Rect {
-    val side = size.roundToInt().coerceIn(1, minOf(width, height))
-    val left = (center.x - side / 2f).roundToInt().coerceIn(0, width - side)
-    val top = (center.y - side / 2f).roundToInt().coerceIn(0, height - side)
-    return Rect(left, top, left + side, top + side)
+internal const val STUDIO_CROP_ASPECT_HEIGHT = 1.35f
+
+internal fun studioCropRect(
+    width: Int, height: Int, center: Offset, size: Float, aspectHeight: Float = 1f,
+): Rect {
+    val maxW = minOf(width.toFloat(), height / aspectHeight)
+    val cropW = size.coerceIn(1f, maxW).roundToInt().coerceIn(1, width)
+    val cropH = (cropW * aspectHeight).roundToInt().coerceIn(1, height)
+    val left = (center.x - cropW / 2f).roundToInt().coerceIn(0, width - cropW)
+    val top = (center.y - cropH / 2f).roundToInt().coerceIn(0, height - cropH)
+    return Rect(left, top, left + cropW, top + cropH)
 }
 
 private fun initialCenter(photo: StudioPhoto, face: Rect?): Offset = face?.let {
-    Offset(it.exactCenterX(), it.exactCenterY() - it.height() * 0.10f)
+    Offset(it.exactCenterX(), it.exactCenterY())
 } ?: Offset(photo.bitmap.width / 2f, photo.bitmap.height / 2f)
 
 @Composable
@@ -66,8 +72,8 @@ internal fun StudioPhotoCrop(
     val bitmap = photo.bitmap
     val image = remember(bitmap) { bitmap.asImageBitmap() }
     val shortSide = minOf(bitmap.width, bitmap.height)
-    val base = face?.let { max(it.width(), it.height()) * 1.65f } ?: shortSide * 0.82f
-    val crop = studioCropRect(bitmap.width, bitmap.height, center, base / zoom)
+    val base = face?.let { max(it.width(), it.height()) * 1.60f } ?: shortSide * 0.80f
+    val crop = studioCropRect(bitmap.width, bitmap.height, center, base / zoom, aspectHeight = STUDIO_CROP_ASPECT_HEIGHT)
     val highlight = MaterialTheme.colorScheme.primary
     val otherFace = MaterialTheme.colorScheme.onPrimary
     AlertDialog(
@@ -76,8 +82,8 @@ internal fun StudioPhotoCrop(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(when (photo.faces.size) {
-                    0 -> "Move the square around one face, then try again. A clear, front-facing photo works best."
-                    1 -> "Include the hair, eyes, and chin. Drag to move the crop."
+                    0 -> "Move the frame around one face, then try again. A clear, front-facing photo works best."
+                    1 -> "Include the hair, eyes, chin, and full beard. Drag to move the crop."
                     else -> "Choose one face, then adjust the crop."
                 }, style = MaterialTheme.typography.bodyMedium)
                 if (photo.faces.size > 1) {
@@ -115,7 +121,7 @@ internal fun StudioPhotoCrop(
                 }
                 Text("Crop zoom", style = MaterialTheme.typography.labelMedium)
                 Slider(value = zoom, onValueChange = { zoom = it }, enabled = !loading,
-                    valueRange = 0.8f..1.6f, modifier = Modifier.semantics { contentDescription = "Crop zoom" })
+                    valueRange = 0.65f..1.6f, modifier = Modifier.semantics { contentDescription = "Crop zoom" })
                 if (loading) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                     Text("Fitting eyes, nose, mouth and jaw", style = MaterialTheme.typography.bodySmall)

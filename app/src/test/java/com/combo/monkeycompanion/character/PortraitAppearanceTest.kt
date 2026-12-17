@@ -196,6 +196,16 @@ class PortraitAppearanceTest {
                 else -> 179
             }
         }
+        val boyWithLowerEyelidCreasesAndCornerShadows = render { x, y ->
+            val dx = minOf(abs(x - 44), abs(x - 84))
+            val dy = abs(y - 40)
+            when {
+                dx <= 6 && dy <= 2 -> 40
+                dx <= 10 && y in 47..49 -> 80
+                dx in 10..11 && y in 36..48 -> 80
+                else -> 179
+            }
+        }
         assertEquals(PhotoEyewear.GLASSES, PortraitAppearance.eyewear(roundDark, units))
         assertEquals(PhotoEyewear.GLASSES, PortraitAppearance.eyewear(thinWire, units))
         assertEquals(PhotoEyewear.GLASSES, PortraitAppearance.eyewear(womanWithDarkGlasses, units))
@@ -205,6 +215,7 @@ class PortraitAppearanceTest {
         assertEquals(PhotoEyewear.NONE, PortraitAppearance.eyewear(bareBagsAndBrows, units))
         assertEquals(PhotoEyewear.NONE, PortraitAppearance.eyewear(manWithEyeBagsAndBrowShadow, units))
         assertEquals(PhotoEyewear.NONE, PortraitAppearance.eyewear(childWithDoubleEyelids, units))
+        assertEquals(PhotoEyewear.NONE, PortraitAppearance.eyewear(boyWithLowerEyelidCreasesAndCornerShadows, units))
     }
 
     @Test
@@ -257,5 +268,10 @@ class PortraitAppearanceTest {
         assertTrue(checkNotNull(girl.lookShapes).beard.isEmpty())
         assertEquals(spec.hairColor, girl.hairColor)
         assertEquals(spec.faceMesh, girl.faceMesh)
+        val manFromGuessedFemaleHair = applyConfirmedPhotoChoice(
+            spec.copy(hairStyle = HairStyle.TWO_BRAIDS_JASMINE),
+            CompanionGender.MALE,
+        )
+        assertTrue("selecting Man must never keep female pigtail fallback hair", !manFromGuessedFemaleHair.hairStyle.isFemaleStyle)
     }
 }
