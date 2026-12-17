@@ -34,7 +34,9 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
     private val gap get() = 2f * mesh.eyeHalfSpacing()
     private val eyeLine get() = PhotoFaceShape.EYE_Y + mesh.eyeYOffset * 42f
     private val path = Path()
+    private val beardClip = Path()
     private val moustacheCutout = Path()
+    private val headBounds = RectF()
     private val bounds = RectF()
     private val eyeVertices = FloatArray(96)
     private val roundedVertices = FloatArray(96)
@@ -206,7 +208,24 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
         }
         val fit = tracedMoustache
         c.save()
-        c.clipPath(head)
+        val faceChin = look.faceOutline?.points?.let { pts ->
+            (1 until pts.size step 2).maxOfOrNull { pts[it] }
+        }
+        val beardBottom = look.beard.maxOfOrNull { shape ->
+            (1 until shape.points.size step 2).maxOfOrNull { shape.points[it] } ?: Float.NEGATIVE_INFINITY
+        }
+        if (faceChin != null && beardBottom != null && beardBottom > faceChin + 0.04f) {
+            // Long beard hangs below the bony chin oval: keep cheeks clipped to the head while opening below the chin.
+            head.computeBounds(headBounds, true)
+            beardClip.reset()
+            beardClip.addPath(head)
+            val chinY = baseline + faceChin * scale
+            beardClip.addRect(headBounds.left, chinY - 4f, headBounds.right,
+                baseline + (beardBottom + chinDrop + 0.12f) * scale, Path.Direction.CW)
+            c.clipPath(beardClip)
+        } else {
+            c.clipPath(head)
+        }
         c.save()
         if (fit != null) {
             moustacheCutout.reset()

@@ -925,7 +925,7 @@ data class CustomCompanionSpec(
                     outfitStyle = nextOutfit,
                     hasBindi = true,
                     hairBow = nextHair == HairStyle.PIGTAILS_RIBBONS,
-                    jasmine = nextHair == HairStyle.TWO_BRAIDS_JASMINE || nextOutfit == OutfitStyle.PATTU_PAVADAI,
+                    jasmine = nextHair == HairStyle.TWO_BRAIDS_JASMINE,
                     faceMesh = faceMesh.copy(
                         eyeAspectRatio = 0.54f,
                         browThicknessRatio = 0.92f,

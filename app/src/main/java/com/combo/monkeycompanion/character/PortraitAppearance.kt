@@ -183,7 +183,7 @@ internal object PortraitAppearance {
             val longestRim = longestRun(rimRows, maxStep = 3)
 
             // Track curved horizontal rims across columns (lower rim below the eyelid, or top rim below the brow).
-            // Sample up to 0.115 eye-gaps away so thick dark plastic frames also see the bright skin outside.
+            // Only look 0.115 eye-gaps away for genuinely dark thick plastic frames (not soft smiling cheek creases).
             fun horizontalRimRun(rows: IntRange, darkCeiling: Float, minDrop: Float, contrastFraction: Float): Int {
                 val threshold = maxOf(minDrop, cheek * contrastFraction)
                 val columns = (-6..6).map { column ->
@@ -191,9 +191,19 @@ internal object PortraitAppearance {
                     rows.filter { row ->
                         val v = row * 0.025f
                         val here = brightness(u, v)
-                        val above = maxOf(brightness(u, v - 0.055f), brightness(u, v - 0.085f), brightness(u, v - 0.115f))
-                        val below = maxOf(brightness(u, v + 0.055f), brightness(u, v + 0.085f), brightness(u, v + 0.115f))
-                        here < cheek * darkCeiling && minOf(above, below) - here >= threshold
+                        if (here >= cheek * darkCeiling) return@filter false
+                        val thickDark = here < cheek * 0.60f
+                        val above = if (thickDark) {
+                            maxOf(brightness(u, v - 0.055f), brightness(u, v - 0.085f), brightness(u, v - 0.115f))
+                        } else {
+                            maxOf(brightness(u, v - 0.055f), brightness(u, v - 0.080f))
+                        }
+                        val below = if (thickDark) {
+                            maxOf(brightness(u, v + 0.055f), brightness(u, v + 0.085f), brightness(u, v + 0.115f))
+                        } else {
+                            maxOf(brightness(u, v + 0.055f), brightness(u, v + 0.080f))
+                        }
+                        minOf(above, below) - here >= threshold
                     }
                 }
                 return longestRun(columns, maxStep = 2)
@@ -212,16 +222,17 @@ internal object PortraitAppearance {
                             val u = x + edge * column * 0.030f
                             val here = brightness(u, v)
                             if (here >= cheek * darkCeiling) continue
-                            val inset = maxOf(
-                                brightness(u - edge * 0.055f, v),
-                                brightness(u - edge * 0.085f, v),
-                                brightness(u - edge * 0.120f, v),
-                            )
-                            val outside = maxOf(
-                                brightness(u + edge * 0.055f, v),
-                                brightness(u + edge * 0.085f, v),
-                                brightness(u + edge * 0.120f, v),
-                            )
+                            val thickDark = here < cheek * 0.60f
+                            val inset = if (thickDark) {
+                                maxOf(brightness(u - edge * 0.055f, v), brightness(u - edge * 0.085f, v), brightness(u - edge * 0.120f, v))
+                            } else {
+                                maxOf(brightness(u - edge * 0.055f, v), brightness(u - edge * 0.085f, v))
+                            }
+                            val outside = if (thickDark) {
+                                maxOf(brightness(u + edge * 0.055f, v), brightness(u + edge * 0.085f, v), brightness(u + edge * 0.120f, v))
+                            } else {
+                                maxOf(brightness(u + edge * 0.055f, v), brightness(u + edge * 0.085f, v))
+                            }
                             val prev = (column - 1..column + 1).maxOf { runs[it] ?: 0 }
                             if (minOf(inset, outside) - here >= threshold) {
                                 val length = prev + 1
@@ -284,7 +295,7 @@ internal object PortraitAppearance {
         val topOrBridge = bridge || (left.topRim && right.topRim)
         val strongBoth = left.strongLower && right.strongLower && left.strongSide && right.strongSide
         val strongLowerPair = left.strongLower && right.strongLower &&
-            (left.strongSide || right.strongSide) && topOrBridge
+            (left.strongSide || right.strongSide) && bridge
         val unevenPair = topOrBridge && (
             (left.strongLower && left.strongSide && right.thinLower && right.thinSide) ||
             (right.strongLower && right.strongSide && left.thinLower && left.thinSide)

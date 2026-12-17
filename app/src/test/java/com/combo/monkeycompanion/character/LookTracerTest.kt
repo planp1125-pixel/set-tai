@@ -686,6 +686,88 @@ class LookTracerTest {
         assertNotEquals(hairColour, child.getPixel(80, 110))
     }
 
+    @Test
+    fun longBeardExtendsAndRendersBelowTheChinOval() {
+        val size = 140
+        val labels = ByteArray(size * size)
+        val pixels = IntArray(size * size) { Color.WHITE }
+        for (y in 12..130) {
+            for (x in 30..97) {
+                val i = y * size + x
+                val hair = x in 31..96 && y in 12..34
+                val upperBeard = x in 36..91 && y in 78..109
+                val hangingBeard = y in 110..126 && x in (44 + (y - 110) / 2)..(84 - (y - 110) / 2)
+                when {
+                    hair -> labels[i] = PersonParts.HAIR.toByte()
+                    hangingBeard -> labels[i] = PersonParts.HAIR.toByte()
+                    y in 38..109 -> labels[i] = PersonParts.FACE_SKIN.toByte()
+                }
+                val grain = (x * 7 + y * 13) % 21 - 10
+                val value = when {
+                    hair -> 35
+                    upperBeard || hangingBeard -> 42 + grain
+                    y in 38..109 -> 150
+                    else -> 240
+                }
+                pixels[i] = Color.rgb(value, value, value)
+            }
+        }
+        val bitmap = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+        val look = checkNotNull(
+            LookTracer.trace(
+                bitmap, PersonParts(size, size, labels),
+                listOf(30f to 20f, 98f to 20f, 98f to 110f, 30f to 110f),
+                FaceUnits(47f to 49f, 81f to 49f), 18f / 34f, RectF(56f, 76f, 73f, 83f),
+            )
+        )
+        val faceMaxY = checkNotNull(look.faceOutline).points.filterIndexed { i, _ -> i % 2 == 1 }.max()
+        val beardMaxY = look.beard.flatMap { it.points.filterIndexed { i, _ -> i % 2 == 1 } }.max()
+        assertTrue("long beard extends below chin ($beardMaxY > $faceMaxY)", beardMaxY > faceMaxY + 0.15f)
+
+        val pigment = Color.rgb(32, 22, 18)
+        val rendered = render(CustomCompanionSpec(hairColor = pigment, lookShapes = look))
+        val shortOnly = render(CustomCompanionSpec(hairColor = pigment, lookShapes = look.copy(beard = emptyList(), stubble = emptyList())))
+        assertTrue("rendered beard draws pixels below the chin",
+            (116..134).any { y -> rendered.getPixel(80, y) == pigment && shortOnly.getPixel(80, y) != pigment })
+    }
+
+    @Test
+    fun frenchBeardKeepsBothMoustacheAndChinGoateeWithCleanCheeks() {
+        val size = 128
+        val labels = ByteArray(size * size)
+        val pixels = IntArray(size * size) { Color.WHITE }
+        for (y in 12..109) {
+            for (x in 30..97) {
+                val i = y * size + x
+                val hair = x in 31..96 && y in 12..34
+                val moustache = x in 56..71 && y in 70..74
+                val chinGoatee = x in 58..69 && y in 86..92
+                if (hair) labels[i] = PersonParts.HAIR.toByte()
+                else if (y >= 38) labels[i] = PersonParts.FACE_SKIN.toByte()
+                val grain = (x * 7 + y * 13) % 21 - 10
+                val value = when {
+                    hair -> 35
+                    moustache || chinGoatee -> 58 + grain
+                    else -> 150
+                }
+                pixels[i] = Color.rgb(value, value, value)
+            }
+        }
+        val bitmap = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+        val look = checkNotNull(
+            LookTracer.trace(
+                bitmap, PersonParts(size, size, labels),
+                listOf(30f to 20f, 98f to 20f, 98f to 110f, 30f to 110f),
+                FaceUnits(47f to 49f, 81f to 49f), 18f / 34f, RectF(56f, 76f, 73f, 83f),
+            )
+        )
+        val ys = look.beard.flatMap { it.points.filterIndexed { i, _ -> i % 2 == 1 } }
+        val xs = look.beard.flatMap { it.points.filterIndexed { i, _ -> i % 2 == 0 } }
+        assertTrue("French beard keeps moustache above upper lip (${ys.min()})", ys.min() < 0.78f)
+        assertTrue("French beard keeps chin goatee below lower lip (${ys.max()})", ys.max() > 1.15f)
+        assertTrue("French beard keeps cheeks bare (${xs.max() - xs.min()})", xs.max() - xs.min() < 0.90f)
+    }
+
     private fun rectangle(left: Float, top: Float, right: Float, bottom: Float) =
         ShapePath(listOf(left, top, right, top, right, bottom, left, bottom))
 
