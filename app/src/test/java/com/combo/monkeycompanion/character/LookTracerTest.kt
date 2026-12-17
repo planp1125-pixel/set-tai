@@ -566,6 +566,71 @@ class LookTracerTest {
         assertTrue("fluffy curly sides with curl texture are marked curly", look.curlyHair)
     }
 
+    @Test
+    fun smoothCurvedShortHairDomeIsNotMarkedCurly() {
+        val size = 128
+        val labels = ByteArray(size * size)
+        val pixels = IntArray(size * size) { Color.WHITE }
+        for (y in 8..109) {
+            for (x in 28..99) {
+                val i = y * size + x
+                val dx = x - 64
+                val domeTop = 10 + (dx * dx) / 140
+                val hair = x in 29..98 && y in domeTop..34
+                if (hair) {
+                    labels[i] = PersonParts.HAIR.toByte()
+                    val v = 36 + if ((x + y) % 2 == 0) 14 else -10
+                    pixels[i] = Color.rgb(v, v, v)
+                } else if (x in 30..97 && y >= 36) {
+                    labels[i] = PersonParts.FACE_SKIN.toByte()
+                    pixels[i] = Color.rgb(150, 150, 150)
+                }
+            }
+        }
+        val bitmap = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+        val look = checkNotNull(
+            LookTracer.trace(
+                bitmap, PersonParts(size, size, labels),
+                listOf(30f to 20f, 98f to 20f, 98f to 110f, 30f to 110f),
+                FaceUnits(47f to 49f, 81f to 49f), 18f / 34f, RectF(56f, 76f, 73f, 83f),
+            )
+        )
+        assertTrue("smooth curved short hair dome must not get false curls", !look.curlyHair && look.hair.isNotEmpty())
+    }
+
+    @Test
+    fun voluminousFluffyCurlyHairInsideTightCropIsMarkedCurly() {
+        val size = 128
+        val labels = ByteArray(size * size)
+        val pixels = IntArray(size * size) { Color.WHITE }
+        for (y in 4..109) {
+            for (x in 14..113) {
+                val i = y * size + x
+                val topHair = x in 14..113 && y in 4..36
+                val sideHair = y in 36..72 && (x in 14..30 || x in 97..113)
+                if (topHair || sideHair) {
+                    labels[i] = PersonParts.HAIR.toByte()
+                    // Coil-scale dark/bright curl highlights (~4px period)
+                    val coil = ((x / 4) + (y / 4)) % 2 == 0
+                    val v = if (coil) 95 else 24
+                    pixels[i] = Color.rgb(v, v, v)
+                } else if (x in 30..97 && y >= 37) {
+                    labels[i] = PersonParts.FACE_SKIN.toByte()
+                    pixels[i] = Color.rgb(150, 150, 150)
+                }
+            }
+        }
+        val bitmap = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+        val look = checkNotNull(
+            LookTracer.trace(
+                bitmap, PersonParts(size, size, labels),
+                listOf(30f to 20f, 98f to 20f, 98f to 110f, 30f to 110f),
+                FaceUnits(47f to 49f, 81f to 49f), 18f / 34f, RectF(56f, 76f, 73f, 83f),
+            )
+        )
+        assertTrue("voluminous cropped curly coils are marked curly", look.curlyHair)
+    }
+
     private fun rectangle(left: Float, top: Float, right: Float, bottom: Float) =
         ShapePath(listOf(left, top, right, top, right, bottom, left, bottom))
 

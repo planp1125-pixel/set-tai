@@ -247,7 +247,7 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
                 else -> 255
             }
             moustache(c, centre, middle, fit.left * scale, fit.right * scale,
-                ((fit.bottom - fit.top) * scale * 0.72f).coerceIn(2.1f, 4.1f), colour, stacheAlpha)
+                ((fit.bottom - fit.top) * scale * 0.78f).coerceIn(2.3f, 4.4f), colour, stacheAlpha)
         }
         c.restore()
     }
@@ -261,9 +261,9 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
         val lipBot = (1 until lower.size step 2).maxOf { lower[it] }
         val drop = chinDrop * ((lipBot - 0.95f) / 0.5f).coerceIn(0f, 1f)
         val x = cx * scale
-        val topY = baseline + (lipBot + drop + 0.015f) * scale
-        val halfW = (mouthWidth * 0.14f * scale).coerceIn(1.7f, 3.6f)
-        val h = (0.145f * scale).coerceIn(2.0f, 4.2f)
+        val topY = baseline + (lipBot + drop + 0.010f) * scale
+        val halfW = (mouthWidth * 0.16f * scale).coerceIn(2.0f, 4.0f)
+        val h = (0.17f * scale).coerceIn(2.4f, 4.8f)
         path.reset()
         path.moveTo(x - halfW, topY)
         path.quadTo(x, topY - h * 0.12f, x + halfW, topY)
@@ -271,9 +271,9 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
         path.cubicTo(x - halfW * 0.35f, topY + h, x - halfW * 0.85f, topY + h * 0.62f, x - halfW, topY)
         path.close()
         val alpha = when (look.beardDensity) {
-            1 -> LookStyle.STUBBLE_ALPHA + 12
-            2 -> 175
-            else -> 235
+            1 -> LookStyle.STUBBLE_ALPHA + 20
+            2 -> 195
+            else -> 240
         }
         fill(c, colour, alpha)
     }
@@ -291,7 +291,7 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
         val bottom = lipTop - 0.005f
         if (bottom - top < 0.06f) return null
         val halfMouth = ((lipX.max() - lipX.min()) * 0.5f).coerceIn(0.20f, 0.55f)
-        val width = (halfMouth * 1.36f).coerceIn(0.28f, 0.74f)
+        val width = maxOf(halfMouth * 1.48f, 0.48f).coerceAtMost(0.74f)
         fun fitIn(paths: List<ShapePath>, isStubble: Boolean): MoustacheFit? {
             if (paths.isEmpty()) return null
             fun lobe(side: Int): Float {
@@ -307,12 +307,12 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
                         }
                     }
                 }
-                return if (hits >= 10) extent else 0f
+                return if (hits >= 9) extent else 0f
             }
             val left = lobe(-1)
             val right = lobe(1)
             if (minOf(left, right) < 0.13f) return null
-            val minSpan = halfMouth * 0.94f
+            val minSpan = maxOf(halfMouth * 1.02f, 0.24f)
             return MoustacheFit(centre, top, bottom, maxOf(left, minSpan), maxOf(right, minSpan), stubble = isStubble)
         }
         return fitIn(look.beard, isStubble = false) ?: fitIn(look.stubble, isStubble = true)

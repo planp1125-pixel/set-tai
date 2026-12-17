@@ -290,7 +290,8 @@ object PhotoCompanionAnalyzer {
             else -> FacialHairStyle.NONE
         }
         val hasLongSideHair = facialHair == FacialHairStyle.NONE && (rawSideHairPresent || hasPinkHairClip)
-        val hasBindi = facialHair == FacialHairStyle.NONE && (hasRedBindi || (hasDarkPottu && (hasLongSideHair || hasPinkHairClip)))
+        val darkBindiAllowed = hasDarkPottu && (hasLongSideHair || hasPinkHairClip) && look?.curlyHair != true && look?.soulPatch != true
+        val hasBindi = facialHair == FacialHairStyle.NONE && (hasRedBindi || darkBindiAllowed)
 
         // 6. Body Build & Confidence Inference
         val torsoFitsInFrame = (midY + 2.55f * D) < (h * 0.90f) && (midY < h * 0.44f) && D < (min(w, h) * 0.25f)
