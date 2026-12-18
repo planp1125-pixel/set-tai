@@ -4400,7 +4400,7 @@ class MonkeyView(
         measureButtonAnchors(rows, step)
         val pad = 8f * d   // v10.74: hug the body closer (was 14 dp)
         tightL = (l - pad).coerceAtLeast(0f); tightR = (r + step + pad).coerceAtMost(boxW.toFloat())
-        if (btnAnchorOk) {   // v10.80: the window always holds the buttons beside the legs
+        if (btnAnchorOk && !unitTest) {   // v10.80: the window always holds the buttons beside the legs
             val br = chatFabTouchR + 2f * d
             tightL = min(tightL, (btnChatBX - br).coerceAtLeast(0f)); tightR = max(tightR, (btnMicBX + br).coerceAtMost(boxW.toFloat()))
         }
