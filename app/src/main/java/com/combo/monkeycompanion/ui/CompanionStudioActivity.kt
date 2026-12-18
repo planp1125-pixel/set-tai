@@ -689,6 +689,36 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
         ActivityResultContracts.PickMultipleVisualMedia(STUDIO_SCORECARD_LIMIT)
     ) { photos -> scorecardPhotos = scorecardSelection(photos) }
 
+    // v10.73: take a selfie with the phone's own camera app. No CAMERA permission is needed (the camera app takes
+    // the photo), the picture goes to a private cache file and is deleted as soon as it is read - never saved.
+    private var selfieFile: File? = null
+    private val selfieTaker = registerForActivityResult(object : ActivityResultContracts.TakePicture() {
+        override fun createIntent(context: Context, input: Uri): Intent = super.createIntent(context, input).apply {
+            // ask for the front camera (many camera apps honour these hints; the user can still switch)
+            putExtra("android.intent.extras.CAMERA_FACING", 1)
+            putExtra("android.intent.extras.LENS_FACING_FRONT", 1)
+            putExtra("android.intent.extra.USE_FRONT_CAMERA", true)
+        }
+    }) { ok ->
+        val file = selfieFile
+        if (ok && file != null && file.length() > 0) openPhoto(Uri.fromFile(file), deleteAfter = file)
+        else { file?.delete(); selfieFile = null }
+    }
+
+    private fun takeSelfie() {
+        runCatching {
+            val dir = File(cacheDir, "clips").apply { mkdirs() }
+            dir.listFiles { f -> f.name.startsWith("selfie_") }?.forEach { it.delete() }
+            val file = File(dir, "selfie_${System.currentTimeMillis()}.jpg")
+            selfieFile = file
+            val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.clips", file)
+            selfieTaker.launch(uri)
+        }.onFailure {
+            selfieFile?.delete(); selfieFile = null
+            Toast.makeText(this, "No camera app found. Upload a photo instead.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private var photoCrop by androidx.compose.runtime.mutableStateOf<StudioPhoto?>(null)
     private var photoFinding by androidx.compose.runtime.mutableStateOf(false)
     private var pendingPhoto by androidx.compose.runtime.mutableStateOf<PhotoCompanionAnalyzer.DetectionResult?>(null)
@@ -697,7 +727,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
     private var photoJob: Job? = null
     private var photoOperation = 0
 
-    private fun openPhoto(uri: Uri) {
+    private fun openPhoto(uri: Uri, deleteAfter: File? = null) {
         val operation = ++photoOperation
         photoJob?.cancel()
         photoCrop = null
@@ -707,8 +737,11 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
         photoJob = lifecycleScope.launch {
             try {
                 photoCrop = withContext(Dispatchers.IO) {
-                    val photo = PhotoCompanionAnalyzer.decodeBitmapWithExif(this@CompanionStudioActivity, uri)
-                        ?: error("Could not decode photo")
+                    val photo = try {
+                        PhotoCompanionAnalyzer.decodeBitmapWithExif(this@CompanionStudioActivity, uri)
+                    } finally {
+                        deleteAfter?.delete()   // the selfie file is gone the moment it is read
+                    } ?: error("Could not decode photo")
                     StudioPhoto(photo, StudioFaceDetector.faces(photo))
                 }
             } catch (cancel: CancellationException) {
@@ -1177,6 +1210,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
             if (whoDialogOpen) WhoIsInPhotoDialog()
             if (importOpen) ImportDialog()
             if (inspectorOpen) FullscreenFaceEditor()
+            if (fullViewOpen) FullViewCompare()
             if (discardAsk) androidx.compose.material3.AlertDialog(onDismissRequest = { discardAsk = false },
                 title = { androidx.compose.material3.Text("Discard all changes?") },
                 text = { androidx.compose.material3.Text("${draft.name} goes back to how it was when you opened the Studio.") },
@@ -1193,6 +1227,10 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                         modifier = androidx.compose.ui.Modifier.fillMaxWidth().height(220.dp)
                     )
                     StudioDemoControls(stage, androidx.compose.ui.Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                    androidx.compose.material3.FilledTonalButton(onClick = { fullViewOpen = true },
+                        modifier = androidx.compose.ui.Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp)) {
+                        androidx.compose.material3.Text(if (hasPhoto()) "⛶ Full screen: me vs character" else "⛶ Full screen")
+                    }
                 }
                 androidx.compose.material3.ScrollableTabRow(selectedTabIndex = studioTab, edgePadding = 12.dp) {
                     studioTabs.forEachIndexed { i, label ->
@@ -1338,9 +1376,8 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                 updateDraft(draft.applyGenderAndAge(newGender = nextGender, newAge = age))
             })
         }
-        Section("Make it look like someone", "Upload a photo and get a cartoon look-alike.") {
-            androidx.compose.material3.Button(onClick = { pickPhotoFromGallery() },
-                modifier = androidx.compose.ui.Modifier.fillMaxWidth().heightIn(min = 52.dp)) { androidx.compose.material3.Text("Upload a photo") }
+        Section("Make it look like someone", "Take a selfie or upload a photo and get a cartoon look-alike.") {
+            PhotoSourceButtons(hasPhoto = false)
         }
         Section("Quick start", "Pick a starting look, then change anything in the other tabs.") {
             StudioPresetControls(
@@ -1370,14 +1407,75 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
     }
 
     @androidx.compose.runtime.Composable
+    private fun PhotoSourceButtons(hasPhoto: Boolean) {
+        androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.fillMaxWidth(),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+            androidx.compose.material3.Button(onClick = { takeSelfie() },
+                modifier = androidx.compose.ui.Modifier.weight(1f).heightIn(min = 52.dp)) {
+                androidx.compose.material3.Text(if (hasPhoto) "📷 New selfie" else "📷 Take a selfie")
+            }
+            androidx.compose.material3.OutlinedButton(onClick = { pickPhotoFromGallery() },
+                modifier = androidx.compose.ui.Modifier.weight(1f).heightIn(min = 52.dp)) {
+                androidx.compose.material3.Text(if (hasPhoto) "🖼 Other photo" else "🖼 Upload")
+            }
+        }
+        androidx.compose.material3.Text("Your photo stays on this phone. It is only used to draw the character.",
+            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+
+    // v10.73: full-screen look - photo and character side by side, big, with zoom from whole body to face.
+    private var fullViewOpen by androidx.compose.runtime.mutableStateOf(false)
+
+    @androidx.compose.runtime.Composable
+    private fun FullViewCompare() {
+        val photo = hasPhoto()
+        val big = androidx.compose.runtime.remember {
+            StudioLiveStageView(this, previewChar).apply {
+                uploadedPhotoThumb = stageView?.uploadedPhotoThumb
+                showFaceMesh = false; moveMeshMode = false
+                splitCompareMode = photo; zoomLevel = if (photo) 2.7f else 1f
+            }
+        }
+        var split by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(photo) }
+        var zoom by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(big.zoomLevel) }
+        androidx.compose.ui.window.Dialog(onDismissRequest = { fullViewOpen = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            androidx.compose.material3.Surface(androidx.compose.ui.Modifier.fillMaxSize(), color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
+                androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize().padding(12.dp),
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        androidx.compose.material3.Text(if (split) "You vs ${draft.name}" else draft.name,
+                            style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
+                            modifier = androidx.compose.ui.Modifier.weight(1f))
+                        androidx.compose.material3.Button(onClick = { fullViewOpen = false }) { androidx.compose.material3.Text("Close") }
+                    }
+                    androidx.compose.ui.viewinterop.AndroidView(factory = { big },
+                        modifier = androidx.compose.ui.Modifier.fillMaxWidth().weight(1f))
+                    androidx.compose.foundation.layout.Row(
+                        androidx.compose.ui.Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
+                    ) {
+                        for ((z, lbl) in listOf(1f to "Whole body", 2f to "Upper body", 2.7f to "Face", 4f to "Close-up")) {
+                            androidx.compose.material3.FilterChip(selected = zoom == z,
+                                onClick = { zoom = z; big.zoomLevel = z; big.panX = 0f; big.panY = 0f },
+                                label = { androidx.compose.material3.Text(lbl) })
+                        }
+                        if (photo) androidx.compose.material3.FilterChip(selected = split,
+                            onClick = { split = !split; big.splitCompareMode = split },
+                            label = { androidx.compose.material3.Text("Side by side") })
+                    }
+                }
+            }
+        }
+    }
+
+    @androidx.compose.runtime.Composable
     private fun FaceTab(stage: StudioLiveStageView) {
         val photo = hasPhoto()
         Section("Create from a photo", if (photo) null
             else "Choose a clear, front-facing photo. You can pick a face and adjust the crop.") {
-            androidx.compose.material3.Button(onClick = { pickPhotoFromGallery() },
-                modifier = androidx.compose.ui.Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-                androidx.compose.material3.Text(if (photo) "Use a different photo" else "Upload a photo")
-            }
+            PhotoSourceButtons(hasPhoto = photo)
             if (photo) {
                 androidx.compose.material3.OutlinedButton(onClick = { showPhotoMatch(); draftRevision++ },
                     modifier = androidx.compose.ui.Modifier.fillMaxWidth()) { androidx.compose.material3.Text("Compare photo and character") }
