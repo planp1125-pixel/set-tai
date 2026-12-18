@@ -1226,10 +1226,9 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                         factory = { (stage.parent as? android.view.ViewGroup)?.removeView(stage); stage },
                         modifier = androidx.compose.ui.Modifier.fillMaxWidth().height(220.dp)
                     )
-                    StudioDemoControls(stage, androidx.compose.ui.Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
                     androidx.compose.material3.FilledTonalButton(onClick = { fullViewOpen = true },
-                        modifier = androidx.compose.ui.Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp)) {
-                        androidx.compose.material3.Text(if (hasPhoto()) "⛶ Full screen: me vs character" else "⛶ Full screen")
+                        modifier = androidx.compose.ui.Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 8.dp)) {
+                        androidx.compose.material3.Text("⛶ Full screen: see it move & use powers")
                     }
                 }
                 androidx.compose.material3.ScrollableTabRow(selectedTabIndex = studioTab, edgePadding = 12.dp) {
@@ -1434,11 +1433,10 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
             StudioLiveStageView(this, previewChar).apply {
                 uploadedPhotoThumb = stageView?.uploadedPhotoThumb
                 showFaceMesh = false; moveMeshMode = false
-                splitCompareMode = photo; zoomLevel = if (photo) 2.7f else 1f
+                splitCompareMode = false; zoomLevel = 1f   // v10.77: opens on the whole character
             }
         }
-        var split by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(photo) }
-        var zoom by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(big.zoomLevel) }
+        var split by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
         androidx.compose.ui.window.Dialog(onDismissRequest = { fullViewOpen = false },
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
             androidx.compose.material3.Surface(androidx.compose.ui.Modifier.fillMaxSize(), color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
@@ -1452,18 +1450,28 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                     }
                     androidx.compose.ui.viewinterop.AndroidView(factory = { big },
                         modifier = androidx.compose.ui.Modifier.fillMaxWidth().weight(1f))
+                    // v10.77: what it can do, right under the big character (whole body, so powers show in full)
+                    var demo by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(big.demoMode) }
                     androidx.compose.foundation.layout.Row(
                         androidx.compose.ui.Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
                         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
                     ) {
-                        for ((z, lbl) in listOf(1f to "Whole body", 2f to "Upper body", 2.7f to "Face", 4f to "Close-up")) {
-                            androidx.compose.material3.FilterChip(selected = zoom == z,
-                                onClick = { zoom = z; big.zoomLevel = z; big.panX = 0f; big.panY = 0f },
-                                label = { androidx.compose.material3.Text(lbl) })
-                        }
                         if (photo) androidx.compose.material3.FilterChip(selected = split,
-                            onClick = { split = !split; big.splitCompareMode = split },
-                            label = { androidx.compose.material3.Text("Side by side") })
+                            onClick = {
+                                split = !split; big.splitCompareMode = split
+                                big.zoomLevel = if (split) 2.7f else 1f; big.panX = 0f; big.panY = 0f
+                                if (split) { big.demoMode = StudioLiveStageView.DemoMode.entries.first(); demo = big.demoMode }
+                            },
+                            label = { androidx.compose.material3.Text("Me vs character") })
+                        StudioLiveStageView.DemoMode.entries.forEach { mode ->
+                            androidx.compose.material3.FilterChip(selected = !split && demo == mode,
+                                onClick = {
+                                    split = false; big.splitCompareMode = false
+                                    big.zoomLevel = 1f; big.panX = 0f; big.panY = 0f
+                                    big.demoMode = mode; demo = mode
+                                },
+                                label = { androidx.compose.material3.Text(mode.label) })
+                        }
                     }
                 }
             }
