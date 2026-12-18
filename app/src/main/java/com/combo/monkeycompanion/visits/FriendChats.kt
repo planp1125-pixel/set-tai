@@ -74,6 +74,7 @@ internal fun FriendChats(
     showRootHeader: Boolean = true,
     openFriendsTab: (() -> Unit)? = null,
     changeBrain: (() -> Unit)? = null,
+    openPlayTab: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
@@ -335,6 +336,10 @@ internal fun FriendChats(
                 }
                 homeStage && !listMode -> Column(Modifier.weight(1f)) {
                     PlaygroundToggle(listMode) { listMode = it }
+                    GettingStarted(home,
+                        openStudio = { context.startActivity(android.content.Intent(context, com.combo.monkeycompanion.ui.CompanionStudioActivity::class.java)) },
+                        addFriend = { openFriendsTab?.invoke() ?: run { findReturn = ""; screen = "find" } },
+                        openFriend = { selected = it.handle }, openPlay = openPlayTab)
                     Playground(home, client.registered, !busy, openAi = openAi, changeBrain = changeBrain,
                         open = { error = null; notice = null; selected = it.handle },
                         send = { friend, kind, note ->

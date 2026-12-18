@@ -654,6 +654,7 @@ internal class VisitClient(
         val payloadText = if (kind.isGift) sanitizeGiftNote(text) else text
         val result = api.send(handle, payloadText, nonce, kind, avatar,
             journey = overlayEnabled && MonkeyOverlayService.running)
+        app.getSharedPreferences("settai_v3", Context.MODE_PRIVATE).edit().putBoolean("sent_first_visit", true).apply()   // v10.72 Get started
         withContext(Dispatchers.IO) {
             archive.accountHandle()?.let { sender ->
                 val body = when {

@@ -355,3 +355,53 @@ internal val VisitKind.icon: String get() = when (this) {
     VisitKind.TEXT -> "💬"
     else -> emoji
 }
+
+/**
+ * v10.72: new users see just three steps on Home: make my character → add a friend → send a visit (ticked when done).
+ * After all three, a one-time "Unlocked: Games & Shows" card points to the rest.
+ */
+@Composable
+internal fun GettingStarted(home: VisitHome?, openStudio: () -> Unit, addFriend: () -> Unit,
+                            openFriend: (VisitProfile) -> Unit, openPlay: (() -> Unit)?) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { context.getSharedPreferences("settai_v3", android.content.Context.MODE_PRIVATE) }
+    var seen by remember { mutableStateOf(prefs.getBoolean("unlock_seen", false)) }
+    val made = com.combo.monkeycompanion.character.CustomCompanionRegistry.allSpecs().isNotEmpty()
+    val firstFriend = home?.peers?.firstOrNull()?.profile
+    val sent = prefs.getBoolean("sent_first_visit", false)
+    if (made && firstFriend != null && sent) {
+        if (seen) return
+        Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("🎉 Unlocked: Games & Shows", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Your characters can now play games, put on shows and use their powers.", style = MaterialTheme.typography.bodyMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (openPlay != null) Button(onClick = { prefs.edit().putBoolean("unlock_seen", true).apply(); seen = true; openPlay() }) { Text("Open Play") }
+                    TextButton(onClick = { prefs.edit().putBoolean("unlock_seen", true).apply(); seen = true }) { Text("Got it") }
+                }
+            }
+        }
+        return
+    }
+    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Get started", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            StartStep(1, "Make my character", made, "Make", openStudio)
+            StartStep(2, "Add a friend", firstFriend != null, "Add", addFriend)
+            StartStep(3, "Send a visit", sent, "Send", if (firstFriend != null) ({ openFriend(firstFriend) }) else addFriend)
+        }
+    }
+}
+
+@Composable
+private fun StartStep(number: Int, label: String, done: Boolean, action: String, onClick: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(30.dp).background(if (done) Color(0xFF2FA88E) else MaterialTheme.colorScheme.surfaceVariant, CircleShape),
+            contentAlignment = Alignment.Center) {
+            Text(if (done) "✓" else "$number", fontWeight = FontWeight.Bold, color = if (done) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
+            color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+        if (!done) FilledTonalButton(onClick = onClick) { Text(action) }
+    }
+}

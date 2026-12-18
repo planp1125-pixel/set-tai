@@ -409,7 +409,7 @@ class SettaiDesignActivity : ComponentActivity() {
                         FriendChats(openAi = { open(ChatActivity::class.java) },
                             modifier = Modifier.fillMaxSize().padding(padding).imePadding(),
                             homeStage = page == 0, friendsOnly = page == 2, showRootHeader = false,
-                            openFriendsTab = { page = 2 }, changeBrain = { settings("brain") })
+                            openFriendsTab = { page = 2 }, openPlayTab = { page = 3 }, changeBrain = { settings("brain") })
                     }
                 } else LazyColumn(modifier = Modifier.fillMaxSize().padding(padding),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
