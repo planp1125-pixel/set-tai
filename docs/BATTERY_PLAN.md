@@ -31,6 +31,18 @@ Battery drain has not been measured on a phone yet; measure first (step 0) befor
 - Play Data safety: declare the push token (normal for chat apps).
 - No database move needed.
 
+### 2b. Visit-only overlay (do together with step 2)
+- Today the friend-visit overlay lives inside the companion service, so a friend's character only pops up as an
+  overlay when your own companion is running. With the companion off you only get a normal notification (~15 min).
+- Decision (18 Dec 2026): floating visits must depend only on the **overlay permission** + the **"Floating visits"**
+  setting, not on your own character being on screen.
+- How: when a visit arrives (push from step 2) and the companion is off, the app opens just the friend's overlay
+  for that visit (same animation and delivery rules: lock screen waits for unlock, ask-first gifts, quiet hours),
+  then closes it. No own character is shown.
+- Android 12+ limits background starts; a high-priority push lets the app start it at once. Without push, the
+  slow fallback check shows the visit late or as a notification only.
+- No overlay permission: notification only, as today.
+
 ### 3. Animation (already good, small extras)
 - Keep adaptive frame rate. Optionally: lower fps while the resting touch-through mode is on, and pause drawing
   fully during long rests (> 2 minutes without interaction) until touched or an event happens.
@@ -38,3 +50,4 @@ Battery drain has not been measured on a phone yet; measure first (step 0) befor
 ## Open questions for the discussion
 - Is a 1–2 minute delay for visits while the phone is locked acceptable for step 1?
 - Firebase now, or after the Play Store testing round?
+- Visit-only overlay: should it also play while another app is full screen (video / game), or wait like today?
