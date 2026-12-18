@@ -153,7 +153,7 @@ internal class VisitOverlay(
                     lastUnreadShown = total
                     unreadChanged(total)
                 }
-                if (notify) client.notifyUnread(home)
+                if (notify) client.notifyUnread(home, keepForOverlay = client.overlayEnabled && !current.unlocked)
                 // v10.57: friend requests also reach the phone's notifications (checked at most once a minute)
                 if (SystemClock.uptimeMillis() - lastRequestCheck > 60_000L) {
                     lastRequestCheck = SystemClock.uptimeMillis()

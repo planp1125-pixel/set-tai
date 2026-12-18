@@ -492,11 +492,23 @@ internal class VisitClient(
 
     suspend fun actionSettings(settings: VisitActionSettings? = null) = api.actionSettings(settings)
 
-    suspend fun notifyUnread(home: VisitHome) = presentationLock.withLock {
+    /** v10.70.3: messages notified while the screen was locked; they still visit after unlock. */
+    private val lockedNotified = HashSet<Any>()
+
+    /**
+     * [keepForOverlay] (screen locked, overlay on): post the notification but don't mark the messages delivered,
+     * so the friend's character still walks in with them after the phone is unlocked.
+     */
+    suspend fun notifyUnread(home: VisitHome, keepForOverlay: Boolean = false) = presentationLock.withLock {
         if (!VisitNotifications.canPostMessages(app)) return@withLock
         withContext(Dispatchers.IO) {
             for (peer in home.peers.filter { it.unread > 0 }) {
                 val ids = archive.pendingIncoming(peer.profile.handle)
+                if (keepForOverlay) {
+                    val fresh = ids.filterNot { it in lockedNotified }
+                    if (fresh.isNotEmpty() && VisitNotifications.post(app, peer)) lockedNotified.addAll(fresh)
+                    continue
+                }
                 if (ids.isNotEmpty() && VisitNotifications.post(app, peer)) {
                     archive.claim(ids, VisitDelivery.NOTIFICATION)
                 }
