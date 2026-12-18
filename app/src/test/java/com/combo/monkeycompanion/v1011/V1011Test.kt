@@ -135,8 +135,9 @@ class V1011Test {
         send(v, MotionEvent.ACTION_UP, b.centerX(), b.top + b.height() * 0.6f); advance(400)
         repeat(3) { frame(v); assertFaint(v, "right after a tap") }
         v.debugRocketLaunch(-900f, -1400f)
+        // v10.69.2: the buttons are hidden while flying; whenever one shows (after landing) it is faint
         repeat(300) { frame(v); assertFaint(v, "flying / landing") }
-        assertTrue("faint checks $faintChecked", faintChecked > 30)
+        assertTrue("faint checks $faintChecked", faintChecked >= 3)
     }
 
     @Test fun darkOnlyWhileTheFingerIsOnTheButton() {
@@ -217,7 +218,8 @@ class V1011Test {
             v.debugRocketLaunch(if (frac > 0.5f) -900f else 900f, -1600f)
             repeat(300) { v.debugFrames(1); if (it % 6 == 0) assertClear(v, "flying @ $frac frame $it") }
         }
-        assertTrue("checked $checked", checked > 60)
+        // v10.69.2: no buttons while flying, so most flight frames have nothing to check
+        assertTrue("checked $checked", checked >= 3)
         println("V1011 rocket checks: $checked")
     }
 
