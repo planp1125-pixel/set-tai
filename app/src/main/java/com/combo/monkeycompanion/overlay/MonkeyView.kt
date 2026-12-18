@@ -4319,6 +4319,11 @@ class MonkeyView(
                     (mx + b.right).toInt().coerceAtMost(sw), (boxY + b.bottom).toInt().coerceAtMost(sh))
                 if (rr.width() > 0 && rr.height() > 0) spotRects.add(rr)
             }
+            if (friendsOn && !frLX.isNaN()) {   // v10.76: unread badge -> one small spot on the friends icon itself
+                val fr = chatFabTouchR
+                spotRects.add(android.graphics.Rect((winX + frLX - fr).toInt().coerceAtLeast(0), (winY + frLY - fr).toInt().coerceAtLeast(0),
+                    (winX + frLX + fr).toInt().coerceAtMost(sw), (winY + frLY + fr).toInt().coerceAtMost(sh)))
+            }
             spotsOn = host.setRestingSpots(ArrayList(spotRects), spotTouch)
         } else if (spotsOn) {
             host.setRestingSpots(null, null)
@@ -4345,7 +4350,7 @@ class MonkeyView(
     private var tightLocked = false; private var calmSince = 0L
 
     private fun calmForTight(): Boolean = host != null && !wp && !ln && !dragging && !falling && tweenT < 0f && !powerOn &&
-        arc == null && !hoverOn && !chatFabOn && !friendsIconWanted() && !reactionNeedsRoom() && !climber.active &&
+        arc == null && !hoverOn && !chatFabOn && (!friendsIconWanted() || unreadOnlyIcon()) && !reactionNeedsRoom() && !climber.active &&
         sinkY == 0f && !notifCardOpen && chatBtnUntil <= 0f && hintUntil <= 0f && (controller.state == MonkeyState.IDLE || controller.state == MonkeyState.SLEEP)
 
     /** Body bounds inside the box, measured with the rig's own hit test (refreshed ~3x a second). */
@@ -4363,9 +4368,11 @@ class MonkeyView(
             var bx = 0f
             var rl = Float.MAX_VALUE; var rr = -1f
             while (bx < boxW) {
-                if (rig.hitTest(ox + bx - sinkX, oy + by) != TouchZone.NONE) {
+                val zone = rig.hitTest(ox + bx - sinkX, oy + by)
+                if (zone != TouchZone.NONE) {
                     if (bx < l) l = bx; if (bx > r) r = bx; if (by < t) t = by
-                    if (bx < rl) rl = bx; if (bx > rr) rr = bx
+                    // v10.76: the tail stays visible but takes no touches while resting (it sticks out over icons)
+                    if (zone != TouchZone.TAIL) { if (bx < rl) rl = bx; if (bx > rr) rr = bx }
                 }
                 bx += step
             }
@@ -4426,6 +4433,7 @@ class MonkeyView(
         }
         for (b in spotBands) { b.top -= pad; b.bottom += pad; b.left = max(0f, b.left); b.right = min(boxW.toFloat(), b.right) }
         spotBands.first().top -= 6f * d   // the idle breathing bob
+        spotBands.last().bottom -= pad - 2f * d   // v10.76: flush with the feet (no overhang below the soles)
     }
 
     private fun clampPosition() {
@@ -8743,6 +8751,9 @@ class MonkeyView(
     private var frPress = 0f
     val debugFriendsIconVisible get() = friendsOn
     fun debugFriendsIcon(out: FloatArray) { out[0] = frLX; out[1] = frLY }
+
+    /** v10.76: the friends icon is up only because of unread messages (not a tap): the character may still rest tight. */
+    private fun unreadOnlyIcon(): Boolean = friendUnread > 0 && SystemClock.uptimeMillis() > fabShowUntil && !fabPressing
 
     private fun friendsIconWanted(): Boolean = host != null && !wp && showChatShortcut() && hideAnim < 0f && !powerOn &&
         (friendUnread > 0 || SystemClock.uptimeMillis() <= fabShowUntil || fabPressing) &&
