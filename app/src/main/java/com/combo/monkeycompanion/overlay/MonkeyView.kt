@@ -4286,8 +4286,47 @@ class MonkeyView(
                 winY -= lift; winH = min(sh - winY, winH + lift); oy += lift
             }
         }
+        if (calmForTight() && juggleHeadroom() <= 0 && bodyExtent()) {
+            // v10.69.1: resting with no buttons showing: the window covers only the body (+ a small margin), so taps
+            // beside the character (Chrome, Camera on the dock) reach the apps underneath.
+            val l = tightL.toInt(); val t = tightT.toInt()
+            winX = mx.toInt() + l; winY = boxY.toInt() + t
+            winW = (tightR.toInt() - l).coerceAtLeast(1); winH = (boxH - t).coerceAtLeast(1)
+            ox = -l.toFloat(); oy = -t.toFloat()
+        }
         syncBubbleWindow(sw, sh, boxY)
         placeWindowWithArmorEnvelope()
+    }
+
+    private var tightL = 0f; private var tightR = 0f; private var tightT = 0f; private var tightAt = 0L
+
+    private fun calmForTight(): Boolean = host != null && !wp && !ln && !dragging && !falling && tweenT < 0f && !powerOn &&
+        arc == null && !hoverOn && !chatFabOn && !friendsIconWanted() && !reactionNeedsRoom() && !climber.active &&
+        sinkY == 0f && !notifCardOpen && chatBtnUntil <= 0f && hintUntil <= 0f && (controller.state == MonkeyState.IDLE || controller.state == MonkeyState.SLEEP)
+
+    /** Body bounds inside the box, measured with the rig's own hit test (refreshed ~3x a second). */
+    private fun bodyExtent(): Boolean {
+        val now = SystemClock.uptimeMillis()
+        if (now - tightAt < 300L) return tightR > tightL
+        tightAt = now
+        var l = Float.MAX_VALUE; var r = -1f; var t = Float.MAX_VALUE
+        val step = 4f * d
+        var by = 0f
+        while (by < boxH) {
+            var bx = 0f
+            while (bx < boxW) {
+                if (rig.hitTest(ox + bx - sinkX, oy + by) != TouchZone.NONE) {
+                    if (bx < l) l = bx; if (bx > r) r = bx; if (by < t) t = by
+                }
+                bx += step
+            }
+            by += step
+        }
+        if (r < 0f) { tightL = 0f; tightR = 0f; return false }
+        val pad = 14f * d
+        tightL = (l - pad).coerceAtLeast(0f); tightR = (r + step + pad).coerceAtMost(boxW.toFloat())
+        tightT = (t - pad).coerceAtLeast(0f)
+        return tightR > tightL
     }
 
     private fun clampPosition() {
@@ -7894,6 +7933,7 @@ class MonkeyView(
             val mine = !(wp || ln) || hitTest(e.x, e.y) != TouchZone.NONE || btnHit(e.x, e.y) || chatFabHit(e.x, e.y) || micFabHit(e.x, e.y) || notifCardOpen ||
                 (bubbleOn && e.x >= bubbleLeft && e.x <= bubbleLeft + bubble.width && e.y >= bubbleTop && e.y <= bubbleTop + bubble.height)
             if (mine) { noteInteraction(); chatFab.wake(); micFab.wake(); if (!running && live && !paused) start() }
+            if (mine && host != null) fabShowUntil = SystemClock.uptimeMillis() + FAB_SHOW_MS
         }
         if (listenSendSwallow) {
             // v10.31: the rest of the tap-to-send gesture (UP / MOVE) does nothing else
@@ -8387,6 +8427,10 @@ class MonkeyView(
     private val chatFabR get() = 15f * d
     /** v10.56: floating buttons are never drawn fainter than this (the 0.18 idle fade was invisible on white screens). */
     private val FAB_MIN_VISIBLE = 0.55f
+    /** v10.69.1: chat / mic / friends buttons show for this long after a tap on the character, then hide. */
+    private val FAB_SHOW_MS = 5000L
+    /** Shown for the first 8 s after the overlay starts (so people discover them), then only after a tap. */
+    private var fabShowUntil = SystemClock.uptimeMillis() + 8000L
     /** v10.11: finger target radius (21 dp = a 42 dp touch target, bigger than the 30 dp button). */
     private val chatFabTouchR get() = chatFabR + 6f * d
     private var chatFabOn = false
@@ -8425,6 +8469,7 @@ class MonkeyView(
         if (controller.state == MonkeyState.ENTRANCE || controller.state == MonkeyState.HIDDEN || climber.active) return false
         if (!chatButtonSetting) return false
         val nowMs = SystemClock.uptimeMillis()
+        if (nowMs > fabShowUntil && !fingerDown && !fabPressing) return false   // v10.69.1: hidden until the character is tapped
         if (fabSitAt < 0L || nowMs - fabSitAt > 1000L) {   // fullscreen / call / quiet state, checked once a second
             fabSitAt = nowMs
             fabQuiet = runCatching { com.combo.monkeycompanion.agent.Proactive.situation().let { it.fullscreen || it.inCall } }.getOrDefault(false)
@@ -8576,6 +8621,7 @@ class MonkeyView(
     fun debugFriendsIcon(out: FloatArray) { out[0] = frLX; out[1] = frLY }
 
     private fun friendsIconWanted(): Boolean = host != null && !wp && showChatShortcut() && hideAnim < 0f && !powerOn &&
+        (friendUnread > 0 || SystemClock.uptimeMillis() <= fabShowUntil || fabPressing) &&
         !chatOpen && !quitAsk && !notifCardOpen && !showOn && !climber.active && !fabQuiet &&
         controller.state != MonkeyState.ENTRANCE && controller.state != MonkeyState.HIDDEN
 
