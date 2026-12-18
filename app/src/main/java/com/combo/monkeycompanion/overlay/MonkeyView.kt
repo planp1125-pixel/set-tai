@@ -2731,9 +2731,13 @@ class MonkeyView(
         refreshQuipSettings()
         registerStatus()
         if (hiddenTab) scheduleRestTimers()
-        // v10.81: a fresh start of the overlay = superhero drop from the top (not the side tab)
-        if (host != null && !wp && !ln && !skitGuestOnly && forcedCharacterId == null && !unitTest)
-            ui.postDelayed({ if (live && !paused) heroEntrance() }, 700L)
+        // v10.81: a fresh start of the overlay = superhero drop from the top (not the side tab).
+        // v10.81.1: if it can't show right now (Set-Tai or a video is in front, screen off), it waits and plays the
+        // drop the first time the character comes out instead of the side peek.
+        if (host != null && !wp && !ln && !skitGuestOnly && forcedCharacterId == null && !unitTest) {
+            heroPending = true
+            ui.postDelayed({ tryHeroEntrance() }, 900L)
+        }
         if (v5On) { stage.start(); stage.setVisible(!paused && !hiddenTab); ChatHub.localIntent = { t -> v5Chat(t) } }
         com.combo.monkeycompanion.agent.DailyUtilityEngine.init(context)
         // v10.9: timers live in the persistent scheduler (wall clock + alarm), not in this view
@@ -3845,6 +3849,7 @@ class MonkeyView(
         lastInteract = SystemClock.elapsedRealtime(); restGoIn = -1f
         saveHidden()
         if (!paused && live) start()
+        if (heroPending && tryHeroEntrance()) return
         if (hideSide == 2 || !climbs) {
             surf = screenSurf(SK.FLOOR)
             mx = if (hideSide == 2) tabPos - boxW / 2f else if (hideSide < 0) 0f else sw() - boxW; clampToSurf()
@@ -4015,6 +4020,7 @@ class MonkeyView(
             scheduleMindBeat()
         }
         setPaused(false)
+        if (heroPending && tryHeroEntrance()) return
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
         val away = if (screenOffAt > 0L) System.currentTimeMillis() - screenOffAt else 0L
         val event = pendingEventLine; pendingEventLine = null
@@ -5095,6 +5101,15 @@ class MonkeyView(
      * the hero pose (one knee down, fist on the floor) with a dust ring and a thud, instead of appearing in the side tab.
      * Reuses the power-landing touchdown (arc phase 2 = straight drop, phase 3 = the fist pose).
      */
+    private var heroPending = false
+    private fun heroCanShow(): Boolean = live && !paused && !fullscreenHidden && host?.isFullscreenOrGame() != true
+    private fun tryHeroEntrance(): Boolean {
+        if (!heroPending || !heroCanShow()) return false
+        if (!heroEntrance()) return false
+        heroPending = false
+        return true
+    }
+
     fun heroEntrance(): Boolean {
         if (host == null || wp || ln || exiting || powerOn || dragging || unitTest) return false
         if (hiddenTab) {
