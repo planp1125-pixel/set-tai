@@ -137,7 +137,12 @@ class MonkeyOverlayService : Service(), OverlayHost {
             }.getOrDefault(false)
         }
         override fun invalidateBubbleWindow() { slotBubbleView?.invalidate() }
+        private val spots by lazy { TouchSpots(wm, uiContext) }
+        override fun setRestingSpots(spots: List<android.graphics.Rect>?, onTouch: ((android.view.MotionEvent) -> Boolean)?): Boolean =
+            this@MonkeyOverlayService.applySpots(this.spots, slotRoot, slotParams, spots, onTouch)
+        override fun restingSpotGesture(): Boolean = spots.gestureLive
         fun removeAuxWindows() {
+            spots.removeAll()
             showFx(null)
             removeBubble()
         }
@@ -775,6 +780,30 @@ class MonkeyOverlayService : Service(), OverlayHost {
         }.getOrDefault(false)
     }
 
+    private val mainSpots by lazy { TouchSpots(wm, uiContext) }
+    override fun setRestingSpots(spots: List<android.graphics.Rect>?, onTouch: ((android.view.MotionEvent) -> Boolean)?): Boolean =
+        applySpots(mainSpots, root, params, spots, onTouch)
+    override fun restingSpotGesture(): Boolean = mainSpots.gestureLive
+
+    /** v10.75: switch a character window between normal and "resting with body spots". */
+    internal fun applySpots(ts: TouchSpots, r: OverlayRoot?, lp: WindowManager.LayoutParams?,
+                            spots: List<android.graphics.Rect>?, onTouch: ((android.view.MotionEvent) -> Boolean)?): Boolean {
+        if (r == null || lp == null || !r.isAttachedToWindow) { ts.removeAll(); return false }
+        if (spots.isNullOrEmpty()) {
+            if (TouchSpots.applyResting(this, lp, false)) runCatching { wm.updateViewLayout(r, lp) }
+            if (!ts.gestureLive) ts.removeAll()
+            return true
+        }
+        ts.onTouch = onTouch
+        ts.set(spots)
+        if (!ts.active) {   // spots could not be added: stay a normal touchable window
+            if (TouchSpots.applyResting(this, lp, false)) runCatching { wm.updateViewLayout(r, lp) }
+            return false
+        }
+        if (TouchSpots.applyResting(this, lp, true)) runCatching { wm.updateViewLayout(r, lp) }
+        return true
+    }
+
     override fun setTouchThrough(on: Boolean) {
         val lp = params ?: return
         val r = root ?: return
@@ -828,6 +857,7 @@ class MonkeyOverlayService : Service(), OverlayHost {
         com.combo.monkeycompanion.fun5.Stage.reportProbeIme(false, 0f)
         secondarySlots.forEach { s -> s.removeAuxWindows(); s.slotRoot?.let { if (it.isAttachedToWindow) runCatching { wm.removeView(it) } } }
         secondarySlots.clear()
+        runCatching { mainSpots.removeAll() }
         root?.let { if (it.isAttachedToWindow) runCatching { wm.removeView(it) } }
         root = null; view = null
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -855,6 +885,7 @@ class MonkeyOverlayService : Service(), OverlayHost {
         com.combo.monkeycompanion.fun5.Stage.reportProbeIme(false, 0f)
         secondarySlots.forEach { s -> s.removeAuxWindows(); s.slotRoot?.let { if (it.isAttachedToWindow) runCatching { wm.removeView(it) } } }
         secondarySlots.clear()
+        runCatching { mainSpots.removeAll() }
         root?.let { if (it.isAttachedToWindow) wm.removeView(it) }
         view = null; root = null
         running = false

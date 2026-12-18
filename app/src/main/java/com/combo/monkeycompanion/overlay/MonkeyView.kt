@@ -113,6 +113,14 @@ interface OverlayHost {
      */
     fun setTouchThrough(on: Boolean) {}
     /**
+     * v10.75: while resting, [spots] (screen px) become the only touchable parts of the character: the drawing window
+     * turns untouchable (and slightly see-through on Android 12+) and small invisible windows cover the body.
+     * null = back to the normal touchable window. Returns false when the host can't do this.
+     */
+    fun setRestingSpots(spots: List<android.graphics.Rect>?, onTouch: ((MotionEvent) -> Boolean)?): Boolean = false
+    /** True while a finger that started on a resting spot is still down. */
+    fun restingSpotGesture(): Boolean = false
+    /**
      * v4: a separate full-screen, untouchable effects window (particles, screen FX) drawn by [draw], or null to remove it.
      * Android caps its alpha at 0.8 (touch pass-through rule) — fine for effects, never used for Settai's body.
      * Returns false when the host has none (the wallpaper draws effects itself).
@@ -4206,6 +4214,7 @@ class MonkeyView(
             else { winW = thick; winH = tabL.toInt(); winY = (tabPos - tabL / 2).toInt(); winX = if (hideSide < 0) 0 else sw - winW }
             ox = 0f; oy = 0f
             placeWindowWithArmorEnvelope()
+            dropRestingSpots()
             return
         }
         val boxY = my - typeLift
@@ -4218,6 +4227,7 @@ class MonkeyView(
             ox = mx - winX; oy = boxY - winY
             syncBubbleWindow(sw, sh, boxY)
             placeWindowWithArmorEnvelope()
+            dropRestingSpots()
             return
         }
         if (exiting && exitKind == com.combo.monkeycompanion.brain.Exit.ROCKET && controller.state == MonkeyState.EXIT && controller.stateTime > 1.2f && !(wp || ln)) {
@@ -4226,6 +4236,7 @@ class MonkeyView(
             winX = mx.toInt(); winW = boxW; winY = 0; winH = (boxY + boxH).toInt().coerceAtLeast(boxH)
             ox = 0f; oy = boxY - winY
             placeWindowWithArmorEnvelope()
+            dropRestingSpots()
             return
         }
         if (notifCardOpen && !wp) {
@@ -4249,6 +4260,7 @@ class MonkeyView(
             ox = mx - winX
             notifCardLeft = (ox + boxW / 2f - cw / 2f).coerceIn(0f, max(0f, winW - cw))
             placeWindowWithArmorEnvelope()
+            dropRestingSpots()
             return
         }
         if (wp || ln) {
@@ -4261,6 +4273,7 @@ class MonkeyView(
                 val above = bubble.height + bubble.trailSpace - bubbleOverlap()
                 bubbleTop = if (boxY - above >= topY()) boxY - above else boxY + boxH + bubble.trailSpace
             }
+            dropRestingSpots()
             return
         }
         // Tight touchable character window: strictly covers the character's body bounds (boxW x boxH, already includes
@@ -4296,11 +4309,38 @@ class MonkeyView(
             winW = (tightR.toInt() - l).coerceAtLeast(1); winH = (boxH - t).coerceAtLeast(1)
             ox = -l.toFloat(); oy = -t.toFloat()
         }
+        // v10.75: resting -> only the body takes touches (small invisible windows), the rest passes to the apps below
+        val wantSpots = calm && tightLocked && spotBands.isNotEmpty()
+        val spotFinger = host.restingSpotGesture()
+        if (wantSpots && !spotFinger) {
+            spotRects.clear()
+            for (b in spotBands) {
+                val rr = android.graphics.Rect((mx + b.left).toInt().coerceAtLeast(0), (boxY + b.top).toInt().coerceAtLeast(0),
+                    (mx + b.right).toInt().coerceAtMost(sw), (boxY + b.bottom).toInt().coerceAtMost(sh))
+                if (rr.width() > 0 && rr.height() > 0) spotRects.add(rr)
+            }
+            spotsOn = host.setRestingSpots(ArrayList(spotRects), spotTouch)
+        } else if (spotsOn) {
+            host.setRestingSpots(null, null)
+            if (!spotFinger) spotsOn = false
+        }
         syncBubbleWindow(sw, sh, boxY)
         placeWindowWithArmorEnvelope()
     }
 
     private var tightL = 0f; private var tightR = 0f; private var tightT = 0f; private var tightAt = 0L
+    /** v10.75: body-shaped touch spots while resting, in box coordinates (measured with the tight window). */
+    private val spotBands = ArrayList<RectF>()
+    private val spotRects = ArrayList<android.graphics.Rect>()
+    private var spotsOn = false
+    /** A touch on a resting spot (screen coords) -> this view's coords -> the normal touch handling. */
+    private val spotTouch: (MotionEvent) -> Boolean = { ev ->
+        val e2 = MotionEvent.obtain(ev)
+        e2.offsetLocation(-winX.toFloat(), -winY.toFloat())
+        val handled = dispatchTouchEvent(e2)
+        e2.recycle()
+        handled
+    }
     /** v10.69.2: measured once per rest; re-measuring while it breathes moved the window and made it shake. */
     private var tightLocked = false; private var calmSince = 0L
 
@@ -4317,22 +4357,75 @@ class MonkeyView(
         tightLocked = true; tightAt = now
         var l = Float.MAX_VALUE; var r = -1f; var t = Float.MAX_VALUE
         val step = 4f * d
+        val rows = ArrayList<FloatArray>()   // (y, left, right) of the body on each scan row
         var by = 0f
         while (by < boxH) {
             var bx = 0f
+            var rl = Float.MAX_VALUE; var rr = -1f
             while (bx < boxW) {
                 if (rig.hitTest(ox + bx - sinkX, oy + by) != TouchZone.NONE) {
                     if (bx < l) l = bx; if (bx > r) r = bx; if (by < t) t = by
+                    if (bx < rl) rl = bx; if (bx > rr) rr = bx
                 }
                 bx += step
             }
+            if (rr >= 0f) rows.add(floatArrayOf(by, rl, rr))
             by += step
         }
+        spotBands.clear()
         if (r < 0f) { tightL = 0f; tightR = 0f; return false }
+        buildSpotBands(rows, step)
         val pad = 8f * d   // v10.74: hug the body closer (was 14 dp)
         tightL = (l - pad).coerceAtLeast(0f); tightR = (r + step + pad).coerceAtMost(boxW.toFloat())
         tightT = (t - pad - 8f * d).coerceAtLeast(0f)   // extra room above for the idle breathing bob
         return tightR > tightL
+    }
+
+    private fun dropRestingSpots() {
+        if (!spotsOn) return
+        val h = host ?: return
+        val finger = h.restingSpotGesture()
+        h.setRestingSpots(null, null)
+        if (!finger) spotsOn = false
+    }
+
+    /** Groups the body's scan rows into a few rectangles (~24 dp tall, merged when similar): the resting touch spots. */
+    private fun buildSpotBands(rows: List<FloatArray>, step: Float) {
+        if (rows.isEmpty()) return
+        val pad = 5f * d
+        val bandH = 24f * d
+        var cur: RectF? = null
+        for (row in rows) {
+            val y = row[0]; val rl = row[1] - pad; val rr = row[2] + step + pad
+            val c = cur
+            if (c != null && y - c.bottom <= step * 1.5f && y + step - c.top <= bandH) {
+                c.left = min(c.left, rl); c.right = max(c.right, rr); c.bottom = y + step
+            } else {
+                c?.let { spotBands.add(it) }
+                cur = RectF(rl, y, rr, y + step)
+            }
+        }
+        cur?.let { spotBands.add(it) }
+        // merge neighbours of nearly the same width (fewer windows)
+        var i = 0
+        while (i < spotBands.size - 1) {
+            val a = spotBands[i]; val b = spotBands[i + 1]
+            if (abs(a.left - b.left) < 6f * d && abs(a.right - b.right) < 6f * d && b.top - a.bottom <= step * 1.5f) {
+                a.left = min(a.left, b.left); a.right = max(a.right, b.right); a.bottom = b.bottom; spotBands.removeAt(i + 1)
+            } else i++
+        }
+        while (spotBands.size > 8) {   // never more than 8 little windows
+            var best = 0; var bestCost = Float.MAX_VALUE
+            for (k in 0 until spotBands.size - 1) {
+                val a = spotBands[k]; val b = spotBands[k + 1]
+                val cost = abs(a.width() - b.width())
+                if (cost < bestCost) { bestCost = cost; best = k }
+            }
+            val a = spotBands[best]; val b = spotBands.removeAt(best + 1)
+            a.left = min(a.left, b.left); a.right = max(a.right, b.right); a.bottom = b.bottom
+        }
+        for (b in spotBands) { b.top -= pad; b.bottom += pad; b.left = max(0f, b.left); b.right = min(boxW.toFloat(), b.right) }
+        spotBands.first().top -= 6f * d   // the idle breathing bob
     }
 
     private fun clampPosition() {
