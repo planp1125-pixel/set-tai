@@ -396,11 +396,12 @@ class StudioLiveStageView(context: Context, var character: CustomCharacter) : Vi
             drawMagnifierLoupe(c, portraitBmp, sp, loupeTarget)
         }
 
-        c.drawText("✨ ${sp.name} · ${sp.faceMode.label.substringBefore(" (")} · Zoom ${"%.1f".format(zoomLevel)}x", 14f * d, 21f * d, labelPaint)
+        // v10.71: friendly header (no technical labels); the face-point hint only shows in Advanced
+        c.drawText("✨ ${sp.name}", 14f * d, 21f * d, labelPaint)
         val statusHint = if (showFaceMesh) {
-            "🎯 Selected: ${selectedMeshFeature.label} — ${selectedMeshFeature.hint}"
+            "${selectedMeshFeature.label}: ${selectedMeshFeature.hint}"
         } else {
-            "Pinch or drag to inspect · ${sp.gender.shortLabel} · ${sp.ageGroup.shortLabel}"
+            "Looks like you? Change anything below."
         }
         c.drawText(statusHint, 14f * d, 37f * d, subPaint)
     }
