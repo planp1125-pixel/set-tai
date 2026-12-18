@@ -2731,6 +2731,9 @@ class MonkeyView(
         refreshQuipSettings()
         registerStatus()
         if (hiddenTab) scheduleRestTimers()
+        // v10.81: a fresh start of the overlay = superhero drop from the top (not the side tab)
+        if (host != null && !wp && !ln && !skitGuestOnly && forcedCharacterId == null && !unitTest)
+            ui.postDelayed({ if (live && !paused) heroEntrance() }, 700L)
         if (v5On) { stage.start(); stage.setVisible(!paused && !hiddenTab); ChatHub.localIntent = { t -> v5Chat(t) } }
         com.combo.monkeycompanion.agent.DailyUtilityEngine.init(context)
         // v10.9: timers live in the persistent scheduler (wall clock + alarm), not in this view
@@ -5085,6 +5088,38 @@ class MonkeyView(
                 p.palmGlow = 0f
             }
         }
+    }
+
+    /**
+     * v10.81 superhero entrance: when the overlay starts, the character drops from the top of the screen and lands in
+     * the hero pose (one knee down, fist on the floor) with a dust ring and a thud, instead of appearing in the side tab.
+     * Reuses the power-landing touchdown (arc phase 2 = straight drop, phase 3 = the fist pose).
+     */
+    fun heroEntrance(): Boolean {
+        if (host == null || wp || ln || exiting || powerOn || dragging || unitTest) return false
+        if (hiddenTab) {
+            hiddenTab = false; resting = false
+            cancelRestTimers(); saveHidden()
+            com.combo.monkeycompanion.mind.MindHub.setVisible(true)
+            if (v5On) stage.setVisible(!paused)
+        }
+        if (entKind != EntKind.NONE) endEntrance()
+        climber.deactivate()
+        tweenT = -1f; tweenDone = null
+        surf = screenSurf(SK.FLOOR)
+        val w = sw(); val sh = (host?.screenHeight() ?: height).toFloat()
+        mx = (w * (0.3f + Random.nextFloat() * 0.4f) - boxW / 2f).coerceIn(0f, max(0f, w - boxW))
+        my = topY()
+        falling = true; vy = 0f
+        controller.play(MonkeyState.FALLING)
+        val cx = mx + boxW / 2f; val cy = my + boxH / 2f
+        arc = LandingFlight.plan(LandingFlight.Path.SWOOP, LandingFlight.Finish.FIST, cx, cy, cx + 1f, ground() + boxH / 2f,
+            w, sh, topY() + boxH / 2f + 4 * d, boxW / 2f)
+        arcHover = false; arcBank = 1f; arcT = 0f; arcRot = 0f
+        landStyle = Landings.Style.ROCKET_ARC; landBeat = 0f; landT = 0f; landBounced = false
+        arcPhase(2)   // straight drop, then touchdown() -> hero pose
+        if (!running && live && !paused) start()
+        return true
     }
 
     private fun startArc() {
