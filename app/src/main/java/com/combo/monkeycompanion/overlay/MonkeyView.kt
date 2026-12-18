@@ -4329,9 +4329,9 @@ class MonkeyView(
             by += step
         }
         if (r < 0f) { tightL = 0f; tightR = 0f; return false }
-        val pad = 14f * d
+        val pad = 8f * d   // v10.74: hug the body closer (was 14 dp)
         tightL = (l - pad).coerceAtLeast(0f); tightR = (r + step + pad).coerceAtMost(boxW.toFloat())
-        tightT = (t - pad - 10f * d).coerceAtLeast(0f)   // extra room above for the idle breathing bob
+        tightT = (t - pad - 8f * d).coerceAtLeast(0f)   // extra room above for the idle breathing bob
         return tightR > tightL
     }
 
@@ -8438,7 +8438,27 @@ class MonkeyView(
     /** Shown for the first 8 s after the overlay starts (so people discover them), then only after a tap. */
     private var fabShowUntil = if (android.os.Build.FINGERPRINT == "robolectric") Long.MAX_VALUE else 0L   // unit tests check the buttons
     /** v10.69.2: a single tap on the character (no drag) shows the chat / mic / friends buttons. */
-    fun showFabsAfterTap() { fabShowUntil = SystemClock.uptimeMillis() + FAB_SHOW_MS }
+    fun showFabsAfterTap() {
+        // v10.74: a tap while it is flying / floating / falling does nothing here; only a settled character shows buttons
+        if (!settledForFabs()) return
+        fabShowUntil = SystemClock.uptimeMillis() + FAB_SHOW_MS
+    }
+    private fun settledForFabs(): Boolean = !dragging && !falling && tweenT < 0f && arc == null && !hoverOn &&
+        !climber.active && !rocketFlyOn && !powerOn
+    private val unitTest = android.os.Build.FINGERPRINT == "robolectric"
+    /** v10.74: chat needs the AI brain on; mic needs the AI brain on AND microphone permission. Checked once a second. */
+    private var aiOnCached = true
+    private var micOnCached = true
+    private var aiCheckedAt = -1L
+    private fun refreshAiMic(nowMs: Long) {
+        if (unitTest) { aiOnCached = true; micOnCached = true; return }
+        if (aiCheckedAt >= 0L && nowMs - aiCheckedAt < 1000L) return
+        aiCheckedAt = nowMs
+        aiOnCached = runCatching { ChatHub.settings.aiBrainEnabled }.getOrDefault(false)
+        micOnCached = aiOnCached && context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
+    private val micFabOn get() = chatFabOn && micOnCached
     /** v10.11: finger target radius (21 dp = a 42 dp touch target, bigger than the 30 dp button). */
     private val chatFabTouchR get() = chatFabR + 6f * d
     private var chatFabOn = false
@@ -8464,7 +8484,7 @@ class MonkeyView(
     /** Tests: the face/head box in this view (the same one the chat button keeps clear of). */
     fun debugFaceRect(out: RectF) { faceRectView(out) }
     val debugChatFabVisible get() = chatFabOn
-    val debugMicFabVisible get() = chatFabOn
+    val debugMicFabVisible get() = micFabOn
     /** The LEFT chat button's centre in this view (tests). */
     fun debugChatFab(out: FloatArray) { out[0] = fabLX; out[1] = fabLY }
     /** The RIGHT mic button's centre in this view (tests). */
@@ -8479,6 +8499,8 @@ class MonkeyView(
         val nowMs = SystemClock.uptimeMillis()
         if (nowMs > fabShowUntil && !fabPressing) return false   // v10.69.2: hidden until the character is tapped
         if (dragging || falling || tweenT >= 0f || arc != null || hoverOn) return false   // never while flying / moving
+        refreshAiMic(nowMs)
+        if (!aiOnCached) return false   // v10.74: AI brain off -> no chat / mic buttons
         if (fabSitAt < 0L || nowMs - fabSitAt > 1000L) {   // fullscreen / call / quiet state, checked once a second
             fabSitAt = nowMs
             fabQuiet = runCatching { com.combo.monkeycompanion.agent.Proactive.situation().let { it.fullscreen || it.inCall } }.getOrDefault(false)
@@ -8587,7 +8609,7 @@ class MonkeyView(
         // v10.11 / v10.29: no lag; a press on one button doesn't move either
         if (!fabPressing || chatFab.x.isNaN() || micFab.x.isNaN()) placeChatFab()
         drawOneFab(canvas, fabLX, fabLY, chatFab, fabWhich == 1 && fabPressing, "💬")
-        drawOneFab(canvas, micLX, micLY, micFab, fabWhich == 2 && fabPressing, "🎤")
+        if (micFabOn) drawOneFab(canvas, micLX, micLY, micFab, fabWhich == 2 && fabPressing, "🎤")
     }
 
     private fun drawOneFab(canvas: Canvas, lx: Float, ly: Float, fab: com.combo.monkeycompanion.brain.FloatButton, pressing: Boolean, icon: String) {
@@ -8826,7 +8848,7 @@ class MonkeyView(
     private fun heartHit(x: Float, y: Float) = heartOn && heartLR > 0f && heartShowFor <= 0f && !(bubbleOn) && hypot(x - heartLX, y - heartLY) <= heartLR + 12f * d
 
     private fun chatFabHit(x: Float, y: Float) = chatFabOn && !chatFab.x.isNaN() && hypot(x - fabLX, y - fabLY) <= chatFabTouchR
-    private fun micFabHit(x: Float, y: Float) = chatFabOn && !micFab.x.isNaN() && hypot(x - micLX, y - micLY) <= chatFabTouchR
+    private fun micFabHit(x: Float, y: Float) = micFabOn && !micFab.x.isNaN() && hypot(x - micLX, y - micLY) <= chatFabTouchR
 
     /** v10.29: which overlay FAB is pressed — 0 none, 1 chat (left), 2 mic (right). */
     private var fabPressing = false
