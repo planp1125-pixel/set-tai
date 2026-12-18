@@ -106,7 +106,8 @@ class WelcomeActivity : ComponentActivity() {
                 textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
             Spacer(Modifier.weight(1f))
             error?.let { Text(it, color = accent, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = 8.dp)) }
-            Button(onClick = google, enabled = !busy, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(28.dp),
+            // v10.70.2: hidden until Google sign-in is set up (client ID in the build), so nobody hits an error
+            if (com.combo.monkeycompanion.BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank()) Button(onClick = google, enabled = !busy, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(28.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF1F1F1F))) {
                 Text(if (busy) "Signing in…" else "G   Continue with Google", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
             }
