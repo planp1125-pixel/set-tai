@@ -1425,6 +1425,8 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
 
     // v10.73: full-screen look - photo and character side by side, big, with zoom from whole body to face.
     private var fullViewOpen by androidx.compose.runtime.mutableStateOf(false)
+    /** v10.78: open full screen straight into the photo-vs-character comparison. */
+    private var fullViewSplit = false
 
     @androidx.compose.runtime.Composable
     private fun FullViewCompare() {
@@ -1433,10 +1435,11 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
             StudioLiveStageView(this, previewChar).apply {
                 uploadedPhotoThumb = stageView?.uploadedPhotoThumb
                 showFaceMesh = false; moveMeshMode = false
-                splitCompareMode = false; zoomLevel = 1f   // v10.77: opens on the whole character
+                // v10.77: opens on the whole character; v10.78: or on "Me vs character" from the Compare button
+                splitCompareMode = photo && fullViewSplit; zoomLevel = if (splitCompareMode) 2.7f else 1f
             }
         }
-        var split by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        var split by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(big.splitCompareMode).also { fullViewSplit = false } }
         androidx.compose.ui.window.Dialog(onDismissRequest = { fullViewOpen = false },
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
             androidx.compose.material3.Surface(androidx.compose.ui.Modifier.fillMaxSize(), color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
@@ -1485,8 +1488,8 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
             else "Choose a clear, front-facing photo. You can pick a face and adjust the crop.") {
             PhotoSourceButtons(hasPhoto = photo)
             if (photo) {
-                androidx.compose.material3.OutlinedButton(onClick = { showPhotoMatch(); draftRevision++ },
-                    modifier = androidx.compose.ui.Modifier.fillMaxWidth()) { androidx.compose.material3.Text("Compare photo and character") }
+                androidx.compose.material3.OutlinedButton(onClick = { fullViewSplit = true; fullViewOpen = true },
+                    modifier = androidx.compose.ui.Modifier.fillMaxWidth()) { androidx.compose.material3.Text("Compare photo and character (full screen)") }
                 val baseForVariants = basePhotoSpec ?: draft
                 val variants = buildPhotoLookVariants(baseForVariants)
                 if (variants.size > 1) {
