@@ -95,6 +95,8 @@ class SettaiDesignActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // v10.70: first launch -> the welcome flow (characters wave hello, name, username, who is this)
+        if (savedInstanceState == null && WelcomeActivity.needed(this)) { startActivity(Intent(this, WelcomeActivity::class.java)); finish(); return }
         pendingPermissionAction = savedInstanceState?.getString("pending_companion_action")
         val navigation = getSharedPreferences("settai_v3", MODE_PRIVATE)
         if (!navigation.getBoolean("first_chat_launch_done", false)) {

@@ -219,6 +219,7 @@
         <activity android:name=".ui.ShowsActivity" android:exported="false" android:label="Shows" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.PowerChoiceActivity" android:exported="false" android:label="Choose powers" />
         <activity android:name=".ui.SkillsActivity" android:exported="false" android:label="Skills" />
+        <activity android:name=".ui.WelcomeActivity" android:exported="false" android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity android:name=".ui.CompanionStudioActivity" android:exported="false" android:label="Photo-to-Companion Studio" />
     </application>
 </manifest>
