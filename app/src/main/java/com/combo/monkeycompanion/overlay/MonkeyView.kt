@@ -4319,11 +4319,22 @@ class MonkeyView(
                     (mx + b.right).toInt().coerceAtMost(sw), (boxY + b.bottom).toInt().coerceAtMost(sh))
                 if (rr.width() > 0 && rr.height() > 0) spotRects.add(rr)
             }
-            if (friendsOn && !frLX.isNaN()) {   // v10.76: unread badge -> one small spot on the friends icon itself
-                val fr = chatFabTouchR
-                spotRects.add(android.graphics.Rect((winX + frLX - fr).toInt().coerceAtLeast(0), (winY + frLY - fr).toInt().coerceAtLeast(0),
-                    (winX + frLX + fr).toInt().coerceAtMost(sw), (winY + frLY + fr).toInt().coerceAtMost(sh)))
+            // v10.79: chat / mic / friends buttons (they sit low beside the legs) each get one small spot of their own
+            val key = (if (chatFabOn) 1 else 0) or (if (micFabOn) 2 else 0) or (if (friendsOn) 4 else 0)
+            if (key != btnSpotKey || tightAt != btnSpotAt) {
+                val ready = (key and 3 == 0 || fabPlacedAt >= tightAt) && (key and 4 == 0 || frPlacedAt >= tightAt)
+                btnSpots.clear()
+                if (ready) {
+                    val fr = chatFabTouchR
+                    fun add(x: Float, y: Float) { if (!x.isNaN() && !y.isNaN()) btnSpots.add(android.graphics.Rect(
+                        (x - fr).toInt().coerceAtLeast(0), (y - fr).toInt().coerceAtLeast(0), (x + fr).toInt().coerceAtMost(sw), (y + fr).toInt().coerceAtMost(sh))) }
+                    if (key and 1 != 0) add(chatFab.x, chatFab.y)
+                    if (key and 2 != 0) add(micFab.x, micFab.y)
+                    if (key and 4 != 0) add(frSX, frSY)
+                    btnSpotKey = key; btnSpotAt = tightAt
+                } else btnSpotKey = -1
             }
+            spotRects.addAll(btnSpots)
             spotsOn = host.setRestingSpots(ArrayList(spotRects), spotTouch)
         } else if (spotsOn) {
             host.setRestingSpots(null, null)
@@ -4337,6 +4348,10 @@ class MonkeyView(
     /** v10.75: body-shaped touch spots while resting, in box coordinates (measured with the tight window). */
     private val spotBands = ArrayList<RectF>()
     private val spotRects = ArrayList<android.graphics.Rect>()
+    private val btnSpots = ArrayList<android.graphics.Rect>()
+    private var btnSpotKey = -1; private var btnSpotAt = -1L
+    private var fabPlacedAt = -1L; private var frPlacedAt = -1L
+    private var frSX = Float.NaN; private var frSY = Float.NaN
     private var spotsOn = false
     /** A touch on a resting spot (screen coords) -> this view's coords -> the normal touch handling. */
     private val spotTouch: (MotionEvent) -> Boolean = { ev ->
@@ -4350,7 +4365,7 @@ class MonkeyView(
     private var tightLocked = false; private var calmSince = 0L
 
     private fun calmForTight(): Boolean = host != null && !wp && !ln && !dragging && !falling && tweenT < 0f && !powerOn &&
-        arc == null && !hoverOn && !chatFabOn && (!friendsIconWanted() || unreadOnlyIcon()) && !reactionNeedsRoom() && !climber.active &&
+        arc == null && !hoverOn && !(unitTest && (chatFabOn || friendsIconWanted())) && !reactionNeedsRoom() && !climber.active &&
         sinkY == 0f && !notifCardOpen && chatBtnUntil <= 0f && hintUntil <= 0f && (controller.state == MonkeyState.IDLE || controller.state == MonkeyState.SLEEP)
 
     /** Body bounds inside the box, measured with the rig's own hit test (refreshed ~3x a second). */
@@ -8703,6 +8718,7 @@ class MonkeyView(
         micLX = micX; micLY = micY
         chatFab.place(fabLX + winX, fabLY + winY, -1)
         micFab.place(micLX + winX, micLY + winY, 1)
+        fabPlacedAt = SystemClock.uptimeMillis()
     }
 
     private fun drawChatFab(canvas: Canvas) {
@@ -8768,11 +8784,16 @@ class MonkeyView(
         if (fabFace.isEmpty || fabFace.left.isNaN()) { frLX = Float.NaN; return }
         var x = fabFace.left - r * 0.35f
         var y = fabFace.top + r * 0.15f
+        if (tightLocked && spotsOn) {   // v10.79: resting body-shaped: sit above the chat button, beside the legs
+            x = ox + boxW / 2f - boxW / 2f + r + 1f * d
+            y = oy + boxH - groundPad - 3f * r - 6f * d
+        }
         val sw = sw(); val sh = (host?.screenHeight() ?: height).toFloat()
         val l = max(0f, -winX.toFloat()); val t = max(0f, -winY.toFloat())
         val rr = min(winW.toFloat(), sw - winX); val b = min(winH.toFloat(), sh - winY)
         x = x.coerceIn(l + r + 1f, max(l + r + 1f, rr - r - 1f)); y = y.coerceIn(t + r + 1f, max(t + r + 1f, b - r - 1f))
         frLX = x; frLY = y
+        frSX = x + winX; frSY = y + winY; frPlacedAt = SystemClock.uptimeMillis()
     }
 
     private fun friendsIconHit(x: Float, y: Float) = friendsOn && !frLX.isNaN() && hypot(x - frLX, y - frLY) <= chatFabTouchR

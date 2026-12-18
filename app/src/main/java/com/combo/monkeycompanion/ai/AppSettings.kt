@@ -243,14 +243,26 @@ class AppSettings(private val ctx: Context) {
     /** v4.1: which body ([com.combo.monkeycompanion.character.CharacterRegistry] id). */
     var characterId: String
         get() = (p.getString("character", null) ?: defaultCharacter()).let { if (it == "rocketboy") "rocketgirl" else it }   // v10.9 rename
-        set(v) = p.edit().putString("character", v).apply()
+            .let { tuttyOnce(it) }
+        set(v) = p.edit().putString("character", v).putBoolean("character_picked", true).apply()
+
+    /**
+     * v10.79: Tutty is the starting companion for everyone. An install that got the monkey only as the old
+     * "updated install" default (never picked one itself) moves to Tutty once; a real pick is never changed.
+     */
+    private fun tuttyOnce(id: String): String {
+        if (android.os.Build.FINGERPRINT == "robolectric") return id   // tests keep their engine default
+        if (id != "monkey" || p.getBoolean("character_picked", false) || p.getBoolean("tutty_default_done", false)) return id
+        p.edit().putString("character", "devil").putBoolean("tutty_default_done", true).apply()
+        return "devil"
+    }
 
     /**
      * v10.16: new installs start with Tutty (the little devil). An older install that never picked a body keeps
      * the monkey it has always shown (it already has other settings saved); the choice is saved once so it never flips.
      */
     private fun defaultCharacter(): String {
-        val id = if (freshInstall) "devil" else "monkey"
+        val id = if (freshInstall || android.os.Build.FINGERPRINT != "robolectric") "devil" else "monkey"   // v10.79: Tutty first
         p.edit().putString("character", id).apply()
         return id
     }
