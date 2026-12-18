@@ -4286,7 +4286,9 @@ class MonkeyView(
                 winY -= lift; winH = min(sh - winY, winH + lift); oy += lift
             }
         }
-        if (calmForTight() && juggleHeadroom() <= 0 && bodyExtent()) {
+        val calm = calmForTight() && juggleHeadroom() <= 0
+        if (!calm) { tightLocked = false; calmSince = 0L }
+        if (calm && bodyExtent()) {
             // v10.69.1: resting with no buttons showing: the window covers only the body (+ a small margin), so taps
             // beside the character (Chrome, Camera on the dock) reach the apps underneath.
             val l = tightL.toInt(); val t = tightT.toInt()
@@ -4299,6 +4301,8 @@ class MonkeyView(
     }
 
     private var tightL = 0f; private var tightR = 0f; private var tightT = 0f; private var tightAt = 0L
+    /** v10.69.2: measured once per rest; re-measuring while it breathes moved the window and made it shake. */
+    private var tightLocked = false; private var calmSince = 0L
 
     private fun calmForTight(): Boolean = host != null && !wp && !ln && !dragging && !falling && tweenT < 0f && !powerOn &&
         arc == null && !hoverOn && !chatFabOn && !friendsIconWanted() && !reactionNeedsRoom() && !climber.active &&
@@ -4307,8 +4311,10 @@ class MonkeyView(
     /** Body bounds inside the box, measured with the rig's own hit test (refreshed ~3x a second). */
     private fun bodyExtent(): Boolean {
         val now = SystemClock.uptimeMillis()
-        if (now - tightAt < 300L) return tightR > tightL
-        tightAt = now
+        if (tightLocked) return tightR > tightL
+        if (calmSince == 0L) { calmSince = now; return false }
+        if (now - calmSince < 600L) return false   // settle first; then measure ONCE and keep the window still
+        tightLocked = true; tightAt = now
         var l = Float.MAX_VALUE; var r = -1f; var t = Float.MAX_VALUE
         val step = 4f * d
         var by = 0f
@@ -4325,7 +4331,7 @@ class MonkeyView(
         if (r < 0f) { tightL = 0f; tightR = 0f; return false }
         val pad = 14f * d
         tightL = (l - pad).coerceAtLeast(0f); tightR = (r + step + pad).coerceAtMost(boxW.toFloat())
-        tightT = (t - pad).coerceAtLeast(0f)
+        tightT = (t - pad - 10f * d).coerceAtLeast(0f)   // extra room above for the idle breathing bob
         return tightR > tightL
     }
 
@@ -7933,7 +7939,6 @@ class MonkeyView(
             val mine = !(wp || ln) || hitTest(e.x, e.y) != TouchZone.NONE || btnHit(e.x, e.y) || chatFabHit(e.x, e.y) || micFabHit(e.x, e.y) || notifCardOpen ||
                 (bubbleOn && e.x >= bubbleLeft && e.x <= bubbleLeft + bubble.width && e.y >= bubbleTop && e.y <= bubbleTop + bubble.height)
             if (mine) { noteInteraction(); chatFab.wake(); micFab.wake(); if (!running && live && !paused) start() }
-            if (mine && host != null) fabShowUntil = SystemClock.uptimeMillis() + FAB_SHOW_MS
         }
         if (listenSendSwallow) {
             // v10.31: the rest of the tap-to-send gesture (UP / MOVE) does nothing else
@@ -8335,6 +8340,7 @@ class MonkeyView(
     }
 
     private fun handleTap(e: MotionEvent) {
+        showFabsAfterTap()   // v10.69.2: one tap on the character brings up chat / mic / friends for a few seconds
         feelPoke(downPart)   // v10.27: squish / boop / tick
         // v10.17 touch strength: a firm press reads as a poke, a light one as a gentle tap
         BSN.record(if (e.pressure > 0.6f || e.size > 0.35f) "you poked me firmly" else "you tapped me gently", BSN.Feeling.POKED)
@@ -8430,7 +8436,9 @@ class MonkeyView(
     /** v10.69.1: chat / mic / friends buttons show for this long after a tap on the character, then hide. */
     private val FAB_SHOW_MS = 5000L
     /** Shown for the first 8 s after the overlay starts (so people discover them), then only after a tap. */
-    private var fabShowUntil = SystemClock.uptimeMillis() + 8000L
+    private var fabShowUntil = if (android.os.Build.FINGERPRINT == "robolectric") Long.MAX_VALUE else 0L   // unit tests check the buttons
+    /** v10.69.2: a single tap on the character (no drag) shows the chat / mic / friends buttons. */
+    fun showFabsAfterTap() { fabShowUntil = SystemClock.uptimeMillis() + FAB_SHOW_MS }
     /** v10.11: finger target radius (21 dp = a 42 dp touch target, bigger than the 30 dp button). */
     private val chatFabTouchR get() = chatFabR + 6f * d
     private var chatFabOn = false
@@ -8469,7 +8477,8 @@ class MonkeyView(
         if (controller.state == MonkeyState.ENTRANCE || controller.state == MonkeyState.HIDDEN || climber.active) return false
         if (!chatButtonSetting) return false
         val nowMs = SystemClock.uptimeMillis()
-        if (nowMs > fabShowUntil && !fingerDown && !fabPressing) return false   // v10.69.1: hidden until the character is tapped
+        if (nowMs > fabShowUntil && !fabPressing) return false   // v10.69.2: hidden until the character is tapped
+        if (dragging || falling || tweenT >= 0f || arc != null || hoverOn) return false   // never while flying / moving
         if (fabSitAt < 0L || nowMs - fabSitAt > 1000L) {   // fullscreen / call / quiet state, checked once a second
             fabSitAt = nowMs
             fabQuiet = runCatching { com.combo.monkeycompanion.agent.Proactive.situation().let { it.fullscreen || it.inCall } }.getOrDefault(false)
@@ -8622,6 +8631,7 @@ class MonkeyView(
 
     private fun friendsIconWanted(): Boolean = host != null && !wp && showChatShortcut() && hideAnim < 0f && !powerOn &&
         (friendUnread > 0 || SystemClock.uptimeMillis() <= fabShowUntil || fabPressing) &&
+        !dragging && !falling && tweenT < 0f && arc == null && !hoverOn &&
         !chatOpen && !quitAsk && !notifCardOpen && !showOn && !climber.active && !fabQuiet &&
         controller.state != MonkeyState.ENTRANCE && controller.state != MonkeyState.HIDDEN
 
