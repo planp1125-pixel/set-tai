@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayArrow
@@ -639,6 +640,8 @@ class SettaiDesignActivity : ComponentActivity() {
                             Spacer(Modifier.height(8.dp))
                             DestinationRow(if (name == null) "Set display name" else "Profile & privacy",
                                 "Name, username, Google, blocked", icon = Icons.Filled.Person) { settings("profile") }
+                            DestinationRow("Sign in & welcome", "Google sign-in, name, username, who is this",
+                                icon = Icons.Filled.AccountCircle) { open(WelcomeActivity::class.java) }
                             DestinationRow("Friends & visits", "Actions and notifications", icon = Icons.Filled.Favorite) { settings("visits") }
                             DestinationRow("Companion", "Size, voice, sounds, tilt", icon = Icons.Filled.Face) { settings("companion") }
                             DestinationRow("Storage & data", icon = Icons.Filled.List) { settings("storage") }
