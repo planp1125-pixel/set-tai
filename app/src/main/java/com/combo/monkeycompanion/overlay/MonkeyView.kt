@@ -4397,8 +4397,13 @@ class MonkeyView(
         spotBands.clear()
         if (r < 0f) { tightL = 0f; tightR = 0f; return false }
         buildSpotBands(rows, step)
+        measureButtonAnchors(rows, step)
         val pad = 8f * d   // v10.74: hug the body closer (was 14 dp)
         tightL = (l - pad).coerceAtLeast(0f); tightR = (r + step + pad).coerceAtMost(boxW.toFloat())
+        if (btnAnchorOk) {   // v10.80: the window always holds the buttons beside the legs
+            val br = chatFabTouchR + 2f * d
+            tightL = min(tightL, (btnChatBX - br).coerceAtLeast(0f)); tightR = max(tightR, (btnMicBX + br).coerceAtMost(boxW.toFloat()))
+        }
         tightT = (t - pad - 8f * d).coerceAtLeast(0f)   // extra room above for the idle breathing bob
         return tightR > tightL
     }
@@ -4409,6 +4414,27 @@ class MonkeyView(
         val finger = h.restingSpotGesture()
         h.setRestingSpots(null, null)
         if (!finger) spotsOn = false
+    }
+
+    /**
+     * v10.80: fixed spots for the chat (left of the legs), mic (right of the legs) and friends (above chat) buttons,
+     * in box coordinates, so they never jump when the window switches between resting and moving.
+     */
+    private var btnAnchorOk = false
+    private var btnChatBX = 0f; private var btnMicBX = 0f; private var btnBY = 0f; private var btnFrBY = 0f
+    private fun measureButtonAnchors(rows: List<FloatArray>, step: Float) {
+        if (rows.isEmpty()) { btnAnchorOk = false; return }
+        val top = rows.first()[0]; val bottom = rows.last()[0] + step
+        val legTop = bottom - (bottom - top) * 0.25f
+        var ll = Float.MAX_VALUE; var lr = -1f
+        for (row in rows) if (row[0] >= legTop) { ll = min(ll, row[1]); lr = max(lr, row[2] + step) }
+        if (lr < 0f) { btnAnchorOk = false; return }
+        val r = chatFabR; val gap = 6f * d
+        btnChatBX = (ll - r - gap).coerceIn(r + 1f, boxW - r - 1f)
+        btnMicBX = (lr + r + gap).coerceIn(r + 1f, boxW - r - 1f)
+        btnBY = (bottom - r - 2f * d).coerceIn(r + 1f, boxH - r - 1f)
+        btnFrBY = (btnBY - 2f * r - 14f * d).coerceAtLeast(r + 1f)
+        btnAnchorOk = true
     }
 
     /** Groups the body's scan rows into a few rectangles (~24 dp tall, merged when similar): the resting touch spots. */
@@ -8716,6 +8742,10 @@ class MonkeyView(
         }
         fabLX = chatX; fabLY = chatY
         micLX = micX; micLY = micY
+        if (btnAnchorOk && !wp && !ln && !unitTest) {   // v10.80: same place beside the legs, whatever the window does
+            fabLX = ox + btnChatBX; fabLY = oy + btnBY
+            micLX = ox + btnMicBX; micLY = oy + btnBY
+        }
         chatFab.place(fabLX + winX, fabLY + winY, -1)
         micFab.place(micLX + winX, micLY + winY, 1)
         fabPlacedAt = SystemClock.uptimeMillis()
@@ -8784,9 +8814,10 @@ class MonkeyView(
         if (fabFace.isEmpty || fabFace.left.isNaN()) { frLX = Float.NaN; return }
         var x = fabFace.left - r * 0.35f
         var y = fabFace.top + r * 0.15f
-        if (tightLocked && spotsOn) {   // v10.79: resting body-shaped: sit above the chat button, beside the legs
-            x = ox + boxW / 2f - boxW / 2f + r + 1f * d
-            y = oy + boxH - groundPad - 3f * r - 6f * d
+        if (btnAnchorOk && !wp && !ln && !unitTest) {   // v10.80: fixed spot above the chat button (no jumping)
+            frLX = ox + btnChatBX; frLY = oy + btnFrBY
+            frSX = frLX + winX; frSY = frLY + winY; frPlacedAt = SystemClock.uptimeMillis()
+            return
         }
         val sw = sw(); val sh = (host?.screenHeight() ?: height).toFloat()
         val l = max(0f, -winX.toFloat()); val t = max(0f, -winY.toFloat())

@@ -283,6 +283,8 @@ class AppSettings(private val ctx: Context) {
     /** Load the chosen body and every character's wardrobe into the registry (cheap; call on start / after Settings). */
     fun applyCharacter() {
         val reg = com.combo.monkeycompanion.character.CharacterRegistry
+        // v10.80: load the characters you made FIRST, or a custom pick isn't found and the monkey (Pogo) shows instead
+        runCatching { com.combo.monkeycompanion.character.CustomCompanionStore.init(ctx) }
         for (c in reg.all) wardrobeFor(c.id)?.let { reg.wear(c).decode(it) }
         reg.select(characterId)
         com.combo.monkeycompanion.visits.VisitClient.queueAvatarSync(ctx)
