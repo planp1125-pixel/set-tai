@@ -4310,7 +4310,7 @@ class MonkeyView(
             ox = -l.toFloat(); oy = -t.toFloat()
         }
         // v10.75: resting -> only the body takes touches (small invisible windows), the rest passes to the apps below
-        val wantSpots = calm && tightLocked && spotBands.isNotEmpty()
+        val wantSpots = calm && tightLocked && spotBands.isNotEmpty() && !unitTest
         val spotFinger = host.restingSpotGesture()
         if (wantSpots && !spotFinger) {
             spotRects.clear()
