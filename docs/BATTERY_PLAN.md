@@ -38,7 +38,7 @@ Battery drain has not been measured on a phone yet; measure first (step 0) befor
   setting, not on your own character being on screen.
 - How: when a visit arrives (push from step 2) and the companion is off, the app opens just the friend's overlay
   for that visit (same animation and delivery rules: lock screen waits for unlock, ask-first gifts, quiet hours),
-  then closes it. No own character is shown.
+  then closes it. No own character is shown. While a video or game is full screen the visitor always waits.
 - Android 12+ limits background starts; a high-priority push lets the app start it at once. Without push, the
   slow fallback check shows the visit late or as a notification only.
 - No overlay permission: notification only, as today.
@@ -50,4 +50,5 @@ Battery drain has not been measured on a phone yet; measure first (step 0) befor
 ## Open questions for the discussion
 - Is a 1–2 minute delay for visits while the phone is locked acceptable for step 1?
 - Firebase now, or after the Play Store testing round?
-- Visit-only overlay: should it also play while another app is full screen (video / game), or wait like today?
+- ~~Visit-only overlay during full screen?~~ Decided 18 Dec 2026: the visitor **always waits** while a video or
+  game is full screen (same as today), then plays when the full-screen app closes.

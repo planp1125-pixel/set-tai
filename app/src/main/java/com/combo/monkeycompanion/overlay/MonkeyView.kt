@@ -2737,6 +2737,8 @@ class MonkeyView(
         if (host != null && !wp && !ln && !skitGuestOnly && forcedCharacterId == null && !unitTest) {
             heroPending = true
             ui.postDelayed({ tryHeroEntrance() }, 900L)
+            // safety: never stay invisible; after 90 s show normally even if the entry couldn't play
+            ui.postDelayed({ if (heroPending) { heroPending = false; invalidate() } }, 90_000L)
         }
         if (v5On) { stage.start(); stage.setVisible(!paused && !hiddenTab); ChatHub.localIntent = { t -> v5Chat(t) } }
         com.combo.monkeycompanion.agent.DailyUtilityEngine.init(context)
@@ -5102,6 +5104,8 @@ class MonkeyView(
      * Reuses the power-landing touchdown (arc phase 2 = straight drop, phase 3 = the fist pose).
      */
     private var heroPending = false
+    /** v10.81.2: the start-up flight is playing: always ends in the hero kneel (Iron Man too, after the thud). */
+    private var heroEntry = false
     private fun heroCanShow(): Boolean = live && !paused && !fullscreenHidden && host?.isFullscreenOrGame() != true
     private fun tryHeroEntrance(): Boolean {
         if (!heroPending || !heroCanShow()) return false
@@ -5123,16 +5127,22 @@ class MonkeyView(
         tweenT = -1f; tweenDone = null
         surf = screenSurf(SK.FLOOR)
         val w = sw(); val sh = (host?.screenHeight() ?: height).toFloat()
-        mx = (w * (0.3f + Random.nextFloat() * 0.4f) - boxW / 2f).coerceIn(0f, max(0f, w - boxW))
+        // v10.81.2: fly in from a top corner like Superman (swoop) or Iron Man (jets, hover-brake, thud), then kneel
+        val fromLeft = Random.nextBoolean()
+        mx = if (fromLeft) 0f else max(0f, w - boxW)
         my = topY()
         falling = true; vy = 0f
         controller.play(MonkeyState.FALLING)
+        val fin = if (LandingFlight.finish(character.id) == LandingFlight.Finish.HOVER_THUD) LandingFlight.Finish.HOVER_THUD else LandingFlight.Finish.FIST
         val cx = mx + boxW / 2f; val cy = my + boxH / 2f
-        arc = LandingFlight.plan(LandingFlight.Path.SWOOP, LandingFlight.Finish.FIST, cx, cy, cx + 1f, ground() + boxH / 2f,
-            w, sh, topY() + boxH / 2f + 4 * d, boxW / 2f)
+        val ex = w * (if (fromLeft) 0.55f + Random.nextFloat() * 0.2f else 0.25f + Random.nextFloat() * 0.2f)
+        val ey = ground() + boxH / 2f - (if (fin == LandingFlight.Finish.HOVER_THUD) LandingFlight.HOVER_DP * d else 0f)
+        arc = LandingFlight.plan(LandingFlight.Path.SWOOP, fin, cx, cy, ex, ey, w, sh, topY() + boxH / 2f + 4 * d, boxW / 2f)
         arcHover = false; arcBank = 1f; arcT = 0f; arcRot = 0f
         landStyle = Landings.Style.ROCKET_ARC; landBeat = 0f; landT = 0f; landBounced = false
-        arcPhase(2)   // straight drop, then touchdown() -> hero pose
+        heroEntry = true
+        arcPhase(0)
+        invalidate()
         if (!running && live && !paused) start()
         return true
     }
@@ -5192,7 +5202,7 @@ class MonkeyView(
                     mx = (mx + p.dir * 520f * d * (1f - k) * dt).coerceIn(0f, max(0f, sw() - boxW))
                     arcRot = if (k < 1f) p.dir * 720f * k else 0f
                 }
-                if (arcPhaseT >= LandingFlight.touchSecs(p.finish)) finishArc()
+                if (arcPhaseT >= (if (heroEntry) 1.1f else LandingFlight.touchSecs(p.finish))) finishArc()
             }
         }
     }
@@ -5215,7 +5225,8 @@ class MonkeyView(
             }
             if (p.finish == LandingFlight.Finish.FIST) particles.spawn(P.RING, f[0], f[1], 0f, 0f, 0.5f, 30f * d)
         }
-        when (p.finish) {
+        if (heroEntry) say(listOf("Hero landing! 👊", "${character.name} has arrived 💥", "Did someone call a hero? 🦸").random(), 2000L)
+        else when (p.finish) {
             LandingFlight.Finish.FIST -> if (Random.nextFloat() < 0.7f) say(listOf("Hero landing! 👊", "Nailed it 💥", "Superhero pose: ✓").random(), 1800L)
             LandingFlight.Finish.HOVER_THUD -> if (Random.nextFloat() < 0.7f) say(listOf("THUD. Suit's fine 🛡️", "Touchdown confirmed 🛬", "Gentle as a 200 kg feather").random(), 1800L)
             LandingFlight.Finish.CRASH -> {
@@ -5227,6 +5238,7 @@ class MonkeyView(
     }
 
     private fun finishArc() {
+        heroEntry = false
         arc = null; arcRot = 0f
         falling = false; vy = 0f
         surf = screenSurf(SK.FLOOR); my = ground(); clampToSurf()
@@ -5253,7 +5265,7 @@ class MonkeyView(
             0 -> LandingPoses.fall(p, Landings.Style.ROCKET_ARC, landT)
             1 -> { LandingPoses.fall(p, Landings.Style.JETS, landT); p.shadow = 0.4f }
             2 -> { LandingPoses.fall(p, Landings.Style.CANNONBALL, landT); p.eyeOpen = 1.3f }
-            else -> when (a.finish) {
+            else -> when (if (heroEntry) LandingFlight.Finish.FIST else a.finish) {
                 LandingFlight.Finish.FIST -> {   // one knee down, fist on the floor, other arm back
                     val k = (arcPhaseT / 0.25f).coerceIn(0f, 1f)
                     p.squashY = 1f - 0.16f * k; p.squashX = 1f + 0.08f * k; p.bodyY = 8f * k
@@ -6117,6 +6129,7 @@ class MonkeyView(
     fun debugRefreshSettings() = refreshQuipSettings()
 
     override fun onDraw(canvas: Canvas) {
+        if (heroPending && host != null && !wp) return   // v10.81.2: unseen until the hero entry plays
         if ((ScriptShowHub.running || SlingGameHub.running) && !wp) return   // v10.32 / v10.41: the show / the game draws the cast on its own stage
         val c0 = Debug.threadCpuTimeNanos()
         drawAll(canvas)
