@@ -639,6 +639,12 @@ private fun ChatThread(
                 enabled = !busy,
                 compact = compact,
                 close = { surpriseSheetOpen = false },
+                // v10.82.2: preview plays it on your own stage (the "You" side), nothing is sent
+                preview = { kind, note ->
+                    replayProgress = 0f
+                    replay = VisitMessage(-System.currentTimeMillis(), "me", CharacterRegistry.current.id,
+                        note.ifEmpty { kind.actionLabel }, kind, sent = System.currentTimeMillis())
+                },
                 send = { kind, note -> sendKind(kind, note) },
             )
         }

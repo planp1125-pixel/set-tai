@@ -61,6 +61,8 @@ internal fun SendSurpriseSheet(
     enabled: Boolean,
     compact: Boolean = false,
     close: () -> Unit,
+    /** v10.82.2: play a gift / proposal on your own chat stage without sending it. */
+    preview: ((VisitKind, String) -> Unit)? = null,
     send: (VisitKind, String) -> Unit,
 ) {
     if (compact) {
@@ -87,7 +89,7 @@ internal fun SendSurpriseSheet(
                 color = MaterialTheme.colorScheme.surface,
                 tonalElevation = 8.dp,
             ) {
-                CompactSurprisePopupContent(friend, enabled, close, send)
+                CompactSurprisePopupContent(friend, enabled, close, send, preview)
             }
         }
     } else {
@@ -102,7 +104,7 @@ internal fun SendSurpriseSheet(
                 modifier = Modifier.fillMaxSize(),
                 color = MaterialTheme.colorScheme.surface,
             ) {
-                FullScreenSurpriseContent(friend, enabled, close, send)
+                FullScreenSurpriseContent(friend, enabled, close, send, preview)
             }
         }
     }
@@ -114,6 +116,7 @@ private fun FullScreenSurpriseContent(
     enabled: Boolean,
     close: () -> Unit,
     send: (VisitKind, String) -> Unit,
+    preview: ((VisitKind, String) -> Unit)? = null,
 ) {
     var tab by remember { mutableIntStateOf(0) }
     var selectedGift by remember { mutableStateOf<VisitKind?>(VisitKind.gifts.firstOrNull()) }
@@ -182,7 +185,7 @@ private fun FullScreenSurpriseContent(
                     enabled = enabled,
                     onPick = { picked -> send(picked, ""); close() },
                 )
-                3 -> ProposalPanel(friend, enabled, close, send)
+                3 -> ProposalPanel(friend, enabled, close, send, preview)
                 else -> KindGrid(
                     kinds = VisitKind.emotes + listOf(VisitKind.HEART, VisitKind.SAFE),
                     selected = null,
@@ -237,6 +240,7 @@ private fun CompactSurprisePopupContent(
     enabled: Boolean,
     close: () -> Unit,
     send: (VisitKind, String) -> Unit,
+    preview: ((VisitKind, String) -> Unit)? = null,
 ) {
     var tab by remember { mutableIntStateOf(0) }
     var selectedGift by remember { mutableStateOf<VisitKind?>(VisitKind.gifts.firstOrNull()) }
@@ -323,7 +327,7 @@ private fun CompactSurprisePopupContent(
                     onPick = { picked -> send(picked, ""); close() },
                 )
             }
-            3 -> ProposalPanel(friend, enabled, close, send)
+            3 -> ProposalPanel(friend, enabled, close, send, preview)
             else -> {
                 KindGrid(
                     kinds = VisitKind.emotes + listOf(VisitKind.HEART, VisitKind.SAFE),
@@ -355,6 +359,7 @@ private fun ProposalPanel(
     enabled: Boolean,
     close: () -> Unit,
     send: (VisitKind, String) -> Unit,
+    preview: ((VisitKind, String) -> Unit)? = null,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var picked by remember { mutableStateOf(VisitKind.PROPOSE_RING) }
@@ -367,7 +372,7 @@ private fun ProposalPanel(
     }
     val myCharacter = runCatching { com.combo.monkeycompanion.ai.ChatHub.settings.characterId }.getOrDefault("")
     val lookOk = proposalLookAllowed(myCharacter)
-    val days = ProposalRules.daysLeft(nextAt)
+    val days = if (ProposalRules.ENFORCE_WAIT) ProposalRules.daysLeft(nextAt) else 0
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
             "Your character asks first, then kneels and proposes. ${friend.displayName} can answer " +
@@ -417,6 +422,10 @@ private fun ProposalPanel(
             enabled = enabled && lookOk && days == 0,
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Propose with ${picked.actionLabel}") }
+        if (preview != null) androidx.compose.material3.OutlinedButton(
+            onClick = { preview(picked, sanitizeGiftNote(line)); close() },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("👀 Preview on my screen (not sent)") }
     }
 }
 
