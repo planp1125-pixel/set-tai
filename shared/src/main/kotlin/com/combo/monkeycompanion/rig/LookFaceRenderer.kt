@@ -543,53 +543,12 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
         c.restore()
     }
 
-    /**
-     * v10.85: the bottom of the person's real nose (no bridge): both nostril wings as soft "( )" curves, the base
-     * line under the tip, a light shade on the tip and a soft shadow underneath - all placed and sized from the
-     * traced NOSE_BOTTOM points of the photo, so a wide or narrow nose stays wide or narrow.
-     */
     fun nose(c: Canvas, p: Pose, shape: ShapePath) {
-        val pts = shape.points
-        if (pts.size < 6) return
-        val s = gap
-        val b = eyeLine
-        val lx = pts[0] * s
-        val ly = b + pts[1] * s
-        val rx = pts[pts.size - 2] * s
-        val ry = b + pts[pts.size - 1] * s
-        var mx = (lx + rx) / 2f
-        var my = maxOf(ly, ry)
-        for (i in pts.indices step 2) {
-            val y = b + pts[i + 1] * s
-            if (y > my) { my = y; mx = pts[i] * s }
-        }
-        val w = (rx - lx).coerceAtLeast(2f)
-        val h = w * 0.34f
-        val baseY = maxOf(my, (ly + ry) / 2f + w * 0.12f)
-        val skin = spec.skinColor
-        val line = ChibiHumanRenderer.darken(skin, 0.60f)
+        path.reset()
+        append(path, shape.points, gap, eyeLine, closed = false) { x, y -> x to y }
         c.save()
         c.translate(p.lookX * 0.55f, mesh.noseYOffset * 42f)
-        // soft shadow under the nose
-        path.reset()
-        path.addOval(mx - w * 0.40f, baseY - w * 0.02f, mx + w * 0.40f, baseY + w * 0.16f, android.graphics.Path.Direction.CW)
-        fill(c, ChibiHumanRenderer.darken(skin, 0.80f), 90)
-        // a light shade that rounds the tip
-        path.reset()
-        path.addOval(mx - w * 0.24f, baseY - h * 1.25f, mx + w * 0.24f, baseY - h * 0.15f, android.graphics.Path.Direction.CW)
-        fill(c, ChibiHumanRenderer.darken(skin, 0.88f), 70)
-        // the base: wing to wing, dipping under the tip
-        path.reset()
-        path.moveTo(lx + w * 0.16f, ly + h * 0.55f)
-        path.quadTo(mx, baseY + w * 0.10f, rx - w * 0.16f, ry + h * 0.55f)
-        stroke(c, line, 1.9f)
-        // the nostril wings
-        path.reset()
-        path.moveTo(lx + w * 0.20f, ly - h * 0.85f)
-        path.quadTo(lx - w * 0.06f, ly - h * 0.10f, lx + w * 0.16f, ly + h * 0.55f)
-        path.moveTo(rx - w * 0.20f, ry - h * 0.85f)
-        path.quadTo(rx + w * 0.06f, ry - h * 0.10f, rx - w * 0.16f, ry + h * 0.55f)
-        stroke(c, line, 2.1f)
+        stroke(c, ChibiHumanRenderer.darken(spec.skinColor, 0.66f), 1.65f)
         c.restore()
     }
 
