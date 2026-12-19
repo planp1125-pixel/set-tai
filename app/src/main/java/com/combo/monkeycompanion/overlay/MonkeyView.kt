@@ -8644,10 +8644,13 @@ class MonkeyView(
     private var fabShowUntil = if (android.os.Build.FINGERPRINT == "robolectric") Long.MAX_VALUE else 0L   // unit tests check the buttons
     /** v10.69.2: a single tap on the character (no drag) shows the chat / mic / friends buttons. */
     fun showFabsAfterTap() {
-        // v10.74: a tap while it is flying / floating / falling does nothing here; only a settled character shows buttons
-        if (!settledForFabs()) return
-        fabShowUntil = SystemClock.uptimeMillis() + FAB_SHOW_MS
+        // v10.74: only a settled character shows buttons. v10.84: a tap on a moving character stops it, and the
+        // buttons come up by themselves as soon as it is still (within 1.5 s) - no second tap or swipe down needed
+        val now = SystemClock.uptimeMillis()
+        if (settledForFabs()) { fabShowUntil = now + FAB_SHOW_MS; fabsPendingUntil = 0L }
+        else fabsPendingUntil = now + 1_500L
     }
+    private var fabsPendingUntil = 0L
     // v10.83: hovering still in mid-screen counts as settled (only real movement hides the buttons)
     private fun settledForFabs(): Boolean = !dragging && !falling && tweenT < 0f && arc == null &&
         !climber.active && !rocketFlyOn && !powerOn
@@ -8703,6 +8706,10 @@ class MonkeyView(
         if (controller.state == MonkeyState.ENTRANCE || controller.state == MonkeyState.HIDDEN || climber.active) return false
         if (!chatButtonSetting) return false
         val nowMs = SystemClock.uptimeMillis()
+        if (fabsPendingUntil > 0L) {   // v10.84: the tap that stopped it - show the buttons once it is still
+            if (nowMs > fabsPendingUntil) fabsPendingUntil = 0L
+            else if (settledForFabs()) { fabShowUntil = nowMs + FAB_SHOW_MS; fabsPendingUntil = 0L }
+        }
         if (nowMs > fabShowUntil && !fabPressing) return false   // v10.69.2: hidden until the character is tapped
         if (dragging || falling || tweenT >= 0f || arc != null) return false   // never while flying / moving (hovering still is fine)
         refreshAiMic(nowMs)
