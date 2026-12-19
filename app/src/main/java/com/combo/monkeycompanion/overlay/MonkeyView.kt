@@ -8874,7 +8874,7 @@ class MonkeyView(
 
     private fun friendsIconWanted(): Boolean = host != null && !wp && showChatShortcut() && hideAnim < 0f && !powerOn &&
         (friendUnread > 0 || SystemClock.uptimeMillis() <= fabShowUntil || fabPressing) &&
-        !dragging && !falling && tweenT < 0f && arc == null && !hoverOn &&
+        !dragging && !falling && tweenT < 0f && arc == null &&   // v10.84.1: hovering still in mid-screen is fine
         !chatOpen && !quitAsk && !notifCardOpen && !showOn && !climber.active && !fabQuiet &&
         controller.state != MonkeyState.ENTRANCE && controller.state != MonkeyState.HIDDEN
 
