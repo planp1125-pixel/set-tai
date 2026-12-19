@@ -2979,6 +2979,9 @@ class MonkeyView(
     /** Freeze the frame loop (screen off / wallpaper hidden) to save battery. */
     fun setPaused(p: Boolean) {
         paused = p
+        // v10.84.2 safety: never leave an overlay window holding keyboard / Back focus while not typing
+        if (p && typing) endTyping()
+        if (!typing) host?.setWindowFocusable(false)
         if (v5On) { stage.setVisible(!p && !hiddenTab); if (p) stage.screenOff() }
         if (host != null && !wp) {
             if (!skitGuestOnly) com.combo.monkeycompanion.mind.MindHub.setVisible(!p && !hiddenTab)

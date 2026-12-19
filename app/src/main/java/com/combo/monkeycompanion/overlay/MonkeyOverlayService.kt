@@ -825,7 +825,10 @@ class MonkeyOverlayService : Service(), OverlayHost {
                 blp.flags = f
                 runCatching { wm.updateViewLayout(br, blp) }
             }
-            return
+            // v10.84.2: typing may have started on the main window before the bubble window existed; switching
+            // focus off only on the bubble left the main window focusable for good, so it kept stealing the
+            // keyboard and the Back gesture from other apps. "Off" now always clears the main window too.
+            if (on) return
         }
         val lp = params ?: return
         val r = root ?: return
