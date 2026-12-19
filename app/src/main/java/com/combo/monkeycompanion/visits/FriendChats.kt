@@ -467,6 +467,15 @@ private fun ChatThread(
     LaunchedEffect(revision) {
         messages = client.cachedThread(peer.handle)
     }
+    // v10.82.3: a new message (yours always; theirs when you're already at the bottom) scrolls into view by itself.
+    // The list is keyed, so without this it kept its old place and the new line landed just below the screen.
+    val newestId = messages.lastOrNull()?.id
+    LaunchedEffect(newestId, messages.size) {
+        val newest = messages.lastOrNull() ?: return@LaunchedEffect
+        if (newest.sender != peer.handle || messageList.firstVisibleItemIndex <= 2) {
+            runCatching { messageList.animateScrollToItem(0) }
+        }
+    }
     LaunchedEffect(visible, peer.handle) {
         if (!visible) return@LaunchedEffect
         snapshotFlow {
