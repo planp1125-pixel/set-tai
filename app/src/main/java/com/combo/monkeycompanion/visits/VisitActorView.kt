@@ -33,6 +33,8 @@ internal class VisitActorView(
     private val onDeclined: (timedOut: Boolean) -> Unit = {},
     private val onRevealProgress: (active: Boolean, progress: Float) -> Unit = { _, _ -> },
     private val onQuickReply: ((VisitKind) -> Unit)? = null,
+    /** v10.82: proposals answer with one of [PROPOSAL_ANSWERS] (index) instead of the ❤️ / 😊 chips. */
+    private val onProposalReply: ((Int) -> Unit)? = null,
 ) : View(context) {
     private val density = resources.displayMetrics.density
     private val character = message.renderCharacter()
@@ -47,7 +49,12 @@ internal class VisitActorView(
     private val head = FloatArray(2)
     private val script = VisitScript(message.text)
     private val effect = if (message.kind.isAction) VisitActionEffects(message.kind, character.id) else null
-    private val revealDurationMs = if (message.kind.fullScreenFx) VisitAskRules.REVEAL_MS else 6_200L
+    private val revealDurationMs = when {
+        message.kind.isProposal -> PROPOSAL_REVEAL_MS
+        message.kind.fullScreenFx -> VisitAskRules.REVEAL_MS
+        else -> 6_200L
+    }
+    private var proposalAnswer = -1
     private val automaticGoodbye = if (effect != null) VisitScript.WALK_MS + revealDurationMs else script.goodbyeAt
     private var lastWords = -1
     private var lastBubbleKey = ""
@@ -237,7 +244,8 @@ internal class VisitActorView(
 
         character.fill(pose, state, t, stateTime, animation, wear)
         if (phase == VisitPhase.REVEAL) {
-            VisitGiftProps.applyCharacterPose(pose, message.kind, revealProgress, t)
+            if (message.kind.isProposal) VisitGiftProps.applyProposalPose(pose, message.kind, t, proposalAnswer)
+            else VisitGiftProps.applyCharacterPose(pose, message.kind, revealProgress, t)
         }
         val talking = phase == VisitPhase.GOODBYE || phase == VisitPhase.ASKING || phase == VisitPhase.DECLINED ||
             (effect == null && phase == VisitPhase.MESSAGE && elapsed < script.spokenAt + VisitScript.WORD_MS)
@@ -268,13 +276,28 @@ internal class VisitActorView(
                 )
             }
             VisitPhase.REVEAL -> {
-                VisitGiftProps.drawHeldProp(canvas, message.kind, rig, revealProgress, t, density)
+                VisitGiftProps.drawHeldProp(canvas, message.kind, rig, revealProgress, t, density, proposalAnswer)
                 if (!message.kind.fullScreenFx) {
                     effect?.draw(canvas, x, y, revealProgress, density)
                 }
                 revealActive = true
                 onRevealProgress(true, revealProgress)
-                if (!onStage) {
+                if (!onStage && message.kind.isProposal) {
+                    val ask = onProposalReply != null && proposalAnswer < 0
+                    val label = when (proposalAnswer) {
+                        0 -> "💖 Yes! 💖"
+                        1 -> "Friends forever 🌸 This flower is still yours."
+                        2 -> "Okay, I'll wait 🙂"
+                        else -> "$senderName: ${message.revealLine()}"
+                    }
+                    drawPromptCloud(
+                        canvas = canvas,
+                        key = "propose:$ask:$label",
+                        text = label,
+                        buttons = if (ask) listOf("💖 Yes!", "🌸 Friends", "⏳ Not now") else emptyList(),
+                        chips = ask,
+                    )
+                } else if (!onStage) {
                     val showReplies = onQuickReply != null && !quickReplied
                     val label = if (quickReplied) quickReplyLabel else message.revealLine()
                     drawPromptCloud(
@@ -444,7 +467,15 @@ internal class VisitActorView(
     private fun handleBubbleButton(index: Int) {
         when (currentPhase) {
             VisitPhase.ASKING -> if (index == 0) acceptSurprise() else declineSurprise(timedOut = false)
-            VisitPhase.REVEAL -> if (onQuickReply != null && !quickReplied) {
+            VisitPhase.REVEAL -> if (message.kind.isProposal) {
+                if (onProposalReply != null && proposalAnswer < 0 && index in 0..2) {
+                    proposalAnswer = index
+                    lastBubbleKey = ""
+                    onProposalReply.invoke(index)
+                    if (index != 0) postDelayed({ sayGoodbye() }, 3_200L)   // a kind word, then leaves
+                    invalidate()
+                }
+            } else if (onQuickReply != null && !quickReplied) {
                 quickReplied = true
                 val replyKind = if (index == 0) VisitKind.HEART else VisitKind.SMILE
                 quickReplyLabel = if (index == 0) "Sent ❤️" else "Sent 😊"

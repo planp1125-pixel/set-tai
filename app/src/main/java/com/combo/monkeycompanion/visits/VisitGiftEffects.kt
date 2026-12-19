@@ -31,6 +31,8 @@ internal object VisitGiftProps {
     private val rect = RectF()
     private val path = Path()
     private val hand = FloatArray(2)
+    private val bouquetColors = intArrayOf(0xFFE53935.toInt(), 0xFFFF80AB.toInt(), 0xFFFFD54F.toInt(), 0xFFFFFFFF.toInt(), 0xFFBA68C8.toInt())
+    private val bouquetOffsets = floatArrayOf(-8f, -16f, 0f, -20f, 8f, -16f, -4f, -26f, 5f, -26f)
 
     fun applyCharacterPose(pose: Pose, kind: VisitKind, progress: Float, t: Float) {
         when (kind) {
@@ -82,6 +84,43 @@ internal object VisitGiftProps {
         }
     }
 
+    /**
+     * v10.82 proposal poses. [answer]: -1 still asking (kneeling), 0 "Yes!" (happy jumps), 1 "Let's stay friends"
+     * (stands, smiles, offers the flower anyway), 2 "Not now" (a polite bow).
+     */
+    fun applyProposalPose(pose: Pose, kind: VisitKind, t: Float, answer: Int) {
+        when (answer) {
+            0 -> {
+                pose.bodyY = -10f * abs(sin(t * 6f))
+                pose.armLRaise = 140f + 10f * sin(t * 8f); pose.armRRaise = 140f + 10f * cos(t * 8f)
+                pose.armLElbow = -12f; pose.armRElbow = -12f
+                pose.mouthSmile = 1f; pose.eyesHappy = 0.85f; pose.blush = 0.9f
+            }
+            1 -> {
+                pose.armRRaise = 62f; pose.armRElbow = 16f; pose.armLRaise = 18f
+                pose.headRot = 5f * sin(t * 2f)
+                pose.mouthSmile = 0.75f; pose.eyesHappy = 0.45f; pose.blush = 0.3f
+            }
+            2 -> {
+                pose.bodyRot = 12f; pose.headRot = 10f
+                pose.armLRaise = 18f; pose.armRRaise = 18f
+                pose.mouthSmile = 0.45f; pose.eyesHappy = 0.3f
+            }
+            else -> {   // one knee down, looking up, offering the gift; free hand on the heart
+                pose.squashY = 0.87f; pose.squashX = 1.05f; pose.bodyY = 8f
+                pose.legLLift = 16f; pose.legRSwing = 18f
+                when (kind) {
+                    VisitKind.PROPOSE_BALLOON -> { pose.armRRaise = 150f; pose.armRElbow = -6f }
+                    VisitKind.PROPOSE_FIREWORKS -> { pose.armRRaise = 138f + 6f * sin(t * 3f); pose.armRElbow = -8f }
+                    else -> { pose.armRRaise = 80f + 4f * sin(t * 2.4f); pose.armRElbow = 18f }
+                }
+                pose.armLRaise = 24f; pose.armLElbow = 46f
+                pose.headRot = -4f; pose.lookY = -0.45f
+                pose.mouthSmile = 0.85f; pose.blush = 0.85f; pose.eyesHappy = 0.25f
+            }
+        }
+    }
+
     fun drawHeldProp(
         canvas: Canvas,
         kind: VisitKind,
@@ -89,12 +128,26 @@ internal object VisitGiftProps {
         progress: Float,
         t: Float,
         density: Float,
+        answer: Int = -1,
     ) {
-        val fade = ((1f - progress) * 4f).coerceIn(0f, 1f) * (progress * 8f).coerceIn(0f, 1f)
+        val fade = if (kind.isProposal) (progress * 8f).coerceIn(0f, 1f) * ((1f - progress) * 6f).coerceIn(0f, 1f)
+            else ((1f - progress) * 4f).coerceIn(0f, 1f) * (progress * 8f).coerceIn(0f, 1f)
         if (fade <= 0.01f) return
         rig.handPoint(left = false, hand)
         val hx = hand[0]
         val hy = hand[1]
+        if (kind.isProposal) {
+            when {
+                answer == 2 -> Unit
+                answer == 1 -> drawRose(canvas, hx, hy, density, fade)   // gives the flower anyway
+                kind == VisitKind.PROPOSE_RING -> drawRingBox(canvas, hx, hy, progress, t, density, fade)
+                kind == VisitKind.PROPOSE_ROSE -> drawRose(canvas, hx, hy, density, fade)
+                kind == VisitKind.PROPOSE_BOUQUET -> drawBouquet(canvas, hx, hy, density, fade)
+                kind == VisitKind.PROPOSE_FIREWORKS -> drawSparkler(canvas, hx, hy, t, density, fade)
+                kind == VisitKind.PROPOSE_BALLOON -> drawBalloonString(canvas, hx, hy, t, density, fade)
+            }
+            return
+        }
         when (kind) {
             VisitKind.CAKE -> drawCake(canvas, hx - 12f * density, hy - 6f * density, t, density, fade)
             VisitKind.FLOWER_SHOWER -> drawHandFlowers(canvas, hx, hy, t, density, fade)
@@ -149,6 +202,91 @@ internal object VisitGiftProps {
             fill.color = Color.argb(a, 0xFF, 0xF5, 0x9D)
             c.drawCircle(kx + flick * 0.3f, y - 31.5f * d, 1.8f * d, fill)
         }
+    }
+
+    /** Red velvet ring box; the lid opens and the diamond sparkles. */
+    private fun drawRingBox(c: Canvas, cx: Float, cy: Float, progress: Float, t: Float, d: Float, fade: Float) {
+        val a = (255 * fade).toInt()
+        val bx = cx - 9f * d; val by = cy - 8f * d
+        fill.color = Color.argb(a, 0xB7, 0x1C, 0x1C)
+        rect.set(bx, by, bx + 18f * d, by + 11f * d); c.drawRoundRect(rect, 2.5f * d, 2.5f * d, fill)
+        fill.color = Color.argb(a, 0x7F, 0x00, 0x00)
+        rect.set(bx + 2f * d, by + 1f * d, bx + 16f * d, by + 4f * d); c.drawRoundRect(rect, 1.5f * d, 1.5f * d, fill)
+        // lid swings open over the first part of the reveal
+        val open = (progress / 0.18f).coerceIn(0f, 1f)
+        c.save(); c.rotate(-105f * open, bx, by)
+        fill.color = Color.argb(a, 0xC6, 0x28, 0x28)
+        rect.set(bx, by - 8f * d, bx + 18f * d, by); c.drawRoundRect(rect, 3f * d, 3f * d, fill)
+        c.restore()
+        if (open < 0.4f) return
+        val ra = (a * ((open - 0.4f) / 0.6f)).toInt()
+        val rx = bx + 9f * d; val ry = by - 3f * d
+        stroke.color = Color.argb(ra, 0xFF, 0xC1, 0x07); stroke.strokeWidth = 2.2f * d
+        c.drawCircle(rx, ry, 4.2f * d, stroke)
+        path.reset()
+        path.moveTo(rx, ry - 11f * d); path.lineTo(rx + 3.6f * d, ry - 7.4f * d); path.lineTo(rx, ry - 4f * d); path.lineTo(rx - 3.6f * d, ry - 7.4f * d); path.close()
+        fill.color = Color.argb(ra, 0xE1, 0xF5, 0xFE); c.drawPath(path, fill)
+        stroke.color = Color.argb(ra, 0xFF, 0xFF, 0xFF); stroke.strokeWidth = 1.4f * d
+        val tw = 0.5f + 0.5f * sin(t * 9f)
+        for (i in 0 until 4) {
+            val ang = i * (PI.toFloat() / 2f) + PI.toFloat() / 4f
+            val len = (5f + 4f * tw) * d
+            c.drawLine(rx + cos(ang) * 4f * d, ry - 8f * d + sin(ang) * 4f * d, rx + cos(ang) * len, ry - 8f * d + sin(ang) * len, stroke)
+        }
+    }
+
+    /** One long-stem red rose held up. */
+    private fun drawRose(c: Canvas, cx: Float, cy: Float, d: Float, fade: Float) {
+        val a = (255 * fade).toInt()
+        stroke.color = Color.argb(a, 0x2E, 0x7D, 0x32); stroke.strokeWidth = 2.2f * d
+        c.drawLine(cx, cy + 10f * d, cx + 3f * d, cy - 20f * d, stroke)
+        fill.color = Color.argb(a, 0x43, 0xA0, 0x47)
+        rect.set(cx - 7f * d, cy - 8f * d, cx + 1f * d, cy - 3f * d); c.drawOval(rect, fill)
+        fill.color = Color.argb(a, 0xC6, 0x28, 0x28); c.drawCircle(cx + 3f * d, cy - 25f * d, 7f * d, fill)
+        fill.color = Color.argb(a, 0xE5, 0x39, 0x35); c.drawCircle(cx + 1.5f * d, cy - 26.5f * d, 4.6f * d, fill)
+        stroke.color = Color.argb(a, 0x8E, 0x00, 0x00); stroke.strokeWidth = 1.2f * d
+        rect.set(cx - 0.5f * d, cy - 29f * d, cx + 6.5f * d, cy - 22f * d); c.drawArc(rect, 200f, 250f, false, stroke)
+    }
+
+    /** A small wrapped bouquet of mixed flowers. */
+    private fun drawBouquet(c: Canvas, cx: Float, cy: Float, d: Float, fade: Float) {
+        val a = (255 * fade).toInt()
+        val colors = bouquetColors; val offs = bouquetOffsets
+        for (i in 0 until 5) {
+            fill.color = colors[i]; fill.alpha = a
+            c.drawCircle(cx + offs[i * 2] * d, cy + offs[i * 2 + 1] * d, 5.5f * d, fill)
+            fill.color = Color.argb(a, 0xFF, 0xEB, 0x3B)
+            c.drawCircle(cx + offs[i * 2] * d, cy + offs[i * 2 + 1] * d, 1.6f * d, fill)
+        }
+        path.reset()
+        path.moveTo(cx - 13f * d, cy - 12f * d); path.lineTo(cx + 13f * d, cy - 12f * d); path.lineTo(cx + 2f * d, cy + 12f * d); path.lineTo(cx - 2f * d, cy + 12f * d); path.close()
+        fill.color = Color.argb(a, 0xF8, 0xBB, 0xD0); c.drawPath(path, fill)
+        stroke.color = Color.argb(a, 0xEC, 0x40, 0x7A); stroke.strokeWidth = 1.6f * d
+        c.drawLine(cx - 5f * d, cy + 2f * d, cx + 5f * d, cy + 2f * d, stroke)
+    }
+
+    /** String up to a heart balloon, with the ring tied just under it. */
+    private fun drawBalloonString(c: Canvas, cx: Float, cy: Float, t: Float, d: Float, fade: Float) {
+        val a = (255 * fade).toInt()
+        val sway = 4f * sin(t * 2f) * d
+        val topX = cx + sway; val topY = cy - 62f * d
+        stroke.color = Color.argb(a, 0xEE, 0xEE, 0xEE); stroke.strokeWidth = 1.2f * d
+        c.drawLine(cx, cy, topX, topY, stroke)
+        stroke.color = Color.argb(a, 0xFF, 0xC1, 0x07); stroke.strokeWidth = 1.8f * d
+        c.drawCircle(cx + sway * 0.5f, cy - 30f * d, 3.4f * d, stroke)
+        drawHeartShape(c, topX, topY - 12f * d, 15f * d, Color.argb(a, 0xE5, 0x1C, 0x3A))
+        fill.color = Color.argb((a * 0.5f).toInt(), 0xFF, 0xFF, 0xFF)
+        c.drawCircle(topX - 5f * d, topY - 18f * d, 2.6f * d, fill)
+    }
+
+    fun drawHeartShape(c: Canvas, cx: Float, cy: Float, size: Float, color: Int) {
+        path.reset()
+        path.moveTo(cx, cy + size * 0.85f)
+        path.cubicTo(cx - size * 1.25f, cy, cx - size * 0.65f, cy - size * 0.95f, cx, cy - size * 0.35f)
+        path.cubicTo(cx + size * 0.65f, cy - size * 0.95f, cx + size * 1.25f, cy, cx, cy + size * 0.85f)
+        path.close()
+        fill.color = color
+        c.drawPath(path, fill)
     }
 
     private fun drawHandFlowers(c: Canvas, cx: Float, cy: Float, t: Float, d: Float, fade: Float) {
@@ -284,9 +422,19 @@ internal class VisitFullScreenEffects(private val kind: VisitKind, characterId: 
         }
     }
 
+    /** v10.82: "Yes!" was tapped at this reveal progress: hearts burst for the rest of the reveal. */
+    var celebrateFrom = -1f
+
     fun draw(canvas: Canvas, width: Float, height: Float, progress: Float, density: Float) {
         if (width <= 0f || height <= 0f) return
         val p = progress.coerceIn(0f, 1f)
+        if (kind.isProposal) {
+            val env = (p * 6f).coerceIn(0f, 1f) * ((1f - p) * 6f).coerceIn(0f, 1f)
+            if (env <= 0.005f) return
+            drawProposal(canvas, width, height, p, env, density)
+            if (celebrateFrom >= 0f) drawHeartBurst(canvas, width, height, ((p - celebrateFrom) / (1f - celebrateFrom).coerceAtLeast(0.05f)).coerceIn(0f, 1f), env, density)
+            return
+        }
         val fadeIn = (p * 7f).coerceIn(0f, 1f)
         val fadeOut = ((1f - p) * 4.5f).coerceIn(0f, 1f)
         val env = fadeIn * fadeOut
@@ -299,6 +447,96 @@ internal class VisitFullScreenEffects(private val kind: VisitKind, characterId: 
             VisitKind.POWER -> drawPowerShow(canvas, width, height, p, env, density)
             VisitKind.CRACK -> drawScreenCrack(canvas, width, height, p, env, density)
             else -> Unit
+        }
+    }
+
+    private fun drawProposal(c: Canvas, w: Float, h: Float, p: Float, env: Float, d: Float) {
+        // soft rosy evening tint
+        fill.color = Color.argb((34 * env).toInt(), 0x88, 0x0E, 0x4F)
+        c.drawRect(0f, 0f, w, h, fill)
+        if (kind == VisitKind.PROPOSE_FIREWORKS) {
+            drawFireworks(c, w, h, (p * 0.9f).coerceAtMost(1f), env, d)
+            drawSparkHeart(c, w * 0.5f, h * 0.3f, kotlin.math.min(w, h) * 0.2f, ((p - 0.3f) / 0.25f).coerceIn(0f, 1f), env, d)
+        }
+        drawPetals(c, w, h, p, env, d)
+        drawRisingHearts(c, w, h, p, env, d, count = 10, speed = 0.55f)
+        if (kind == VisitKind.PROPOSE_BALLOON) {
+            val rise = (p / 0.45f).coerceIn(0f, 1f)
+            val ease = 1f - (1f - rise) * (1f - rise)
+            val bx = w * 0.5f + 14f * d * sin(p * 9f)
+            val by = h * 1.05f + (h * 0.32f - h * 1.05f) * ease
+            val size = kotlin.math.min(w, h) * 0.13f
+            stroke.color = Color.argb((230 * env).toInt(), 0xEE, 0xEE, 0xEE); stroke.strokeWidth = 1.6f * d
+            c.drawLine(bx, by + size * 0.8f, bx - 6f * d, by + size * 2.6f, stroke)
+            stroke.color = Color.argb((255 * env).toInt(), 0xFF, 0xC1, 0x07); stroke.strokeWidth = 3f * d
+            c.drawCircle(bx - 6f * d, by + size * 2.6f + 7f * d, 7f * d, stroke)
+            fill.color = Color.argb((255 * env).toInt(), 0xE1, 0xF5, 0xFE)
+            c.drawCircle(bx - 6f * d, by + size * 2.6f - 2f * d, 4f * d, fill)
+            VisitGiftProps.drawHeartShape(c, bx, by, size, Color.argb((245 * env).toInt(), 0xE5, 0x1C, 0x3A))
+            fill.color = Color.argb((110 * env).toInt(), 0xFF, 0xFF, 0xFF)
+            c.drawCircle(bx - size * 0.35f, by - size * 0.3f, size * 0.16f, fill)
+        }
+    }
+
+    /** Rose petals drifting down (the flower table, petals only, rose colours). */
+    private fun drawPetals(c: Canvas, w: Float, h: Float, p: Float, env: Float, d: Float) {
+        val n = if (kind == VisitKind.PROPOSE_FIREWORKS) flowerCount / 2 else flowerCount
+        for (i in 0 until n) {
+            val y = (flowerY0[i] + p * flowerSpeed[i] * 1.2f) * h
+            if (y < -20f * d || y > h + 20f * d) continue
+            val x = flowerX[i] * w + sin(p * 8f * flowerSway[i] + i) * 18f * d
+            fill.color = if (i % 3 == 0) 0xFFFF8FAB.toInt() else if (i % 3 == 1) 0xFFE53950.toInt() else 0xFFC2185B.toInt()
+            fill.alpha = (225 * env).toInt()
+            c.save(); c.translate(x, y); c.rotate(p * flowerSpin[i] * 4f)
+            val s = flowerSize[i] * 0.75f * d
+            rect.set(-s, -s * 0.55f, s, s * 0.55f); c.drawOval(rect, fill)
+            c.restore()
+        }
+    }
+
+    private fun drawRisingHearts(c: Canvas, w: Float, h: Float, p: Float, env: Float, d: Float, count: Int, speed: Float) {
+        for (i in 0 until count) {
+            val k = ((p * speed * 2f + confY0[i % confettiCount] * -1f + i * 0.13f) % 1f)
+            val x = confX[i % confettiCount] * w + sin(k * 9f + i) * 14f * d
+            val y = h * (1.05f - k * 1.1f)
+            val a = (sin(k * PI.toFloat()) * 210 * env).toInt().coerceIn(0, 255)
+            VisitGiftProps.drawHeartShape(c, x, y, (7f + (i % 3) * 3f) * d,
+                Color.argb(a, 0xFF, if (i % 2 == 0) 0x4D else 0x80, if (i % 2 == 0) 0x6D else 0xAB))
+        }
+    }
+
+    /** A big heart drawn by sparks (the fireworks proposal). */
+    private fun drawSparkHeart(c: Canvas, cx: Float, cy: Float, size: Float, grow: Float, env: Float, d: Float) {
+        if (grow <= 0f) return
+        val n = 46
+        for (i in 0 until n) {
+            val th = i * (2f * PI.toFloat() / n)
+            val hx = 16f * sin(th) * sin(th) * sin(th)
+            val hy = -(13f * cos(th) - 5f * cos(2f * th) - 2f * cos(3f * th) - cos(4f * th))
+            val x = cx + hx / 17f * size * grow
+            val y = cy + hy / 17f * size * grow
+            fill.color = if (i % 2 == 0) 0xFFFF4D6D.toInt() else 0xFFFFD6E0.toInt()
+            fill.alpha = (255 * env).toInt()
+            c.drawCircle(x, y, 3.2f * d, fill)
+        }
+    }
+
+    /** "Yes!": a burst of hearts and confetti from the bottom. */
+    private fun drawHeartBurst(c: Canvas, w: Float, h: Float, k: Float, env: Float, d: Float) {
+        for (i in 0 until 26) {
+            val ang = -PI.toFloat() / 2f + (i - 13) * 0.09f
+            val dist = (0.25f + (i % 5) * 0.12f) * h * (1f - (1f - k) * (1f - k))
+            val x = w * 0.5f + cos(ang) * dist * 0.9f
+            val y = h * 0.95f + sin(ang) * dist + k * k * 60f * d
+            val a = ((1f - k) * 1.4f).coerceIn(0f, 1f) * env
+            VisitGiftProps.drawHeartShape(c, x, y, (8f + (i % 4) * 3f) * d, Color.argb((240 * a).toInt(), 0xFF, 0x2E + (i % 3) * 30, 0x63))
+        }
+        for (i in 0 until confettiCount) {
+            val y = (confY0[i] + k * confSpeed[i]) * h
+            if (y < 0f || y > h) continue
+            fill.color = confColor[i]; fill.alpha = (220 * env).toInt()
+            c.save(); c.translate(confX[i] * w, y); c.rotate(k * confSpin[i] * 3f)
+            rect.set(-4f * d, -2f * d, 4f * d, 2f * d); c.drawRect(rect, fill); c.restore()
         }
     }
 
@@ -595,6 +833,12 @@ internal class VisitFullScreenFxView(
 
     fun updateProgress(value: Float) {
         progress = value.coerceIn(0f, 1f)
+        invalidate()
+    }
+
+    /** v10.82: the friend said "Yes!" to a proposal. */
+    fun celebrate() {
+        if (fx.celebrateFrom < 0f) fx.celebrateFrom = progress
         invalidate()
     }
 

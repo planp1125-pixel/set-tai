@@ -89,6 +89,10 @@ internal data class VisitAppearance(val character: String, val custom: String? =
 internal enum class VisitCategory { QUICK, GIFT, POWER, ACTION }
 
 internal const val GIFT_NOTE_MAX_CHARS = 80
+internal const val PROPOSAL_PROMPT = "I have something very special to ask you… May I?"
+internal const val PROPOSAL_REVEAL_MS = 10_000L
+/** The three answers to a proposal, sent back to the proposer as an ordinary chat line. */
+internal val PROPOSAL_ANSWERS = listOf("💖 Yes! I'd love to 💍", "🌸 Let's stay friends 🌸", "⏳ Not now, maybe later")
 
 private val hiddenNoteCharacters = Regex("[\\p{Cc}\u202A-\u202E\u2066-\u2069]")
 
@@ -134,16 +138,29 @@ internal enum class VisitKind(
     CAKE("cake", "Surprise cake", "🎂", VisitCategory.GIFT, askBeforeShow = true, fullScreenFx = true,
         defaultPrompt = "I brought a surprise for you! May I show?", defaultRevealLine = "Make a wish!"),
     FIREWORKS("fireworks", "Fireworks", "🎆", VisitCategory.GIFT, askBeforeShow = true, fullScreenFx = true,
-        defaultPrompt = "I want to show you something! May I show?", defaultRevealLine = "Celebration time!");
+        defaultPrompt = "I want to show you something! May I show?", defaultRevealLine = "Celebration time!"),
+    // v10.82 proposals: the visitor kneels and asks politely; the friend answers Yes / Let's stay friends / Not now.
+    PROPOSE_RING("propose_ring", "Ring", "💍", VisitCategory.GIFT, askBeforeShow = true, fullScreenFx = true,
+        defaultPrompt = PROPOSAL_PROMPT, defaultRevealLine = "Will you be mine? 💍"),
+    PROPOSE_ROSE("propose_rose", "Red rose", "🌹", VisitCategory.GIFT, askBeforeShow = true, fullScreenFx = true,
+        defaultPrompt = PROPOSAL_PROMPT, defaultRevealLine = "This rose is for you… will you be mine? 🌹"),
+    PROPOSE_BOUQUET("propose_bouquet", "Bouquet", "💐", VisitCategory.GIFT, askBeforeShow = true, fullScreenFx = true,
+        defaultPrompt = PROPOSAL_PROMPT, defaultRevealLine = "These are for you. Can I be your special someone? 💐"),
+    PROPOSE_FIREWORKS("propose_fireworks", "Fireworks heart", "🎆", VisitCategory.GIFT, askBeforeShow = true, fullScreenFx = true,
+        defaultPrompt = PROPOSAL_PROMPT, defaultRevealLine = "Look up… will you be mine? 💖"),
+    PROPOSE_BALLOON("propose_balloon", "Balloon ring", "🎈", VisitCategory.GIFT, askBeforeShow = true, fullScreenFx = true,
+        defaultPrompt = PROPOSAL_PROMPT, defaultRevealLine = "A little balloon brought this… will you be mine? 🎈💍");
 
     val isAction get() = emoji.isNotEmpty()
     val isGift get() = category == VisitCategory.GIFT
+    val isProposal get() = wire.startsWith("propose_")
     val actionLabel get() = "$emoji $label"
 
     companion object {
         val quick = listOf(HEART, NUDGE, SAFE)
         val actions = entries.filter { it.isAction }
-        val gifts = entries.filter { it.isGift }
+        val gifts = entries.filter { it.isGift && !it.isProposal }
+        val proposals = entries.filter { it.isProposal }
         val powers = entries.filter { it.category == VisitCategory.POWER }
         val emotes = entries.filter { it.category == VisitCategory.ACTION && it.isAction }
         fun fromWire(value: String) = entries.firstOrNull { it.wire == value } ?: TEXT

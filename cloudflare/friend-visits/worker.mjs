@@ -18,7 +18,10 @@ const actions = new Map([
 ]);
 // v10.69 gifts: the visitor asks "May I show?" first. The body is an optional one-line note (or this default label).
 const gifts = new Map([
-  ["flower_shower", "🌸 Flower shower"], ["cake", "🎂 Surprise cake"], ["fireworks", "🎆 Fireworks"]
+  ["flower_shower", "🌸 Flower shower"], ["cake", "🎂 Surprise cake"], ["fireworks", "🎆 Fireworks"],
+  // v10.82 proposals (ask-first like gifts; the answer comes back as a normal chat line)
+  ["propose_ring", "💍 Ring"], ["propose_rose", "🌹 Red rose"], ["propose_bouquet", "💐 Bouquet"],
+  ["propose_fireworks", "🎆 Fireworks heart"], ["propose_balloon", "🎈 Balloon ring"]
 ]);
 // Animated kinds share the friend's action settings and the per-minute action limit, and never count toward streaks.
 const animated = [...new Set([...actions.keys(), ...gifts.keys()])];

@@ -204,7 +204,7 @@ internal class VisitOverlay(
                 val first = batch.first()
                 val text = batch.joinToString("\n") { it.message.text }
                 val timeout = if (first.message.kind.askBeforeShow) {
-                    VisitAskRules.totalTimeoutMs()
+                    VisitAskRules.totalTimeoutMs(if (first.message.kind.isProposal) PROPOSAL_REVEAL_MS else VisitAskRules.REVEAL_MS)
                 } else {
                     val end = maxOf(VisitScript(text).goodbyeAt, VisitScript.WALK_MS + 6_200)
                     end + VisitScript.GOODBYE_MS + VisitScript.WALK_MS + 5_000
@@ -228,9 +228,12 @@ internal class VisitOverlay(
         val first = delivery.first()
         showNothing()
         declinedActive = false
-        val message = if (delivery.size == 1) first.message else first.message.copy(
+        val joined = if (delivery.size == 1) first.message else first.message.copy(
             text = delivery.joinToString("\n") { it.message.text }
         )
+        // v10.82: a proposal only plays with an adult-looking visitor; otherwise it arrives as a plain flower shower
+        val message = if (joined.kind.isProposal && !proposalLookAllowed(joined.character, joined.appearance))
+            joined.copy(kind = VisitKind.FLOWER_SHOWER, text = "") else joined
         val askStyle = message.kind.askBeforeShow || message.kind.fullScreenFx
         val width = dp(if (askStyle) 304 else 276).coerceAtMost(context.resources.displayMetrics.widthPixels)
         val height = dp(if (askStyle) 316 else 265).coerceAtMost(context.resources.displayMetrics.heightPixels)
@@ -263,6 +266,7 @@ internal class VisitOverlay(
                 }
             },
             onQuickReply = if (message.kind.askBeforeShow) { replyKind -> sendQuickReply(delivery, replyKind) } else null,
+            onProposalReply = if (message.kind.isProposal) { answer -> sendProposalAnswer(delivery, answer) } else null,
         )
         visitor.setActions(
             reply = { leaveVisit(delivery) { openChat(message.sender) } },
@@ -289,7 +293,7 @@ internal class VisitOverlay(
             Feel.playPop(context)
             val sfx = when (kind) {
                 VisitKind.CAKE -> Sfx.S.TADA
-                VisitKind.FIREWORKS -> Sfx.S.FW_BOOM
+                VisitKind.FIREWORKS, VisitKind.PROPOSE_FIREWORKS -> Sfx.S.FW_BOOM
                 VisitKind.CRACK -> Sfx.S.CRACK
                 else -> Sfx.S.POP
             }
@@ -333,6 +337,24 @@ internal class VisitOverlay(
         val fx = fxWindow ?: return
         fxWindow = null
         if (fx.isAttachedToWindow) runCatching { windows.removeViewImmediate(fx) }
+    }
+
+    /** v10.82: the answer goes back to the proposer as a normal chat line; "Yes!" also bursts hearts here. */
+    private fun sendProposalAnswer(delivery: List<FloatingVisit>, answer: Int) {
+        val text = PROPOSAL_ANSWERS.getOrNull(answer) ?: return
+        if (answer == 0) {
+            fxWindow?.celebrate()
+            runCatching { Feel.playPop(context); Sfx.play(context, Sfx.S.TADA, vol = 0.9f) }
+        }
+        scope.launch {
+            try {
+                client.send(delivery.first().message.sender, text, UUID.randomUUID().toString(), VisitKind.TEXT)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                Toast.makeText(context, "Couldn’t send your answer", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     private fun sendQuickReply(delivery: List<FloatingVisit>, kind: VisitKind, leaveAfter: Boolean = false) {

@@ -84,6 +84,9 @@ class WelcomeActivity : ComponentActivity() {
     @Composable private fun Welcome(busy: Boolean, error: String?, google: () -> Unit, guest: () -> Unit) {
         val cast = remember { CharacterRegistry.all }
         var index by remember { mutableIntStateOf(0) }
+        // v10.82: Set-Tai is for adults (18+); this must be ticked before going on
+        val prefs = remember { getSharedPreferences("settai_v3", MODE_PRIVATE) }
+        var adult by remember { mutableStateOf(prefs.getBoolean("adult_ok", false)) }
         LaunchedEffect(Unit) { while (true) { delay(2400); index = (index + 1) % cast.size } }
         Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(24.dp))
@@ -106,12 +109,17 @@ class WelcomeActivity : ComponentActivity() {
                 textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
             Spacer(Modifier.weight(1f))
             error?.let { Text(it, color = accent, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = 8.dp)) }
+            Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = adult, onCheckedChange = { adult = it; prefs.edit().putBoolean("adult_ok", it).apply() },
+                    colors = CheckboxDefaults.colors(checkedColor = accent))
+                Text("I'm 18 or older", color = text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            }
             // v10.70.2: hidden until Google sign-in is set up (client ID in the build), so nobody hits an error
-            if (com.combo.monkeycompanion.BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank()) Button(onClick = google, enabled = !busy, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(28.dp),
+            if (com.combo.monkeycompanion.BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank()) Button(onClick = google, enabled = !busy && adult, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(28.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF1F1F1F))) {
                 Text(if (busy) "Signing in…" else "G   Continue with Google", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
             }
-            OutlinedButton(onClick = guest, enabled = !busy, modifier = Modifier.padding(top = 12.dp).fillMaxWidth().height(56.dp),
+            OutlinedButton(onClick = guest, enabled = !busy && adult, modifier = Modifier.padding(top = 12.dp).fillMaxWidth().height(56.dp),
                 shape = RoundedCornerShape(28.dp)) { Text("Start without an account", color = text, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
             Text("Your photo never leaves your phone.", color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
         }
@@ -147,7 +155,7 @@ class WelcomeActivity : ComponentActivity() {
                 }
                 Text(hint.first, color = hint.second, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
-            Text("Who is this?", color = muted, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+            Text("What should your character look like?", color = muted, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("man" to "Man", "woman" to "Woman", "boy" to "Boy", "girl" to "Girl").forEach { (id, label) ->
                     val on = who == id

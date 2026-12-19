@@ -118,7 +118,7 @@ private fun FullScreenSurpriseContent(
     var tab by remember { mutableIntStateOf(0) }
     var selectedGift by remember { mutableStateOf<VisitKind?>(VisitKind.gifts.firstOrNull()) }
     var note by remember { mutableStateOf("") }
-    val tabs = listOf("🎁 Gifts", "⚡ Powers", "🎭 Actions")
+    val tabs = listOf("🎁 Gifts", "⚡ Powers", "🎭 Actions", "💍 Propose")
 
     Column(
         Modifier
@@ -144,7 +144,7 @@ private fun FullScreenSurpriseContent(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    if (tab == 0 || tab == 1) "Your character asks “May I show?” first" else "Plays right on their screen",
+                    if (tab != 2) "Your character asks “May I show?” first" else "Plays right on their screen",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -182,6 +182,7 @@ private fun FullScreenSurpriseContent(
                     enabled = enabled,
                     onPick = { picked -> send(picked, ""); close() },
                 )
+                3 -> ProposalPanel(friend, enabled, close, send)
                 else -> KindGrid(
                     kinds = VisitKind.emotes + listOf(VisitKind.HEART, VisitKind.SAFE),
                     selected = null,
@@ -240,7 +241,7 @@ private fun CompactSurprisePopupContent(
     var tab by remember { mutableIntStateOf(0) }
     var selectedGift by remember { mutableStateOf<VisitKind?>(VisitKind.gifts.firstOrNull()) }
     var note by remember { mutableStateOf("") }
-    val tabs = listOf("🎁 Gifts", "⚡ Powers", "🎭 Actions")
+    val tabs = listOf("🎁 Gifts", "⚡ Powers", "🎭 Actions", "💍 Propose")
 
     Column(
         Modifier
@@ -261,7 +262,7 @@ private fun CompactSurprisePopupContent(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    if (tab == 0 || tab == 1) "Your character asks “May I show?” first" else "Plays right on their screen",
+                    if (tab != 2) "Your character asks “May I show?” first" else "Plays right on their screen",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -322,6 +323,7 @@ private fun CompactSurprisePopupContent(
                     onPick = { picked -> send(picked, ""); close() },
                 )
             }
+            3 -> ProposalPanel(friend, enabled, close, send)
             else -> {
                 KindGrid(
                     kinds = VisitKind.emotes + listOf(VisitKind.HEART, VisitKind.SAFE),
@@ -332,6 +334,89 @@ private fun CompactSurprisePopupContent(
             }
         }
         Spacer(Modifier.height(6.dp))
+    }
+}
+
+private val politeProposalLines = listOf(
+    "Will you be mine? 💖",
+    "I really like you. Can I be your special someone? 🌹",
+    "You make every day brighter. Will you be my partner? 💍",
+    "Would you go on a date with me? 🥰",
+)
+
+/**
+ * v10.82: the proposal tab. Pick ring / rose / bouquet / fireworks heart / balloon ring and a polite line; the
+ * visitor asks "May I?" first, then kneels. One proposal per friend every 7 days (30 after "Let's stay friends"),
+ * adult-looking characters only.
+ */
+@Composable
+private fun ProposalPanel(
+    friend: VisitProfile,
+    enabled: Boolean,
+    close: () -> Unit,
+    send: (VisitKind, String) -> Unit,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var picked by remember { mutableStateOf(VisitKind.PROPOSE_RING) }
+    var line by remember { mutableStateOf("") }
+    var nextAt by remember { mutableStateOf(0L) }
+    androidx.compose.runtime.LaunchedEffect(friend.handle) {
+        val thread = runCatching { VisitClient(context).cachedThread(friend.handle) }.getOrDefault(emptyList())
+        val (sent, friendsAt) = ProposalRules.fromThread(thread, friend.handle)
+        nextAt = ProposalRules.nextAllowedAt(maxOf(sent, ProposalRules.savedSentAt(context, friend.handle)), friendsAt)
+    }
+    val myCharacter = runCatching { com.combo.monkeycompanion.ai.ChatHub.settings.characterId }.getOrDefault("")
+    val lookOk = proposalLookAllowed(myCharacter)
+    val days = ProposalRules.daysLeft(nextAt)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            "Your character asks first, then kneels and proposes. ${friend.displayName} can answer " +
+                "“Yes!”, “Let's stay friends” or “Not now”.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        KindGrid(kinds = VisitKind.proposals, selected = picked, enabled = enabled, onPick = { picked = it })
+        Text("Say it your way", style = MaterialTheme.typography.labelLarge)
+        politeProposalLines.forEach { polite ->
+            Surface(
+                onClick = { line = polite },
+                enabled = enabled,
+                shape = RoundedCornerShape(12.dp),
+                color = if (line == polite) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(polite, Modifier.padding(horizontal = 12.dp, vertical = 9.dp), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        OutlinedTextField(
+            value = line,
+            onValueChange = { raw -> line = raw.replace('\n', ' ').replace('\r', ' ').take(GIFT_NOTE_MAX_CHARS) },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            enabled = enabled,
+            label = { Text("Your words (optional)") },
+            placeholder = { Text(picked.defaultRevealLine) },
+            supportingText = { Text("${line.length}/$GIFT_NOTE_MAX_CHARS") },
+        )
+        when {
+            !lookOk -> Text(
+                "Proposals need an adult-looking character. Set your character's age to Adult or Senior in Character Studio.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+            )
+            days > 0 -> Text(
+                "You can propose to ${friend.displayName} again in $days ${if (days == 1) "day" else "days"}.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Button(
+            onClick = {
+                send(picked, sanitizeGiftNote(line))
+                ProposalRules.markSent(context, friend.handle)
+                close()
+            },
+            enabled = enabled && lookOk && days == 0,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Propose with ${picked.actionLabel}") }
     }
 }
 
