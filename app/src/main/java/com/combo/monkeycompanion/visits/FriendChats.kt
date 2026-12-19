@@ -534,14 +534,59 @@ private fun ChatThread(
         friendState = peer.status.pose()
         myState = com.combo.monkeycompanion.brain.MonkeyState.IDLE
     }
+    // v10.82.4: a gift / proposal that fails stays in the chat as "Not sent" with the reason and a Retry button
+    var failedSends by remember(peer.handle) { mutableStateOf<List<FailedSend>>(emptyList()) }
+    var sendingKind by remember { mutableStateOf(false) }
     fun sendKind(kind: VisitKind, note: String = "") {
+        if (kind == VisitKind.TEXT || (!kind.isGift && !kind.isAction)) {
+            val actionNonce = UUID.randomUUID().toString()
+            attempt { client.send(peer.handle, note, actionNonce, kind) }
+            return
+        }
+        if (sendingKind) return
+        sendingKind = true
         val actionNonce = UUID.randomUUID().toString()
-        attempt { client.send(peer.handle, note, actionNonce, kind) }
+        stageScope.launch {
+            try {
+                client.send(peer.handle, note, actionNonce, kind)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: Exception) {
+                val reason = sendFailureReason(failure, kind, client.configured)
+                failedSends = failedSends + FailedSend(System.nanoTime(), kind, note, reason)
+                android.widget.Toast.makeText(context, "Not sent: $reason", android.widget.Toast.LENGTH_LONG).show()
+            } finally {
+                sendingKind = false
+            }
+        }
     }
     Box(modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxSize()) {
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = messageList, reverseLayout = true,
                 contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                items(failedSends.asReversed(), key = { "failed-${it.key}" }) { failed ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        Surface(Modifier.widthIn(max = 310.dp), shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.errorContainer) {
+                            Column(Modifier.padding(horizontal = 12.dp, vertical = 7.dp)) {
+                                Text("⚠️ Not sent: ${failed.kind.actionLabel}", fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onErrorContainer)
+                                if (failed.note.isNotBlank()) Text("“${failed.note}”", style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onErrorContainer)
+                                Text(failed.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    TextButton(enabled = !sendingKind, onClick = {
+                                        failedSends = failedSends.filterNot { it.key == failed.key }
+                                        sendKind(failed.kind, failed.note)
+                                    }) { Text("Retry") }
+                                    TextButton(onClick = { replayProgress = 0f; replay = VisitMessage(-failed.key, "me",
+                                        CharacterRegistry.current.id, failed.note.ifEmpty { failed.kind.actionLabel }, failed.kind) }) { Text("Preview") }
+                                    TextButton(onClick = { failedSends = failedSends.filterNot { it.key == failed.key } }) { Text("Remove") }
+                                }
+                            }
+                        }
+                    }
+                }
                 items(messages.asReversed(), key = { it.id }) { message ->
                     val incoming = message.sender == peer.handle
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (incoming) Arrangement.Start else Arrangement.End) {
@@ -661,6 +706,20 @@ private fun ChatThread(
 }
 
 private fun actingOnStage(playing: VisitMessage?, actor: Boolean) = playing != null && actor
+
+internal data class FailedSend(val key: Long, val kind: VisitKind, val note: String, val reason: String)
+
+/** Plain words for why a gift / proposal didn't go. */
+internal fun sendFailureReason(failure: Exception, kind: VisitKind, configured: Boolean): String = when {
+    !configured -> "Friends aren't switched on in this version."
+    failure is VisitServerException && failure.status == 400 && kind.isProposal ->
+        "The Settai server doesn't know proposals yet (it needs the server update)."
+    failure is VisitServerException && failure.status == 403 -> failure.message ?: "Your friend has turned these off."
+    failure is VisitServerException && failure.status == 429 -> "Too many surprises in a minute. Wait a moment and retry."
+    failure is VisitServerException -> failure.message?.takeIf { it.isNotBlank() } ?: "The server said no."
+    failure is java.io.IOException -> "Couldn't reach Settai. Check your internet."
+    else -> failure.message ?: "Something went wrong."
+}
 
 @Composable
 private fun StageActor(
