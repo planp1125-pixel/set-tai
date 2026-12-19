@@ -8648,7 +8648,8 @@ class MonkeyView(
         if (!settledForFabs()) return
         fabShowUntil = SystemClock.uptimeMillis() + FAB_SHOW_MS
     }
-    private fun settledForFabs(): Boolean = !dragging && !falling && tweenT < 0f && arc == null && !hoverOn &&
+    // v10.83: hovering still in mid-screen counts as settled (only real movement hides the buttons)
+    private fun settledForFabs(): Boolean = !dragging && !falling && tweenT < 0f && arc == null &&
         !climber.active && !rocketFlyOn && !powerOn
     private val unitTest = android.os.Build.FINGERPRINT == "robolectric"
     /** v10.74: chat needs the AI brain on; mic needs the AI brain on AND microphone permission. Checked once a second. */
@@ -8703,7 +8704,7 @@ class MonkeyView(
         if (!chatButtonSetting) return false
         val nowMs = SystemClock.uptimeMillis()
         if (nowMs > fabShowUntil && !fabPressing) return false   // v10.69.2: hidden until the character is tapped
-        if (dragging || falling || tweenT >= 0f || arc != null || hoverOn) return false   // never while flying / moving
+        if (dragging || falling || tweenT >= 0f || arc != null) return false   // never while flying / moving (hovering still is fine)
         refreshAiMic(nowMs)
         if (!aiOnCached) return false   // v10.74: AI brain off -> no chat / mic buttons
         if (fabSitAt < 0L || nowMs - fabSitAt > 1000L) {   // fullscreen / call / quiet state, checked once a second
@@ -8805,7 +8806,7 @@ class MonkeyView(
         }
         fabLX = chatX; fabLY = chatY
         micLX = micX; micLY = micY
-        if (btnAnchorOk && !wp && !ln && !unitTest) {   // v10.80: same place beside the legs, whatever the window does
+        if (btnAnchorOk && !hoverOn && !wp && !ln && !unitTest) {   // v10.80: same place beside the legs, whatever the window does
             fabLX = ox + btnChatBX; fabLY = oy + btnBY
             micLX = ox + btnMicBX; micLY = oy + btnBY
         }
@@ -8877,7 +8878,7 @@ class MonkeyView(
         if (fabFace.isEmpty || fabFace.left.isNaN()) { frLX = Float.NaN; return }
         var x = fabFace.left - r * 0.35f
         var y = fabFace.top + r * 0.15f
-        if (btnAnchorOk && !wp && !ln && !unitTest) {   // v10.80: fixed spot above the chat button (no jumping)
+        if (btnAnchorOk && !hoverOn && !wp && !ln && !unitTest) {   // v10.80: fixed spot above the chat button (no jumping)
             frLX = ox + btnChatBX; frLY = oy + btnFrBY
             frSX = frLX + winX; frSY = frLY + winY; frPlacedAt = SystemClock.uptimeMillis()
             return
