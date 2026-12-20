@@ -117,7 +117,7 @@ jobs:
           SETTAI_KEY_PASSWORD: ${{ secrets.SETTAI_KEY_PASSWORD }}
           # v10.39.3: the Play APK is built again on every main build so it can be tested on a phone.
           # The Play AAB (for the store upload) is still off to save CI time; set to "true" to build it too.
-          BUILD_PLAY_BUNDLE: "false"
+          BUILD_PLAY_BUNDLE: "true"
         run: |
           # v10.39.4: Play build only. The full (screen agent) build is no longer built or published.
           if [ "$BUILD_PLAY_BUNDLE" = "true" ]; then ./gradlew :app:assemblePlayRelease :app:bundlePlayRelease --stacktrace
@@ -152,7 +152,10 @@ jobs:
           name: Friend visits test ${{ github.run_number }}
           prerelease: true
           make_latest: "false"
-          files: out/set-tai-play-release.apk
+          fail_on_unmatched_files: false
+          files: |
+            out/*.apk
+            out/*.aab
       # Every green build of main becomes a pre-release "ci-<number>" with the APK (Release files are free storage).
       - name: Publish test build (pre-release)
         if: github.ref == 'refs/heads/main'
