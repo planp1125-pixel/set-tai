@@ -1,6 +1,6 @@
-# Set-Tai
+# PopPal
 
-> Set-Tai is an Android app by PlanP Labs. A small cartoon character of you lives on your phone screen as an overlay: it walks, flies and rests on top of your apps without blocking taps, and it can fly to your friends' phones with messages, gifts and proposals. Free, for adults 18+. Coming soon to Google Play.
+> PopPal ("PopPal: friends on your screen") is an Android app by PlanP Labs. A small cartoon character of you lives on your phone screen as an overlay: it walks, flies and rests on top of your apps without blocking taps, and it can fly to your friends' phones with messages, gifts and proposals. Free, for adults 18+. Coming soon to Google Play.
 
 ## What it does
 - Floating companion: a cartoon character on top of any app (an overlay, not a launcher). While standing still only its body takes touches; the apps around it keep working. It hides during full-screen videos and games.
@@ -14,6 +14,7 @@
 - Selfies never leave the phone; only the drawn cartoon style is synced.
 - Stored on the server: display name, optional @username, optional Google Sign-In ID, avatar style, friends, messages, gifts, push token. No ads or ad trackers.
 - Privacy policy: https://planplabs.com/privacy.html
+- Terms of use: https://planplabs.com/terms.html
 - Account deletion: https://planplabs.com/delete-account.html (processed within 7 days)
 
 ## Contact

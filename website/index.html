@@ -3,19 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Set-Tai: a little you that visits your friends</title>
-<meta name="claude:search" content="Landing page for Set-Tai, an Android app with a small cartoon character that lives on your phone screen and flies to your friends' screens with gifts, fireworks and proposals. Dark night-themed page with phone videos of the app, feature sections, privacy promises and FAQ.">
-<meta name="description" content="Set-Tai is an Android app that puts a small cartoon character of you on your phone screen. It walks, flies and rests over your apps without blocking taps, and visits your friends' screens with flowers, cake, fireworks or a proposal. Your photo never leaves your phone.">
-<meta property="og:title" content="Set-Tai: a little you that visits your friends">
+<title>PopPal: friends on your screen</title>
+<meta name="claude:search" content="Landing page for PopPal, an Android app with a small cartoon character that lives on your phone screen and flies to your friends' screens with gifts, fireworks and proposals. Dark night-themed page with phone videos of the app, feature sections, privacy promises and FAQ.">
+<meta name="description" content="PopPal is an Android app that puts a small cartoon character of you on your phone screen. It walks, flies and rests over your apps without blocking taps, and visits your friends' screens with flowers, cake, fireworks or a proposal. Your photo never leaves your phone.">
+<meta property="og:title" content="PopPal: friends on your screen">
 <meta property="og:description" content="A cartoon you on your phone screen that flies to your friends with flowers, cake, fireworks and proposals. Photos stay on your phone.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="media/visit.jpg">
 <link rel="canonical" href="https://planplabs.com/">
+<link rel="icon" href="favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="media/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"MobileApplication","name":"Set-Tai","operatingSystem":"Android","applicationCategory":"SocialNetworkingApplication","description":"A small cartoon character of you that lives on your Android phone screen as an overlay, walks and flies over your apps without blocking taps, and visits your friends' screens with gifts, fireworks and proposals. Look-alike characters are made from a selfie fully on the device; the photo is never uploaded.","author":{"@type":"Organization","name":"PlanP Labs","url":"https://planplabs.com"},"contentRating":"18+","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+{"@context":"https://schema.org","@type":"MobileApplication","name":"PopPal","alternateName":"PopPal: friends on your screen","operatingSystem":"Android","applicationCategory":"SocialNetworkingApplication","description":"A small cartoon character of you that lives on your Android phone screen as an overlay, walks and flies over your apps without blocking taps, and visits your friends' screens with gifts, fireworks and proposals. Look-alike characters are made from a selfie fully on the device; the photo is never uploaded.","author":{"@type":"Organization","name":"PlanP Labs","url":"https://planplabs.com"},"contentRating":"18+","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
 </script>
 <style>
 :root{color-scheme:dark;--bg:#14131a;--bg2:#1d1b25;--card:#24222d;--ink:#f6f1ea;--soft:#c9c1d3;--mute:#968ea4;--coral:#ff6b6b;--red:#e51c2a;--teal:#2bc4a8;--sun:#ffc857}
@@ -45,9 +47,7 @@ nav .links .btn{min-height:40px;padding:8px 16px;font-size:15px;color:#fff}
 @media(max-width:700px){nav .links a:not(.btn){display:none}}
 </style>
 <nav><div class="wrap">
-  <a class="logo" href="#top" aria-label="Set-Tai home">
-    <svg width="34" height="34" viewBox="0 0 60 60" aria-hidden="true"><path d="M14 16 L10 3 L22 11Z M46 16 L50 3 L38 11Z" fill="#e51c2a"/><circle cx="30" cy="31" r="24" fill="#fff"/><ellipse cx="22" cy="30" rx="4.5" ry="8.5" fill="#101014"/><ellipse cx="38" cy="30" rx="4.5" ry="8.5" fill="#101014"/></svg>
-    Set-Tai</a>
+  <a class="logo" href="#top" aria-label="PopPal home"><img src="media/icon-192.png" width="36" height="36" alt="" style="border-radius:10px">PopPal</a>
   <div class="links"><a href="#studio">Studio</a><a href="#visits">Visits</a><a href="#propose">Proposals</a><a href="#faq">FAQ</a><a class="btn" href="#get">Get the app</a></div>
 </div></nav>
 
@@ -64,16 +64,14 @@ nav .links .btn{min-height:40px;padding:8px 16px;font-size:15px;color:#fff}
 .stage .phone video{position:absolute;inset:0;opacity:0;transition:opacity .8s}
 .stage .phone video.on{opacity:1}
 .caption{position:absolute;bottom:-18px;left:50%;transform:translateX(-50%);background:var(--ink);color:#14131a;font-weight:800;font-size:14px;padding:8px 16px;border-radius:999px;white-space:nowrap;box-shadow:0 10px 30px rgba(0,0,0,.4)}
-.tutty{position:absolute;left:-10px;bottom:40px;width:120px;animation:bob 3.2s ease-in-out infinite}
-.tutty .arm{transform-origin:62px 92px;animation:wave 1.6s ease-in-out infinite}
-@keyframes bob{50%{transform:translateY(-12px)}}
-@keyframes wave{0%,100%{transform:rotate(0)}50%{transform:rotate(-28deg)}}
+.tutty{position:absolute;left:-6px;bottom:36px;width:130px;animation:bob 3.2s ease-in-out infinite;filter:drop-shadow(0 14px 18px rgba(0,0,0,.45))}
+@keyframes bob{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-12px) rotate(2deg)}}
 @media(max-width:860px){.hero .wrap{grid-template-columns:minmax(0,1fr)}.stage{margin-top:10px}.tutty{left:0;width:96px}}
 </style>
 <header class="hero" id="top"><div class="wrap">
   <div>
     <h1>A little <em>you</em> that lives on your phone, and visits your friends.</h1>
-    <p class="lead">Set-Tai puts a small cartoon character on your screen. It walks, flies and naps over your apps, and when you miss someone, it flies to their phone with flowers, cake, fireworks, or a very special question.</p>
+    <p class="lead">PopPal puts a small cartoon character on your screen. It walks, flies and naps over your apps, and when you miss someone, it flies to their phone with flowers, cake, fireworks, or a very special question.</p>
     <div class="cta"><a class="btn" href="#get">Get it on Android</a><a class="btn ghost" href="#studio">See how it works</a></div>
     <div class="chips"><span>Photo never leaves your phone</span><span>Never blocks your taps</span><span>AI only if you switch it on</span></div>
   </div>
@@ -85,18 +83,23 @@ nav .links .btn{min-height:40px;padding:8px 16px;font-size:15px;color:#fff}
       <video src="media/game.mp4" poster="media/game.jpg" muted loop playsinline preload="none" data-cap="Slingshot games with your crew"></video>
     </div>
     <div class="caption" id="heroCap">Your look-alike makes a hero landing</div>
-    <svg class="tutty" viewBox="0 0 120 170" aria-label="Tutty, the Set-Tai mascot, waving">
-      <path d="M78 140 C100 150 112 132 104 118" stroke="#fff" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M98 112 l12 2 -6 10z" fill="#e51c2a"/>
-      <rect x="36" y="88" width="48" height="56" rx="22" fill="#fff"/>
-      <rect x="40" y="136" width="14" height="24" rx="7" fill="#fff"/><rect x="66" y="136" width="14" height="24" rx="7" fill="#fff"/>
-      <path d="M40 100 L22 120" stroke="#fff" stroke-width="11" stroke-linecap="round"/>
-      <path class="arm" d="M80 98 L100 74" stroke="#fff" stroke-width="11" stroke-linecap="round"/>
-      <path d="M30 34 L24 12 L44 26Z M90 34 L96 12 L76 26Z" fill="#e51c2a"/>
-      <circle cx="60" cy="56" r="38" fill="#fff"/>
-      <ellipse cx="47" cy="56" rx="7" ry="13" fill="#101014"/><ellipse cx="73" cy="56" rx="7" ry="13" fill="#101014"/>
-    </svg>
+    <img class="tutty" src="media/tutty.png" alt="Tutty, the PopPal mascot">
   </div>
 </div></header>
+
+<style>
+.how{padding:44px 0;border-top:1px solid #2a2733;border-bottom:1px solid #2a2733}
+.how ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;counter-reset:s}
+.how li{display:flex;gap:16px;align-items:flex-start;counter-increment:s}
+.how li::before{content:counter(s);flex:none;width:44px;height:44px;border-radius:50%;background:var(--coral);color:#fff;font:600 22px/44px Fredoka,sans-serif;text-align:center}
+.how b{display:block;font-size:18px;color:var(--ink)}.how span{color:var(--soft);font-size:15px}
+@media(max-width:860px){.how ol{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="how"><div class="wrap"><ol>
+  <li><div><b>Make your character</b><span>Take a selfie for a look-alike, or pick Tutty, Pogo, Bolt, Zoom and friends.</span></div></li>
+  <li><div><b>Add your friends</b><span>Find them by @username. Only accepted friends can visit you.</span></div></li>
+  <li><div><b>Send a visit</b><span>Your character flies to their screen with a message, a gift or a proposal.</span></div></li>
+</ol></div></div>
 
 <style>
 section{padding:80px 0}
@@ -115,7 +118,7 @@ section.alt{background:var(--bg2)}
   <div>
     <div class="kicker">Character Studio</div>
     <h2>Take a selfie. Meet the cartoon you.</h2>
-    <p>Set-Tai reads your face shape, hairline, eyebrows, skin tone and beard, then draws a cartoon that looks like you. Pick an outfit, a superhero suit or a cape, and watch it move full screen before you save it.</p>
+    <p>PopPal reads your face shape, hairline, eyebrows, skin tone and beard, then draws a cartoon that looks like you. Pick an outfit, a superhero suit or a cape, and watch it move full screen before you save it.</p>
     <ul class="ticks">
       <li>Everything is worked out on your phone. Your photo is never uploaded.</li>
       <li>"Me vs character" view to compare side by side.</li>
@@ -209,12 +212,12 @@ section.alt{background:var(--bg2)}
 </style>
 <section class="alt faq" id="faq"><div class="wrap" style="max-width:860px">
   <h2>Questions</h2>
-  <details open><summary>What is Set-Tai?</summary><p>An Android app with a small cartoon character that lives on top of your screen. It walks, flies and rests over your apps, and it can visit your friends' phones with messages, gifts and proposals. You can make the character look like you from a selfie.</p></details>
+  <details open><summary>What is PopPal?</summary><p>An Android app with a small cartoon character that lives on top of your screen. It walks, flies and rests over your apps, and it can visit your friends' phones with messages, gifts and proposals. You can make the character look like you from a selfie.</p></details>
   <details><summary>Does it block my apps or replace my home screen?</summary><p>No. It's an overlay, not a launcher. While it stands still only its body takes touches, so the icons around it keep working. It hides while you watch full-screen videos or play games.</p></details>
   <details><summary>Is my selfie uploaded?</summary><p>No. Face tracing runs entirely on your phone. Only the cartoon's style (colours, hair shape, outfit) is synced so friends can see your character.</p></details>
   <details><summary>Does it need AI or an internet connection?</summary><p>No. AI is off unless you switch on "Give Brain". Friend visits need internet; the character itself works offline.</p></details>
   <details><summary>Will it drain my battery?</summary><p>It slows its animation when calm, stops drawing while resting behind the screen edge, and checks for visits far less often while the screen is off.</p></details>
-  <details><summary>Who can use it?</summary><p>Set-Tai is for adults, 18 and older.</p></details>
+  <details><summary>Who can use it?</summary><p>PopPal is for adults, 18 and older.</p></details>
   <details><summary>How do I delete my account?</summary><p>See the <a href="delete-account.html">account deletion page</a>. All server data is removed within 7 days.</p></details>
 </div></section>
 
@@ -229,14 +232,15 @@ footer a{color:var(--soft);text-decoration:none}
 footer .sp{margin-left:auto}
 </style>
 <section class="get" id="get"><div class="wrap">
+  <img src="media/tutty-peek.png" alt="" width="120" style="display:block;margin:0 auto 18px">
   <h2>Coming soon to Google Play</h2>
-  <p>Set-Tai is in its final testing round. Want to be one of the first testers? Write to us at <a href="mailto:planp1125@gmail.com?subject=Set-Tai%20tester">planp1125@gmail.com</a>.</p>
+  <p>PopPal is in its final testing round. Want to be one of the first testers? Write to us at <a href="mailto:planp1125@gmail.com?subject=PopPal%20tester">planp1125@gmail.com</a>.</p>
   <span class="soon" aria-label="Google Play, coming soon"><svg width="26" height="28" viewBox="0 0 26 28" aria-hidden="true"><path d="M1 1l14 13L1 27z" fill="#2bc4a8"/><path d="M1 1l18 10-4 3z" fill="#ffc857"/><path d="M1 27l18-10-4-3z" fill="#ff6b6b"/><path d="M19 11l6 3-6 3-4-3z" fill="#e51c2a"/></svg><span><small>Coming soon on</small><b>Google Play</b></span></span>
 </div></section>
 
 <footer><div class="wrap">
   <span>© 2026 PlanP Labs</span>
-  <a href="privacy.html">Privacy policy</a><a href="delete-account.html">Delete account</a><a href="mailto:planp1125@gmail.com">planp1125@gmail.com</a>
+  <a href="privacy.html">Privacy policy</a><a href="terms.html">Terms</a><a href="delete-account.html">Delete account</a><a href="mailto:planp1125@gmail.com">planp1125@gmail.com</a>
   <span class="sp">Made in India</span>
 </div></footer>
 
