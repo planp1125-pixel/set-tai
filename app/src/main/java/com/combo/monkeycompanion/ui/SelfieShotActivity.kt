@@ -14,7 +14,7 @@ import com.combo.monkeycompanion.smash.SmashCaptureService
 import com.combo.monkeycompanion.smash.SmashShot
 
 /**
- * v10.13 Selfie Photobomb: one screen picture (with the companion in it) saved to Pictures/Set-Tai.
+ * v10.13 Selfie Photobomb: one screen picture (with the companion in it) saved to Pictures/PopPal.
  * Uses Android's normal screen-capture consent; if refused or unavailable it just says so (no crash).
  */
 class SelfieShotActivity : Activity() {

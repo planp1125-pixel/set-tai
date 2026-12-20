@@ -23,7 +23,7 @@ import com.combo.monkeycompanion.powers.CapGroup
 import com.combo.monkeycompanion.powers.Capabilities
 import com.combo.monkeycompanion.powers.Perm
 
-/** "What can Settai do?" (v10.38.17: Material 3): every phone power, grouped, with on/off switches and permission status + one-tap grant. */
+/** "What can PopPal do?" (v10.38.17: Material 3): every phone power, grouped, with on/off switches and permission status + one-tap grant. */
 @SuppressLint("SetTextI18n")
 class CapabilitiesActivity : androidx.activity.ComponentActivity() {
     private var rev by androidx.compose.runtime.mutableIntStateOf(0)

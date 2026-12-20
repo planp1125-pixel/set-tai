@@ -149,7 +149,7 @@ interface OverlayHost {
     fun spots(): List<RectF> = emptyList()
     /** Called after every frame (the wallpaper redraws its surface). */
     fun onFrame() {}
-    /** v3.2: the user chose "Quit Settai" and the exit animation finished: remove Settai for good. */
+    /** v3.2: the user chose "Quit PopPal" and the exit animation finished: remove Settai for good. */
     fun quitSettai() {}
 }
 
@@ -1502,7 +1502,7 @@ class MonkeyView(
             "notif_card_demo" -> openNotifSummaryCard(useDemoIfEmpty = true)
             "perm_notifs" -> runCatching {
                 context.startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                sayInfo("Switch on 'Set-Tai' in Notification Access, then tap me again! 📬", 4800L)
+                sayInfo("Switch on 'PopPal' in Notification Access, then tap me again! 📬", 4800L)
             }
             "voice_google" -> runCatching {   // v10.50.1: Google's own voice popup (always allowed to listen)
                 bubbleLife = bubbleAge
@@ -2733,7 +2733,7 @@ class MonkeyView(
         registerStatus()
         if (hiddenTab) scheduleRestTimers()
         // v10.81: a fresh start of the overlay = superhero drop from the top (not the side tab).
-        // v10.81.1: if it can't show right now (Set-Tai or a video is in front, screen off), it waits and plays the
+        // v10.81.1: if it can't show right now (PopPal or a video is in front, screen off), it waits and plays the
         // drop the first time the character comes out instead of the side peek.
         if (host != null && !wp && !ln && !skitGuestOnly && forcedCharacterId == null && !unitTest) {
             heroPending = true
@@ -2811,7 +2811,7 @@ class MonkeyView(
         scheduleMindBeat()
     }
 
-    /** "What's Settai thinking?" — shows the creature's current mood & top thoughts in character. */
+    /** "What's PopPal thinking?" — shows the creature's current mood & top thoughts in character. */
     fun showThinking() {
         val line = com.combo.monkeycompanion.mind.MindHub.thinking()
         controller.play(MonkeyState.THINKING, 2.4f)
@@ -6264,7 +6264,7 @@ class MonkeyView(
             val Q = com.combo.monkeycompanion.agent.QuickChip
             if (!granted) {
                 showBubble(
-                    "📬 Allow Set-Tai in Notification Access so I can group what you missed (or tap Preview to see the card)!",
+                    "📬 Allow PopPal in Notification Access so I can group what you missed (or tap Preview to see the card)!",
                     11f,
                     chips = listOf(Q.PERM_NOTIFS, com.combo.monkeycompanion.agent.QuickChip("notif_card_demo", "Preview card ✨"), Q.LATER),
                     reply = false
@@ -7316,7 +7316,7 @@ class MonkeyView(
     private var exitDone = false
     private var exitKind = com.combo.monkeycompanion.brain.Exit.POOF
 
-    /** The "Quit Settai?" question with Yes / No in the bubble. Mentions Settai's own timers/alarms only if there are any. */
+    /** The "Quit PopPal?" question with Yes / No in the bubble. Mentions Settai's own timers/alarms only if there are any. */
     private fun askQuit() {
         if (exiting || (pendingShown && !quitAsk)) return
         endTyping(); pages.clear(); beats.clear(); thinkingBubble = false; chatBtnUntil = 0f; hintUntil = 0f

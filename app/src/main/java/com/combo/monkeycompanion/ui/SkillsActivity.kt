@@ -35,11 +35,11 @@ import com.combo.monkeycompanion.powers.CapGroup
 import com.combo.monkeycompanion.powers.Capabilities
 
 /**
- * v7.0 "Settai's skills (errands & powers)" (v10.38.17: Material 3): screen errands, world senses & phone powers,
+ * v7.0 "PopPal's skills (errands & powers)" (v10.38.17: Material 3): screen errands, world senses & phone powers,
  * taught daily habits and memory. Every capability and permission helper is kept.
  */
 class SkillsActivity : androidx.activity.ComponentActivity() {
-    /** v10.38.24: texts use the main character's name instead of "Settai". */
+    /** v10.38.24: texts use the main character's name instead of "PopPal". */
     // v10.39.2: settings work for every character, so the screens say "your character", not one name
     private val nm: String get() = "your character"
     private val NM: String get() = "Your character"
@@ -66,7 +66,7 @@ class SkillsActivity : androidx.activity.ComponentActivity() {
         return when {
             on && scr -> "✅ Ready for errands: ${nm} can read screens and run errands when you ask (every tap or type asks Yes/No first)."
             on -> "⚠️ Accessibility is allowed, but 'Screen errands' is switched off below."
-            else -> "Off by default. Turn on 'Set-Tai screen agent' in Android Accessibility only if you want ${nm} to run errands inside other apps."
+            else -> "Off by default. Turn on 'PopPal screen agent' in Android Accessibility only if you want ${nm} to run errands inside other apps."
         }
     }
 

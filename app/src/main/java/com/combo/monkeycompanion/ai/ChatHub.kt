@@ -271,7 +271,7 @@ object ChatHub {
     fun brainLabel(): String = runCatching { brain().label }.getOrDefault("?")
     fun hasRealBrain(): Boolean = runCatching { settings.aiBrainEnabled && brain().isReal }.getOrDefault(false)
     fun isBrainEnabled(): Boolean = runCatching { settings.aiBrainEnabled && settings.brainType != BrainType.NONE }.getOrDefault(false)
-    /** v10.39.2: the brain in use is the free Set-Tai Cloud (40 requests per phone per UTC day). */
+    /** v10.39.2: the brain in use is the free PopPal Cloud (40 requests per phone per UTC day). */
     fun onCloud(): Boolean = runCatching { settings.aiBrainEnabled && settings.brainType == BrainType.ONLINE && !settings.useOwnApiKey && !settings.useChatGpt }.getOrDefault(false)
     /** v10.46: the brain is the user's own ChatGPT plan (it has limits too, so automatic lines stay local like on the cloud). */
     /**
@@ -310,7 +310,7 @@ object ChatHub {
     }
     /**
      * v10.39.2: may the brain write lines nobody asked for (touch reactions, body moments, idle thoughts, quips)?
-     * On Set-Tai Cloud only when the user allows it, so the 40 daily requests go to their own chats.
+     * On PopPal Cloud only when the user allows it, so the 40 daily requests go to their own chats.
      */
     fun autoAiAllowed(): Boolean = isBrainEnabled() && ((!onCloud() && !onChatGpt()) || runCatching { settings.cloudAutoLines }.getOrDefault(false))
     /** v10.39.2: cloud requests left today (null until the first cloud reply today). */
@@ -326,7 +326,7 @@ object ChatHub {
         !isBrainEnabled() -> "🔒 AI Brain: OFF (Local Mode Only — Tap 'Give Brain' to turn Cloud back on)"
         hasRealBrain() -> "✅ AI Brain: ON · ${brainLabel()} (Active for AI Modeling, Chat & Recaps)"
         settings.brainType == BrainType.ONLINE && settings.useOwnApiKey -> "⚠️ AI Brain: ON (${settings.provider.label}) — Tap 'Give Brain' to paste API key"
-        settings.brainType == BrainType.ONLINE -> "☁️ Set-Tai Cloud is ready (no key needed)"
+        settings.brainType == BrainType.ONLINE -> "☁️ PopPal Cloud is ready (no key needed)"
         else -> "⚠️ AI Brain: ON (On-Device) — Tap 'Give Brain' to finish model setup"
     }
 
@@ -453,7 +453,7 @@ object ChatHub {
                 com.combo.monkeycompanion.agent.ScreenAgent.end()
                 if (paceVoice) { speakThis = false; speakSentences(final, if (final.startsWith(last.take(saidTo))) saidTo else 0, done = true) }
                 else spoke(final)
-                // v10.29: one "Explain more" chip after a normal Set-Tai Cloud reply (not on the long follow-up, resting fallback, offline/own-key).
+                // v10.29: one "Explain more" chip after a normal PopPal Cloud reply (not on the long follow-up, resting fallback, offline/own-key).
                 val explainChip = b is GatewayBrain
                     && "Please explain that more fully" !in typed
                     && !final.contains("cloud connection is resting")
@@ -549,7 +549,7 @@ object ChatHub {
 
     // ---------------- v4.2 smart screen talk + quick chips ----------------
 
-    private const val NO_SVC = "My screen agent is off: switch on “Set-Tai screen agent” in Android's Accessibility settings (Phone powers → Grant). 👓"
+    private const val NO_SVC = "My screen agent is off: switch on “PopPal screen agent” in Android's Accessibility settings (Phone powers → Grant). 👓"
 
     /** Last digest (for context chips / proactive); null when unknown. */
     @Volatile var lastDigest: com.combo.monkeycompanion.agent.ScreenDigest? = null; private set
@@ -782,7 +782,7 @@ object ChatHub {
     @Volatile var writingShow = false; private set
 
     /**
-     * v10.39.5 "✨ Describe a show": any brain (Set-Tai Cloud, own key, on-device Gemma) writes short story lines,
+     * v10.39.5 "✨ Describe a show": any brain (PopPal Cloud, own key, on-device Gemma) writes short story lines,
      * [com.combo.monkeycompanion.engine.script.ShowWriter] turns them into a script; one retry with the problems,
      * then a ready-made story with the named characters. [cb] (main thread) gets (script, note) or (null, reason).
      * This is the user's own request, so it may use the cloud's daily requests (1 or 2).

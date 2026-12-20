@@ -142,7 +142,7 @@ class SettaiDesignActivity : ComponentActivity() {
         }
     }
     private fun syncActiveCrew() { if (MonkeyOverlayService.running) MonkeyOverlayService.syncCrew(this) }
-    /** v10.57: "ChatGPT", "Set-Tai Cloud", "Offline (Gemma)"… for the Brain card. */
+    /** v10.57: "ChatGPT", "PopPal Cloud", "Offline (Gemma)"… for the Brain card. */
     private fun brainSummary(): String = runCatching {
         when (com.combo.monkeycompanion.ai.ChatHub.brainChoice()) {
             com.combo.monkeycompanion.ai.ChatHub.BrainChoice.CHATGPT -> "ChatGPT"
@@ -355,7 +355,7 @@ class SettaiDesignActivity : ComponentActivity() {
                             2 -> "Friends"
                             3 -> "Play"
                             4 -> "Me"
-                            else -> "Settai"
+                            else -> "PopPal"
                         }) },
                         actions = {
                             IconButton(onClick = { openFriendsSection("activity") }) {

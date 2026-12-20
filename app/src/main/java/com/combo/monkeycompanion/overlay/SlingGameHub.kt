@@ -51,7 +51,7 @@ object SlingGameHub {
         if (ScriptShowHub.running || ChaseShowHub.show != null) return "A show is playing. Try again when it ends."
         val game = newGame(app, bulletId) ?: return "Couldn't start the game"
         lastFinish = null
-        if (!SlingGameView.open(app, game)) return "The game couldn't open (is Set-Tai allowed to draw over apps?)"
+        if (!SlingGameView.open(app, game)) return "The game couldn't open (is PopPal allowed to draw over apps?)"
         if (!deferHide) hideCompanions(app, true)
         runCatching { com.combo.monkeycompanion.audio.Sfx.warm(app) }
         runCatching {

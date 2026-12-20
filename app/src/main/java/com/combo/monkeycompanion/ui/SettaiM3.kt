@@ -48,7 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * v10.38.16: the shared Material 3 kit for every Set-Tai app screen (Studio, Diary, Settings, …), so they all
+ * v10.38.16: the shared Material 3 kit for every PopPal app screen (Studio, Diary, Settings, …), so they all
  * look and behave the same: one top bar with back, cards with a title, rows with a switch, a pick-one menu, notes.
  */
 

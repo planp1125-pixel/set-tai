@@ -34,7 +34,7 @@ object CharacterIcon {
     /** The small icon for notifications (falls back to the vector if drawing ever fails). */
     fun small(ctx: Context): IconCompat? = runCatching { IconCompat.createWithBitmap(bitmap(ctx)) }.getOrNull()
 
-    /** v10.31: every Set-Tai notification uses the current character's icon (vector monkey only as a fallback). */
+    /** v10.31: every PopPal notification uses the current character's icon (vector monkey only as a fallback). */
     fun applyTo(b: androidx.core.app.NotificationCompat.Builder, ctx: Context): androidx.core.app.NotificationCompat.Builder {
         val icon = small(ctx)
         return if (icon != null) b.setSmallIcon(icon) else b.setSmallIcon(com.combo.monkeycompanion.R.drawable.ic_stat_monkey)

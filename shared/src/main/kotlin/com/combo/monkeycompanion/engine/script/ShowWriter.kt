@@ -6,7 +6,7 @@ import com.combo.monkeycompanion.engine.expression.Expressions
 import com.combo.monkeycompanion.engine.props.Props
 
 /**
- * v10.39.5 "✨ Describe a show": the user types a show in normal words, any brain (Set-Tai Cloud, own key or
+ * v10.39.5 "✨ Describe a show": the user types a show in normal words, any brain (PopPal Cloud, own key or
  * on-device Gemma) writes a few short STORY LINES, and [compile] turns them into a real show script with timings,
  * positions and endings. Short lines because the cloud reply is small and small models make fewer mistakes;
  * the app does the hard part (times, places, quotes). Pure: no Android.
@@ -28,7 +28,7 @@ object ShowWriter {
 
     /** The rule sheet sent as the system prompt. [cast] = (id, name) of characters the user can pick. Kept short. */
     fun rules(cast: List<Pair<String, String>>, maxLines: Int): String = """
-You write tiny cartoon shows for the Set-Tai phone app. Answer ONLY with story lines, nothing else, no numbering.
+You write tiny cartoon shows for the PopPal phone app. Answer ONLY with story lines, nothing else, no numbering.
 Line 1: title <short title>
 Line 2: cast <role>=<id> <role>=<id>   (1 to 3 roles; role = one short lowercase word)
 Then at most $maxLines lines, each: <role> <verb> <words>

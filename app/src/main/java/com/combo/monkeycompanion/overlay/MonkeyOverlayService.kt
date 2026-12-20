@@ -536,7 +536,7 @@ class MonkeyOverlayService : Service(), OverlayHost {
             PixelFormat.TRANSLUCENT).apply {
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             y = chatDp(28)
-            title = "Settai Chats"
+            title = "PopPal Chats"
             @Suppress("DEPRECATION")
             softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
             if (Build.VERSION.SDK_INT >= 30) fitInsetsTypes = WindowInsets.Type.ime() or WindowInsets.Type.systemBars()
@@ -847,7 +847,7 @@ class MonkeyOverlayService : Service(), OverlayHost {
     }
 
     /**
-     * v3.2 "Quit Settai" (long-press -> Yes -> exit animation): stop for good. No restart until the user
+     * v3.2 "Quit PopPal" (long-press -> Yes -> exit animation): stop for good. No restart until the user
      * opens the app (Bring Settai back) or uses the launcher shortcut. Settai's own timers/alarms are
      * AlarmManager alarms handled by ClockReceiver, so they keep working without this service.
      */

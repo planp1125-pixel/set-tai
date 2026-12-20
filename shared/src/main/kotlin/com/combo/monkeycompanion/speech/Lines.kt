@@ -134,11 +134,11 @@ object Lines {
 
     // ---- quitting (long-press) ----
     val QUIT_ASK = listOf(
-        "Leaving me already, machan? Quit Set-Tai?",
-        "Is this... a breakup? Quit Set-Tai?",
-        "You want me to leave? Quit Set-Tai?",
-        "Aiyo, sending me home? Quit Set-Tai?",
-        "Exit the monkey? Quit Set-Tai?",
+        "Leaving me already, machan? Quit PopPal?",
+        "Is this... a breakup? Quit PopPal?",
+        "You want me to leave? Quit PopPal?",
+        "Aiyo, sending me home? Quit PopPal?",
+        "Exit the monkey? Quit PopPal?",
     )
     val QUIT_STAY = listOf("Phew! I knew you loved me.", "Yay! Staying. Forever. Mostly.", "Good choice. I'm unpacking my bananas.", "Semma! Back to monkey business.")
     val EXIT_FAINT = listOf("Tell my bananas... I loved them...", "This is my final scene... *swoon*", "Goodbye, cruel phone...")

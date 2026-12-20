@@ -680,7 +680,7 @@ class Stage(private val h: StageHost) : PairHub.Listener {
     }
     /** From the Two-phones screen / menu: my character does something on both phones. */
     fun sendToPeer(ev: PairProtocol.Event, side: PairProtocol.Side? = null): Boolean {
-        if (!PairHub.paired) { h.say("Pair with another phone first (Set-Tai app → Two phones) 📱📱", 3000L); return false }
+        if (!PairHub.paired) { h.say("Pair with another phone first (PopPal app → Two phones) 📱📱", 3000L); return false }
         if (!PairHub.sendEvent(ev, side)) return false
         when (ev) {
             PairProtocol.Event.JUMP_ACROSS -> h.leaveBy(if (side == PairProtocol.Side.LEFT) -1 else 1)

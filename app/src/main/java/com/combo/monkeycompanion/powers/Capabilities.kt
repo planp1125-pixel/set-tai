@@ -67,7 +67,7 @@ enum class Perm(val label: String, val runtime: String? = null) {
     NOTIF_POLICY("Do Not Disturb access"),
     NOTIF_LISTENER("Notification access (what's playing, notification reader)"),
     POST_NOTIF("Notifications (so alarms can ring)"),
-    ACCESSIBILITY("Accessibility: Set-Tai screen agent"),
+    ACCESSIBILITY("Accessibility: PopPal screen agent"),
     USAGE_STATS("Usage access (phone doctor)"),
     LOCATION("Approximate location (weather)", android.Manifest.permission.ACCESS_COARSE_LOCATION),
     CALENDAR("Read calendar", android.Manifest.permission.READ_CALENDAR),
@@ -306,10 +306,10 @@ object Capabilities {
                 ClockPowers.setAlarm(c, s, h, m, label, tmr) + note
             }
         },
-        Capability("list_timers", CapGroup.CLOCK, "List timers & alarms", "List the timers and alarms Set-Tai is keeping.", change = false, tag = "timers", tagHelp = "[timers]", fromTag = { emptyMap() }) { c, _, _ ->
+        Capability("list_timers", CapGroup.CLOCK, "List timers & alarms", "List the timers and alarms PopPal is keeping.", change = false, tag = "timers", tagHelp = "[timers]", fromTag = { emptyMap() }) { c, _, _ ->
             Plan.Answer(ClockPowers.list(c))
         },
-        Capability("cancel_timer", CapGroup.CLOCK, "Cancel timers & alarms", "Cancel Set-Tai's own timers and/or alarms.",
+        Capability("cancel_timer", CapGroup.CLOCK, "Cancel timers & alarms", "Cancel PopPal's own timers and/or alarms.",
             listOf(Param("which", "string", "timer, alarm or all", false, listOf("timer", "alarm", "all"))), change = false,
             tag = "cancel", tagHelp = "[cancel timer|alarm|all]", fromTag = { a -> mapOf("which" to a.ifBlank { "all" }) }) { c, _, a ->
             Plan.Answer(ClockPowers.cancel(c, a.str("which").ifBlank { "all" }))

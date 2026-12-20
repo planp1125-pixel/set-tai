@@ -37,7 +37,7 @@ object ModelStore {
         ),
         ModelEntry(
             "Gemma 3 270M (tiniest, ~0.3 GB, needs Hugging Face token)",
-            "Very fast, made to be trained for one job. Plain, it is simple and sometimes silly: this is the one Set-Tai will train. Gated like Gemma 3 1B.",
+            "Very fast, made to be trained for one job. Plain, it is simple and sometimes silly: this is the one PopPal will train. Gated like Gemma 3 1B.",
             "litert-community/gemma-3-270m-it", "gemma3-270m-it-q8.litertlm", 304, true
         ),
         ModelEntry(

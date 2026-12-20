@@ -51,7 +51,7 @@ class ReactionEntry(
 /** Which optional body bits a character has, so the shared library only offers verbs it can actually do. */
 data class BodyFeatures(val tail: Boolean = false, val ears: Boolean = false, val trunk: Boolean = false, val prop: Boolean = false)
 
-/** Short generic lines for the new verbs ("monkey" / "Settai" get polished into the character's own noun / name). */
+/** Short generic lines for the new verbs ("monkey" / "PopPal" get polished into the character's own noun / name). */
 object ReactionLines {
     val FLINCH = listOf("Eek! 😳", "Whoa! You scared me!", "Hey! Gentle! 😅", "Ayyo! 🙀")
     val LEAN_IN = listOf("Mmm… right there 🥰", "More head pats please ✨", "*melts* 😌")

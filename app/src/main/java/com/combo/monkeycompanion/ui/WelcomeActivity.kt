@@ -109,7 +109,7 @@ class WelcomeActivity : ComponentActivity() {
     @Composable private fun Welcome(busy: Boolean, error: String?, google: () -> Unit, guest: () -> Unit) {
         val cast = remember { CharacterRegistry.all }
         var index by remember { mutableIntStateOf(0) }
-        // v10.82: Set-Tai is for adults (18+); this must be ticked before going on
+        // v10.82: PopPal is for adults (18+); this must be ticked before going on
         val prefs = remember { getSharedPreferences("settai_v3", MODE_PRIVATE) }
         var adult by remember { mutableStateOf(prefs.getBoolean("adult_ok", false)) }
         LaunchedEffect(Unit) { while (true) { delay(2400); index = (index + 1) % cast.size } }

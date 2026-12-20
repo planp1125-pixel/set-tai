@@ -77,7 +77,7 @@ import java.util.Locale
 /** App settings, with optional shortcuts that expand a specific group on entry. */
 @SuppressLint("SetTextI18n")
 class SettingsActivity : androidx.activity.ComponentActivity() {
-    /** v10.38.24: texts use the main character's name instead of "Settai". */
+    /** v10.38.24: texts use the main character's name instead of "PopPal". */
     // v10.39.2: settings work for every character, so the screens say "your character", not one name
     private val nm: String get() = "your character"
     private val NM: String get() = "Your character"

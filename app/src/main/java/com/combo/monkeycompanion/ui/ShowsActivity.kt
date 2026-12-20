@@ -151,7 +151,7 @@ class ShowsActivity : androidx.activity.ComponentActivity() {
     /** v10.39.5: type the show in normal words; the brain writes it; Preview / Save / Change it. */
     @androidx.compose.runtime.Composable
     private fun DescribeCard() {
-        SCard("✨ Describe a show", "Say what should happen in normal words. Your character's brain writes the show (Set-Tai Cloud, your own key or on-device Gemma). Each show uses 1 or 2 of the cloud's daily requests.") {
+        SCard("✨ Describe a show", "Say what should happen in normal words. Your character's brain writes the show (PopPal Cloud, your own key or on-device Gemma). Each show uses 1 or 2 of the cloud's daily requests.") {
             OutlinedTextField(value = describe, onValueChange = { describe = it.take(400) }, minLines = 2, modifier = Modifier.fillMaxWidth(),
                 label = { Text("What happens?") },
                 placeholder = { Text("Tutty plays a prank on Angel, Angel gets angry, then they laugh together") })
@@ -258,7 +258,7 @@ class ShowsActivity : androidx.activity.ComponentActivity() {
         UserShows.check(text)?.let { say(it); return }
         if (launchingShow) return
         if (!android.provider.Settings.canDrawOverlays(this)) {
-            say("Allow Settai to display over other apps, then tap Play.")
+            say("Allow PopPal to display over other apps, then tap Play.")
             startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
             return
         }

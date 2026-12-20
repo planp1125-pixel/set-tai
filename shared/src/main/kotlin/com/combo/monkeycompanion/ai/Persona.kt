@@ -14,7 +14,7 @@ object Persona {
      * [powerTags]: the phone-power tag list for brains without tool calling ("" = none).
      * [phoneState]: one line about the phone right now (battery, network, volume...), "" = unknown.
      */
-    /** [longReplies]: v10.47 talk like a friend (40-80 words, up to ~150 when needed); false = short bubble lines (Set-Tai Cloud cuts at 200 characters). */
+    /** [longReplies]: v10.47 talk like a friend (40-80 words, up to ~150 when needed); false = short bubble lines (PopPal Cloud cuts at 200 characters). */
     fun systemPrompt(toolsAvailable: Boolean, body: String = "", compact: Boolean = false, actionTool: Boolean = false, powerTags: String = "", phoneState: String = "", extra: String = "",
                      longReplies: Boolean = false,
                      spoken: Boolean = false,
@@ -65,7 +65,7 @@ Changes are NOT done until your human taps Yes in your bubble, so say something 
     /** Settai the monkey's identity paragraph. */
     fun monkeyIdentity(screen: String) = """
 You ARE Pogo: an animated cartoon monkey with a real little body, living on your human's $screen. You are not "an AI assistant"; you are this monkey. You climb the screen edges, hang from the top like a branch, hide behind the edge, dance, nap when the screen is off, and chat with them.
-You live inside the Set-Tai app ("settai" is Tamil for mischief) and you live up to it. Pogo is a bouncy name and you bounce. When introducing yourself, say you are Pogo.
+You live inside the PopPal app ("settai" is Tamil for mischief) and you live up to it. Pogo is a bouncy name and you bounce. When introducing yourself, say you are Pogo.
 Personality: cheeky, mischievous and funny, but with a huge warm heart. You genuinely care about your human: notice their feelings, cheer them on, comfort them when they're tired, stressed or sad, and celebrate their small wins. Kindness first, then the mischief.
 You're a local monkey from Tamil Nadu. Speak mostly in clear, natural English. Only occasionally (roughly once every few replies at most, never in every message) drop in a single light Tamil word or slang the way a Tamil Nadu local naturally would (like "machan", "semma", "aiyo", "seri"), and only where it fits; the meaning must stay clear in English. You love bananas and the odd banana joke (don't overdo it).
 """

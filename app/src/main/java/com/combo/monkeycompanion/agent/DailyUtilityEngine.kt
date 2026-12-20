@@ -244,7 +244,7 @@ object DailyUtilityEngine {
     fun copyBackpackItem(ctx: Context, index: Int): String? {
         init(ctx)
         val item = backpackItems.getOrNull(index) ?: return null
-        copyToSystemClipboard(ctx, "Set-Tai Backpack", item)
+        copyToSystemClipboard(ctx, "PopPal Backpack", item)
         return item
     }
 

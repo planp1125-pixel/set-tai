@@ -35,7 +35,7 @@ object ScriptShowHub {
         val pl = try { ScriptPlayer(sc, aspect) } catch (e: com.combo.monkeycompanion.engine.script.ScriptError) { return UserShows.message(e) }
         player = pl
         startMs = SystemClock.uptimeMillis()
-        if (!ScriptStageView.open(ctx.applicationContext)) { player = null; return "The show stage couldn't open (is Set-Tai allowed to draw over apps?)" }
+        if (!ScriptStageView.open(ctx.applicationContext)) { player = null; return "The show stage couldn't open (is PopPal allowed to draw over apps?)" }
         runCatching { com.combo.monkeycompanion.audio.Sfx.warm(ctx) }
         return null
     }

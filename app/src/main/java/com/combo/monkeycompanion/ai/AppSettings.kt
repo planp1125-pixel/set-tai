@@ -30,7 +30,7 @@ class AppSettings(private val ctx: Context) {
     }
 
     /**
-     * v10.29 Give Brain defaults to Set-Tai Cloud ON for fresh installs (no key needed).
+     * v10.29 Give Brain defaults to PopPal Cloud ON for fresh installs (no key needed).
      * Already-saved prefs always win: a stored ai_brain_enabled / brain / use_own_api_key is never overridden.
      * Turning Give Brain OFF still writes brain=NONE; turning it back ON from NONE selects ONLINE/cloud.
      */
@@ -152,7 +152,7 @@ class AppSettings(private val ctx: Context) {
         set(v) = p.edit().putString("bg_ai", v).apply()
 
     /**
-     * v10.39.2: Set-Tai Cloud has 40 requests a day per phone. Off (default) = only YOUR chats use them; the automatic
+     * v10.39.2: PopPal Cloud has 40 requests a day per phone. Off (default) = only YOUR chats use them; the automatic
      * lines (touch reactions, body moments, idle thoughts, quips) use the built-in local lines instead.
      */
     var cloudAutoLines: Boolean
@@ -300,7 +300,7 @@ class AppSettings(private val ctx: Context) {
         get() = p.getInt("memory_turns", 8)
         set(v) = p.edit().putInt("memory_turns", v.coerceIn(0, 30)).apply()
 
-    /** Timers/alarms: "auto" (Clock app when allowed, else Settai's own), "clock", or "settai". */
+    /** Timers/alarms: "auto" (Clock app when allowed, else PopPal's own), "clock", or "settai". */
     var clockMode: String
         get() = p.getString("clock_mode", "auto") ?: "auto"
         set(v) = p.edit().putString("clock_mode", v).apply()

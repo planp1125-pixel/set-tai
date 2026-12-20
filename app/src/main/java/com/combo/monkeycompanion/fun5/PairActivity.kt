@@ -71,12 +71,12 @@ class PairActivity : androidx.activity.ComponentActivity(), PairHub.Listener {
                     status = "Code: $code. Type it on the other phone."
                 }
                 if (hostAddr.isNotEmpty()) com.combo.monkeycompanion.ui.SNote("If the other phone can't find this one, type this phone's address there: $hostAddr")
-                com.combo.monkeycompanion.ui.SSecondary("Find the other phone") { found = emptyList(); status = "Looking for Set-Tai phones…"; PairHub.discover(applicationContext) }
+                com.combo.monkeycompanion.ui.SSecondary("Find the other phone") { found = emptyList(); status = "Looking for PopPal phones…"; PairHub.discover(applicationContext) }
                 for (n in found) com.combo.monkeycompanion.ui.SSecondary("Join \"${n.removePrefix("Settai-")}\"") { askingCodeFor = n }
                 com.combo.monkeycompanion.ui.SSecondary("Join by address") { askingCodeFor = ADDRESS }
                 com.combo.monkeycompanion.ui.SSecondary("Stop / unpair") { PairHub.stop(); refresh() }
             }
-            if (paired) com.combo.monkeycompanion.ui.SCard("Make them play", "Set-Tai must be running on both phones.") {
+            if (paired) com.combo.monkeycompanion.ui.SCard("Make them play", "PopPal must be running on both phones.") {
                 fun ev(cmd: String) = playTogether(cmd)
                 com.combo.monkeycompanion.ui.SSecondary("👋  Wave") { ev("wave") }
                 com.combo.monkeycompanion.ui.SSecondary("⬅️  Jump across (other phone is on my LEFT)") { ev("jump:LEFT") }
@@ -119,7 +119,7 @@ class PairActivity : androidx.activity.ComponentActivity(), PairHub.Listener {
 
     private fun playTogether(command: String) {
         if (!android.provider.Settings.canDrawOverlays(this)) {
-            status = "Allow Settai to display over other apps, then choose an action."
+            status = "Allow PopPal to display over other apps, then choose an action."
             startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                 android.net.Uri.parse("package:$packageName")))
             return
