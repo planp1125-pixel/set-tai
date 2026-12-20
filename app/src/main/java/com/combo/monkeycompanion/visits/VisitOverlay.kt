@@ -168,7 +168,7 @@ internal class VisitOverlay(
                 if (!VisitChatPresence.browsing && !VisitChatPresence.mainBanner && !popupOpen() && LaunchGate.foregroundActivities > 0 &&
                     screen.situation(checkForInterruption = false).unlocked) {
                     client.presentInApp(home)?.let {
-                        Toast.makeText(context, "New Poppal message from ${it.profile.displayName}", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "New PopPal message from ${it.profile.displayName}", Toast.LENGTH_SHORT).show()
                     }
                 }
                 val connected = home.peers.mapTo(hashSetOf()) { it.profile.handle }

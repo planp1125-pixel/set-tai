@@ -45,14 +45,14 @@ class SelfieShotActivity : Activity() {
             if (bmp == null) { Toast.makeText(ctx, "No photo this time 😅", Toast.LENGTH_SHORT).show(); return }
             val ok = runCatching {
                 val cv = ContentValues().apply {
-                    put(MediaStore.Images.Media.DISPLAY_NAME, "Poppal-photobomb-${System.currentTimeMillis()}.png")
+                    put(MediaStore.Images.Media.DISPLAY_NAME, "PopPal-photobomb-${System.currentTimeMillis()}.png")
                     put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                    if (Build.VERSION.SDK_INT >= 29) put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Poppal")
+                    if (Build.VERSION.SDK_INT >= 29) put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/PopPal")
                 }
                 val uri = ctx.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv) ?: error("no uri")
                 ctx.contentResolver.openOutputStream(uri)!!.use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
             }.isSuccess
-            Toast.makeText(ctx, if (ok) "📸 Saved to Pictures/Poppal!" else "Couldn't save the photo 😅", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, if (ok) "📸 Saved to Pictures/PopPal!" else "Couldn't save the photo 😅", Toast.LENGTH_SHORT).show()
         }
     }
 }

@@ -134,7 +134,7 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
         PROFILE("Profile & privacy", "Display name, username, discovery and blocked accounts"),
         VISITS("Friends & visits", "Floating visits, actions and notifications"),
         COMPANION("Companion", "Size, voice, behaviour and appearance"),
-        BRAIN("Brain", "Poppal Cloud, ChatGPT and offline models"),
+        BRAIN("Brain", "PopPal Cloud, ChatGPT and offline models"),
         STORAGE("Storage & data", "Chat history and AI memory"),
         ABOUT("About", "Version and help"),
     }
@@ -237,7 +237,7 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
                 } catch (failure: Exception) {
                     error = true
                     message = if (failure is java.io.IOException && failure !is VisitServerException)
-                        "Couldn’t reach Poppal. Try again when you’re connected."
+                        "Couldn’t reach PopPal. Try again when you’re connected."
                     else failure.message ?: "Try again."
                 } finally {
                     busy = false
@@ -293,7 +293,7 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
                             message = "Welcome back, ${restored.displayName}"
                         }
                     }) { Text("Restore with Google") }
-                    SNote("Used Poppal on another phone? Restore your username and friends.")
+                    SNote("Used PopPal on another phone? Restore your username and friends.")
                 }
             }
             if (registered) {
@@ -379,7 +379,7 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
     @Composable
     private fun AboutSettings(@Suppress("UNUSED_PARAMETER") r: Int) {
         var taps by remember { mutableIntStateOf(0) }
-        DestinationRow("Poppal ${BuildConfig.VERSION_NAME}", "Build ${BuildConfig.VERSION_CODE} · ${BuildConfig.FLAVOR}") {
+        DestinationRow("PopPal ${BuildConfig.VERSION_NAME}", "Build ${BuildConfig.VERSION_CODE} · ${BuildConfig.FLAVOR}") {
             if (++taps == 7) {
                 s.devChatGpt = !s.devChatGpt
                 Toast.makeText(this, if (s.devChatGpt) "ChatGPT developer sign-in shown" else "ChatGPT developer sign-in hidden",
@@ -453,7 +453,7 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
     private fun BrainPickerCard(@Suppress("UNUSED_PARAMETER") r: Int) {
         val choice = ChatHub.brainChoice()
         SCard("AI provider") {
-            SRadio("Poppal Cloud", choice == BrainChoice.CLOUD,
+            SRadio("PopPal Cloud", choice == BrainChoice.CLOUD,
                 "40 requests per day. No sign-in needed.") { activate(BrainChoice.CLOUD) }
             if (ChatHub.chatGptOffered()) {
                 SRadio("ChatGPT", choice == BrainChoice.CHATGPT,
@@ -511,7 +511,7 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
     @Composable
     private fun OnlineCard(@Suppress("UNUSED_PARAMETER") r: Int) {
         if (!s.useOwnApiKey) {
-            SCard("Poppal Cloud", "Built in. No key or Gmail needed. 40 requests per phone per day (the count restarts at 5:30 AM India time). Local commands cost nothing. Your messages and character context go to Gemini; the gateway keeps only a daily count.") {
+            SCard("PopPal Cloud", "Built in. No key or Gmail needed. 40 requests per phone per day (the count restarts at 5:30 AM India time). Local commands cost nothing. Your messages and character context go to Gemini; the gateway keeps only a daily count.") {
                 ChatHub.cloudLeftToday()?.let { SNote("Left today: $it of 40") }
                 SSwitch("Cloud also writes the automatic lines", s.cloudAutoLines,
                     "Touch reactions, falls, idle thoughts and quips. Off = only your own chats use the 40, and ${nm} uses built-in lines for the rest. On = more surprising lines, but the 40 can run out in a few minutes of play.") { s.cloudAutoLines = it; bump() }
@@ -520,7 +520,7 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
             }
             return
         }
-        SCard("Your own API key", "Advanced. Your key is stored encrypted on this phone and used instead of Poppal Cloud.") {
+        SCard("Your own API key", "Advanced. Your key is stored encrypted on this phone and used instead of PopPal Cloud.") {
             val providers = Provider.entries
             SChoice("Provider", providers.map { it.label }, providers.indexOf(shownProvider).coerceAtLeast(0)) { pos ->
                 saveOnline(); shownProvider = providers[pos]; s.provider = shownProvider; loadOnline(); bump()
@@ -534,7 +534,7 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
             SSecondary("Pick model from my account") { saveOnline(); pickModel(auto = false) }
             SPrimary("Save & test") { saveOnline(); s.provider = shownProvider; pickModel(auto = true); bump() }
             if (onlineResult.isNotBlank()) Text(onlineResult)
-            androidx.compose.material3.TextButton(onClick = { saveOnline(); s.useOwnApiKey = false; bump() }) { Text("← Back to Poppal Cloud") }
+            androidx.compose.material3.TextButton(onClick = { saveOnline(); s.useOwnApiKey = false; bump() }) { Text("← Back to PopPal Cloud") }
         }
     }
 

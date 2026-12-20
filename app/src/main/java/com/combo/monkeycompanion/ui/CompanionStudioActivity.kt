@@ -1724,7 +1724,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
         runCatching { file.writeText(json) }
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "application/json"
-            putExtra(Intent.EXTRA_SUBJECT, "Poppal Character: ${draft.name} (.settai.json)")
+            putExtra(Intent.EXTRA_SUBJECT, "PopPal Character: ${draft.name} (.settai.json)")
             putExtra(Intent.EXTRA_TEXT, json)
         }
         startActivity(Intent.createChooser(send, "Export ${draft.name} (.settai)"))
@@ -1747,7 +1747,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                 androidx.compose.material3.TextButton(onClick = {
                     val ch = CustomCompanionStore.importFromJson(this@CompanionStudioActivity, txt.trim())
                     if (ch != null) { updateDraft(ch.spec, rebuild = true); Toast.makeText(this@CompanionStudioActivity, "Imported ${ch.name}", Toast.LENGTH_SHORT).show(); importOpen = false }
-                    else Toast.makeText(this@CompanionStudioActivity, "That text isn't a Poppal character", Toast.LENGTH_SHORT).show()
+                    else Toast.makeText(this@CompanionStudioActivity, "That text isn't a PopPal character", Toast.LENGTH_SHORT).show()
                 }) { androidx.compose.material3.Text("Import") }
             },
             dismissButton = {

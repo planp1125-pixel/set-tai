@@ -115,7 +115,7 @@ class WelcomeActivity : ComponentActivity() {
         LaunchedEffect(Unit) { while (true) { delay(2400); index = (index + 1) % cast.size } }
         Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(24.dp))
-            Text("Poppal", color = text, fontSize = 42.sp, fontWeight = FontWeight.ExtraBold)
+            Text("PopPal", color = text, fontSize = 42.sp, fontWeight = FontWeight.ExtraBold)
             Text("Your friends, right on your screen", color = muted, fontSize = 15.sp)
             Box(Modifier.padding(top = 20.dp).size(260.dp), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(220.dp).background(accent.copy(alpha = 0.14f), CircleShape))
