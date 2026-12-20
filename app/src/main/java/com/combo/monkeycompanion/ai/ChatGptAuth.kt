@@ -32,7 +32,7 @@ object ChatGptAuth : ChatGptBrain.Tokens {
     private const val PLAN_SCOPE = "chatgpt.tokens.use.direct"
     private const val PATH = "/auth/callback"
     private const val PREFS = "chatgpt_auth"
-    private const val APP_NAME = "Set-Tai"
+    private const val APP_NAME = "PopPal"
     /** How long the app waits for the browser to come back. */
     private const val WAIT_MS = 5 * 60_000
 
@@ -133,20 +133,20 @@ object ChatGptAuth : ChatGptBrain.Tokens {
                 val target = first.split(' ').getOrNull(1).orEmpty()
                 if (!target.startsWith(PATH)) { reply(s, 404, "Not here."); return@use }
                 val q = Uri.parse("http://127.0.0.1$target")
-                if (q.getQueryParameter("state") != state) { reply(s, 400, "This sign-in link is old. Go back to Set-Tai and try again."); return "Sign-in didn't match. Try again." }
+                if (q.getQueryParameter("state") != state) { reply(s, 400, "This sign-in link is old. Go back to PopPal and try again."); return "Sign-in didn't match. Try again." }
                 q.getQueryParameter("error")?.let { e ->
-                    reply(s, 200, if (e == "access_denied") "No problem, nothing was connected. You can go back to Set-Tai." else "Sign-in stopped ($e). Go back to Set-Tai.")
+                    reply(s, 200, if (e == "access_denied") "No problem, nothing was connected. You can go back to PopPal." else "Sign-in stopped ($e). Go back to PopPal.")
                     return if (e == "access_denied") "You said no on the ChatGPT page, so nothing was connected." else "ChatGPT sign-in stopped: $e"
                 }
-                val code = q.getQueryParameter("code") ?: run { reply(s, 400, "Something was missing. Go back to Set-Tai and try again."); return "Sign-in came back without a code. Try again." }
+                val code = q.getQueryParameter("code") ?: run { reply(s, 400, "Something was missing. Go back to PopPal and try again."); return "Sign-in came back without a code. Try again." }
                 val issued = q.getQueryParameter("client_id")
                 val clientId = when {
-                    savedClient == null -> issued ?: run { reply(s, 400, "Registration didn't finish."); return "ChatGPT didn't finish registering Set-Tai. Try again." }
+                    savedClient == null -> issued ?: run { reply(s, 400, "Registration didn't finish."); return "ChatGPT didn't finish registering PopPal. Try again." }
                     issued != null && issued != savedClient -> { reply(s, 400, "Wrong app registration."); return "ChatGPT sent a different app registration. Try again." }
                     else -> savedClient
                 }
                 val err = exchange(code, verifier, redirect, clientId, nonce)
-                reply(s, 200, if (err == null) "✅ Connected! Your character can think with your ChatGPT plan now. Go back to Set-Tai." else "Something went wrong: $err")
+                reply(s, 200, if (err == null) "✅ Connected! Your character can think with your ChatGPT plan now. Go back to PopPal." else "Something went wrong: $err")
                 if (err == null) bringBack()
                 return err
             }
@@ -172,7 +172,7 @@ object ChatGptAuth : ChatGptBrain.Tokens {
             if (claims.optString("nonce") != nonce) return "Sign-in didn't match. Try again."
             if (claims.optLong("exp") * 1000L < System.currentTimeMillis() - 60_000L) return "That sign-in had already expired. Try again."
             val scope = o.optString("scope")
-            if (scope.isNotBlank() && !scope.contains(PLAN_SCOPE)) return "ChatGPT didn't allow using your plan in Set-Tai (it needs Plus or Pro)."
+            if (scope.isNotBlank() && !scope.contains(PLAN_SCOPE)) return "ChatGPT didn't allow using your plan in PopPal (it needs Plus or Pro)."
             val rec = JSONObject()
                 .put("issuer", ISSUER).put("subject", claims.optString("sub")).put("email", claims.optString("email"))
                 .put("client_id", clientId).put("ext_agent_host_id", hostId())
@@ -235,8 +235,8 @@ object ChatGptAuth : ChatGptBrain.Tokens {
 
     private fun reply(s: java.net.Socket, status: Int, msg: String) {
         val html = "<!doctype html><html><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>" +
-            "<title>Set-Tai</title><style>body{font-family:sans-serif;background:#F3F1FF;color:#221E40;display:flex;min-height:90vh;align-items:center;justify-content:center;text-align:center;padding:24px}" +
-            "div{background:#fff;border-radius:24px;padding:28px;max-width:420px;box-shadow:0 6px 24px #0002}</style></head><body><div><h2>Set-Tai</h2><p>" +
+            "<title>PopPal</title><style>body{font-family:sans-serif;background:#F3F1FF;color:#221E40;display:flex;min-height:90vh;align-items:center;justify-content:center;text-align:center;padding:24px}" +
+            "div{background:#fff;border-radius:24px;padding:28px;max-width:420px;box-shadow:0 6px 24px #0002}</style></head><body><div><h2>PopPal</h2><p>" +
             msg.replace("<", "&lt;") + "</p><p>You can close this tab.</p></div></body></html>"
         val bytes = html.toByteArray(Charsets.UTF_8)
         val head = "HTTP/1.1 $status ${if (status == 200) "OK" else "Error"}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n"

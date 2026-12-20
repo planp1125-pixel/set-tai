@@ -3,7 +3,7 @@ const page = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Settai activity</title>
+<title>PopPal activity</title>
 <style>
 :root{color-scheme:dark;font:16px system-ui,sans-serif;background:#171419;color:#fff4f5}
 *{box-sizing:border-box}body{margin:0}main{width:min(840px,100%);margin:auto;padding:clamp(24px,6vw,64px)}
@@ -21,7 +21,7 @@ dt{font-size:.9rem}dd{font-size:1.65rem;margin:4px 0 0;font-weight:bold}#college
 </head>
 <body>
 <main>
-<header><h1>Settai activity</h1><p>Counts are grouped by UTC day.</p></header>
+<header><h1>PopPal activity</h1><p>Counts are grouped by UTC day.</p></header>
 <form id="unlock" method="post">
 <label for="key">Owner key</label>
 <div><input id="key" type="password" required autocomplete="off" minlength="32" maxlength="128"><button>View stats</button></div>
