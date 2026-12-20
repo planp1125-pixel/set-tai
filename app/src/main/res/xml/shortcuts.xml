@@ -8,7 +8,7 @@
         android:shortcutLongLabel="@string/shortcut_bring_back_long">
         <intent
             android:action="com.combo.monkeycompanion.BRING_BACK"
-            android:targetPackage="com.combo.monkeycompanion"
+            android:targetPackage="com.planplabs.poppal"
             android:targetClass="com.combo.monkeycompanion.ui.SettaiDesignActivity" />
     </shortcut>
 </shortcuts>
