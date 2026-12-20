@@ -49,7 +49,10 @@ internal class VisitActorView(
     private val head = FloatArray(2)
     private val script = VisitScript(message.text)
     private val effect = if (message.kind.isAction) VisitActionEffects(message.kind, character.id) else null
+    /** v10.90.8: a real-power show runs full screen (in the effects window), so the visitor steps out of view. */
+    private val powerShowMs = VisitPowerShow.durationMs(message)
     private val revealDurationMs = when {
+        powerShowMs != null -> powerShowMs
         message.kind.isProposal -> PROPOSAL_REVEAL_MS
         message.kind.fullScreenFx -> VisitAskRules.REVEAL_MS
         else -> 6_200L
@@ -259,7 +262,8 @@ internal class VisitActorView(
         lastFrame = now
         val scale = 0.64f * density * profile.drawScale
         rig.layout(pose, x, y, if (onStage) minOf(scale, y * 0.94f / MonkeyRig.HEIGHT) else scale, facing)
-        renderer.draw(canvas, rig, pose, t)
+        val flyingAway = powerShowMs != null && phase == VisitPhase.REVEAL
+        if (!flyingAway) renderer.draw(canvas, rig, pose, t)
 
         when (phase) {
             VisitPhase.ASKING -> {
@@ -276,7 +280,7 @@ internal class VisitActorView(
                 )
             }
             VisitPhase.REVEAL -> {
-                VisitGiftProps.drawHeldProp(canvas, message.kind, rig, revealProgress, t, density, proposalAnswer)
+                if (!flyingAway) VisitGiftProps.drawHeldProp(canvas, message.kind, rig, revealProgress, t, density, proposalAnswer)
                 if (!message.kind.fullScreenFx) {
                     effect?.draw(canvas, x, y, revealProgress, density)
                 }

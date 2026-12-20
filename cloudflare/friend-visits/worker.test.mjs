@@ -573,3 +573,16 @@ test("privacy policy and account deletion pages are served publicly", async () =
   assert.match(del.headers.get("Content-Type"), /text\/html/);
   assert.match(await del.text(), /Delete Your PopPal Account/);
 });
+
+test("a superpower carries the sender's chosen power id, and nothing else does", async (t) => {
+  const { anu, maya } = setup(t);
+  await anu("register", { handle: "anu", character: "monkey" });
+  await maya("register", { handle: "maya", character: "billa" });
+  await maya("invites/redeem", await anu("invites", {}));
+  await anu("messages/maya", { character: "monkey", kind: "power", power: "rocket", nonce: randomUUID() });
+  await anu("messages/maya", { character: "monkey", kind: "power", power: "Rocket!; DROP", nonce: randomUUID() });
+  await anu("messages/maya", { character: "monkey", kind: "dance", power: "rocket", nonce: randomUUID() });
+  const got = (await maya("messages/anu")).messages.map((m) => [m.kind, m.power]);
+  assert.deepEqual(got, [["power", "rocket"], ["power", null], ["dance", null]]);
+  assert.equal((await maya("visits/incoming")).visits[0].power, "rocket");
+});

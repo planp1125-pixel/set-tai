@@ -63,6 +63,8 @@ internal data class VisitMessage(
     val sent: Long = 0, val recipient: String = "", val read: Boolean = false,
     val delivery: VisitDelivery = VisitDelivery.PENDING,
     val receipt: VisitReceipt = VisitReceipt.SENT,
+    /** v10.90.8: for a ✨ Superpower, which of the sender's powers to play (e.g. "rocket"); null = their first one. */
+    val power: String? = null,
 ) {
     fun renderCharacter(): Character = renderVisitCharacter(character, appearance)
 
@@ -314,9 +316,10 @@ internal class VisitApi(
 
     suspend fun send(
         handle: String, text: String, nonce: String, kind: VisitKind, appearance: VisitAppearance, journey: Boolean = false,
+        power: String? = null,
     ): VisitSendResult {
         val result = call("messages/$handle", appearance.toJson().put("text", text).put("nonce", nonce)
-            .put("kind", kind.wire).put("keep_profile", true).put("journey", journey))
+            .put("kind", kind.wire).put("keep_profile", true).put("journey", journey).put("power", power))
         return VisitSendResult(result.getLong("id"), result.optBoolean("journey"))
     }
 
@@ -358,7 +361,8 @@ internal class VisitApi(
     private fun JSONObject.message() = VisitMessage(getLong("id"), getString("sender"), getString("character"), getString("body"),
         VisitKind.fromWire(optString("kind")), stringOrNull("appearance"), stringOrNull("wardrobe"),
         optLong("sent"), optString("recipient"), !isNull("read_at"),
-        receipt = if (!isNull("read_at")) VisitReceipt.READ else VisitReceipt.fromWire(optString("receipt")))
+        receipt = if (!isNull("read_at")) VisitReceipt.READ else VisitReceipt.fromWire(optString("receipt")),
+        power = stringOrNull("power"))
 
     private fun JSONObject.profile(): VisitProfile {
         val handle = getString("handle")
@@ -692,9 +696,11 @@ internal class VisitClient(
     suspend fun history(handle: String) = api.history(handle)
     suspend fun send(handle: String, text: String, nonce: String, kind: VisitKind = VisitKind.TEXT): Long {
         val avatar = selectedAppearance()
-        val payloadText = if (kind.isGift) sanitizeGiftNote(text) else text
+        // v10.90.8: a ✨ Superpower carries the picked power's id in place of a note
+        val power = if (kind == VisitKind.POWER) VisitPowerShow.cleanId(text) else null
+        val payloadText = if (kind.isGift) sanitizeGiftNote(text) else if (power != null) "" else text
         val result = api.send(handle, payloadText, nonce, kind, avatar,
-            journey = overlayEnabled && MonkeyOverlayService.running)
+            journey = overlayEnabled && MonkeyOverlayService.running, power = power)
         app.getSharedPreferences("settai_v3", Context.MODE_PRIVATE).edit().putBoolean("sent_first_visit", true).apply()   // v10.72 Get started
         withContext(Dispatchers.IO) {
             archive.accountHandle()?.let { sender ->
@@ -707,7 +713,7 @@ internal class VisitClient(
                     else -> kind.label
                 }
                 archive.saveOutgoing(VisitMessage(result.id, sender, avatar.character, body, kind,
-                    avatar.custom, avatar.wardrobe, System.currentTimeMillis(), handle))
+                    avatar.custom, avatar.wardrobe, System.currentTimeMillis(), handle, power = power))
             }
         }
         chatsChanged.update { it + 1 }
@@ -719,7 +725,7 @@ internal class VisitClient(
 
     suspend fun read(handle: String, id: Long) = api.read(handle, id)
 
-    private fun selectedAppearance(): VisitAppearance {
+    internal fun selectedAppearance(): VisitAppearance {
         val character = CharacterRegistry.byId(AppSettings(app).characterId) ?: CharacterRegistry.byId("monkey")!!
         val custom = (character as? CustomCharacter)?.spec?.copy(
             facePortraitBase64 = "", faceGridColors = emptyList(), torsoGridColors = emptyList(),

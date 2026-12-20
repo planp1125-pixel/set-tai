@@ -683,7 +683,7 @@ private fun ChatThread(
         if (activeReplay != null && activeReplay.kind.fullScreenFx && replayProgress > 0f) {
             key(activeReplay.id) {
                 AndroidView(
-                    factory = { ctx -> VisitFullScreenFxView(ctx, activeReplay.kind, activeReplay.character) },
+                    factory = { ctx -> VisitFullScreenFxView(ctx, activeReplay) },
                     update = { it.updateProgress(replayProgress) },
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -698,8 +698,12 @@ private fun ChatThread(
                 // v10.82.2: preview plays it on your own stage (the "You" side), nothing is sent
                 preview = { kind, note ->
                     replayProgress = 0f
-                    replay = VisitMessage(-System.currentTimeMillis(), "me", CharacterRegistry.current.id,
-                        note.ifEmpty { kind.actionLabel }, kind, sent = System.currentTimeMillis())
+                    // v10.90.8: your own look (custom bodies too) and, for a Superpower, the power you picked
+                    val look = runCatching { client.selectedAppearance() }.getOrNull()
+                    val power = if (kind == VisitKind.POWER) VisitPowerShow.cleanId(note) else null
+                    replay = VisitMessage(-System.currentTimeMillis(), "me", look?.character ?: CharacterRegistry.current.id,
+                        if (power != null) kind.actionLabel else note.ifEmpty { kind.actionLabel }, kind,
+                        appearance = look?.custom, wardrobe = look?.wardrobe, sent = System.currentTimeMillis(), power = power)
                 },
                 send = { kind, note -> sendKind(kind, note) },
             )

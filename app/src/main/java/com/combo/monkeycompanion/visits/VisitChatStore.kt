@@ -41,7 +41,7 @@ internal fun updateChatRow(peer: VisitPeer, latest: VisitMessage?, unread: Int):
 
 /** The local archive has its own retention window, independent of server cleanup. */
 internal class VisitChatStore(context: Context, path: String, private val now: () -> Long = System::currentTimeMillis) :
-    SQLiteOpenHelper(context, path, null, 4) {
+    SQLiteOpenHelper(context, path, null, 5) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE snapshot (id INTEGER PRIMARY KEY CHECK(id = 1), profile TEXT, peers TEXT, cursor INTEGER NOT NULL DEFAULT 0, receipt_cursor INTEGER NOT NULL DEFAULT 0)")
         db.execSQL("INSERT INTO snapshot (id) VALUES (1)")
@@ -49,7 +49,8 @@ internal class VisitChatStore(context: Context, path: String, private val now: (
             id INTEGER PRIMARY KEY, peer TEXT NOT NULL, sender TEXT NOT NULL, recipient TEXT NOT NULL,
             character TEXT NOT NULL, body TEXT NOT NULL, kind TEXT NOT NULL, appearance TEXT, wardrobe TEXT,
             sent INTEGER NOT NULL, incoming INTEGER NOT NULL, seen INTEGER NOT NULL,
-            delivery INTEGER NOT NULL DEFAULT 0, missed INTEGER NOT NULL DEFAULT 0, receipt INTEGER NOT NULL DEFAULT 0
+            delivery INTEGER NOT NULL DEFAULT 0, missed INTEGER NOT NULL DEFAULT 0, receipt INTEGER NOT NULL DEFAULT 0,
+            power TEXT
         )""")
         db.execSQL("CREATE INDEX by_peer ON messages(peer, id)")
         db.execSQL("CREATE INDEX by_unread ON messages(incoming, seen, peer)")
@@ -92,6 +93,7 @@ internal class VisitChatStore(context: Context, path: String, private val now: (
             createDeliveryOutbox(db)
             db.execSQL("INSERT INTO delivery_outbox SELECT id FROM messages WHERE incoming = 1 AND seen = 0")
         }
+        if (oldVersion < 5) db.execSQL("ALTER TABLE messages ADD COLUMN power TEXT")   // v10.90.8
     }
 
     fun saveHome(home: VisitHome) {
@@ -229,11 +231,11 @@ internal class VisitChatStore(context: Context, path: String, private val now: (
         val incoming = message.recipient == owner
         val peer = if (incoming) message.sender else message.recipient
         val seen = if (!incoming || message.read) 1 else 0
-        execSQL("""INSERT OR IGNORE INTO messages (id, peer, sender, recipient, character, body, kind, appearance, wardrobe, sent, incoming, seen, delivery, receipt)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        execSQL("""INSERT OR IGNORE INTO messages (id, peer, sender, recipient, character, body, kind, appearance, wardrobe, sent, incoming, seen, delivery, receipt, power)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             arrayOf<Any?>(message.id, peer, message.sender, message.recipient, message.character, message.text, message.kind.wire,
                 message.appearance, message.wardrobe, message.sent, if (incoming) 1 else 0, seen,
-                if (seen == 1) VisitDelivery.STAGE.value else VisitDelivery.PENDING.value, message.receipt.ordinal))
+                if (seen == 1) VisitDelivery.STAGE.value else VisitDelivery.PENDING.value, message.receipt.ordinal, message.power))
         execSQL("UPDATE messages SET body = ?, sent = ?, seen = MAX(seen, ?), receipt = MAX(receipt, ?) WHERE id = ?",
             arrayOf<Any>(message.text, message.sent, seen, message.receipt.ordinal, message.id))
         if (incoming && !message.read && message.receipt == VisitReceipt.SENT) {
@@ -341,10 +343,11 @@ internal class VisitChatStore(context: Context, path: String, private val now: (
         optString("username").ifEmpty { null }, VisitStatus.fromWire(optString("status")))
 
     private fun android.database.Cursor.message() = VisitMessage(getLong(0), getString(1), getString(2), getString(3),
-        VisitKind.fromWire(getString(4)), getString(5), getString(6), getLong(7), getString(8), getInt(9) != 0, VisitDelivery.entries[getInt(10)], VisitReceipt.entries[getInt(11)])
+        VisitKind.fromWire(getString(4)), getString(5), getString(6), getLong(7), getString(8), getInt(9) != 0, VisitDelivery.entries[getInt(10)], VisitReceipt.entries[getInt(11)],
+        power = if (columnCount > 12 && !isNull(12)) getString(12) else null)
 
     companion object {
-        private const val fields = "id, sender, character, body, kind, appearance, wardrobe, sent, recipient, seen, delivery, receipt"
+        private const val fields = "id, sender, character, body, kind, appearance, wardrobe, sent, recipient, seen, delivery, receipt, power"
         private val stores = mutableMapOf<String, VisitChatStore>()
 
         @Synchronized

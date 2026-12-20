@@ -179,12 +179,7 @@ private fun FullScreenSurpriseContent(
                     enabled = enabled,
                     onPick = { picked -> selectedGift = picked },
                 )
-                1 -> KindGrid(
-                    kinds = VisitKind.powers,
-                    selected = null,
-                    enabled = enabled,
-                    onPick = { picked -> send(picked, ""); close() },
-                )
+                1 -> PowersPanel(enabled, close, send, preview)
                 3 -> ProposalPanel(friend, enabled, close, send, preview)
                 else -> KindGrid(
                     kinds = VisitKind.emotes + listOf(VisitKind.HEART, VisitKind.SAFE),
@@ -319,14 +314,7 @@ private fun CompactSurprisePopupContent(
                     }
                 }
             }
-            1 -> {
-                KindGrid(
-                    kinds = VisitKind.powers,
-                    selected = null,
-                    enabled = enabled,
-                    onPick = { picked -> send(picked, ""); close() },
-                )
-            }
+            1 -> PowersPanel(enabled, close, send, preview)
             3 -> ProposalPanel(friend, enabled, close, send, preview)
             else -> {
                 KindGrid(
@@ -426,6 +414,61 @@ private fun ProposalPanel(
             onClick = { preview(picked, sanitizeGiftNote(line)); close() },
             modifier = Modifier.fillMaxWidth(),
         ) { Text("👀 Preview on my screen (not sent)") }
+    }
+}
+
+/**
+ * v10.90.8: pick which of YOUR character's powers to send. Your friend sees that exact power, played the way
+ * it plays on your phone. Screen crack stays a one-tap send.
+ */
+@Composable
+private fun PowersPanel(
+    enabled: Boolean,
+    close: () -> Unit,
+    send: (VisitKind, String) -> Unit,
+    preview: ((VisitKind, String) -> Unit)?,
+) {
+    val me = com.combo.monkeycompanion.character.CharacterRegistry.current
+    val powers = remember(me.id) { VisitPowerShow.sendable(me) }
+    var picked by remember(me.id) { mutableStateOf(powers.firstOrNull()?.id) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        KindGrid(
+            kinds = if (powers.isEmpty()) VisitKind.powers else VisitKind.powers.filter { it != VisitKind.POWER },
+            selected = null,
+            enabled = enabled,
+            onPick = { kind -> send(kind, ""); close() },
+        )
+        if (powers.isNotEmpty()) {
+            Text("✨ ${me.name}'s superpowers", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Pick one. Your friend sees ${me.name} do it on their screen.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            powers.forEach { pw ->
+                val on = pw.id == picked
+                Surface(
+                    onClick = { picked = pw.id },
+                    enabled = enabled,
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = if (on) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        Text(pw.title, fontWeight = FontWeight.SemiBold)
+                        Text(pw.blurb, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            val chosen = powers.firstOrNull { it.id == picked } ?: powers.first()
+            Button(
+                onClick = { send(VisitKind.POWER, chosen.id); close() },
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Send ${chosen.title}") }
+            if (preview != null) androidx.compose.material3.OutlinedButton(
+                onClick = { preview(VisitKind.POWER, chosen.id); close() },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("👀 Preview on my screen (not sent)") }
+        }
     }
 }
 

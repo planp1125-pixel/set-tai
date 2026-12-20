@@ -301,6 +301,7 @@ export class Visits {
       if (!columns.has("kind")) this.sql.exec("ALTER TABLE messages ADD COLUMN kind TEXT NOT NULL DEFAULT 'text'");
       if (!columns.has("appearance")) this.sql.exec("ALTER TABLE messages ADD COLUMN appearance TEXT");
       if (!columns.has("wardrobe")) this.sql.exec("ALTER TABLE messages ADD COLUMN wardrobe TEXT");
+      if (!columns.has("power")) this.sql.exec("ALTER TABLE messages ADD COLUMN power TEXT");
       if (!columns.has("read_at")) {
         this.sql.exec("ALTER TABLE messages ADD COLUMN read_at INTEGER");
         this.sql.exec(`UPDATE messages SET read_at = ? WHERE EXISTS (
@@ -763,7 +764,7 @@ export class Visits {
 
   floatingVisits(me) {
     return this.rows(`
-      SELECT m.id, m.sender, m.recipient, m.character, m.body, m.sent, m.kind, m.appearance, m.wardrobe, m.journey, m.read_at,
+      SELECT m.id, m.sender, m.recipient, m.character, m.body, m.sent, m.kind, m.appearance, m.wardrobe, m.power, m.journey, m.read_at,
              COALESCE(p.display_name, p.handle) AS sender_name
       FROM messages m JOIN profiles p ON p.handle = m.sender
       JOIN links l ON l.low = MIN(m.sender, m.recipient) AND l.high = MAX(m.sender, m.recipient) AND l.accepted = 1
@@ -815,7 +816,7 @@ export class Visits {
     requireValue(Number.isSafeInteger(after) && after >= 0, 400, "Invalid message cursor.");
     requireValue(receiptsAfter == null || (Number.isSafeInteger(receiptsAfter) && receiptsAfter >= 0), 400, "Invalid receipt cursor.");
     const messages = this.rows(`
-      SELECT m.id, m.sender, m.recipient, m.character, m.body, m.sent, m.kind, m.appearance, m.wardrobe, m.read_at,
+      SELECT m.id, m.sender, m.recipient, m.character, m.body, m.sent, m.kind, m.appearance, m.wardrobe, m.power, m.read_at,
         CASE WHEN m.read_at IS NOT NULL THEN 'read' WHEN r.revision IS NOT NULL THEN 'delivered' ELSE 'sent' END AS receipt
       FROM messages m
       JOIN links l ON l.low = MIN(m.sender, m.recipient) AND l.high = MAX(m.sender, m.recipient) AND l.accepted = 1
@@ -852,7 +853,7 @@ export class Visits {
     requireValue(this.link(me, peer)?.accepted === 1, 403, "Connect with this friend first.");
     if (method === "GET" && !action) {
       const [unread] = this.rows("SELECT MIN(id) AS first FROM messages WHERE recipient = ? AND sender = ? AND read_at IS NULL", me, peer);
-      const fields = "id, sender, recipient, character, body, sent, kind, appearance, wardrobe";
+      const fields = "id, sender, recipient, character, body, sent, kind, appearance, wardrobe, power";
       const conversation = "((sender = ? AND recipient = ?) OR (sender = ? AND recipient = ?))";
       const older = this.rows(`SELECT ${fields} FROM messages WHERE ${conversation} AND (? IS NULL OR id < ?) ORDER BY id DESC LIMIT 30`,
         me, peer, peer, me, unread.first, unread.first).reverse();
@@ -882,6 +883,8 @@ export class Visits {
       requireValue(text.length >= 1 && text.length <= 500, 400, "Messages can be up to 500 characters.");
       requireValue(typeof body.nonce === "string" && uuidPattern.test(body.nonce), 400, "Invalid message ID.");
       const { character, appearance, wardrobe } = this.avatar(body);
+      // Superpower gifts can name which of the sender's powers to play (a short id like "rocket").
+      const power = kind === "power" && typeof body.power === "string" && /^[a-z0-9_]{1,32}$/.test(body.power) ? body.power : null;
       const [existing] = this.rows("SELECT id, recipient, body, kind, journey FROM messages WHERE sender = ? AND nonce = ?", me, body.nonce);
       if (existing) {
         requireValue(existing.recipient === peer && existing.body === text && existing.kind === kind, 409, "This message ID is already used.");
@@ -902,8 +905,8 @@ export class Visits {
         if (body.keep_profile !== true) this.sql.exec("UPDATE profiles SET character = ?, appearance = ?, wardrobe = ? WHERE handle = ?",
           character, appearance, wardrobe, me);
         const journey = body.journey === true;
-        const [message] = this.rows(`INSERT INTO messages (sender, recipient, character, body, nonce, sent, kind, appearance, wardrobe, journey)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, me, peer, character, text, body.nonce, Date.now(), kind, appearance, wardrobe, journey ? 1 : 0);
+        const [message] = this.rows(`INSERT INTO messages (sender, recipient, character, body, nonce, sent, kind, appearance, wardrobe, power, journey)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, me, peer, character, text, body.nonce, Date.now(), kind, appearance, wardrobe, power, journey ? 1 : 0);
         if (!isAnimated) this.recordStreak(me, peer);
         return { id: message.id, journey };
       });

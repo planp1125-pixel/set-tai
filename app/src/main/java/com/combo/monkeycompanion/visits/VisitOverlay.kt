@@ -281,7 +281,7 @@ internal class VisitOverlay(
             onAccepted = {
                 if (active === delivery) {
                     playRevealFeedback(message.kind)
-                    if (message.kind.fullScreenFx) attachFullScreenFx(message.kind, message.character)
+                    if (message.kind.fullScreenFx) attachFullScreenFx(message)
                 }
             },
             onDeclined = {
@@ -293,7 +293,7 @@ internal class VisitOverlay(
             onRevealProgress = { activeReveal, progress ->
                 if (active !== delivery) return@VisitActorView
                 if (activeReveal && message.kind.fullScreenFx) {
-                    val fx = fxWindow ?: attachFullScreenFx(message.kind, message.character)
+                    val fx = fxWindow ?: attachFullScreenFx(message)
                     fx?.updateProgress(progress)
                 } else if (!activeReveal) {
                     removeFullScreenFx()
@@ -335,9 +335,9 @@ internal class VisitOverlay(
         }
     }
 
-    private fun attachFullScreenFx(kind: VisitKind, characterId: String): VisitFullScreenFxView? {
+    private fun attachFullScreenFx(message: VisitMessage): VisitFullScreenFxView? {
         removeFullScreenFx()
-        val view = VisitFullScreenFxView(context, kind, characterId)
+        val view = VisitFullScreenFxView(context, message)
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,

@@ -824,11 +824,13 @@ internal class VisitFullScreenEffects(private val kind: VisitKind, characterId: 
 /** Transparent full-screen view that draws [VisitFullScreenEffects] at the current reveal progress. */
 internal class VisitFullScreenFxView(
     context: Context,
-    kind: VisitKind,
-    characterId: String,
+    message: VisitMessage,
 ) : View(context) {
     private val density = resources.displayMetrics.density
-    private val fx = VisitFullScreenEffects(kind, characterId)
+    private val fx = VisitFullScreenEffects(message.kind, message.character)
+    /** v10.90.8: a ✨ Superpower plays the sender's real power here instead of the rings. */
+    private val show = VisitPowerShow.of(message)
+    private val showMs = if (show != null) VisitPowerShow.durationMs(message) ?: 0L else 0L
     private var progress = 0f
 
     fun updateProgress(value: Float) {
@@ -844,6 +846,10 @@ internal class VisitFullScreenFxView(
 
     override fun onDraw(canvas: Canvas) {
         if (progress <= 0f) return
+        if (show != null) {
+            show.draw(canvas, width.toFloat(), height.toFloat(), (progress * showMs).toLong(), density)
+            return
+        }
         fx.draw(canvas, width.toFloat(), height.toFloat(), progress, density)
     }
 }
