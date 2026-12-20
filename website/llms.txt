@@ -1,0 +1,20 @@
+# Set-Tai
+
+> Set-Tai is an Android app by PlanP Labs. A small cartoon character of you lives on your phone screen as an overlay: it walks, flies and rests on top of your apps without blocking taps, and it can fly to your friends' phones with messages, gifts and proposals. Free, for adults 18+. Coming soon to Google Play.
+
+## What it does
+- Floating companion: a cartoon character on top of any app (an overlay, not a launcher). While standing still only its body takes touches; the apps around it keep working. It hides during full-screen videos and games.
+- Character Studio: take a selfie and get a cartoon look-alike (face shape, hairline, brows, skin tone, beard). Face tracing runs fully on the phone; the photo is never uploaded. Ready-made characters too: Tutty, Pogo, Bolt, Zoom, Skye, Meenu and more.
+- Friend visits: your character flies to a friend's screen with a message or a gift (flower shower, cake with balloons, fireworks). Gifts ask first ("May I show?"). Visits sent while the phone is locked play after unlock.
+- Proposals: your character kneels and offers a ring, rose, bouquet, fireworks heart or balloon ring; the friend answers Yes / Let's stay friends / Not now. Ask-first, friends only, adults only, at most one per friend per week.
+- Games and shows: slingshot games, little shows, superpowers, hero landings.
+- Optional AI: no AI unless the user switches on "Give Brain" (offline model or a cloud brain).
+
+## Privacy
+- Selfies never leave the phone; only the drawn cartoon style is synced.
+- Stored on the server: display name, optional @username, optional Google Sign-In ID, avatar style, friends, messages, gifts, push token. No ads or ad trackers.
+- Privacy policy: https://planplabs.com/privacy.html
+- Account deletion: https://planplabs.com/delete-account.html (processed within 7 days)
+
+## Contact
+- planp1125@gmail.com
