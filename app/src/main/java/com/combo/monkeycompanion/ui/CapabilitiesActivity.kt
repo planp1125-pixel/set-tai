@@ -51,7 +51,7 @@ class CapabilitiesActivity : androidx.activity.ComponentActivity() {
     @androidx.compose.runtime.Composable
     private fun Screen(@Suppress("UNUSED_PARAMETER") r: Int) {
         val s = ChatHub.settings
-        SettaiScreen("What can Set-Tai do?", onBack = { finish() }, rev = r) {
+        SettaiScreen("What can Poppal do?", onBack = { finish() }, rev = r) {
             SNote("Every brain (online, on-device or none) can use these. Anything that changes or opens something asks Yes/No in ${nm}'s bubble first. Just ask in your own words: \"volume 40\", \"brightness up\", \"silent mode\", \"wake me at 6\", \"next song\", \"turn on wifi\".")
             SCard("Special access") {
                 for (p in Perm.entries.filter { it != Perm.NONE && (it != Perm.ACCESSIBILITY || com.combo.monkeycompanion.brain.Distribution.screenAgent) }) PermRow(p.label, p.granted(this@CapabilitiesActivity)) {
@@ -94,7 +94,7 @@ class CapabilitiesActivity : androidx.activity.ComponentActivity() {
             androidx.compose.material3.AlertDialog(onDismissRequest = { a11yAsk = false },
                 title = { androidx.compose.material3.Text("Let ${nm} drive your screen?") },
                 text = {
-                    androidx.compose.material3.Text(getString(com.combo.monkeycompanion.R.string.a11y_description) + "\n\nOn the next screen pick \"Set-Tai screen agent\" and switch it on." +
+                    androidx.compose.material3.Text(getString(com.combo.monkeycompanion.R.string.a11y_description) + "\n\nOn the next screen pick \"Poppal screen agent\" and switch it on." +
                         "\n\nGreyed out / \"Restricted setting\"? Android 13+ blocks this for apps installed from an APK file. Open App info > ⋮ (top right) > Allow restricted settings, then come back.")
                 },
                 confirmButton = { androidx.compose.material3.TextButton(onClick = { a11yAsk = false; runCatching { startActivity(Perm.ACCESSIBILITY.grantIntent(this)) } }) { androidx.compose.material3.Text("I agree, open settings") } },

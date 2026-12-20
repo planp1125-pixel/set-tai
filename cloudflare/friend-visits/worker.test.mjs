@@ -571,5 +571,5 @@ test("privacy policy and account deletion pages are served publicly", async () =
   const del = await worker.fetch(new Request("https://visits.test/delete-account"), {});
   assert.equal(del.status, 200);
   assert.match(del.headers.get("Content-Type"), /text\/html/);
-  assert.match(await del.text(), /Delete Your Set-Tai Account/);
+  assert.match(await del.text(), /Delete Your Poppal Account/);
 });

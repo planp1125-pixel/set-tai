@@ -119,7 +119,7 @@ internal fun FriendChats(
                 throw cancel
             } catch (failure: Exception) {
                 error = if (!client.configured) "Friends aren’t switched on in this version yet." else if (failure is java.io.IOException && failure !is VisitServerException)
-                    "Couldn’t reach Settai. Try again when you’re connected." else failure.message ?: "Try again."
+                    "Couldn’t reach Poppal. Try again when you’re connected." else failure.message ?: "Try again."
             } finally {
                 busy = false
             }
@@ -396,14 +396,14 @@ internal fun FriendChats(
                     }
                     if (home?.peers.isNullOrEmpty() && (!friendsOnly || client.registered)) item {
                         Text(when {
-                            compact -> "Add friends from the Friends tab in Settai."
+                            compact -> "Add friends from the Friends tab in Poppal."
                             friendsOnly -> "No friends yet. Search their username above."
                             else -> "Add a friend from the Friends tab to start chatting."
                         }, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (friendsOnly && client.registered) item("invite-link") {
                         TextButton(onClick = { screen = "invite"; notice = null }, modifier = Modifier.padding(horizontal = 8.dp)) {
-                            Text("Friend not on Settai yet? Send them an invite link")
+                            Text("Friend not on Poppal yet? Send them an invite link")
                         }
                     }
                 }
@@ -715,11 +715,11 @@ internal data class FailedSend(val key: Long, val kind: VisitKind, val note: Str
 internal fun sendFailureReason(failure: Exception, kind: VisitKind, configured: Boolean): String = when {
     !configured -> "Friends aren't switched on in this version."
     failure is VisitServerException && failure.status == 400 && kind.isProposal ->
-        "The Settai server doesn't know proposals yet (it needs the server update)."
+        "The Poppal server doesn't know proposals yet (it needs the server update)."
     failure is VisitServerException && failure.status == 403 -> failure.message ?: "Your friend has turned these off."
     failure is VisitServerException && failure.status == 429 -> "Too many surprises in a minute. Wait a moment and retry."
     failure is VisitServerException -> failure.message?.takeIf { it.isNotBlank() } ?: "The server said no."
-    failure is java.io.IOException -> "Couldn't reach Settai. Check your internet."
+    failure is java.io.IOException -> "Couldn't reach Poppal. Check your internet."
     else -> failure.message ?: "Something went wrong."
 }
 
@@ -755,7 +755,7 @@ internal fun FriendVisitBanner(peer: VisitPeer, open: () -> Unit) {
     Surface(onClick = open, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(16.dp)) {
         ListItem(headlineContent = { Text(peer.profile.displayName) },
-            supportingContent = { Text(peer.unreadPreview ?: "New Settai message", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            supportingContent = { Text(peer.unreadPreview ?: "New Poppal message", maxLines = 1, overflow = TextOverflow.Ellipsis) },
             leadingContent = { ChatAvatar(peer.profile, Modifier.size(36.dp)) },
             colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent))
     }

@@ -80,7 +80,7 @@ internal object VisitNotifications {
         val open = PendingIntent.getActivity(context, handle.hashCode(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val builder = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.mipmap.ic_launcher_monochrome).setContentTitle(peer.profile.displayName)
-            .setContentText(if (peer.unread == 1) "New Settai message" else "${peer.unread} new Settai messages")
+            .setContentText(if (peer.unread == 1) "New Poppal message" else "${peer.unread} new Poppal messages")
             .setContentIntent(open).setAutoCancel(true).setOnlyAlertOnce(true)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)

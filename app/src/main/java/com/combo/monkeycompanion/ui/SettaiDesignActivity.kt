@@ -146,7 +146,7 @@ class SettaiDesignActivity : ComponentActivity() {
     private fun brainSummary(): String = runCatching {
         when (com.combo.monkeycompanion.ai.ChatHub.brainChoice()) {
             com.combo.monkeycompanion.ai.ChatHub.BrainChoice.CHATGPT -> "ChatGPT"
-            com.combo.monkeycompanion.ai.ChatHub.BrainChoice.CLOUD -> "Set-Tai Cloud"
+            com.combo.monkeycompanion.ai.ChatHub.BrainChoice.CLOUD -> "Poppal Cloud"
             com.combo.monkeycompanion.ai.ChatHub.BrainChoice.OWN_KEY -> "Your own API key"
             com.combo.monkeycompanion.ai.ChatHub.BrainChoice.OFFLINE -> "Offline on this phone"
             com.combo.monkeycompanion.ai.ChatHub.BrainChoice.NONE -> "Off: tap to give a brain"
@@ -188,9 +188,9 @@ class SettaiDesignActivity : ComponentActivity() {
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: IllegalStateException) {
-                toast("The companion couldn’t start. Open Settai and try again.")
+                toast("The companion couldn’t start. Open Poppal and try again.")
             } catch (_: SecurityException) {
-                toast("Allow Settai to display over other apps first.")
+                toast("Allow Poppal to display over other apps first.")
             } finally {
                 overlayBusy = false
             }

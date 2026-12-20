@@ -36,8 +36,8 @@ import com.combo.monkeycompanion.ui.SSwitch
 
 internal fun shareVisitInvite(context: Context, link: String) {
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(
-        Intent.EXTRA_TEXT, "Come visit me on Settai!\n$link")
-    context.startActivity(Intent.createChooser(send, "Share Settai invite"))
+        Intent.EXTRA_TEXT, "Come visit me on Poppal!\n$link")
+    context.startActivity(Intent.createChooser(send, "Share Poppal invite"))
 }
 
 internal fun openOverlayPermission(context: Context) {

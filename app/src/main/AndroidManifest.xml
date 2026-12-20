@@ -91,7 +91,7 @@
         <activity
             android:name=".ui.ChatActivity"
             android:exported="false"
-            android:label="Chat with Set-Tai"
+            android:label="Chat with Poppal"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
@@ -129,7 +129,7 @@
         <activity
             android:name=".ui.CapabilitiesActivity"
             android:exported="false"
-            android:label="What can Set-Tai do?" />
+            android:label="What can Poppal do?" />
 
         <activity
             android:name=".ui.RingActivity"
@@ -153,7 +153,7 @@
         <service
             android:name=".powers.SettaiNotificationListener"
             android:exported="true"
-            android:label="Set-Tai (what's playing)"
+            android:label="Poppal (what's playing)"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
@@ -163,7 +163,7 @@
         <service
             android:name=".agent.SettaiAccessibilityService"
             android:exported="true"
-            android:label="Set-Tai screen agent"
+            android:label="Poppal screen agent"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/accessibility_service_config" />
