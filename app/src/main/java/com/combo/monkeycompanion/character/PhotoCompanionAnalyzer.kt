@@ -517,7 +517,7 @@ object PhotoCompanionAnalyzer {
             detectedGender == CompanionGender.GIRL_CHILD -> "Kuttyma"
             detectedGender == CompanionGender.BOY_CHILD -> "Chottu"
             detectedGender == CompanionGender.FEMALE -> "Priya"
-            else -> "Karthik"
+            else -> "Manik"
         }
         val analyzed = baseSpec.copy(
             name = autoName,

@@ -622,7 +622,9 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
             else CustomCompanionRegistry.specById(asked) ?: CustomCompanionStore.activeSpec(this)
         draft = retained ?: startingSpec
         originalSpec = startingSpec.copy(id = draft.id)
-        previewChar = if (creating) CustomCharacter(draft) else CustomCompanionRegistry.register(draft)
+        // v10.91.2: a look that isn't saved yet (no built-in sample any more) stays a draft until "Save & use".
+        previewChar = if (creating || CustomCompanionRegistry.specById(draft.id) == null) CustomCharacter(draft)
+            else CustomCompanionRegistry.register(draft)
         rebuildUI()
     }
 
@@ -1359,7 +1361,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                     }
                 },
                 singleLine = true,
-                placeholder = { androidx.compose.material3.Text("e.g. Priya, Kuttyma, Karthik") },
+                placeholder = { androidx.compose.material3.Text("e.g. Priya, Kuttyma, Manik") },
                 modifier = androidx.compose.ui.Modifier.fillMaxWidth()
             )
         }

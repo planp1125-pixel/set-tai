@@ -849,7 +849,7 @@ object CustomPowerCatalog {
 
 data class CustomCompanionSpec(
     val id: String = "custom_1",
-    val name: String = "Karthik",
+    val name: String = "Manik",
     val gender: CompanionGender = CompanionGender.MALE,
     val relationship: RelationshipPreset = RelationshipPreset.SELF_TWIN,
     val ageGroup: AgeGroup = AgeGroup.ADULT_REGULAR,
@@ -1019,7 +1019,7 @@ data class CustomCompanionSpec(
                 val nextOutfit = if (outfitStyle in setOf(OutfitStyle.PATTU_PAVADAI, OutfitStyle.FROCK_DRESS)) OutfitStyle.TSHIRT_CARGO else outfitStyle
                 val nextBeard = if (targetAge == AgeGroup.YOUTH_TEEN) FacialHairStyle.NONE else if (facialHair == FacialHairStyle.NONE) FacialHairStyle.SHORT_BOXED_BEARD else facialHair
                 copy(
-                    name = if (isPlaceholderName) "Karthik" else name,
+                    name = if (isPlaceholderName) "Manik" else name,
                     gender = CompanionGender.MALE,
                     ageGroup = targetAge,
                     relationship = if (relationship == RelationshipPreset.DAUGHTER_KID) RelationshipPreset.SELF_TWIN else relationship,
@@ -1210,7 +1210,7 @@ data class CustomCompanionSpec(
 
             return CustomCompanionSpec(
                 id = str("id", "custom_1").ifBlank { "custom_1" },
-                name = str("name", "Karthik").ifBlank { "Karthik" },
+                name = str("name", "Manik").ifBlank { "Manik" },
                 gender = parsedGender,
                 relationship = RelationshipPreset.of(str("relationship", "self")),
                 ageGroup = age,
@@ -1265,7 +1265,7 @@ data class CustomCompanionSpec(
 
 object CustomCompanionPresets {
     fun adult35MidBody(base: CustomCompanionSpec = CustomCompanionSpec()): CustomCompanionSpec = base.copy(
-        name = "Karthik",
+        name = "Manik",
         relationship = RelationshipPreset.SELF_TWIN,
         ageGroup = AgeGroup.ADULT_REGULAR,
         bodyBuild = BodyBuild.MID_BODY,
@@ -1455,11 +1455,8 @@ object CustomCompanionRegistry {
     private val specs = LinkedHashMap<String, CustomCompanionSpec>()
     private val chars = LinkedHashMap<String, CustomCharacter>()
 
-    init {
-        val def = CustomCompanionPresets.adult35MidBody()
-        specs[def.id] = def
-        chars[def.id] = CustomCharacter(def)
-    }
+    // v10.91.2: no built-in sample body (it was a test look). The list holds only characters the user
+    // made or imported; CustomCompanionStore.init loads the saved ones.
 
     @Synchronized
     fun register(spec: CustomCompanionSpec): CustomCharacter {
@@ -1497,7 +1494,8 @@ object CustomCompanionRegistry {
     @Synchronized fun allSpecs(): List<CustomCompanionSpec> = specs.values.toList()
     @Synchronized fun byId(id: String?): CustomCharacter? = if (id == null) null else chars[id]
     @Synchronized fun specById(id: String?): CustomCompanionSpec? = if (id == null) null else specs[id]
-    @Synchronized fun primary(): CustomCharacter = chars.values.first()
+    /** The first custom character, or an unsaved starting look (not added to the list) when the user has none. */
+    @Synchronized fun primary(): CustomCharacter = chars.values.firstOrNull() ?: CustomCharacter(CustomCompanionPresets.adult35MidBody())
 }
 
 class CustomCharacter(spec: CustomCompanionSpec) : Character(spec.id) {
