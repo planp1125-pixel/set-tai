@@ -849,7 +849,7 @@ object CustomPowerCatalog {
 
 data class CustomCompanionSpec(
     val id: String = "custom_1",
-    val name: String = "Manik",
+    val name: String = "Buddy",
     val gender: CompanionGender = CompanionGender.MALE,
     val relationship: RelationshipPreset = RelationshipPreset.SELF_TWIN,
     val ageGroup: AgeGroup = AgeGroup.ADULT_REGULAR,
@@ -900,7 +900,7 @@ data class CustomCompanionSpec(
     val drama: Float = 0.75f,
 ) {
     fun applyGenderAndAge(newGender: CompanionGender = this.gender, newAge: AgeGroup? = null): CustomCompanionSpec {
-        val defaultNames = setOf("manik", "mani", "priya", "kuttyma", "chottu", "bala", "karthik")
+        val defaultNames = setOf("manik", "mani", "priya", "kuttyma", "chottu", "bala", "karthik", "buddy")
         val isPlaceholderName = name.isBlank() || name.lowercase().trim() in defaultNames
         return when (newGender) {
             CompanionGender.GIRL_CHILD -> {
@@ -1019,7 +1019,7 @@ data class CustomCompanionSpec(
                 val nextOutfit = if (outfitStyle in setOf(OutfitStyle.PATTU_PAVADAI, OutfitStyle.FROCK_DRESS)) OutfitStyle.TSHIRT_CARGO else outfitStyle
                 val nextBeard = if (targetAge == AgeGroup.YOUTH_TEEN) FacialHairStyle.NONE else if (facialHair == FacialHairStyle.NONE) FacialHairStyle.SHORT_BOXED_BEARD else facialHair
                 copy(
-                    name = if (isPlaceholderName) "Manik" else name,
+                    name = if (isPlaceholderName) "Buddy" else name,
                     gender = CompanionGender.MALE,
                     ageGroup = targetAge,
                     relationship = if (relationship == RelationshipPreset.DAUGHTER_KID) RelationshipPreset.SELF_TWIN else relationship,
@@ -1210,7 +1210,7 @@ data class CustomCompanionSpec(
 
             return CustomCompanionSpec(
                 id = str("id", "custom_1").ifBlank { "custom_1" },
-                name = str("name", "Manik").ifBlank { "Manik" },
+                name = str("name", "Buddy").ifBlank { "Buddy" },
                 gender = parsedGender,
                 relationship = RelationshipPreset.of(str("relationship", "self")),
                 ageGroup = age,
@@ -1265,7 +1265,7 @@ data class CustomCompanionSpec(
 
 object CustomCompanionPresets {
     fun adult35MidBody(base: CustomCompanionSpec = CustomCompanionSpec()): CustomCompanionSpec = base.copy(
-        name = "Manik",
+        name = "Buddy",
         relationship = RelationshipPreset.SELF_TWIN,
         ageGroup = AgeGroup.ADULT_REGULAR,
         bodyBuild = BodyBuild.MID_BODY,

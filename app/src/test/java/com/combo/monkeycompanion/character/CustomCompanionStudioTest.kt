@@ -90,7 +90,7 @@ class CustomCompanionStudioTest {
         assertNotNull("EXIF decoded bitmap", oriented)
         assertTrue("EXIF orientation 8 rotated selfie to portrait (${oriented!!.width}x${oriented.height})", oriented.height > oriented.width)
 
-        val res = PhotoCompanionAnalyzer.analyze(oriented, CustomCompanionSpec(name = "Manik"))
+        val res = PhotoCompanionAnalyzer.analyze(oriented, CustomCompanionSpec(name = "Buddy"))
         val sp = res.spec
 
         // 1. Verify 68-Point Face-ID Landmark Mesh
@@ -201,7 +201,7 @@ class CustomCompanionStudioTest {
     @Test
     fun universalPhotoAnalyzerDetectsAdultMidBodyBulkySlimChildAndCloseUpSuggestion() {
         val adultBmp = CompanionStudioActivity.createSampleAdult35MidBodyBitmap()
-        val adultRes = PhotoCompanionAnalyzer.analyze(adultBmp, CustomCompanionSpec(name = "Manik"))
+        val adultRes = PhotoCompanionAnalyzer.analyze(adultBmp, CustomCompanionSpec(name = "Buddy"))
         assertEquals(AgeGroup.ADULT_REGULAR, adultRes.spec.ageGroup)
         assertEquals(BodyBuild.MID_BODY, adultRes.spec.bodyBuild)
         assertTrue(adultRes.spec.facialHair != FacialHairStyle.NONE)
@@ -666,7 +666,7 @@ class CustomCompanionStudioTest {
             CompanionStudioActivity.createSampleAdult35MidBodyBitmap()
         }
         val maleRes = PhotoCompanionAnalyzer.analyze(selfieBmp, CustomCompanionPresets.adult35MidBody())
-        val maleSpec = maleRes.spec.copy(name = "Manik", faceMode = FaceMode.CHIBI_TWIN)
+        val maleSpec = maleRes.spec.copy(name = "Buddy", faceMode = FaceMode.CHIBI_TWIN)
 
         val daughterFile = File("/tmp/daughter_photo_test.png")
         val daughterBmp = if (daughterFile.exists()) {
