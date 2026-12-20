@@ -12,11 +12,11 @@ android {
         version = release(37) { minorApiLevel = 2 }
     }
     defaultConfig {
-        applicationId = "com.combo.monkeycompanion"
+        applicationId = "com.planplabs.poppal"
         minSdk = 26
         targetSdk = 35
-        versionCode = 250
-        versionName = "10.88.0-visits"
+        versionCode = 252
+        versionName = "10.90.0-visits"
         val visitServer = providers.gradleProperty("settaiVisitServer").orElse("").get()
         val serverLiteral = visitServer.replace("\\", "\\\\").replace("\"", "\\\"")
         buildConfigField("String", "FRIEND_VISIT_SERVER", "\"$serverLiteral\"")
@@ -45,7 +45,7 @@ android {
         if (providers.gradleProperty("settaiVisitPreview").isPresent) {
             getByName("debug").apply {
                 applicationIdSuffix = ".visits"
-                manifestPlaceholders["settaiAppLabel"] = "Settai Visits"
+                manifestPlaceholders["settaiAppLabel"] = "Poppal Visits"
             }
         }
         getByName("release") {

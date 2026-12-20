@@ -52,8 +52,8 @@ const legalCss = `<style>
 </style>`;
 
 const privacyPolicyPage = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Set-Tai Privacy Policy</title>${legalCss}</head><body>
-<h1>Set-Tai Privacy Policy</h1>
+<title>Poppal Privacy Policy</title>${legalCss}</head><body>
+<h1>Poppal Privacy Policy</h1>
 <p class="muted">Effective date: December 2026 · Developer: PlanP Labs (planplabs.com)</p>
 <div class="card"><strong>Short version:</strong> Your selfie photos never leave your phone. We only store the minimum data needed for your cartoon avatar, friend list, and messages.</div>
 <h2>1. Photos &amp; Cartoon Creation</h2>
@@ -67,7 +67,7 @@ const privacyPolicyPage = `<!doctype html><html lang="en"><head><meta charset="u
 <h2>3. How We Use &amp; Protect Data</h2>
 <p>All network traffic is encrypted in transit over HTTPS/TLS. We do not sell your personal data, run third-party ad trackers, or share your messages with advertisers.</p>
 <h2>4. Age Requirement</h2>
-<p>Set-Tai is intended for users aged 18 and older.</p>
+<p>Poppal is intended for users aged 18 and older.</p>
 <h2>5. Account &amp; Data Deletion</h2>
 <p>You can request full deletion of your account and all associated server data at any time. See our <a href="/delete-account">Account Deletion page</a>.</p>
 <h2>6. Contact</h2>
@@ -75,12 +75,12 @@ const privacyPolicyPage = `<!doctype html><html lang="en"><head><meta charset="u
 </body></html>`;
 
 const deleteAccountPage = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Delete Your Set-Tai Account</title>${legalCss}</head><body>
-<h1>Delete Your Set-Tai Account</h1>
+<title>Delete Your Poppal Account</title>${legalCss}</head><body>
+<h1>Delete Your Poppal Account</h1>
 <p class="muted">Developer: PlanP Labs (planplabs.com)</p>
 <div class="card">
   <strong>How to request deletion:</strong>
-  <p>Email <a href="mailto:planp1125@gmail.com?subject=Delete%20Set-Tai%20Account">planp1125@gmail.com</a> from your Google Sign-In email (or include your Set-Tai <strong>@username</strong> and display name) with the subject <strong>Delete Set-Tai Account</strong>.</p>
+  <p>Email <a href="mailto:planp1125@gmail.com?subject=Delete%20Poppal%20Account">planp1125@gmail.com</a> from your Google Sign-In email (or include your Poppal <strong>@username</strong> and display name) with the subject <strong>Delete Poppal Account</strong>.</p>
 </div>
 <h2>What Gets Deleted</h2>
 <ul>
@@ -88,7 +88,7 @@ const deleteAccountPage = `<!doctype html><html lang="en"><head><meta charset="u
   <li>All friend connections and pending friend requests</li>
   <li>All stored messages, gifts/visits, and push notification tokens</li>
 </ul>
-<p>Photos you used in Character Studio are stored only on your device and are removed automatically when you clear app data or uninstall Set-Tai.</p>
+<p>Photos you used in Character Studio are stored only on your device and are removed automatically when you clear app data or uninstall Poppal.</p>
 <h2>Timeline</h2>
 <p>Deletion requests are processed within <strong>7 days</strong>, and all server records are permanently removed with no retention period.</p>
 </body></html>`;
@@ -155,9 +155,9 @@ async function readJson(request) {
 
 const invitationPage = `<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>Settai friend invite</title>
-<h1>Settai friend invite</h1>
-<p><a id="open" hidden>Open in Settai</a></p>
+<title>Poppal friend invite</title>
+<h1>Poppal friend invite</h1>
+<p><a id="open" hidden>Open in Poppal</a></p>
 <p>If the app does not open, copy this code into Friend Visits.</p>
 <code id="code"></code>
 <script>
@@ -398,7 +398,7 @@ export class Visits {
     this.limit("google", me, 10, 60 * minute);
     const { sub } = await this.googleClaims(body);
     const [owner] = this.rows("SELECT handle FROM google_accounts WHERE sub = ?", sub);
-    requireValue(!owner || owner.handle === me, 409, "This Google account is already linked to another Settai account.");
+    requireValue(!owner || owner.handle === me, 409, "This Google account is already linked to another Poppal account.");
     this.storage.transactionSync(() => {
       this.sql.exec("DELETE FROM google_accounts WHERE handle = ?", me);
       this.sql.exec("INSERT INTO google_accounts (sub, handle, linked) VALUES (?, ?, ?)", sub, me, Date.now());
@@ -411,9 +411,9 @@ export class Visits {
     this.limit("google-restore", ip, 20, 60 * minute);
     const { sub } = await this.googleClaims(body);
     const [link] = this.rows("SELECT handle FROM google_accounts WHERE sub = ?", sub);
-    requireValue(link, 404, "No Settai account is linked to this Google account yet.");
+    requireValue(link, 404, "No Poppal account is linked to this Google account yet.");
     const [current] = this.rows("SELECT handle FROM profiles WHERE token_hash = ?", hash);
-    requireValue(!current || current.handle === link.handle, 409, "This phone already has a different Settai account.");
+    requireValue(!current || current.handle === link.handle, 409, "This phone already has a different Poppal account.");
     this.sql.exec("UPDATE profiles SET token_hash = ?, active_at = ? WHERE handle = ?", hash, Date.now(), link.handle);
     this.sql.exec("DELETE FROM push_tokens WHERE handle = ?", link.handle);
     return { profile: this.profile(link.handle), google: true };
@@ -923,7 +923,7 @@ export class Visits {
         return json(this.stats());
       }
       const token = request.headers.get("Authorization")?.replace(/^Bearer /, "");
-      requireValue(token && tokenPattern.test(token), 401, "A Settai account is required.");
+      requireValue(token && tokenPattern.test(token), 401, "A Poppal account is required.");
       const hash = await tokenHash(token);
       const body = method === "POST" ? await readJson(request) : {};
       if (method === "POST" && path === "/v1/register") {
