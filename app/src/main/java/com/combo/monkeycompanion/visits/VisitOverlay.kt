@@ -84,6 +84,11 @@ internal class VisitOverlay(
         nextPollAt = 0
     }
 
+    fun wakeNow() {
+        nextPollAt = 0
+        tick()
+    }
+
     private fun tick() {
         val wasAway = outgoing.isNotEmpty()
         outgoing.values.removeAll { it <= SystemClock.elapsedRealtime() }

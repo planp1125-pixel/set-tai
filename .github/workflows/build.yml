@@ -75,6 +75,14 @@ jobs:
         run: |
           echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/settai.keystore"
           echo "SETTAI_KEYSTORE_PATH=$RUNNER_TEMP/settai.keystore" >> "$GITHUB_ENV"
+      - name: Decode Firebase google-services.json (for FCM push)
+        env:
+          GS_B64: ${{ secrets.SETTAI_GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -n "$GS_B64" ]; then
+            echo "$GS_B64" | base64 -d > app/google-services.json
+            ls -l app/google-services.json
+          fi
       - name: Offline brain (Rust) - test, then build for the phone and for the unit tests
         timeout-minutes: 12
         run: |

@@ -1,5 +1,6 @@
 import { ownerPage } from "./owner-page.mjs";
 import { verifyGoogleIdToken, GoogleTokenError } from "./google-auth.mjs";
+import { createFcmSender } from "./fcm.mjs";
 
 const handlePattern = /^[a-z0-9_]{3,24}$/;
 const tokenPattern = /^[a-f0-9]{64}$/;
@@ -162,6 +163,8 @@ export class Visits {
     // v10.56 Google sign-in: GOOGLE_CLIENT_ID = the OAuth *web* client ID(s) the app asks tokens for (comma-separated)
     this.googleClientIds = String(env.GOOGLE_CLIENT_ID ?? "").split(",").map((v) => v.trim()).filter(Boolean);
     this.verifyGoogle = env.verifyGoogle ?? ((token) => verifyGoogleIdToken(token, this.googleClientIds));
+    this.sendPush = env.sendPush ?? createFcmSender(env.FCM_SERVICE_ACCOUNT);
+    this.waitUntil = typeof state.waitUntil === "function" ? state.waitUntil.bind(state) : null;
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS profiles (
         handle TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, character TEXT NOT NULL
@@ -213,6 +216,9 @@ export class Visits {
       );
       CREATE TABLE IF NOT EXISTS invite_counts (
         day INTEGER PRIMARY KEY, created INTEGER NOT NULL DEFAULT 0, used INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE IF NOT EXISTS push_tokens (
+        handle TEXT PRIMARY KEY, token TEXT NOT NULL, updated INTEGER NOT NULL
       );
     `);
     // Existing visits have a read cursor but no timestamp. Give those messages seven days from migration.
@@ -347,7 +353,36 @@ export class Visits {
     const [current] = this.rows("SELECT handle FROM profiles WHERE token_hash = ?", hash);
     requireValue(!current || current.handle === link.handle, 409, "This phone already has a different Settai account.");
     this.sql.exec("UPDATE profiles SET token_hash = ?, active_at = ? WHERE handle = ?", hash, Date.now(), link.handle);
+    this.sql.exec("DELETE FROM push_tokens WHERE handle = ?", link.handle);
     return { profile: this.profile(link.handle), google: true };
+  }
+
+  savePushToken(me, body) {
+    requireValue(typeof body.token === "string" && body.token.length <= 512, 400, "Invalid push token.");
+    const token = body.token.trim();
+    if (!token) {
+      this.sql.exec("DELETE FROM push_tokens WHERE handle = ?", me);
+      return { registered: false };
+    }
+    this.sql.exec(`INSERT INTO push_tokens (handle, token, updated) VALUES (?, ?, ?)
+      ON CONFLICT(handle) DO UPDATE SET token = excluded.token, updated = excluded.updated`, me, token, Date.now());
+    return { registered: true };
+  }
+
+  queuePush(recipient, data) {
+    if (!this.sendPush) return;
+    const [row] = this.rows("SELECT token FROM push_tokens WHERE handle = ?", recipient);
+    if (!row?.token) return;
+    const token = row.token;
+    const task = Promise.resolve()
+      .then(() => this.sendPush(token, data))
+      .then((result) => {
+        if (result?.unregistered) {
+          this.sql.exec("DELETE FROM push_tokens WHERE handle = ? AND token = ?", recipient, token);
+        }
+      })
+      .catch(() => {});
+    if (this.waitUntil) this.waitUntil(task);
   }
 
   register(hash, body, ip) {
@@ -503,6 +538,7 @@ export class Visits {
     this.limit("friend-request", me, 10, dayMs);
     const [created] = this.rows("INSERT INTO friend_requests (sender, recipient, sent) VALUES (?, ?, ?) RETURNING id",
       me, peer, now);
+    this.queuePush(peer, { type: "request", peer: me, id: String(created.id) });
     return { id: created.id, incoming: false };
   }
 
@@ -797,7 +833,7 @@ export class Visits {
           me, peer, Date.now() - minute, ...animated);
         requireValue(recent.sent < 3, 429, "You can send this friend up to 3 actions per minute.");
       }
-      return this.storage.transactionSync(() => {
+      const result = this.storage.transactionSync(() => {
         if (body.keep_profile !== true) this.sql.exec("UPDATE profiles SET character = ?, appearance = ?, wardrobe = ? WHERE handle = ?",
           character, appearance, wardrobe, me);
         const journey = body.journey === true;
@@ -806,6 +842,8 @@ export class Visits {
         if (!isAnimated) this.recordStreak(me, peer);
         return { id: message.id, journey };
       });
+      this.queuePush(peer, { type: "message", peer: me, id: String(result.id) });
+      return result;
     }
     throw new RequestError(404, "Unknown route.");
   }
@@ -837,6 +875,7 @@ export class Visits {
         this.sql.exec("UPDATE profiles SET active_at = ? WHERE handle = ?", now, me);
       }
       if (method === "POST" && path === "/v1/google/link") return json(await this.linkGoogle(me, body));
+      if (method === "POST" && path === "/v1/push/register") return json(this.savePushToken(me, body));
       if (method === "GET" && path === "/v1/home") {
         await this.scheduleCleanup();
         return json({ profile: this.profile(me), peers: this.peers(me), google: this.googleLinked(me) });

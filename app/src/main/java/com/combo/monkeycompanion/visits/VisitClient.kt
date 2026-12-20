@@ -224,6 +224,10 @@ internal class VisitApi(
     suspend fun restoreGoogle(idToken: String): VisitProfile =
         call("google/restore", JSONObject().put("id_token", idToken)).getJSONObject("profile").profile()
 
+    suspend fun registerPushToken(token: String) {
+        call("push/register", JSONObject().put("token", token))
+    }
+
     suspend fun invite(): String = call("invites", JSONObject()).getString("code").also {
         require(invitePattern.matches(it)) { "Invalid invite from the server." }
     }
@@ -417,6 +421,7 @@ internal class VisitClient(
             preferences.edit().putString("endpoint", endpoint)
                 .putString("display_name", profile.displayName).apply()
             VisitNotifications.schedule(app)
+            VisitPush.syncToken(app)
             lastAvatar = null
         } else {
             val profile = api.rename(name)
@@ -439,6 +444,8 @@ internal class VisitClient(
         preferences.edit().putString("endpoint", endpoint).putString("display_name", profile.displayName)
             .putString("local_display_name", profile.displayName).putBoolean("google:$endpoint", true).apply()
         VisitNotifications.schedule(app)
+        preferences.edit().remove("push_synced:$endpoint").apply()
+        VisitPush.syncToken(app)
         lastAvatar = null
         chatsChanged.update { it + 1 }
         profile
@@ -625,6 +632,15 @@ internal class VisitClient(
         }
     }
 
+    suspend fun registerPushToken(token: String) = pushLock.withLock {
+        val clean = token.trim()
+        if (clean.isEmpty() || !registered) return@withLock
+        val syncedKey = "push_synced:$endpoint"
+        if (preferences.getString(syncedKey, null) == clean) return@withLock
+        api.registerPushToken(clean)
+        preferences.edit().putString(syncedKey, clean).apply()
+    }
+
     private suspend fun syncAvatar() = avatarLock.withLock {
         if (!registered) return@withLock
         val avatar = selectedAppearance()
@@ -733,6 +749,7 @@ internal class VisitClient(
         private val requestLock = Mutex()
         private val returnLock = Mutex()
         private val readLock = Mutex()
+        private val pushLock = Mutex()
         val chatsChanged = MutableStateFlow(0L)
         private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private var lastAvatar: Pair<String, VisitAppearance>? = null
@@ -740,6 +757,7 @@ internal class VisitClient(
         fun queueAvatarSync(context: Context) {
             val client = VisitClient(context)
             if (!client.registered) return
+            VisitPush.syncToken(context)
             syncScope.launch {
                 try {
                     client.syncAvatar()

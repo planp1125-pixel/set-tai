@@ -979,6 +979,11 @@ class MonkeyOverlayService : Service(), OverlayHost {
             }
         }
 
+        internal fun wakeFriendVisits() {
+            val service = activeOverlay.value ?: return
+            service.settingsHandler.post { service.friendVisits?.wakeNow() }
+        }
+
         fun syncCrew(ctx: Context) {
             if (running) {
                 runCatching {

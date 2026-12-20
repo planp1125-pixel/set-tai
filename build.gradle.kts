@@ -7,4 +7,6 @@ plugins {
     id("org.jetbrains.kotlin.jvm") version "2.4.21" apply false
     // D3: Compose for Desktop (the desktop app window)
     id("org.jetbrains.compose") version "1.12.2" apply false
+    // v10.86: Firebase Cloud Messaging (applied conditionally when app/google-services.json is present)
+    id("com.google.gms.google-services") version "4.4.2" apply false
 }

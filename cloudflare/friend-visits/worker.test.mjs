@@ -6,7 +6,7 @@ import worker, { Visits } from "./worker.mjs";
 import { verifyGoogleIdToken, GoogleTokenError } from "./google-auth.mjs";
 const day = 86_400_000;
 
-function setup(t) {
+function setup(t, extraEnv = {}) {
   const database = new DatabaseSync(":memory:");
   t.after(() => database.close());
   let alarmTime = null;
@@ -40,7 +40,7 @@ function setup(t) {
     if (!token.startsWith("google:")) throw new GoogleTokenError("bad token");
     return { sub: token.slice(7), email: null };
   };
-  const visits = new Visits({ storage }, { OWNER_STATS_KEY: ownerKey, verifyGoogle });
+  const visits = new Visits({ storage }, { OWNER_STATS_KEY: ownerKey, verifyGoogle, ...extraEnv });
   const env = { OWNER_STATS_KEY: ownerKey, VISITS: { idFromName: (name) => name, get: () => visits } };
   function device(token) {
     return async (path, body, status = 200) => {
@@ -518,4 +518,41 @@ test("gifts support optional one-line notes, respect action settings and rate li
   const counts = await (await stats(ownerKey)).json();
   assert.equal(counts.actions_today, 3);
   assert.equal(counts.messages_today, 1);
+});
+
+test("push token registration sends private wake-up pings for messages and requests and clears stale tokens", async (t) => {
+  const pushes = [];
+  let stale = false;
+  const { anu, maya } = setup(t, {
+    sendPush: async (token, data) => {
+      pushes.push({ token, data });
+      return { ok: !stale, unregistered: stale };
+    },
+  });
+  await anu("register", { handle: "anu", character: "monkey" });
+  await maya("register", { handle: "maya", character: "billa" });
+  await maya("discovery", { username: "maya_push", discoverable: true });
+
+  assert.deepEqual(await maya("push/register", { token: "fcm-token-1" }), { registered: true });
+  const req = await anu("requests", { peer: "maya" });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(pushes.length, 1);
+  assert.deepEqual(pushes[0], { token: "fcm-token-1", data: { type: "request", peer: "anu", id: String(req.id) } });
+
+  await maya("requests/respond", { id: req.id, accept: true });
+  const msg = await anu("messages/maya", { character: "monkey", text: "Secret text", nonce: randomUUID() });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(pushes.length, 2);
+  assert.deepEqual(pushes[1], { token: "fcm-token-1", data: { type: "message", peer: "anu", id: String(msg.id) } });
+  // Message text must never leak into FCM push data.
+  assert.equal(JSON.stringify(pushes[1]).includes("Secret text"), false);
+
+  // Stale UNREGISTERED token is automatically cleared so later messages don't keep trying it.
+  stale = true;
+  await anu("messages/maya", { character: "monkey", text: "Second", nonce: randomUUID() });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(pushes.length, 3);
+  await anu("messages/maya", { character: "monkey", text: "Third", nonce: randomUUID() });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(pushes.length, 3);
 });
