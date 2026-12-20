@@ -1,6 +1,8 @@
 package com.combo.monkeycompanion.visits
 
+import android.app.KeyguardManager
 import android.content.Context
+import android.os.PowerManager
 import com.combo.monkeycompanion.overlay.MonkeyOverlayService
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
@@ -13,7 +15,7 @@ import kotlinx.coroutines.launch
 
 /**
  * v10.86: receives private data-only FCM wake-up pings (no message text ever passes through FCM),
- * then fetches messages/requests over the authenticated Friend Visits HTTPS channel.
+ * then wakes VisitOverlay (when running on an unlocked screen) or posts a private notification.
  */
 class VisitPushService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
@@ -26,13 +28,25 @@ class VisitPushService : FirebaseMessagingService() {
 
     override fun onMessageReceived(remoteMessage: RemoteMessage) {
         val app = applicationContext
-        MonkeyOverlayService.wakeFriendVisits()
         val client = VisitClient(app)
         if (!client.registered) return
+        val power = app.getSystemService(PowerManager::class.java)
+        val keyguard = app.getSystemService(KeyguardManager::class.java)
+        val unlocked = power.isInteractive && !keyguard.isKeyguardLocked
+        val overlayActive = MonkeyOverlayService.running && client.overlayEnabled
+        if (overlayActive) MonkeyOverlayService.wakeFriendVisits()
         VisitPush.scope.launch {
             try {
-                val home = client.syncChats()
-                if (VisitNotifications.canPostMessages(app)) client.notifyUnread(home)
+                // When the floating companion is active on an unlocked screen, VisitOverlay owns
+                // message delivery — do not claim messages as NOTIFICATION or it steals the visit.
+                // When locked with the overlay enabled, post the notification with keepForOverlay = true
+                // so the visitor still walks in once the screen unlocks.
+                if (!overlayActive || !unlocked) {
+                    val home = client.syncChats()
+                    if (VisitNotifications.canPostMessages(app)) {
+                        client.notifyUnread(home, keepForOverlay = overlayActive && !unlocked)
+                    }
+                }
                 client.notifyRequests()
             } catch (cancel: CancellationException) {
                 throw cancel
