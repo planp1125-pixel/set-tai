@@ -12,6 +12,7 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -46,6 +47,8 @@ internal class VisitOverlay(
     private val openSafety: (String) -> Unit,
     private val unreadChanged: (Int) -> Unit,
     private val popupOpen: () -> Boolean,
+    private val visitOnly: Boolean = false,
+    private val onIdle: (() -> Unit)? = null,
 ) {
     private val client = VisitClient(context)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -67,12 +70,20 @@ internal class VisitOverlay(
     private var checking = false
     private var claiming = false
     private var sendingHeart = false
+    private var completedInitialPoll = false
+    private var idleSince = 0L
 
     init {
         scope.launch {
             while (true) {
                 tick()
-                delay(if (client.overlayEnabled && client.registered) 250L else 2_000L)
+                val interactive = context.getSystemService(PowerManager::class.java).isInteractive
+                delay(when {
+                    !client.registered -> 2_000L
+                    !interactive -> 15_000L
+                    client.overlayEnabled -> 250L
+                    else -> 2_000L
+                })
             }
         }
     }
@@ -95,6 +106,12 @@ internal class VisitOverlay(
         if (wasAway && outgoing.isEmpty()) returnHome()
         if (!client.registered) {
             hide()
+            if (visitOnly) onIdle?.invoke()
+            return
+        }
+        if (visitOnly && (!client.overlayEnabled || !Settings.canDrawOverlays(context))) {
+            hide()
+            onIdle?.invoke()
             return
         }
         if (!client.overlayEnabled && outgoing.isNotEmpty()) {
@@ -127,8 +144,17 @@ internal class VisitOverlay(
             VisitPresentation.VISIT -> if (active == null && !claiming) {
                 val batch = nextVisitBatch(queue, System.currentTimeMillis())
                 if (batch.isNotEmpty()) showVisitor(batch)
-                else if (leftEnvelope && unread > 0) envelope(touchable = true)
+                else if (leftEnvelope && unread > 0 && !visitOnly) envelope(touchable = true)
                 else showNothing()
+            }
+        }
+        if (visitOnly && completedInitialPoll) {
+            if (active == null && !claiming && !checking && queue.isEmpty()) {
+                val now = SystemClock.uptimeMillis()
+                if (idleSince == 0L) idleSince = now
+                else if (now - idleSince >= 3_500L) onIdle?.invoke()
+            } else {
+                idleSince = 0L
             }
         }
     }
@@ -170,7 +196,13 @@ internal class VisitOverlay(
                 // A later poll can pick up the visit or acknowledge its return after reconnecting.
             } finally {
                 checking = false
-                nextPollAt = SystemClock.uptimeMillis() + if (outgoing.isNotEmpty()) 2_500L else 5_000L
+                completedInitialPoll = true
+                val interactive = context.getSystemService(PowerManager::class.java).isInteractive
+                nextPollAt = SystemClock.uptimeMillis() + when {
+                    !interactive -> 180_000L
+                    outgoing.isNotEmpty() -> 2_500L
+                    else -> 5_000L
+                }
             }
         }
     }

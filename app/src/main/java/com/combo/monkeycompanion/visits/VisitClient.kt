@@ -393,7 +393,11 @@ internal class VisitClient(
 
     var overlayEnabled: Boolean
         get() = preferences.getBoolean("overlay", true)
-        set(value) { preferences.edit().putBoolean("overlay", value).apply() }
+        set(value) {
+            preferences.edit().putBoolean("overlay", value).apply()
+            overlayRevision.update { it + 1 }
+            if (!value) FriendVisitService.stop(app)
+        }
 
     // display_name is the last server-confirmed name. Older builds saved only that value.
     val savedName: String? get() = preferences.getString("local_display_name", null)
@@ -751,6 +755,7 @@ internal class VisitClient(
         private val readLock = Mutex()
         private val pushLock = Mutex()
         val chatsChanged = MutableStateFlow(0L)
+        val overlayRevision = MutableStateFlow(0L)
         private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private var lastAvatar: Pair<String, VisitAppearance>? = null
 

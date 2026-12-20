@@ -2,7 +2,9 @@ package com.combo.monkeycompanion.ui
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -20,6 +22,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.combo.monkeycompanion.brain.MonkeyState
 import com.combo.monkeycompanion.character.CharacterRegistry
@@ -43,39 +47,60 @@ class WelcomeActivity : ComponentActivity() {
         val client = VisitClient(this)
         setContent {
             var step by remember { mutableIntStateOf(0) }
+            var pendingMakeCharacter by remember { mutableStateOf(true) }
             var googleToken by remember { mutableStateOf<String?>(null) }
             var busy by remember { mutableStateOf(false) }
             var error by remember { mutableStateOf<String?>(null) }
+            fun finishOrAskVisits(makeCharacter: Boolean) {
+                if (Settings.canDrawOverlays(this@WelcomeActivity)) {
+                    done(this@WelcomeActivity, makeCharacter)
+                } else {
+                    pendingMakeCharacter = makeCharacter
+                    step = 2
+                }
+            }
             Box(Modifier.fillMaxSize().background(bg).systemBarsPadding()) {
-                if (step == 0) Welcome(busy, error,
-                    google = {
+                when (step) {
+                    0 -> Welcome(busy, error,
+                        google = {
+                            busy = true; error = null
+                            lifecycleScope.launch {
+                                val token = runCatching { GoogleSignIn.idToken(this@WelcomeActivity) }.getOrNull()
+                                if (token == null) { busy = false; error = "Google sign-in didn't finish. You can start without an account."; return@launch }
+                                // an existing account comes straight back (new phone / reinstall)
+                                if (runCatching { client.restoreWithGoogle(token) }.isSuccess && client.savedName != null) {
+                                    busy = false
+                                    finishOrAskVisits(false)
+                                } else { googleToken = token; busy = false; step = 1 }
+                            }
+                        },
+                        guest = { step = 1 })
+                    1 -> NameStep(client, busy, error, back = { step = 0 }) { name, username, who ->
                         busy = true; error = null
                         lifecycleScope.launch {
-                            val token = runCatching { GoogleSignIn.idToken(this@WelcomeActivity) }.getOrNull()
-                            if (token == null) { busy = false; error = "Google sign-in didn't finish. You can start without an account."; return@launch }
-                            // an existing account comes straight back (new phone / reinstall)
-                            if (runCatching { client.restoreWithGoogle(token) }.isSuccess && client.savedName != null) { done(this@WelcomeActivity, false) }
-                            else { googleToken = token; busy = false; step = 1 }
-                        }
-                    },
-                    guest = { step = 1 })
-                else NameStep(client, busy, error, back = { step = 0 }) { name, username, who ->
-                    busy = true; error = null
-                    lifecycleScope.launch {
-                        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("who", who).apply()
-                        val result = runCatching {
-                            client.saveNameOnDevice(name)
-                            if (client.configured) {
-                                client.syncName()
-                                if (username.isNotEmpty()) client.discovery(VisitDiscovery(username, true))
-                                googleToken?.let { runCatching { client.linkGoogle(it) } }
+                            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("who", who).apply()
+                            val result = runCatching {
+                                client.saveNameOnDevice(name)
+                                if (client.configured) {
+                                    client.syncName()
+                                    if (username.isNotEmpty()) client.discovery(VisitDiscovery(username, true))
+                                    googleToken?.let { runCatching { client.linkGoogle(it) } }
+                                }
                             }
+                            busy = false
+                            result.onSuccess { finishOrAskVisits(true) }
+                                .onFailure { error = it.message?.takeIf { m -> "taken" in m.lowercase() }?.let { "That username is taken. Try another." }
+                                    ?: "Couldn't save. Check your internet and try again." }
                         }
-                        busy = false
-                        result.onSuccess { done(this@WelcomeActivity, true) }
-                            .onFailure { error = it.message?.takeIf { m -> "taken" in m.lowercase() }?.let { "That username is taken. Try another." }
-                                ?: "Couldn't save. Check your internet and try again." }
                     }
+                    else -> ScreenVisitsStep(
+                        allow = {
+                            runCatching {
+                                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                            }
+                        },
+                        proceed = { done(this@WelcomeActivity, pendingMakeCharacter) },
+                    )
                 }
             }
         }
@@ -178,6 +203,53 @@ class WelcomeActivity : ComponentActivity() {
             }
             Text("Next, pick a photo and we draw your cartoon. You can change these later in Me.", color = muted, fontSize = 13.sp,
                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        }
+    }
+
+    @Composable private fun ScreenVisitsStep(allow: () -> Unit, proceed: () -> Unit) {
+        val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+        val granted = remember(lifecycle) { Settings.canDrawOverlays(this@WelcomeActivity) }
+        LaunchedEffect(granted, lifecycle) {
+            if (granted && lifecycle == Lifecycle.State.RESUMED) proceed()
+        }
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(Modifier.height(36.dp))
+            Box(Modifier.size(160.dp).background(accent.copy(alpha = 0.14f), CircleShape), contentAlignment = Alignment.Center) {
+                AndroidView(
+                    factory = { CharacterPreviewView(it, CharacterRegistry.current).apply { state = MonkeyState.WAVE } },
+                    modifier = Modifier.size(140.dp),
+                )
+            }
+            Spacer(Modifier.height(28.dp))
+            Text("Let friends visit your screen", color = text, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "When a friend sends a message or gift, their character walks onto your screen — even when your own character isn't floating.",
+                color = muted, fontSize = 15.sp, textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "You can switch this on or off anytime in Friends or Me.",
+                color = ok, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.weight(1f))
+            Button(
+                onClick = allow,
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+                shape = RoundedCornerShape(28.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = bg),
+            ) {
+                Text("Allow screen visits", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+            }
+            TextButton(
+                onClick = proceed,
+                modifier = Modifier.padding(top = 8.dp).fillMaxWidth().height(48.dp),
+            ) {
+                Text("Not now", color = muted, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            }
         }
     }
 

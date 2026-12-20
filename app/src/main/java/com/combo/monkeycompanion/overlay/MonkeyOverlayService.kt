@@ -178,6 +178,7 @@ class MonkeyOverlayService : Service(), OverlayHost {
             if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
         )
         if (!Settings.canDrawOverlays(this)) { stopSelf(); return }
+        com.combo.monkeycompanion.visits.FriendVisitService.stop(this)
         // v10.31: while the mic listens, the service is also a microphone foreground service (Android 11+ only lets a
         // visible-overlay app use the mic "while in use" this way); back to special-use when the listen ends.
         com.combo.monkeycompanion.agent.Voice.listenHook = { on -> micForeground(on) }
@@ -211,7 +212,7 @@ class MonkeyOverlayService : Service(), OverlayHost {
             when (i.action) {
                 Intent.ACTION_SCREEN_OFF -> { friendVisits?.screenOff(); closeFriendChats(); closeChat(); view?.goToSleep(); secondarySlots.forEach { it.slotView?.goToSleep() }; LaunchGate.overlayVisible = false; sleepyNotification(true) }
                 Intent.ACTION_SCREEN_ON -> { view?.onScreenOn(); secondarySlots.forEach { it.slotView?.onScreenOn() } }
-                Intent.ACTION_USER_PRESENT -> { com.combo.monkeycompanion.agent.NotifPromptGate.unlocked(); view?.onUserPresent(); secondarySlots.forEach { it.slotView?.onUserPresent() }; LaunchGate.overlayVisible = true; sleepyNotification(false) }
+                Intent.ACTION_USER_PRESENT -> { com.combo.monkeycompanion.agent.NotifPromptGate.unlocked(); view?.onUserPresent(); secondarySlots.forEach { it.slotView?.onUserPresent() }; LaunchGate.overlayVisible = true; sleepyNotification(false); friendVisits?.wakeNow() }
             }
         }
     }

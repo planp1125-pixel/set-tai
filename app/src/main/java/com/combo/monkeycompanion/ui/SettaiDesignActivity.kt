@@ -648,6 +648,8 @@ class SettaiDesignActivity : ComponentActivity() {
                                 }
                             }
                             Spacer(Modifier.height(8.dp))
+                            com.combo.monkeycompanion.visits.FloatingVisitsQuickCard(visits)
+                            Spacer(Modifier.height(8.dp))
                             DestinationRow(if (name == null) "Set display name" else "Profile & privacy",
                                 "Name, username, Google, blocked", icon = Icons.Filled.Person) { settings("profile") }
                             DestinationRow("Sign in & welcome", "Google sign-in, name, username, who is this",

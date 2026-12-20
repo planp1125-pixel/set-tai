@@ -374,6 +374,7 @@ internal fun FriendChats(
                     }
                     if (friendsOnly) item("friends-top") {
                         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FloatingVisitsQuickCard(client)
                             FriendsTop(client, home, busy, ::attempt, savedName, register = { registerName(it) },
                                 changed = { home = client.syncChats() }, safety = ::openSafety, notice = { notice = it })
                             if (client.registered) Text("My friends (${home?.peers.orEmpty().size})",

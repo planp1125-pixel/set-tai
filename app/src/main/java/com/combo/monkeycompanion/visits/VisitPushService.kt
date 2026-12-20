@@ -3,7 +3,9 @@ package com.combo.monkeycompanion.visits
 import android.app.KeyguardManager
 import android.content.Context
 import android.os.PowerManager
+import android.provider.Settings
 import com.combo.monkeycompanion.overlay.MonkeyOverlayService
+import com.combo.monkeycompanion.powers.LaunchGate
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
@@ -15,7 +17,8 @@ import kotlinx.coroutines.launch
 
 /**
  * v10.86: receives private data-only FCM wake-up pings (no message text ever passes through FCM),
- * then wakes VisitOverlay (when running on an unlocked screen) or posts a private notification.
+ * then wakes VisitOverlay (via MonkeyOverlayService or lightweight FriendVisitService on an unlocked
+ * screen) or posts a private notification.
  */
 class VisitPushService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
@@ -33,18 +36,29 @@ class VisitPushService : FirebaseMessagingService() {
         val power = app.getSystemService(PowerManager::class.java)
         val keyguard = app.getSystemService(KeyguardManager::class.java)
         val unlocked = power.isInteractive && !keyguard.isKeyguardLocked
-        val overlayActive = MonkeyOverlayService.running && client.overlayEnabled
-        if (overlayActive) MonkeyOverlayService.wakeFriendVisits()
+        val companionOverlay = MonkeyOverlayService.running && client.overlayEnabled
+        var visitOnlyStarted = false
+        if (companionOverlay) {
+            MonkeyOverlayService.wakeFriendVisits()
+        } else if (client.overlayEnabled &&
+            Settings.canDrawOverlays(app) &&
+            unlocked &&
+            LaunchGate.foregroundActivities == 0 &&
+            !FriendVisitsActivity.visible &&
+            !VisitChatPresence.reading
+        ) {
+            visitOnlyStarted = FriendVisitService.wake(app)
+        }
+        val overlayWillDeliver = (companionOverlay && unlocked) || visitOnlyStarted
+        val keepForOverlay = (companionOverlay || (client.overlayEnabled && Settings.canDrawOverlays(app))) && !unlocked
         VisitPush.scope.launch {
             try {
-                // When the floating companion is active on an unlocked screen, VisitOverlay owns
-                // message delivery — do not claim messages as NOTIFICATION or it steals the visit.
-                // When locked with the overlay enabled, post the notification with keepForOverlay = true
-                // so the visitor still walks in once the screen unlocks.
-                if (!overlayActive || !unlocked) {
+                // When an overlay (full companion or visit-only) is delivering on an unlocked screen,
+                // do not claim messages as NOTIFICATION or it steals the visit.
+                if (!overlayWillDeliver) {
                     val home = client.syncChats()
                     if (VisitNotifications.canPostMessages(app)) {
-                        client.notifyUnread(home, keepForOverlay = overlayActive && !unlocked)
+                        client.notifyUnread(home, keepForOverlay = keepForOverlay)
                     }
                 }
                 client.notifyRequests()
