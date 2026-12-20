@@ -280,10 +280,12 @@ object ChatHub {
      * About, tap the version 7 times) or to someone already signed in. Flip [CHATGPT_APPROVED] once OpenAI says yes.
      */
     const val CHATGPT_APPROVED = false
-    fun chatGptOffered(): Boolean = CHATGPT_APPROVED || com.combo.monkeycompanion.BuildConfig.FLAVOR != "play" ||
-        runCatching { settings.devChatGpt }.getOrDefault(false) || runCatching { ChatGptAuth.signedIn }.getOrDefault(false)
+    // v10.90.6: fully off in the Play release (no 7-tap developer switch, no "already signed in" exception);
+    // someone who was signed in simply uses the normal online brain instead.
+    fun chatGptOffered(): Boolean = CHATGPT_APPROVED || com.combo.monkeycompanion.BuildConfig.FLAVOR != "play"
 
-    fun onChatGpt(): Boolean = runCatching { settings.aiBrainEnabled && settings.brainType == BrainType.ONLINE && settings.useChatGpt }.getOrDefault(false)
+    fun onChatGpt(): Boolean = chatGptOffered() &&
+        runCatching { settings.aiBrainEnabled && settings.brainType == BrainType.ONLINE && settings.useChatGpt }.getOrDefault(false)
 
     /** v10.46: which brain is chosen, for the brain screen. */
     enum class BrainChoice { CHATGPT, CLOUD, OWN_KEY, OFFLINE, NONE }

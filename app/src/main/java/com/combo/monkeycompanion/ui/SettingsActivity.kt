@@ -380,7 +380,7 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
     private fun AboutSettings(@Suppress("UNUSED_PARAMETER") r: Int) {
         var taps by remember { mutableIntStateOf(0) }
         DestinationRow("PopPal ${BuildConfig.VERSION_NAME}", "Build ${BuildConfig.VERSION_CODE} · ${BuildConfig.FLAVOR}") {
-            if (++taps == 7) {
+            if (BuildConfig.FLAVOR != "play" && ++taps == 7) {   // v10.90.6: no hidden switch in the Play build
                 s.devChatGpt = !s.devChatGpt
                 Toast.makeText(this, if (s.devChatGpt) "ChatGPT developer sign-in shown" else "ChatGPT developer sign-in hidden",
                     Toast.LENGTH_SHORT).show()
