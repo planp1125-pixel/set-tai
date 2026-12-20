@@ -1551,7 +1551,7 @@ class ChibiPeekFace(private val customChar: CustomCharacter) : PeekFace(customCh
         val sp = customChar.spec
         val tw = s.tw; val cy = s.cy
         val hasHair = sp.hairStyle != HairStyle.BALD_OR_BUZZ || sp.lookShapes?.hair?.isNotEmpty() == true
-        val curly = sp.lookShapes?.curlyHair == true || sp.hairStyle == HairStyle.CURLY_AFRO || sp.hairStyle == HairStyle.MEDIUM_WAVY
+        val curly = sp.lookShapes?.curlyHair == true || sp.hairStyle == HairStyle.CURLY_PUFF || sp.hairStyle == HairStyle.CURLY_WAVY_CROP
         if (hasHair) {
             fill(sp.hairColor)
             c.drawCircle(-0.08f * tw, cy, tw * 0.66f, paint)
