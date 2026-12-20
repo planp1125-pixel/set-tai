@@ -161,7 +161,7 @@ class DiaryActivity : androidx.activity.ComponentActivity() {
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (c in CharacterRegistry.allWithCustom) {
+                    for (c in com.combo.monkeycompanion.character.CustomCompanionStore.pickable(this@DiaryActivity)) {
                         androidx.compose.material3.FilterChip(selected = c.id == who.id, onClick = { whoId = c.id },
                             label = { androidx.compose.material3.Text(c.name) })
                     }

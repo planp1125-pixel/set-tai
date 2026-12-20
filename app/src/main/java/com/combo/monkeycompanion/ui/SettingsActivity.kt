@@ -840,7 +840,7 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
         val c = reg.current
         SCard("Character", "Switching body keeps your chats, memory, routines and settings. Each character has its own personality, lines and superpowers.") {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (ch in reg.allWithCustom) {
+                for (ch in com.combo.monkeycompanion.character.CustomCompanionStore.pickable(this@SettingsActivity)) {
                     val picked = ch.id == c.id
                     Card(
                         onClick = { if (!picked) { s.characterId = ch.id; s.applyCharacter(); bump() } },

@@ -100,6 +100,13 @@ object CustomCompanionStore {
         return save(ctx, newSpec)
     }
 
+    /** v10.90.8: characters to offer in pickers. The built-in "custom_1" sample is a test look, so a
+     *  "custom" body only shows once the user has saved their own. */
+    fun pickable(ctx: Context): List<com.combo.monkeycompanion.character.Character> =
+        com.combo.monkeycompanion.character.CharacterRegistry.allWithCustom.filter {
+            !it.id.startsWith("custom") || isSaved(ctx, it.id) || it.id == com.combo.monkeycompanion.character.CharacterRegistry.current.id
+        }
+
     fun isSaved(ctx: Context, id: String): Boolean =
         ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).contains("spec_$id")
 

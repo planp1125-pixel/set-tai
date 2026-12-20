@@ -249,7 +249,7 @@ class SettaiDesignActivity : ComponentActivity() {
         var managingCrew by rememberSaveable { mutableStateOf(false) }
         var galleryRevision by remember { mutableIntStateOf(0) }
         val (mine, builtIn) = remember(galleryRevision) {
-            CharacterRegistry.allWithCustom.filter { it.id != "chittu" }
+            CustomCompanionStore.pickable(this@SettaiDesignActivity).filter { it.id != "chittu" }
                 .partition { CustomCompanionStore.isSaved(this@SettaiDesignActivity, it.id) }
         }
         LaunchedEffect(openMainDetails) {
@@ -487,7 +487,7 @@ class SettaiDesignActivity : ComponentActivity() {
                                     Panel(surface) {
                                         Heading("Choose partner " + partnerPicker, ink)
                                         TextButton(onClick = { partnerPicker = 0 }) { Text("Cancel") }
-                                        val candidates = listOf(null) + CharacterRegistry.allWithCustom.filter {
+                                        val candidates = listOf(null) + CustomCompanionStore.pickable(this@SettaiDesignActivity).filter {
                                             it.id != selectedCharacter && (partnerPicker != 2 || it.id != partnerOne)
                                         }
                                         candidates.forEach { candidate ->

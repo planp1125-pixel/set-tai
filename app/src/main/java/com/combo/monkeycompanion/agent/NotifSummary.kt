@@ -249,7 +249,7 @@ class NotifSummaryCard(private val density: Float) {
     }
 
     var groups: List<NotifCardGroup> = emptyList(); private set
-    var greetingText: String = "Good morning, Manik!"
+    var greetingText: String = "Good morning!"
     var subtitleText: String = "Here's what you missed..."
     var width: Float = 328f * density; private set
     var height: Float = 240f * density; private set

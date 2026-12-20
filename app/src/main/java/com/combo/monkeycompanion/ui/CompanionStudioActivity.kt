@@ -1359,7 +1359,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                     }
                 },
                 singleLine = true,
-                placeholder = { androidx.compose.material3.Text("e.g. Priya, Kuttyma, Manik") },
+                placeholder = { androidx.compose.material3.Text("e.g. Priya, Kuttyma, Karthik") },
                 modifier = androidx.compose.ui.Modifier.fillMaxWidth()
             )
         }

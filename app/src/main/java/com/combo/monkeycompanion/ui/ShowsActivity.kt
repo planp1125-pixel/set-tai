@@ -194,7 +194,7 @@ class ShowsActivity : androidx.activity.ComponentActivity() {
     @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
     @androidx.compose.runtime.Composable
     private fun TemplateSheet(t: com.combo.monkeycompanion.engine.script.ShowTemplates.Template) {
-        val chars = com.combo.monkeycompanion.character.CharacterRegistry.allWithCustom
+        val chars = com.combo.monkeycompanion.character.CustomCompanionStore.pickable(this)
         val values = androidx.compose.runtime.remember(t.id) { androidx.compose.runtime.mutableStateMapOf<String, String>().apply { putAll(t.defaults()) } }
         var name by androidx.compose.runtime.remember(t.id) { mutableStateOf(t.title) }
         androidx.compose.material3.ModalBottomSheet(onDismissRequest = { template = null }) {
