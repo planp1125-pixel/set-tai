@@ -22,7 +22,7 @@ internal object ProposalRules {
      * TESTING: the 7-day / 30-day wait is OFF so proposals can be tried again and again.
      * RELEASE: set this to true before the Play Store release (see docs/RELEASE_CHECKLIST.md).
      */
-    const val ENFORCE_WAIT = false
+    const val ENFORCE_WAIT = true
 
     const val DAY_MS = 24L * 60L * 60L * 1000L
     const val WAIT_MS = 7L * DAY_MS

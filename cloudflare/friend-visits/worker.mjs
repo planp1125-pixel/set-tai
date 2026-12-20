@@ -33,6 +33,66 @@ const campusPattern = /^[a-z0-9-]{8,32}$/;
 const dayAt = (time = Date.now()) => Math.floor(time / dayMs);
 const ownerStatsRoute = "/v1/owner/stats";
 
+function htmlPage(body) {
+  return new Response(body, {
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "public, max-age=300",
+      "Referrer-Policy": "no-referrer",
+      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
+    },
+  });
+}
+
+const legalCss = `<style>
+  body{font-family:system-ui,-apple-system,sans-serif;max-width:720px;margin:0 auto;padding:28px 20px 60px;background:#16151b;color:#f5f0e8;line-height:1.6}
+  h1{font-size:28px;margin:0 0 8px} h2{font-size:18px;margin:28px 0 8px;color:#ff8a8f}
+  p,li{color:#d5cedf} a{color:#7ee0c6} .card{background:#23212a;border:1px solid #383444;border-radius:14px;padding:16px 18px;margin:16px 0}
+  .muted{color:#9f97ad;font-size:13px}
+</style>`;
+
+const privacyPolicyPage = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Set-Tai Privacy Policy</title>${legalCss}</head><body>
+<h1>Set-Tai Privacy Policy</h1>
+<p class="muted">Effective date: December 2026 · Developer: PlanP Labs (planplabs.com)</p>
+<div class="card"><strong>Short version:</strong> Your selfie photos never leave your phone. We only store the minimum data needed for your cartoon avatar, friend list, and messages.</div>
+<h2>1. Photos &amp; Cartoon Creation</h2>
+<p>When you pick a photo in Character Studio, all face tracing runs 100% on your device. Your photo is never uploaded to our servers or shared with third parties. Only the drawn cartoon style (colors, hair style, outfit, and vector shapes) is synced so your friends can see your cartoon character.</p>
+<h2>2. Data We Collect</h2>
+<ul>
+  <li><strong>Account info:</strong> Display name, optional @username, optional Google Sign-In ID (if you choose to link Google), and your cartoon avatar settings.</li>
+  <li><strong>Friend Visits &amp; Messages:</strong> Friend connections, messages, gifts/actions, and delivery/read receipts so your friends can visit your screen.</li>
+  <li><strong>Push Notification Token:</strong> A Firebase Cloud Messaging (FCM) device token used solely to wake your phone when a friend sends a message or friend request. Message text is never sent through Firebase.</li>
+</ul>
+<h2>3. How We Use &amp; Protect Data</h2>
+<p>All network traffic is encrypted in transit over HTTPS/TLS. We do not sell your personal data, run third-party ad trackers, or share your messages with advertisers.</p>
+<h2>4. Age Requirement</h2>
+<p>Set-Tai is intended for users aged 18 and older.</p>
+<h2>5. Account &amp; Data Deletion</h2>
+<p>You can request full deletion of your account and all associated server data at any time. See our <a href="/delete-account">Account Deletion page</a>.</p>
+<h2>6. Contact</h2>
+<p>Questions? Email us at <a href="mailto:planp1125@gmail.com">planp1125@gmail.com</a>.</p>
+</body></html>`;
+
+const deleteAccountPage = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Delete Your Set-Tai Account</title>${legalCss}</head><body>
+<h1>Delete Your Set-Tai Account</h1>
+<p class="muted">Developer: PlanP Labs (planplabs.com)</p>
+<div class="card">
+  <strong>How to request deletion:</strong>
+  <p>Email <a href="mailto:planp1125@gmail.com?subject=Delete%20Set-Tai%20Account">planp1125@gmail.com</a> from your Google Sign-In email (or include your Set-Tai <strong>@username</strong> and display name) with the subject <strong>Delete Set-Tai Account</strong>.</p>
+</div>
+<h2>What Gets Deleted</h2>
+<ul>
+  <li>Your account profile (display name, @username, Google link, and cartoon avatar data)</li>
+  <li>All friend connections and pending friend requests</li>
+  <li>All stored messages, gifts/visits, and push notification tokens</li>
+</ul>
+<p>Photos you used in Character Studio are stored only on your device and are removed automatically when you clear app data or uninstall Set-Tai.</p>
+<h2>Timeline</h2>
+<p>Deletion requests are processed within <strong>7 days</strong>, and all server records are permanently removed with no retention period.</p>
+</body></html>`;
+
 function json(value, status = 200) {
   return Response.json(value, { status, headers: { "Cache-Control": "no-store" } });
 }
@@ -133,6 +193,8 @@ export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
     if (request.method === "GET" && path === "/health") return json({ service: "settai-friend-visits" });
+    if (request.method === "GET" && path === "/privacy") return htmlPage(privacyPolicyPage);
+    if (request.method === "GET" && path === "/delete-account") return htmlPage(deleteAccountPage);
     if (request.method === "GET" && path === "/.well-known/assetlinks.json") {
       return json(assetLinks(env.ANDROID_APP_LINKS));
     }
@@ -556,6 +618,9 @@ export class Visits {
           low, high, request.sender);
       }
       this.sql.exec("UPDATE friend_requests SET state = ?, decided = ? WHERE id = ?", state, Date.now(), id);
+      if (accept) {
+        this.queuePush(request.sender, { type: "request_accepted", peer: me, id: String(id) });
+      }
       return { state };
     });
   }

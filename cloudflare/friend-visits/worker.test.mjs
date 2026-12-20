@@ -533,6 +533,7 @@ test("push token registration sends private wake-up pings for messages and reque
   await maya("register", { handle: "maya", character: "billa" });
   await maya("discovery", { username: "maya_push", discoverable: true });
 
+  assert.deepEqual(await anu("push/register", { token: "fcm-token-anu" }), { registered: true });
   assert.deepEqual(await maya("push/register", { token: "fcm-token-1" }), { registered: true });
   const req = await anu("requests", { peer: "maya" });
   await new Promise((r) => setTimeout(r, 10));
@@ -540,19 +541,35 @@ test("push token registration sends private wake-up pings for messages and reque
   assert.deepEqual(pushes[0], { token: "fcm-token-1", data: { type: "request", peer: "anu", id: String(req.id) } });
 
   await maya("requests/respond", { id: req.id, accept: true });
-  const msg = await anu("messages/maya", { character: "monkey", text: "Secret text", nonce: randomUUID() });
   await new Promise((r) => setTimeout(r, 10));
   assert.equal(pushes.length, 2);
-  assert.deepEqual(pushes[1], { token: "fcm-token-1", data: { type: "message", peer: "anu", id: String(msg.id) } });
+  assert.deepEqual(pushes[1], { token: "fcm-token-anu", data: { type: "request_accepted", peer: "maya", id: String(req.id) } });
+
+  const msg = await anu("messages/maya", { character: "monkey", text: "Secret text", nonce: randomUUID() });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(pushes.length, 3);
+  assert.deepEqual(pushes[2], { token: "fcm-token-1", data: { type: "message", peer: "anu", id: String(msg.id) } });
   // Message text must never leak into FCM push data.
-  assert.equal(JSON.stringify(pushes[1]).includes("Secret text"), false);
+  assert.equal(JSON.stringify(pushes[2]).includes("Secret text"), false);
 
   // Stale UNREGISTERED token is automatically cleared so later messages don't keep trying it.
   stale = true;
   await anu("messages/maya", { character: "monkey", text: "Second", nonce: randomUUID() });
   await new Promise((r) => setTimeout(r, 10));
-  assert.equal(pushes.length, 3);
+  assert.equal(pushes.length, 4);
   await anu("messages/maya", { character: "monkey", text: "Third", nonce: randomUUID() });
   await new Promise((r) => setTimeout(r, 10));
-  assert.equal(pushes.length, 3);
+  assert.equal(pushes.length, 4);
+});
+
+test("privacy policy and account deletion pages are served publicly", async () => {
+  const privacy = await worker.fetch(new Request("https://visits.test/privacy"), {});
+  assert.equal(privacy.status, 200);
+  assert.match(privacy.headers.get("Content-Type"), /text\/html/);
+  assert.match(await privacy.text(), /Privacy Policy/);
+
+  const del = await worker.fetch(new Request("https://visits.test/delete-account"), {});
+  assert.equal(del.status, 200);
+  assert.match(del.headers.get("Content-Type"), /text\/html/);
+  assert.match(await del.text(), /Delete Your Set-Tai Account/);
 });

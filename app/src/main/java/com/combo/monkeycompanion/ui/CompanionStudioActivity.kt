@@ -1616,11 +1616,13 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                 modifier = androidx.compose.ui.Modifier.fillMaxWidth()) {
                 androidx.compose.material3.Text("Edit face mesh")
             }
-            androidx.compose.material3.OutlinedButton(
-                onClick = { scorecardPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
-            ) {
-                androidx.compose.material3.Text("Test many photos")
+            if (com.combo.monkeycompanion.BuildConfig.DEBUG) {
+                androidx.compose.material3.OutlinedButton(
+                    onClick = { scorecardPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
+                ) {
+                    androidx.compose.material3.Text("Test many photos")
+                }
             }
         }
         Section("Preview zoom") { StudioPreviewControls(stage) }
