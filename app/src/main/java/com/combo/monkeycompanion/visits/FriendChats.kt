@@ -87,7 +87,7 @@ internal fun FriendChats(
     var screen by remember(inviteCode, initialPeer, initialSafety, initialSection) {
         mutableStateOf(when {
             inviteCode != null -> "invite"
-            initialSafety -> "safety"
+            initialSafety || initialSection == "safety" -> "safety"
             initialSection == "invite" -> "invite"
             initialSection == "requests" || initialSection == "activity" -> "activity"
             else -> ""

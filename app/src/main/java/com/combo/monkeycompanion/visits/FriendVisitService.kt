@@ -138,7 +138,7 @@ class FriendVisitService : Service() {
         val intent = Intent(this, FriendVisitsActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             if (peer != null) putExtra(FriendVisitsActivity.EXTRA_PEER, peer)
-            if (safety) putExtra(FriendVisitsActivity.EXTRA_SAFETY, true)
+            if (safety) putExtra(FriendVisitsActivity.EXTRA_SECTION, "safety")
         }
         runCatching { startActivity(intent) }
         stopSelf()
