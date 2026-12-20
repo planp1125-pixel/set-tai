@@ -1011,7 +1011,7 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
     @Composable
     private fun Fun5Card(@Suppress("UNUSED_PARAMETER") r: Int) {
         val S = com.combo.monkeycompanion.fun5.Fun5Store
-        SCard("Things ${nm} does by itself", "Games, clips, two phones and the friendship level are always there. These switches cover what ${nm} does on its own.") {
+        SCard("Things ${nm} does by itself", "Games, clips and the friendship level are always there. These switches cover what ${nm} does on its own.") {
             for (ft in com.combo.monkeycompanion.fun5.Fun5Store.Feature.entries.filter { !it.engagement }) SSwitch(ft.title, S.on(this@SettingsActivity, ft), ft.help) { S.set(this@SettingsActivity, ft, it); bump() }
             SNote("Weather uses your coarse location only if you already allowed location for ${nm}, and asks Open-Meteo at most every 3 hours. Cricket scores are fetched only when you ask.")
         }

@@ -31,8 +31,8 @@ class PlayActionTest {
     }
 
     @Test fun screenSmashOnlyAppearsInTheFullBuild() {
-        assertEquals(PlayAction.entries - PlayAction.SMASH, PlayAction.available(screenCapture = false))
-        assertEquals(PlayAction.entries, PlayAction.available(screenCapture = true))
+        assertEquals(PlayAction.entries - PlayAction.SMASH - PlayAction.TWO_PHONES, PlayAction.available(screenCapture = false))
+        assertEquals(PlayAction.entries - PlayAction.TWO_PHONES, PlayAction.available(screenCapture = true))
     }
 
     @Test fun smartCompanionButtonTracksTheSelectedCharacterAndRunningState() {

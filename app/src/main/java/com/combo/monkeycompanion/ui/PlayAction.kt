@@ -22,8 +22,9 @@ internal enum class PlayAction(val label: String, val icon: ImageVector, val set
     SMASH("Screen Smash", Icons.Filled.Warning);
 
     companion object {
+        /** v10.90.4: "Two Phones" (same-Wi-Fi pairing) is hidden for the Play release - never tested end to end. */
         fun available(screenCapture: Boolean): List<PlayAction> =
-            if (screenCapture) entries else entries.filterNot { it == SMASH }
+            entries.filterNot { it == TWO_PHONES || (!screenCapture && it == SMASH) }
     }
 }
 
