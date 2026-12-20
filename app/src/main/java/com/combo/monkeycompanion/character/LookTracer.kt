@@ -211,6 +211,10 @@ internal object LookTracer {
         var denseLeft = 0
         var denseRight = 0
         var denseAboveJaw = false
+        var sideStubble = 0
+        var sideDense = 0
+        var sideLeftStubble = 0
+        var sideRightStubble = 0
         val silverMask = BooleanArray(stubble.size)
         var silverLeft = 0
         var silverRight = 0
@@ -219,8 +223,14 @@ internal object LookTracer {
             if (!stubble[i]) continue
             val isLeft = faceU[i] < chinCentre
             val isAbove = faceV[i] <= chinBottom - lowerHeight * 0.24f
+            val isOuterCheek = abs(faceU[i] - chinCentre) > 0.48f
             if (isLeft) leftHair++ else rightHair++
             if (isAbove) aboveJaw = true
+            if (isOuterCheek) {
+                sideStubble++
+                if (isLeft) sideLeftStubble++ else sideRightStubble++
+                if (beard[i]) sideDense++
+            }
             if (beard[i]) {
                 if (isLeft) denseLeft++ else denseRight++
                 if (isAbove) denseAboveJaw = true
@@ -260,8 +270,16 @@ internal object LookTracer {
         )
         val silverFullBeard = greyScalpHair && lowerArea > 0 && silverTotal >= lowerArea * 0.045f &&
             silverBilateral && silverAboveJaw && silverTex >= 0.008f
-        val fullBeard = (lowerArea > 0 && totalHair >= lowerArea * 0.06f && bilateral && aboveJaw &&
-            stubbleTex >= maxOf(0.024f * texScale, smoothSkin * 1.12f + 0.002f)) || denseFullBeard || silverFullBeard
+        // A true full beard must have facial hair on the outer cheeks/side-jaw (|faceU| > 0.48),
+        // not just a prominent moustache + chin goatee whose centre area exceeds 4.5-6% of the lower face.
+        val hasOuterCheekBeard = lowerArea > 0 && (
+            sideDense >= lowerArea * 0.025f ||
+                (sideStubble >= lowerArea * 0.042f && minOf(sideLeftStubble, sideRightStubble) >= lowerArea * 0.010f)
+            )
+        val fullBeard = hasOuterCheekBeard && (
+            (lowerArea > 0 && totalHair >= lowerArea * 0.06f && bilateral && aboveJaw &&
+                stubbleTex >= maxOf(0.024f * texScale, smoothSkin * 1.12f + 0.002f)) || denseFullBeard || silverFullBeard
+            )
         // A small goatee can cover less than 6% of the face. Require stronger texture and keep
         // the fallback confined to the centre below the lip, above the under-chin shadow.
         val compact = BooleanArray(stubble.size) { i ->
@@ -411,8 +429,13 @@ internal object LookTracer {
                     mouthRightX = mouthRightX,
                     minPixels = if (frenchBeard) maxOf(6, (minArea * 0.16f).roundToInt()) else minBeardPixels,
                 )
-                // Balance left/right dense beard symmetry on angled/side-lit photos; never mirror loose stubble shadows onto clean cheeks.
-                if (mask === beard && fullBeard && minOf(leftHair, rightHair) >= totalHair * 0.16f) {
+                // Balance left/right beard & stubble symmetry on angled/side-lit photos so neither cheeks nor goatees look lopsided.
+                val shouldMirror = when {
+                    fullBeard -> minOf(leftHair, rightHair) >= totalHair * 0.16f
+                    frenchBeard || compactBeard -> minOf(leftHair, rightHair) >= totalHair * 0.12f
+                    else -> false
+                }
+                if (shouldMirror) {
                     val mirrored = mask.copyOf()
                     for (i in mask.indices) {
                         if (!lower[i] || mirrored[i]) continue

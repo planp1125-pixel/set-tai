@@ -1045,6 +1045,48 @@ class LookTracerTest {
         assertTrue("heavy curly bangs must not abort LookTracer and must stay curly", look.hair.isNotEmpty() && look.curlyHair)
     }
 
+    @Test
+    fun prominentMoustacheAndGoateeWithCleanCheeksDoesNotBecomeFullBeard() {
+        val size = 128
+        val labels = ByteArray(size * size)
+        val pixels = IntArray(size * size) { Color.WHITE }
+        for (y in 12..109) {
+            for (x in 30..97) {
+                val i = y * size + x
+                val hair = x in 31..96 && y in 12..34
+                // Prominent moustache + trimmed chin goatee (> 8% of lower face) with clean cheeks
+                // plus a mild one-sided cheek shadow on the left edge.
+                val moustache = x in 50..78 && y in 68..75
+                val chinGoatee = x in 52..76 && y in 88..105
+                val oneSideShadow = x in 33..41 && y in 88..98
+                if (hair) labels[i] = PersonParts.HAIR.toByte()
+                else if (y >= 38) labels[i] = PersonParts.FACE_SKIN.toByte()
+                val grain = (x * 7 + y * 13) % 21 - 10
+                val value = when {
+                    hair -> 32
+                    moustache || chinGoatee -> 54 + grain
+                    oneSideShadow -> 112 + (grain / 3)
+                    else -> 152
+                }
+                pixels[i] = Color.rgb(value, value, value)
+            }
+        }
+        val bitmap = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+        val look = checkNotNull(
+            LookTracer.trace(
+                bitmap, PersonParts(size, size, labels),
+                listOf(30f to 20f, 98f to 20f, 98f to 110f, 30f to 110f),
+                FaceUnits(47f to 49f, 81f to 49f), 18f / 34f, RectF(56f, 76f, 73f, 84f),
+            )
+        )
+        val xs = (look.beard + look.stubble).flatMap { it.points.filterIndexed { i, _ -> i % 2 == 0 } }
+        val ys = (look.beard + look.stubble).flatMap { it.points.filterIndexed { i, _ -> i % 2 == 1 } }
+        assertTrue("keeps moustache above upper lip (${ys.minOrNull()})", (ys.minOrNull() ?: 9f) < 0.78f)
+        assertTrue("keeps chin goatee below lower lip (${ys.maxOrNull()})", (ys.maxOrNull() ?: 0f) > 1.25f)
+        assertTrue("cheeks stay bare instead of wrapping into full beard (span=${xs.max() - xs.min()})", xs.max() - xs.min() < 1.05f)
+        assertTrue("goatee stays symmetric (left=${xs.min()}, right=${xs.max()})", kotlin.math.abs(xs.min() + xs.max()) < 0.25f)
+    }
+
     private fun rectangle(left: Float, top: Float, right: Float, bottom: Float) =
         ShapePath(listOf(left, top, right, top, right, bottom, left, bottom))
 
