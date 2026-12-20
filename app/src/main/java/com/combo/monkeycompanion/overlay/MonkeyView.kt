@@ -4412,13 +4412,15 @@ class MonkeyView(
         if (r < 0f) { tightL = 0f; tightR = 0f; return false }
         buildSpotBands(rows, step)
         measureButtonAnchors(rows, step)
-        val pad = 8f * d   // v10.74: hug the body closer (was 14 dp)
+        // v10.90.2: generous room again - the resting window no longer takes touches (only the body spots do), and
+        // a tight one cut off wing flaps, hair tufts and the friends badge at the top (Gajju)
+        val pad = (if (unitTest) 8f else 16f) * d
         tightL = (l - pad).coerceAtLeast(0f); tightR = (r + step + pad).coerceAtMost(boxW.toFloat())
         if (btnAnchorOk && !unitTest) {   // v10.80: the window always holds the buttons beside the legs
             val br = chatFabTouchR + 2f * d
             tightL = min(tightL, (btnChatBX - br).coerceAtLeast(0f)); tightR = max(tightR, (btnMicBX + br).coerceAtMost(boxW.toFloat()))
         }
-        tightT = (t - pad - 8f * d).coerceAtLeast(0f)   // extra room above for the idle breathing bob
+        tightT = (t - pad - (if (unitTest) 8f else 26f) * d).coerceAtLeast(0f)   // room above for the bob, wings and badge
         return tightR > tightL
     }
 
@@ -4447,7 +4449,7 @@ class MonkeyView(
         btnChatBX = (ll - r - gap).coerceIn(r + 1f, boxW - r - 1f)
         btnMicBX = (lr + r + gap).coerceIn(r + 1f, boxW - r - 1f)
         btnBY = (bottom - r - 2f * d).coerceIn(r + 1f, boxH - r - 1f)
-        btnFrBY = (btnBY - 2f * r - 14f * d).coerceAtLeast(r + 1f)
+        btnFrBY = (btnBY - 2f * r - 14f * d).coerceAtLeast(r * 1.32f + 1f)   // room for the unread badge
         btnAnchorOk = true
     }
 
@@ -8896,7 +8898,9 @@ class MonkeyView(
         val sw = sw(); val sh = (host?.screenHeight() ?: height).toFloat()
         val l = max(0f, -winX.toFloat()); val t = max(0f, -winY.toFloat())
         val rr = min(winW.toFloat(), sw - winX); val b = min(winH.toFloat(), sh - winY)
-        x = x.coerceIn(l + r + 1f, max(l + r + 1f, rr - r - 1f)); y = y.coerceIn(t + r + 1f, max(t + r + 1f, b - r - 1f))
+        // v10.90.2: the unread badge sits up-right of the icon (to 1.3 r): keep all of it inside the window
+        val up = if (friendUnread > 0) r * 1.32f else r
+        x = x.coerceIn(l + r + 1f, max(l + r + 1f, rr - up - 1f)); y = y.coerceIn(t + up + 1f, max(t + up + 1f, b - r - 1f))
         frLX = x; frLY = y
         frSX = x + winX; frSY = y + winY; frPlacedAt = SystemClock.uptimeMillis()
     }
