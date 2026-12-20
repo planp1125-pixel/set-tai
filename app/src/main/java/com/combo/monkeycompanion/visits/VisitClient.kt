@@ -487,7 +487,8 @@ internal class VisitClient(
         presentationLock.withLock {
             withContext(Dispatchers.IO) {
                 archive.markRead(handle, ids)
-                if (!archive.hasUnread(handle)) VisitNotifications.clear(app, handle)
+                lockedNotified.removeAll(ids.toSet())
+                VisitNotifications.clear(app, handle)
             }
         }
         chatsChanged.update { it + 1 }
@@ -519,9 +520,6 @@ internal class VisitClient(
     }
 
     suspend fun actionSettings(settings: VisitActionSettings? = null) = api.actionSettings(settings)
-
-    /** v10.70.3: messages notified while the screen was locked; they still visit after unlock. */
-    private val lockedNotified = HashSet<Any>()
 
     /**
      * [keepForOverlay] (screen locked, overlay on): post the notification but don't mark the messages delivered,
@@ -602,7 +600,10 @@ internal class VisitClient(
     suspend fun claimOverlay(incoming: List<FloatingVisit>, returnAfter: Long): List<FloatingVisit> = presentationLock.withLock {
         withContext(Dispatchers.IO) {
             val claimed = archive.claim(incoming.map { it.message.id }, VisitDelivery.OVERLAY, returnAfter)
-            incoming.filter { it.message.id in claimed }
+            lockedNotified.removeAll(claimed)
+            val result = incoming.filter { it.message.id in claimed }
+            result.mapTo(hashSetOf()) { it.message.sender }.forEach { VisitNotifications.clear(app, it) }
+            result
         }
     }
 
@@ -756,6 +757,7 @@ internal class VisitClient(
         private val pushLock = Mutex()
         val chatsChanged = MutableStateFlow(0L)
         val overlayRevision = MutableStateFlow(0L)
+        private val lockedNotified = java.util.Collections.synchronizedSet(HashSet<Long>())
         private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private var lastAvatar: Pair<String, VisitAppearance>? = null
 

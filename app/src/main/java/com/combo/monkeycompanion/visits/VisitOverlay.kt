@@ -58,7 +58,6 @@ internal class VisitOverlay(
     private var active: List<FloatingVisit>? = null
     private var unread = 0
     private var lastUnreadShown = -1
-    private var leftEnvelope = false
     private var actor: VisitActorView? = null
     private var fxWindow: VisitFullScreenFxView? = null
     private var afterDeparture: (() -> Unit)? = null
@@ -124,8 +123,7 @@ internal class VisitOverlay(
             val visitor = active?.firstOrNull()?.message?.sender
             if (visitor != null && visitor in blocked) dropActiveVisit()
         }
-        val hasEnvelope = leftEnvelope && unread > 0
-        val situation = screen.situation(checkForInterruption = active != null || queue.isNotEmpty() || hasEnvelope)
+        val situation = screen.situation(checkForInterruption = active != null || queue.isNotEmpty())
         val inbox = situation.inboxOpen || popupOpen()
         val notifications = !situation.unlocked || (!inbox && !client.overlayEnabled)
         pollIfDue(lookForVisitors = !notifications && !inbox && active == null, notify = notifications)
@@ -135,16 +133,15 @@ internal class VisitOverlay(
             showNothing()
             return
         }
-        when (visitPresentation(active != null || queue.isNotEmpty() || hasEnvelope, situation)) {
-            VisitPresentation.HIDDEN -> if (leftEnvelope && unread > 0) envelope(touchable = true) else showNothing()
+        when (visitPresentation(active != null || queue.isNotEmpty(), situation)) {
+            VisitPresentation.HIDDEN -> showNothing()
             VisitPresentation.KNOCK -> {
                 suspendVisit()
-                envelope(touchable = false)
+                showNothing()
             }
             VisitPresentation.VISIT -> if (active == null && !claiming) {
                 val batch = nextVisitBatch(queue, System.currentTimeMillis())
                 if (batch.isNotEmpty()) showVisitor(batch)
-                else if (leftEnvelope && unread > 0 && !visitOnly) envelope(touchable = true)
                 else showNothing()
             }
         }
@@ -427,7 +424,6 @@ internal class VisitOverlay(
         actor = null
         afterDeparture = null
         declinedActive = false
-        leftEnvelope = missed
         nextPollAt = 0
         showNothing()
         after?.invoke()
@@ -444,29 +440,7 @@ internal class VisitOverlay(
         active = null
         actor = null
         afterDeparture = null
-        if (missed) leftEnvelope = true
         nextPollAt = 0
-    }
-
-    private var envelopeTouchable = false
-
-    private fun envelope(touchable: Boolean) {
-        if (presentation == VisitPresentation.KNOCK && envelopeTouchable == touchable) return
-        showNothing()
-        val tab = TextView(context).apply {
-            text = "✉"
-            textSize = 18f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            background = GradientDrawable().apply {
-                setColor(Color.rgb(126, 51, 64))
-                cornerRadius = dp(12).toFloat()
-            }
-            contentDescription = "Unread friend messages"
-            if (touchable) setOnClickListener { openChat(null) }
-        }
-        envelopeTouchable = touchable
-        attach(tab, dp(36), dp(40), VisitPresentation.KNOCK, touchable)
     }
 
     private fun attach(

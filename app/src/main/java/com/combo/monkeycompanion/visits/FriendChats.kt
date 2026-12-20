@@ -455,6 +455,7 @@ private fun ChatThread(
     client: VisitClient, peer: VisitProfile, visible: Boolean, busy: Boolean,
     attempt: (suspend () -> Unit) -> Unit, modifier: Modifier, canReplay: (() -> Boolean)?, compact: Boolean = false,
 ) {
+    val context = LocalContext.current
     val revision by VisitClient.chatsChanged.collectAsState()
     val stageScope = rememberCoroutineScope()
     var messages by remember { mutableStateOf<List<VisitMessage>>(emptyList()) }
@@ -479,6 +480,7 @@ private fun ChatThread(
     }
     LaunchedEffect(visible, peer.handle) {
         if (!visible) return@LaunchedEffect
+        VisitNotifications.clear(context, peer.handle)
         snapshotFlow {
             val layout = messageList.layoutInfo
             layout.visibleItemsInfo.mapNotNull { item ->
@@ -503,7 +505,6 @@ private fun ChatThread(
     var friendState by remember(peer.handle) { mutableStateOf(peer.status.pose()) }
     var myState by remember(peer.handle) { mutableStateOf(com.combo.monkeycompanion.brain.MonkeyState.IDLE) }
     var lastSeen by remember(peer.handle) { mutableStateOf(-1L) }
-    val context = LocalContext.current
     val probe = remember(context) { VisitScreenProbe(context, { false }, { false }) }
     val canPlay by rememberUpdatedState<() -> Boolean> {
         visible && (canReplay?.invoke() ?: (visitPresentation(true, probe.situation(ignoreInbox = true)) == VisitPresentation.VISIT))

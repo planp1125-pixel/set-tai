@@ -191,6 +191,7 @@
         <activity android:name=".ui.ReportsActivity" android:exported="false" android:label="Reported replies" />
         <activity android:name=".ui.WardrobeActivity" android:exported="false" android:label="Wardrobe" />
         <service android:name=".visits.VisitMessageJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />
+        <receiver android:name=".visits.VisitNotificationActionReceiver" android:exported="false" />
         <service
             android:name=".visits.FriendVisitService"
             android:exported="false"

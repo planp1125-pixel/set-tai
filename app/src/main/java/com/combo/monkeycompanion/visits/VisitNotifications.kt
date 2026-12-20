@@ -7,10 +7,12 @@ import android.app.job.JobInfo
 import android.app.job.JobParameters
 import android.app.job.JobScheduler
 import android.app.job.JobService
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.PowerManager
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import com.combo.monkeycompanion.R
 import com.combo.monkeycompanion.overlay.MonkeyOverlayService
@@ -75,14 +77,47 @@ internal object VisitNotifications {
         val intent = Intent(context, FriendVisitsActivity::class.java)
             .setData(android.net.Uri.fromParts("settai-chat", handle, null))
             .putExtra(FriendVisitsActivity.EXTRA_PEER, handle)
-        val open = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        notifications.notify(handle, jobId, NotificationCompat.Builder(context, channel)
+        val open = PendingIntent.getActivity(context, handle.hashCode(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val builder = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.mipmap.ic_launcher_monochrome).setContentTitle(peer.profile.displayName)
             .setContentText(if (peer.unread == 1) "New Settai message" else "${peer.unread} new Settai messages")
             .setContentIntent(open).setAutoCancel(true).setOnlyAlertOnce(true)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setCategory(NotificationCompat.CATEGORY_MESSAGE).build())
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+        if (VisitClient(context).overlayEnabled && Settings.canDrawOverlays(context)) {
+            val showIntent = Intent(context, VisitNotificationActionReceiver::class.java)
+                .setAction(VisitNotificationActionReceiver.ACTION_SHOW_ON_SCREEN)
+                .putExtra(VisitNotificationActionReceiver.EXTRA_PEER, handle)
+            val showPending = PendingIntent.getBroadcast(
+                context,
+                ("show:$handle").hashCode(),
+                showIntent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            builder.addAction(0, "Show on screen", showPending)
+        }
+        builder.addAction(0, "Open chat", open)
+        notifications.notify(handle, jobId, builder.build())
         return true
+    }
+}
+
+/** Handles notification action buttons without opening the full app. */
+class VisitNotificationActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != ACTION_SHOW_ON_SCREEN) return
+        val peer = intent.getStringExtra(EXTRA_PEER)
+        if (!peer.isNullOrBlank()) VisitNotifications.clear(context, peer)
+        if (MonkeyOverlayService.running) {
+            MonkeyOverlayService.wakeFriendVisits()
+        } else {
+            FriendVisitService.wake(context)
+        }
+    }
+
+    companion object {
+        internal const val ACTION_SHOW_ON_SCREEN = "com.combo.monkeycompanion.VISIT_SHOW_ON_SCREEN"
+        internal const val EXTRA_PEER = "visit_peer"
     }
 }
 
@@ -99,7 +134,10 @@ class VisitMessageJob : JobService() {
             var retry = false
             try {
                 val home = client.syncChats()
-                if (VisitNotifications.canPostMessages(this@VisitMessageJob)) client.notifyUnread(home)
+                val keepForOverlay = client.overlayEnabled && Settings.canDrawOverlays(this@VisitMessageJob)
+                if (VisitNotifications.canPostMessages(this@VisitMessageJob)) {
+                    client.notifyUnread(home, keepForOverlay = keepForOverlay)
+                }
                 client.notifyRequests()
             } catch (cancel: CancellationException) {
                 throw cancel
