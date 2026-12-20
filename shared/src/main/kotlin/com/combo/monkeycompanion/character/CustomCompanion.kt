@@ -1614,7 +1614,7 @@ class CustomCharacter(spec: CustomCompanionSpec) : Character(spec.id) {
         // Adult look-alike characters keep their eyes open & expressive (don't turn into closed '^ ^' arcs on HAPPY_PAT)
         // Always keep eyes open & expressive on custom look-alikes so irises, pupils & lashes are visible (never '^ ^' squints)
         p.eyesHappy = 0f
-        if (spec.cape) {
+        if (w.has("cape")) {
             p.cape = max(p.cape, 1f)
             p.capeWind = max(p.capeWind, if (s == MonkeyState.WALK || s == MonkeyState.FALLING) 0.55f else 0.2f + 0.1f * sin(t * 2.8f))
         } else if (s != MonkeyState.POWER) {

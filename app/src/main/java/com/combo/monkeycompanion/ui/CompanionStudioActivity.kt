@@ -601,8 +601,8 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
     @Suppress("DEPRECATION")
     override fun onRetainCustomNonConfigurationInstance(): Any? = if (creating) draft else null
 
-    private fun autosave(spec: CustomCompanionSpec) {
-        if (!creating) CustomCompanionStore.save(this, spec)
+    private fun autosave(@Suppress("UNUSED_PARAMETER") spec: CustomCompanionSpec) {
+        // Keep edits strictly in draft until the user taps "Save & use".
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -1128,6 +1128,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
         }
         ChatHub.settings.applyCharacter()
         MindHub.flush()
+        com.combo.monkeycompanion.visits.VisitClient.queueAvatarSync(this)
         com.combo.monkeycompanion.overlay.MonkeyOverlayService.syncCrew(this)
         finish()
     }

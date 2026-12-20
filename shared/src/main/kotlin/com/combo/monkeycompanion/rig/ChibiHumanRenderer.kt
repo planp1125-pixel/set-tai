@@ -122,7 +122,7 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
 
     override fun drawTail(c: Canvas, rig: MonkeyRig) {}
 
-    private fun showAcc(id: String, specDefault: Boolean): Boolean = specDefault
+    private fun showAcc(id: String, specDefault: Boolean): Boolean = wear?.has(id) ?: specDefault
 
     private fun hasRealHeadPortrait(): Boolean =
         spec.faceMode != FaceMode.CHIBI_TWIN &&
@@ -1550,22 +1550,35 @@ class ChibiPeekFace(private val customChar: CustomCharacter) : PeekFace(customCh
     override fun drawFace(c: Canvas, wear: Wear?, s: State) {
         val sp = customChar.spec
         val tw = s.tw; val cy = s.cy
-        if (sp.hairStyle != HairStyle.BALD_OR_BUZZ) {
+        val hasHair = sp.hairStyle != HairStyle.BALD_OR_BUZZ || sp.lookShapes?.hair?.isNotEmpty() == true
+        val curly = sp.lookShapes?.curlyHair == true || sp.hairStyle == HairStyle.CURLY_AFRO || sp.hairStyle == HairStyle.MEDIUM_WAVY
+        if (hasHair) {
             fill(sp.hairColor)
             c.drawCircle(-0.08f * tw, cy, tw * 0.66f, paint)
+            if (curly) {
+                c.drawCircle(-0.22f * tw, cy - 0.36f * tw, tw * 0.28f, paint)
+                c.drawCircle(-0.28f * tw, cy, tw * 0.28f, paint)
+                c.drawCircle(-0.20f * tw, cy + 0.36f * tw, tw * 0.26f, paint)
+            }
         }
         fill(sp.skinColor)
         c.drawCircle(0.05f * tw, cy, tw * 0.56f, paint)
-        if (sp.hairStyle != HairStyle.BALD_OR_BUZZ) {
+        if (hasHair) {
             fill(sp.hairColor)
             c.drawCircle(-0.12f * tw, cy - 0.35f * tw, tw * 0.36f, paint)
+            if (curly) c.drawCircle(0.02f * tw, cy - 0.44f * tw, tw * 0.22f, paint)
         }
-        if (sp.facialHair != FacialHairStyle.NONE) {
+        val hasFacialHair = !sp.gender.isFemale && !sp.gender.isChildDefault && sp.ageGroup != AgeGroup.CHILD_KUTTY && (
+            sp.facialHair != FacialHairStyle.NONE ||
+                sp.lookShapes?.let { it.beard.isNotEmpty() || it.stubble.isNotEmpty() } == true
+            )
+        if (hasFacialHair) {
             stroke(sp.hairColor, 0.08f * tw)
             c.drawLine(0.38f * tw, cy - 0.14f * tw, 0.38f * tw, cy + 0.24f * tw, paint)
         }
         dotEyes(c, s, tw * 0.28f, tw * 0.085f, Color.rgb(0x2B, 0x1A, 0x10))
-        if (sp.glasses) {
+        val hasGlasses = wear?.has("glasses") ?: sp.glasses
+        if (hasGlasses) {
             if (sp.darkLenses) shades(c, s, tw * 0.28f)
             else {
                 stroke(Color.rgb(38, 50, 56), tw * 0.035f)

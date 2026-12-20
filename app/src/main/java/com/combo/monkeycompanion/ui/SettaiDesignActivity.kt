@@ -173,6 +173,7 @@ class SettaiDesignActivity : ComponentActivity() {
                     MindHub.setCrew(this@SettaiDesignActivity, option, Population.Mode.of(MindHub.neighbourMode),
                         MindHub.customPartner1Id, MindHub.customPartner2Id)
                     selectedCharacter = CharacterRegistry.current.id
+                    VisitClient.queueAvatarSync(this@SettaiDesignActivity)
                 }
                 val overlay = MonkeyOverlayService.startWhenAttached(this@SettaiDesignActivity)
                 if (overlay == null) {
@@ -524,14 +525,23 @@ class SettaiDesignActivity : ComponentActivity() {
                                                 else -> characterDetails = null
                                             }
                                         }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to $backLabel") }
-                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                            key(selected.id) {
-                                                AndroidView(factory = { ctx -> CharacterPreviewView(ctx, selected) },
-                                                    modifier = Modifier.size(88.dp, 96.dp))
-                                            }
-                                            Column(Modifier.weight(1f)) {
-                                                Text(selected.name, style = MaterialTheme.typography.headlineMedium)
+                                        Card(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(24.dp),
+                                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                        ) {
+                                            Column(
+                                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                key(selected.id) {
+                                                    AndroidView(
+                                                        factory = { ctx -> CharacterPreviewView(ctx, selected) },
+                                                        modifier = Modifier.fillMaxWidth().height(280.dp),
+                                                    )
+                                                }
+                                                Text(selected.name, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                                                 Text(if (selected.id == selectedCharacter) "Main character" else selected.tagline, color = muted)
                                             }
                                         }

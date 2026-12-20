@@ -407,11 +407,17 @@ export class Visits {
     let appearance = null;
     if (row.appearance) {
       const spec = JSON.parse(row.appearance);
-      const palette = { facePortraitBase64: "" };
+      const safe = { facePortraitBase64: "" };
       for (const color of ["skinColor", "hairColor", "outfitColor", "accentColor", "pantsColor"]) {
-        if (Number.isInteger(spec[color])) palette[color] = spec[color];
+        if (Number.isInteger(spec[color])) safe[color] = spec[color];
       }
-      appearance = JSON.stringify(palette);
+      for (const str of ["gender", "ageGroup", "hairStyle", "facialHair", "outfitStyle", "bodyBuild", "faceMode", "lookShapes"]) {
+        if (typeof spec[str] === "string" && spec[str].length <= 4500) safe[str] = spec[str];
+      }
+      for (const flag of ["glasses", "darkLenses", "hairBow", "jasmine", "wings", "cape"]) {
+        if (typeof spec[flag] === "boolean") safe[flag] = spec[flag];
+      }
+      appearance = JSON.stringify(safe);
     }
     return { handle, character, display_name, username, appearance };
   }

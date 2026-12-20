@@ -133,7 +133,11 @@ class WardrobeActivity : androidx.activity.ComponentActivity() {
     private fun Screen(who: com.combo.monkeycompanion.character.Character, @Suppress("UNUSED_PARAMETER") r: Int) {
         val s = AppSettings(this)
         val wear = androidx.compose.runtime.remember { CharacterRegistry.wear(who) }
-        fun save() { s.setWardrobeFor(who.id, wear.encode()); rev++ }
+        fun save() {
+            s.setWardrobeFor(who.id, wear.encode())
+            com.combo.monkeycompanion.visits.VisitClient.queueAvatarSync(this)
+            rev++
+        }
         var preview by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<CharacterPreviewView?>(null) }
         SettaiScreen("${who.name}'s wardrobe", onBack = { finish() }, rev = r) {
             androidx.compose.material3.Card(androidx.compose.ui.Modifier.fillMaxWidth()) {

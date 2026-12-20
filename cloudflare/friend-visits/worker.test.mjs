@@ -289,6 +289,16 @@ test("exact usernames, private profiles, and opt-in college discovery reveal onl
   const found = (await anu("search?username=Maya_12")).profile;
   assert.deepEqual(Object.keys(found).sort(), ["appearance", "character", "display_name", "handle", "username"]);
   assert.deepEqual(JSON.parse(found.appearance), { facePortraitBase64: "", skinColor: 1000 });
+  await maya("profile", {
+    character: "monkey",
+    appearance: JSON.stringify({
+      facePortraitBase64: "", skinColor: 1000, hairStyle: "SHORT_SWEPT", glasses: true,
+      lookShapes: "v4|sample", analysisSummary: "private text", suggestionPrompt: "secret prompt",
+    }),
+  });
+  assert.deepEqual(JSON.parse((await anu("search?username=Maya_12")).profile.appearance), {
+    facePortraitBase64: "", skinColor: 1000, hairStyle: "SHORT_SWEPT", glasses: true, lookShapes: "v4|sample",
+  });
   assert.deepEqual((await anu("college")).peers.map((p) => p.username), ["maya_12"]);
   await maya("discovery", { username: "maya_12", discoverable: false });
   assert.deepEqual((await anu("college")).peers, []);

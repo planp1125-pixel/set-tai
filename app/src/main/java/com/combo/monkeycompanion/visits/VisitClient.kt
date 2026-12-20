@@ -639,7 +639,10 @@ internal class VisitClient(
     suspend fun findUser(username: String) = api.findUser(username)
     suspend fun college() = api.college()
     suspend fun requests() = api.requests()
-    suspend fun requestFriend(handle: String) = api.requestFriend(handle)
+    suspend fun requestFriend(handle: String): String {
+        runCatching { syncAvatar() }
+        return api.requestFriend(handle)
+    }
     suspend fun respondFriend(id: Long, accept: Boolean) = requestLock.withLock {
         api.respondFriend(id, accept)
         VisitNotifications.clearRequest(app, id)
