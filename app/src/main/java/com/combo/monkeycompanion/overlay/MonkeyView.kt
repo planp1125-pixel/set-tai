@@ -2151,6 +2151,7 @@ class MonkeyView(
     private val edgeWatchdogRunnable = object : Runnable {
         override fun run() {
             if (!hiddenTab || !live || paused || wp) return
+            // v10.90.5: no app-time tracking in the Play build (no accessibility there -> unknown app -> no alert)
             val curPkg = com.combo.monkeycompanion.agent.SettaiAccessibilityService.instance?.currentPkg.orEmpty()
             val alert = com.combo.monkeycompanion.agent.DailyUtilityEngine.tickEdgeWatchdog(1.0f, curPkg)
             if (alert != null) {
