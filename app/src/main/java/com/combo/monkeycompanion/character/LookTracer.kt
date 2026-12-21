@@ -812,10 +812,7 @@ internal object LookTracer {
         // Straight bangs can have sparse jagged tips on the bottom edge; require oscillating ripples on the crown/sides,
         // voluminous coil texture, or dense scalloped curls all along the forehead edge when the crown is cropped flat.
         val fullScallopForehead = botV >= 12 && botF >= 6 && botB >= botV * 0.65f && detail >= 0.046f
-        // v10.94: a wavy outline alone is not curls: low-resolution or grainy old photos make the edge of a
-        // straight hairstyle look rippled. Ask for two separate signs (or big coiled volume), else draw it straight.
-        val cues = listOf(topCurlyFine || topCurlyLobes, sideCurly, fullScallopForehead, coilDetail >= 0.092f).count { it }
-        return (voluminousCoils || cues >= 2) && detail >= 0.036f
+        return (topCurlyFine || topCurlyLobes || sideCurly || voluminousCoils || fullScallopForehead) && detail >= 0.036f
     }
 
     /** Extend skin under the measured bangs when the landmark forehead starts too low. */
