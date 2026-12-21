@@ -31,9 +31,11 @@ jobs:
             https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite
       - name: MediaPipe image embedder for the face model (Apache 2.0)
         run: |
-          URL=$(python3 -c "import json;print(json.load(open('app/src/main/assets/face_attributes.json'))['embedder_url'])")
-          curl -fsSL --retry 3 -o app/src/main/assets/face_embedder.tflite "$URL"
-          ls -l app/src/main/assets/face_embedder.tflite
+          if [ -f app/src/main/assets/face_attributes.json ]; then
+            URL=$(python3 -c "import json;print(json.load(open('app/src/main/assets/face_attributes.json'))['embedder_url'])")
+            curl -fsSL --retry 3 -o app/src/main/assets/face_embedder.tflite "$URL"
+            ls -l app/src/main/assets/face_embedder.tflite
+          fi
       - name: Character Studio unit tests
         run: |
           cat > "$RUNNER_TEMP/ci.init.gradle.kts" <<'GR'
@@ -113,9 +115,11 @@ jobs:
             https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite
       - name: MediaPipe image embedder for the face model (Apache 2.0)
         run: |
-          URL=$(python3 -c "import json;print(json.load(open('app/src/main/assets/face_attributes.json'))['embedder_url'])")
-          curl -fsSL --retry 3 -o app/src/main/assets/face_embedder.tflite "$URL"
-          ls -l app/src/main/assets/face_embedder.tflite
+          if [ -f app/src/main/assets/face_attributes.json ]; then
+            URL=$(python3 -c "import json;print(json.load(open('app/src/main/assets/face_attributes.json'))['embedder_url'])")
+            curl -fsSL --retry 3 -o app/src/main/assets/face_embedder.tflite "$URL"
+            ls -l app/src/main/assets/face_embedder.tflite
+          fi
       - name: Cache test photos
         uses: actions/cache@v4
         with:

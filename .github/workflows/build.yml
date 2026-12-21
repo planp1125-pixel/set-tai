@@ -71,9 +71,11 @@ jobs:
           ls -l app/src/main/assets/selfie_multiclass_256x256.tflite
       - name: MediaPipe image embedder for the face model (Apache 2.0)
         run: |
-          URL=$(python3 -c "import json;print(json.load(open('app/src/main/assets/face_attributes.json'))['embedder_url'])")
-          curl -fsSL --retry 3 -o app/src/main/assets/face_embedder.tflite "$URL"
-          ls -l app/src/main/assets/face_embedder.tflite
+          if [ -f app/src/main/assets/face_attributes.json ]; then
+            URL=$(python3 -c "import json;print(json.load(open('app/src/main/assets/face_attributes.json'))['embedder_url'])")
+            curl -fsSL --retry 3 -o app/src/main/assets/face_embedder.tflite "$URL"
+            ls -l app/src/main/assets/face_embedder.tflite
+          fi
       - name: Decode signing keystore
         env:
           KS_B64: ${{ secrets.SETTAI_KEYSTORE_BASE64 }}
