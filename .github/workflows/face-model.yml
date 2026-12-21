@@ -18,7 +18,7 @@ jobs:
         with:
           python-version: '3.11'
       - name: Python packages
-        run: pip install -q mediapipe==0.10.21 "transformers>=4.47" sentencepiece protobuf pillow scikit-learn pyarrow huggingface_hub torch --extra-index-url https://download.pytorch.org/whl/cpu
+        run: pip install -q mediapipe==0.10.21 "transformers>=4.47" sentencepiece protobuf pillow scikit-learn "pyarrow<17" huggingface_hub torch --extra-index-url https://download.pytorch.org/whl/cpu
       - name: Cache test photos
         uses: actions/cache@v4
         with:
