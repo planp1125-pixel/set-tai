@@ -37,39 +37,68 @@ import java.io.File
 class LikenessScoreTest {
     private val attrs = listOf("hair", "bald", "curly", "facial", "facial_colour", "glasses", "senior", "female")
 
+    /** One photo per call (argument "id"), so a native crash on one photo cannot stop the rest; "summary" adds them up. */
     @Test
     fun score() {
         val inst = InstrumentationRegistry.getInstrumentation()
         val app = inst.targetContext
+        val args = InstrumentationRegistry.getArguments()
+        val dir = File(app.filesDir, "likeness").apply { mkdirs() }
         val assets = inst.context.assets
         val lines = assets.open("likeness/labels.tsv").bufferedReader().readLines()
         val header = lines.first().split('\t')
-        diagnose(app)
         val rows = lines.drop(1).filter { it.isNotBlank() }.map { l -> header.zip(l.split('\t')).toMap() }
+        if (args.getString("diag") != null) { diagnose(app); return }
+        if (args.getString("summary") != null) { summary(dir, rows); return }
+        val only = args.getString("id")
+        for (row in rows) {
+            val id = row.getValue("id")
+            if (only != null && id != only) continue
+            File(dir, "$id.txt").writeText(scoreOne(app, assets, row))
+        }
+    }
+
+    private fun scoreOne(app: android.content.Context, assets: android.content.res.AssetManager, row: Map<String, String>): String {
+        val id = row.getValue("id")
+        val bytes = runCatching { assets.open("likeness/$id.jpg").use { it.readBytes() } }.getOrNull() ?: return "missing"
+        val image = PhotoCompanionAnalyzer.decodeBitmapWithExif(bytes) ?: return "missing"
+        val selected = StudioFaceDetector.faces(image).maxByOrNull { it.width() * it.height() } ?: return "no face"
+        val size = maxOf(selected.width(), selected.height()) * 1.60f
+        val crop = studioCropRect(image.width, image.height, Offset(selected.exactCenterX(), selected.exactCenterY()), size,
+            aspectHeight = STUDIO_CROP_ASPECT_HEIGHT)
+        val photo = Bitmap.createBitmap(image, crop.left, crop.top, crop.width(), crop.height())
+        val expected = Rect(selected).apply { offset(-crop.left, -crop.top) }
+        val segmented = StudioSegmenter.parts(app, photo) != null
+        val result = runCatching { fitStudioPhoto(app, photo, expected, CustomCompanionSpec()) }.getOrNull() ?: return "not fitted"
+        val spec = applyConfirmedPhotoChoice(result.spec, result.suggestedGender)
+        val got = describe(spec)
+        val out = StringBuilder("fitted\tsegmented=$segmented\tshirt=#%06X".format(spec.outfitColor and 0xFFFFFF))
+        for (a in attrs) out.append("\t").append(a).append('=').append(got[a])
+        File(app.filesDir, "likeness/$id.jpg").outputStream().use {
+            tile(result.portraitBitmap, scorecardCharacter(spec, 240)).compress(Bitmap.CompressFormat.JPEG, 85, it)
+        }
+        return out.toString()
+    }
+
+    private fun summary(dir: File, rows: List<Map<String, String>>) {
         val right = HashMap<String, Int>()
         val total = HashMap<String, Int>()
         val tiles = ArrayList<Pair<String, Bitmap>>()
         var fitted = 0
-        var photos = 0
         var segmented = 0
+        val status = HashMap<String, Int>()
         for (row in rows) {
             val id = row.getValue("id")
-            val bytes = runCatching { assets.open("likeness/$id.jpg").use { it.readBytes() } }.getOrNull() ?: continue
-            val image = PhotoCompanionAnalyzer.decodeBitmapWithExif(bytes) ?: continue
-            photos++
-            val selected = StudioFaceDetector.faces(image).maxByOrNull { it.width() * it.height() }
-            if (selected == null) { Log.i(TAG, "ROW\t$id\tno face"); continue }
-            val size = maxOf(selected.width(), selected.height()) * 1.60f
-            val crop = studioCropRect(image.width, image.height, Offset(selected.exactCenterX(), selected.exactCenterY()), size,
-                aspectHeight = STUDIO_CROP_ASPECT_HEIGHT)
-            val photo = Bitmap.createBitmap(image, crop.left, crop.top, crop.width(), crop.height())
-            val expected = Rect(selected).apply { offset(-crop.left, -crop.top) }
-            if (StudioSegmenter.parts(app, photo) != null) segmented++
-            val result = runCatching { fitStudioPhoto(app, photo, expected, CustomCompanionSpec()) }.getOrNull()
-            if (result == null) { Log.i(TAG, "ROW\t$id\tnot fitted"); continue }
+            val text = File(dir, "$id.txt").takeIf { it.exists() }?.readText() ?: "crashed"
+            val fields = text.split('\t')
+            if (fields.first() != "fitted") {
+                status[fields.first()] = (status[fields.first()] ?: 0) + 1
+                Log.i(TAG, "ROW\t$id\t${fields.first()}")
+                continue
+            }
             fitted++
-            val spec = applyConfirmedPhotoChoice(result.spec, result.suggestedGender)
-            val got = describe(spec)
+            if (fields.any { it == "segmented=true" }) segmented++
+            val got = fields.drop(1).mapNotNull { f -> f.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1] } }.toMap()
             val parts = ArrayList<String>()
             for (a in attrs) {
                 val want = row[a] ?: continue
@@ -82,8 +111,9 @@ class LikenessScoreTest {
                 if (ok) right[a] = (right[a] ?: 0) + 1
                 parts += "$a=${if (ok) "ok" else "$want>$have"}"
             }
-            Log.i(TAG, "ROW\t$id\t" + parts.joinToString(" "))
-            tiles += "$id ${parts.count { !it.endsWith("=ok") }}x" to tile(result.portraitBitmap, scorecardCharacter(spec, 240))
+            Log.i(TAG, "ROW\t$id\t${got["shirt"]}\t" + parts.joinToString(" "))
+            val tile = File(dir, "$id.jpg").takeIf { it.exists() }?.let { android.graphics.BitmapFactory.decodeFile(it.path) }
+            if (tile != null) tiles += "$id ${parts.count { !it.endsWith("=ok") }}x" to tile
         }
         var sumRight = 0
         var sumTotal = 0
@@ -94,8 +124,8 @@ class LikenessScoreTest {
             Log.i(TAG, "SCORE\t$a\t$r/$t\t${if (t == 0) "-" else "%.0f%%".format(100f * r / t)}")
         }
         Log.i(TAG, "SCORE\tall\t$sumRight/$sumTotal\t${if (sumTotal == 0) "-" else "%.0f%%".format(100f * sumRight / sumTotal)}")
-        Log.i(TAG, "SCORE\tfitted\t$fitted/$photos\tsegmented $segmented")
-        writeSheets(File(app.filesDir, "likeness").apply { deleteRecursively(); mkdirs() }, tiles)
+        Log.i(TAG, "SCORE\tfitted\t$fitted/${rows.size}\tsegmented $segmented\t$status")
+        writeSheets(dir, tiles)
     }
 
     /** Why the segmentation model may not run here (missing native library, model asset or delegate). */
@@ -208,6 +238,7 @@ class LikenessScoreTest {
     }
 
     private fun writeSheets(dir: File, tiles: List<Pair<String, Bitmap>>) {
+        dir.listFiles { f -> f.name.startsWith("sheet_") }?.forEach { it.delete() }
         val paint = Paint().apply { color = Color.WHITE; textSize = 18f; isAntiAlias = true }
         tiles.chunked(16).forEachIndexed { index, chunk ->
             val sheet = Bitmap.createBitmap(480 * 4, 260 * 4, Bitmap.Config.ARGB_8888)

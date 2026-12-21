@@ -58,7 +58,9 @@ jobs:
             adb install -r -t $(ls app/build/outputs/apk/play/debug/*.apk | head -1)
             adb install -r -t $(ls app/build/outputs/apk/androidTest/play/debug/*.apk | head -1)
             adb logcat -c
-            adb shell am instrument -w -e class com.combo.monkeycompanion.LikenessScoreTest com.planplabs.poppal.test/androidx.test.runner.AndroidJUnitRunner | tee instrument.txt
+            adb shell am instrument -w -e diag 1 -e class com.combo.monkeycompanion.LikenessScoreTest com.planplabs.poppal.test/androidx.test.runner.AndroidJUnitRunner > /dev/null
+            for id in $(tail -n +2 likeness/labels.tsv | cut -f1); do adb shell am instrument -w -e id $id -e class com.combo.monkeycompanion.LikenessScoreTest com.planplabs.poppal.test/androidx.test.runner.AndroidJUnitRunner | grep -q crashed && echo "crashed $id"; done; true
+            adb shell am instrument -w -e summary 1 -e class com.combo.monkeycompanion.LikenessScoreTest com.planplabs.poppal.test/androidx.test.runner.AndroidJUnitRunner | tee instrument.txt
             adb logcat -d -s LIKENESS:I > likeness.txt || true
             adb logcat -d -b crash > crash.txt || true
             adb logcat -d '*:E' | tail -80 > errors.txt || true
