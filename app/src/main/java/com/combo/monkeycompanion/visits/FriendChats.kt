@@ -465,7 +465,7 @@ private fun ChatThread(
     var replayProgress by remember { mutableFloatStateOf(0f) }
     var surpriseSheetOpen by remember { mutableStateOf(false) }
     val messageList = rememberLazyListState()
-    val unreadIds by rememberUpdatedState(messages.filter { it.sender == peer.handle && !it.read }.mapTo(hashSetOf()) { it.id })
+    var missedAction by remember(peer.handle) { mutableStateOf<VisitMessage?>(null) }
     LaunchedEffect(revision) {
         messages = client.cachedThread(peer.handle)
     }
@@ -478,27 +478,24 @@ private fun ChatThread(
             runCatching { messageList.animateScrollToItem(0) }
         }
     }
-    LaunchedEffect(visible, peer.handle) {
+    LaunchedEffect(visible, peer.handle, messages) {
         if (!visible) return@LaunchedEffect
         VisitNotifications.clear(context, peer.handle)
-        snapshotFlow {
-            val layout = messageList.layoutInfo
-            layout.visibleItemsInfo.mapNotNull { item ->
-                val id = item.key as? Long
-                val visibleSize = minOf(item.offset + item.size, layout.viewportEndOffset) -
-                    maxOf(item.offset, layout.viewportStartOffset)
-                id?.takeIf { it in unreadIds && visibleSize >= minOf(item.size, 24) }
+        val unread = messages.filter { it.sender == peer.handle && !it.read }
+        if (unread.isEmpty()) return@LaunchedEffect
+        if (missedAction == null) {
+            val reversed = messages.asReversed()
+            val hiddenSurprise = unread.lastOrNull { m ->
+                (m.kind.isAction || m.kind.isGift) && reversed.indexOfFirst { it.id == m.id } > 2
             }
-        }.collect { ids ->
-            if (ids.isNotEmpty()) {
-                try {
-                    client.markChatRead(peer.handle, ids)
-                } catch (cancel: CancellationException) {
-                    throw cancel
-                } catch (_: Exception) {
-                    // The device keeps the read receipt while offline.
-                }
-            }
+            if (hiddenSurprise != null) missedAction = hiddenSurprise
+        }
+        try {
+            client.markChatRead(peer.handle, unread.map { it.id })
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            // The device keeps the read receipt while offline.
         }
     }
     // v10.57 comic chat: both characters stand on a stage under the messages and react to the newest one
@@ -564,6 +561,33 @@ private fun ChatThread(
     }
     Box(modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxSize()) {
+            missedAction?.let { missed ->
+                Surface(
+                    onClick = {
+                        val idx = messages.asReversed().indexOfFirst { it.id == missed.id }
+                        if (idx >= 0) stageScope.launch { runCatching { messageList.animateScrollToItem(idx + failedSends.size) } }
+                        missedAction = null
+                    },
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp).align(Alignment.CenterHorizontally),
+                ) {
+                    Row(
+                        Modifier.padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            "Missed: ${missed.kind.actionLabel} · Jump ↑",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                        TextButton(onClick = { missedAction = null }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) {
+                            Text("×")
+                        }
+                    }
+                }
+            }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = messageList, reverseLayout = true,
                 contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 items(failedSends.asReversed(), key = { "failed-${it.key}" }) { failed ->

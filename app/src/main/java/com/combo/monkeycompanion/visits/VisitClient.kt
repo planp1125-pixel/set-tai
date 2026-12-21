@@ -611,6 +611,16 @@ internal class VisitClient(
         }
     }
 
+    fun requeueForOverlaySync(peer: String) {
+        if (!registered) return
+        archive.requeuePeerForOverlay(peer)
+    }
+
+    suspend fun notifyMissedVisit(peerHandle: String) = presentationLock.withLock {
+        val peer = cachedChats()?.peers?.firstOrNull { it.profile.handle == peerHandle && it.unread > 0 } ?: return@withLock
+        withContext(Dispatchers.IO) { VisitNotifications.post(app, peer) }
+    }
+
     suspend fun finishOverlay(ids: List<Long>, missed: Boolean, attached: Boolean = true) = withContext(Dispatchers.IO) {
         archive.finishOverlay(ids, missed, attached)
     }

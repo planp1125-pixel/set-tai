@@ -50,15 +50,16 @@ class VisitPushService : FirebaseMessagingService() {
             visitOnlyStarted = FriendVisitService.wake(app)
         }
         val overlayWillDeliver = (companionOverlay && unlocked) || visitOnlyStarted
-        val keepForOverlay = (companionOverlay || (client.overlayEnabled && Settings.canDrawOverlays(app))) && !unlocked
         VisitPush.scope.launch {
             try {
                 // When an overlay (full companion or visit-only) is delivering on an unlocked screen,
                 // do not claim messages as NOTIFICATION or it steals the visit.
+                // When locked or overlay is off, post the notification with Show on screen / Open chat
+                // so the user decides whether to replay as a PopPal overlay or open in the app.
                 if (!overlayWillDeliver) {
                     val home = client.syncChats()
                     if (VisitNotifications.canPostMessages(app)) {
-                        client.notifyUnread(home, keepForOverlay = keepForOverlay)
+                        client.notifyUnread(home, keepForOverlay = false)
                     }
                 }
                 client.notifyRequests()

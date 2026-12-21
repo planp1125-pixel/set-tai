@@ -277,6 +277,13 @@ internal class VisitChatStore(context: Context, path: String, private val now: (
         return claimed
     }
 
+    fun requeuePeerForOverlay(peer: String) {
+        writableDatabase.execSQL(
+            "UPDATE messages SET delivery = ?, missed = 0 WHERE peer = ? AND incoming = 1 AND seen = 0 AND delivery IN (?, ?)",
+            arrayOf(VisitDelivery.PENDING.value, peer, VisitDelivery.NOTIFICATION.value, VisitDelivery.OVERLAY.value),
+        )
+    }
+
     fun finishOverlay(ids: List<Long>, missed: Boolean, attached: Boolean) {
         val db = writableDatabase
         db.beginTransaction()

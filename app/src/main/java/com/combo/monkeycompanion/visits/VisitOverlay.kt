@@ -181,7 +181,7 @@ internal class VisitOverlay(
                     lastUnreadShown = total
                     unreadChanged(total)
                 }
-                if (notify) client.notifyUnread(home, keepForOverlay = client.overlayEnabled && !current.unlocked)
+                if (notify) client.notifyUnread(home, keepForOverlay = false)
                 // v10.57: friend requests also reach the phone's notifications (checked at most once a minute)
                 if (SystemClock.uptimeMillis() - lastRequestCheck > 60_000L) {
                     lastRequestCheck = SystemClock.uptimeMillis()
@@ -419,7 +419,10 @@ internal class VisitOverlay(
     private fun finishVisit(delivery: List<FloatingVisit>) {
         val after = afterDeparture
         val missed = after == null || declinedActive
-        scope.launch { client.finishOverlay(delivery.map { it.message.id }, missed = missed) }
+        scope.launch {
+            client.finishOverlay(delivery.map { it.message.id }, missed = missed)
+            if (missed) runCatching { client.notifyMissedVisit(delivery.first().message.sender) }
+        }
         active = null
         actor = null
         afterDeparture = null

@@ -107,7 +107,10 @@ class VisitNotificationActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION_SHOW_ON_SCREEN) return
         val peer = intent.getStringExtra(EXTRA_PEER)
-        if (!peer.isNullOrBlank()) VisitNotifications.clear(context, peer)
+        if (!peer.isNullOrBlank()) {
+            runCatching { VisitClient(context).requeueForOverlaySync(peer) }
+            VisitNotifications.clear(context, peer)
+        }
         if (MonkeyOverlayService.running) {
             MonkeyOverlayService.wakeFriendVisits()
         } else {
@@ -134,9 +137,8 @@ class VisitMessageJob : JobService() {
             var retry = false
             try {
                 val home = client.syncChats()
-                val keepForOverlay = client.overlayEnabled && Settings.canDrawOverlays(this@VisitMessageJob)
                 if (VisitNotifications.canPostMessages(this@VisitMessageJob)) {
-                    client.notifyUnread(home, keepForOverlay = keepForOverlay)
+                    client.notifyUnread(home, keepForOverlay = false)
                 }
                 client.notifyRequests()
             } catch (cancel: CancellationException) {
