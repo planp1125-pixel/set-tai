@@ -8,6 +8,9 @@ on:
     paths: ['likeness/**', '.github/workflows/likeness.yml', 'app/src/main/java/com/combo/monkeycompanion/character/**', 'app/src/main/java/com/combo/monkeycompanion/ui/StudioPhotoScorecard.kt', 'shared/src/main/kotlin/com/combo/monkeycompanion/**', 'app/src/androidTest/**', 'app/build.gradle.kts']
   workflow_dispatch:
 
+permissions:
+  contents: write   # the build job publishes a test pre-release with the APK
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -67,6 +70,18 @@ jobs:
           SETTAI_KEY_ALIAS: ${{ secrets.SETTAI_KEY_ALIAS }}
           SETTAI_KEY_PASSWORD: ${{ secrets.SETTAI_KEY_PASSWORD }}
         run: ./gradlew :app:assemblePlayRelease --stacktrace
+      - name: Test pre-release with the APK (one-tap download on the phone)
+        run: |
+          mkdir -p out
+          cp "$(ls app/build/outputs/apk/play/release/*.apk | head -1)" out/poppal-likeness-test.apk
+      - uses: softprops/action-gh-release@v3
+        with:
+          tag_name: likeness-${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          name: Photo likeness test ${{ github.run_number }}
+          prerelease: true
+          make_latest: "false"
+          files: out/poppal-likeness-test.apk
       - uses: actions/upload-artifact@v4
         with:
           name: poppal-likeness-apk
@@ -74,6 +89,7 @@ jobs:
           retention-days: 14
 
   score:
+    if: ${{ github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[no score]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 70
     env:
