@@ -85,10 +85,11 @@ internal object VisitNotifications {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
         if (VisitClient(context).overlayEnabled && Settings.canDrawOverlays(context)) {
-            val showIntent = Intent(context, VisitNotificationActionReceiver::class.java)
-                .setAction(VisitNotificationActionReceiver.ACTION_SHOW_ON_SCREEN)
+            val showIntent = Intent(context, VisitShowOnScreenActivity::class.java)
+                .setData(android.net.Uri.fromParts("settai-show", handle, null))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
                 .putExtra(VisitNotificationActionReceiver.EXTRA_PEER, handle)
-            val showPending = PendingIntent.getBroadcast(
+            val showPending = PendingIntent.getActivity(
                 context,
                 ("show:$handle").hashCode(),
                 showIntent,
@@ -99,6 +100,27 @@ internal object VisitNotifications {
         builder.addAction(0, "Open chat", open)
         notifications.notify(handle, jobId, builder.build())
         return true
+    }
+}
+
+/** Invisible 10ms trampoline so tapping "Show on screen" auto-closes the notification shade and unlocks if locked. */
+class VisitShowOnScreenActivity : android.app.Activity() {
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        val app = applicationContext
+        val peer = intent?.getStringExtra(VisitNotificationActionReceiver.EXTRA_PEER)
+        if (!peer.isNullOrBlank()) {
+            runCatching { VisitClient(app).requeueForOverlaySync(peer) }
+            VisitNotifications.clear(app, peer)
+        }
+        finish()
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            if (MonkeyOverlayService.running) {
+                MonkeyOverlayService.wakeFriendVisits()
+            } else {
+                FriendVisitService.wake(app)
+            }
+        }, 250L)
     }
 }
 
