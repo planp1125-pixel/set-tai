@@ -108,7 +108,7 @@ class LikenessScoreTest {
                 .setRunningMode(com.google.mediapipe.tasks.vision.core.RunningMode.IMAGE)
                 .setOutputCategoryMask(true).setOutputConfidenceMasks(false).build()
             com.google.mediapipe.tasks.vision.imagesegmenter.ImageSegmenter.createFromOptions(app, options).close()
-        }.onFailure { Log.i(TAG, "DIAG\tsegmenter failed: ${it.javaClass.name}: ${it.message?.take(300)}") }
+        }.onFailure { Log.i(TAG, "DIAG\tsegmenter failed: ${it.javaClass.name}: ${it.message?.replace('\n', ' ')?.take(1500)}") }
             .onSuccess { Log.i(TAG, "DIAG\tsegmenter ok") }
     }
 

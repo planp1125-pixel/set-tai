@@ -60,6 +60,8 @@ jobs:
             adb logcat -c
             adb shell am instrument -w -e class com.combo.monkeycompanion.LikenessScoreTest com.planplabs.poppal.test/androidx.test.runner.AndroidJUnitRunner | tee instrument.txt
             adb logcat -d -s LIKENESS:I > likeness.txt || true
+            adb logcat -d -b crash > crash.txt || true
+            adb logcat -d '*:E' | tail -80 > errors.txt || true
             mkdir -p sheets
             for n in 01 02 03 04 05 06; do adb exec-out run-as com.planplabs.poppal cat files/likeness/sheet_$n.jpg > sheets/sheet_$n.jpg || true; done
       - name: Results
@@ -68,5 +70,7 @@ jobs:
           echo "===== RESULTS ====="
           cat likeness.txt 2>/dev/null | sed 's/^.*LIKENESS: //' || true
           tail -20 instrument.txt 2>/dev/null || true
+          echo "===== CRASH ====="; tail -60 crash.txt 2>/dev/null || true
+          echo "===== ERRORS ====="; cat errors.txt 2>/dev/null || true
           for s in sheets/*.jpg; do [ -s "$s" ] && { echo "=====SHEET $s====="; base64 -w0 "$s"; echo; }; done
           grep "SCORE" likeness.txt | sed 's/^.*LIKENESS: //' | sed 's/^/::notice title=Likeness::/' || true
