@@ -62,15 +62,26 @@ def detector():
     return _detector
 
 def face_crop(path, size=256):
-    """Largest face, square crop 1.6x the face box (hair and chin included), like the Studio crop."""
+    """Largest face, square crop from the eyes (4.2 eye distances wide, centred a little below the eyes), so the
+    phone (ML Kit eyes) and this script (BlazeFace eyes) cut the same region with hair and chin included."""
     import mediapipe as mp
-    img = Image.open(path).convert("RGB")
+    img = Image.open(path).convert("RGB") if isinstance(path, str) else path.convert("RGB")
     res = detector().detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=np.asarray(img)))
     if not res.detections:
         return None
-    b = max(res.detections, key=lambda d: d.bounding_box.width * d.bounding_box.height).bounding_box
-    cx, cy = b.origin_x + b.width / 2, b.origin_y + b.height / 2 - b.height * 0.12
-    side = max(b.width, b.height) * 1.6
+    d = max(res.detections, key=lambda d: d.bounding_box.width * d.bounding_box.height)
+    if len(d.keypoints) < 2:
+        return None
+    w, h = img.size
+    (ax, ay), (bx, by) = [(k.x * w, k.y * h) for k in d.keypoints[:2]]
+    return eye_crop(img, ax, ay, bx, by, size)
+
+def eye_crop(img, ax, ay, bx, by, size=256):
+    eye = ((ax - bx) ** 2 + (ay - by) ** 2) ** 0.5
+    if eye < 12:
+        return None
+    cx, cy = (ax + bx) / 2, (ay + by) / 2 + 0.35 * eye
+    side = 4.2 * eye
     box = (int(cx - side / 2), int(cy - side / 2), int(cx + side / 2), int(cy + side / 2))
     return img.crop(box).resize((size, size), Image.BICUBIC)
 

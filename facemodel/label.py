@@ -6,7 +6,7 @@ import torch
 from PIL import Image
 from transformers import AutoModel, AutoProcessor
 sys.path.insert(0, os.path.dirname(__file__))
-from common import BINARY, PROMPTS
+from common import BINARY, PROMPTS, face_crop
 
 NAME = "google/siglip-so400m-patch14-384"
 
@@ -34,8 +34,10 @@ if __name__ == "__main__":
     run = teacher()
     labels = {}
     for i in range(0, len(files), 16):
-        batch = files[i:i + 16]
-        for f, probs in zip(batch, run([Image.open(p).convert("RGB") for p in batch])):
+        batch = [(f, c) for f in files[i:i + 16] if (c := face_crop(f)) is not None]
+        if not batch:
+            continue
+        for (f, _), probs in zip(batch, run([c for _, c in batch])):
             labels[os.path.basename(f)] = probs
         if i % 320 == 0:
             print("labelled", i, flush=True)

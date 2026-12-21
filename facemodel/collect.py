@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Collects openly licensed portrait photos from Wikimedia Commons for training (public domain, CC0, CC BY only:
-no share-alike, no non-commercial), skipping the 82 test photos, and saves 256 px face crops.
+no share-alike, no non-commercial), skipping the 82 test photos, and keeps photos that show a face.
 Usage: collect.py OUT_DIR MAX"""
 import json, os, sys, time, urllib.parse, urllib.request
 sys.path.insert(0, os.path.dirname(__file__))
@@ -82,7 +82,7 @@ for cat, want in CATS.items():
             if crop is None:
                 continue
             n = len(meta)
-            crop.save(os.path.join(out, f"t{n:05d}.jpg"), quality=92)
+            os.replace(path, os.path.join(out, f"t{n:05d}.jpg"))  # keep the photo; crops are made when used
             artist = ((info.get("extmetadata") or {}).get("Artist") or {}).get("value", "")
             meta.append({"file": f"t{n:05d}.jpg", "title": p["title"], "licence": lic, "artist": artist[:200], "cat": cat})
             got += 1

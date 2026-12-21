@@ -69,7 +69,7 @@ if __name__ == "__main__":
     best = None
     for kind in ("small", "large"):
         embed, size = embedder(kind)
-        X = np.stack([embed(__import__("PIL.Image", fromlist=["Image"]).open(os.path.join(folder, f))) for f in files])
+        X = np.stack([embed(face_crop(os.path.join(folder, f))) for f in files])
         heads = {}
         for name, (key, classes) in HEADS.items():
             P = np.array([teacher[f][key] for f in files])
