@@ -43,12 +43,25 @@ import com.combo.monkeycompanion.character.CharacterRegistry
 import com.combo.monkeycompanion.character.Wear
 import com.combo.monkeycompanion.ui.CharacterPreviewView
 import kotlin.math.roundToInt
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import kotlinx.coroutines.launch
 
 /**
  * v10.57 Home = the Playground (docs/ui/settai-home-idea.png): friends as their own living characters on soft pads,
  * doing their status (sleeping, studying, dancing…), unread messages as a cloud over their head, streaks under the
- * name. Not a map: no places, just friends. Tap a friend = chat; long-press or the small + = action wheel;
- * drag your own character (the "You" card) onto a friend = the same wheel for that friend.
+ * name. Not a map: no places, just friends.
+ * v10.94 "one tap, one ring": tap a friend = their character hops and a ring of 5 actions pops around them
+ * (hug, dance, poke, power, chat). Long-press a friend = chat, more surprises, block or report.
+ * Drag your own character (the "You" card) onto a friend = the full surprise sheet. Tap your own character = AI chat.
  * Tiles keep the latest-conversation order (a status change never moves someone while you drag).
  */
 
@@ -101,6 +114,31 @@ internal fun LivingCharacter(profile: VisitProfile, state: MonkeyState, modifier
 
 private val playgroundActions = listOf(VisitKind.HEART, VisitKind.DANCE, VisitKind.CRACK, VisitKind.NUDGE, VisitKind.SAFE)
 
+/** v10.94: one action in the tap-a-friend ring. [kind] null = open the chat. */
+internal data class RingAction(val glyph: String, val label: String, val kind: VisitKind?)
+
+/** v10.94: the ring around a tapped friend, clockwise from the top. */
+internal val ringActions = listOf(
+    RingAction("🤗", "Hug", VisitKind.HUG),
+    RingAction("💃", "Dance", VisitKind.DANCE),
+    RingAction("👉", "Poke", VisitKind.NUDGE),
+    RingAction("✨", "Power", VisitKind.POWER),
+    RingAction("💬", "Chat", null),
+)
+
+/** Where ring button [index] of [count] sits, in dp from the friend's centre: the first at the top, then clockwise. */
+internal fun ringOffset(index: Int, count: Int, radius: Float): Pair<Float, Float> {
+    val angle = -Math.PI / 2 + 2 * Math.PI * index / count
+    return (radius * kotlin.math.cos(angle)).toFloat() to (radius * kotlin.math.sin(angle)).toFloat()
+}
+
+/** What a ring action sends: Power uses your character's first sendable superpower (blank = the plain power show). */
+internal fun ringNote(kind: VisitKind, firstPowerId: String?): String =
+    if (kind == VisitKind.POWER) firstPowerId.orEmpty() else ""
+
+private const val RING_RADIUS = 64f
+private const val RING_BUTTON = 50f
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun Playground(
@@ -119,6 +157,7 @@ internal fun Playground(
     val peers = home?.peers.orEmpty()
     val tiles = remember { mutableStateMapOf<String, Rect>() }
     var wheelFor by remember { mutableStateOf<VisitProfile?>(null) }
+    var ringFor by remember { mutableStateOf<String?>(null) }
     var quickAction by remember { mutableStateOf<VisitKind?>(null) }
     var dragAt by remember { mutableStateOf<Offset?>(null) }
     var overTile by remember { mutableStateOf<String?>(null) }
@@ -126,25 +165,15 @@ internal fun Playground(
     var myCardAt by remember { mutableStateOf(Offset.Zero) }   // the "You" character's spot (root coordinates), for the drag
     val density = LocalDensity.current
     val pad = Color(0xFFFFFFFF).copy(alpha = 0.72f)
+    val companion = CharacterRegistry.current
 
     Box(modifier.onGloballyPositioned { rootAt = it.positionInRoot() }) {
         Column(Modifier.fillMaxSize()) {
-            // the playground itself: two friends per row, latest conversation first
+            // the playground itself: two friends per row, latest conversation first (v10.94: friends first, nothing above them)
             Column(Modifier.weight(1f).fillMaxWidth()
                 .background(androidx.compose.ui.graphics.Brush.verticalGradient(
                     listOf(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.colorScheme.surfaceContainer)))
                 .verticalScroll(rememberScrollState())) {
-                // your companion's own chat, pinned as a small chip (AI)
-                val companion = CharacterRegistry.current
-                Surface(onClick = openAi, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.secondaryContainer,
-                    modifier = Modifier.padding(start = 16.dp, top = 10.dp)) {
-                    Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("💬", style = MaterialTheme.typography.titleSmall)
-                        Text("Talk to ${companion.name} (AI)", style = MaterialTheme.typography.labelLarge)
-                        AiChatMenu(changeBrain)
-                    }
-                }
                 if (peers.isEmpty()) {
                     Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -156,11 +185,24 @@ internal fun Playground(
                     }
                 }
                 peers.chunked(2).forEach { row ->
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
+                    val ringInRow = row.any { it.profile.handle == ringFor }
+                    Row(Modifier.fillMaxWidth().zIndex(if (ringInRow) 2f else 0f).padding(horizontal = 8.dp, vertical = 6.dp)) {
                         row.forEach { peer ->
-                            FriendTile(peer, pad, highlighted = overTile == peer.profile.handle,
-                                modifier = Modifier.weight(1f).onGloballyPositioned { tiles[peer.profile.handle] = it.boundsInRoot() },
-                                open = { open(peer.profile) }, actions = { wheelFor = peer.profile }, safety = { safety(peer.profile) })
+                            val handle = peer.profile.handle
+                            FriendTile(peer, pad, highlighted = overTile == handle, ringOpen = ringFor == handle, enabled = enabled,
+                                modifier = Modifier.weight(1f).zIndex(if (ringFor == handle) 2f else 0f)
+                                    .onGloballyPositioned { tiles[handle] = it.boundsInRoot() },
+                                tap = { ringFor = if (ringFor == handle) null else handle },
+                                closeRing = { if (ringFor == handle) ringFor = null },
+                                pick = { action ->
+                                    ringFor = null
+                                    val kind = action.kind
+                                    if (kind == null) open(peer.profile)
+                                    else send(peer.profile, kind, ringNote(kind, VisitPowerShow.sendable(companion).firstOrNull()?.id))
+                                },
+                                open = { ringFor = null; open(peer.profile) },
+                                more = { ringFor = null; wheelFor = peer.profile },
+                                safety = { ringFor = null; safety(peer.profile) })
                         }
                         if (row.size == 1) Spacer(Modifier.weight(1f))
                     }
@@ -168,13 +210,13 @@ internal fun Playground(
                 Spacer(Modifier.height(12.dp))
             }
 
-            // the "You" card: my character (drag me onto a friend), status, hint
+            // the "You" card: my character (tap me = AI chat, drag me onto a friend), status, quick sends
             Surface(Modifier.fillMaxWidth().padding(12.dp).shadow(6.dp, RoundedCornerShape(28.dp)),
                 shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surface) {
                 Column(Modifier.padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        val me = home?.profile ?: VisitProfile("me", CharacterRegistry.current.id, "You")
+                        val me = home?.profile ?: VisitProfile("me", companion.id, "You")
                         Box(Modifier.size(84.dp).pointerInput(peers) {
                             detectDragGestures(
                                 onDragStart = { start -> dragAt = start },
@@ -191,13 +233,18 @@ internal fun Playground(
                                     val inRoot = now + myCardAt
                                     overTile = tiles.entries.firstOrNull { it.value.contains(inRoot) }?.key
                                 })
-                        }.onGloballyPositioned { myCardAt = it.positionInRoot() }) {
+                        }.clickable(onClickLabel = "Talk to ${companion.name} (AI)", onClick = openAi)
+                            .onGloballyPositioned { myCardAt = it.positionInRoot() }) {
                             if (dragAt == null) LivingCharacter(me, MonkeyState.WAVE, Modifier.fillMaxSize(), me = true)
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("You · ${CharacterRegistry.current.name}", style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(if (peers.isEmpty()) "Your friends will appear above" else "Drag me onto a friend to send",
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("You · ${companion.name}", Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                AiChatMenu(changeBrain)
+                            }
+                            Text(if (peers.isEmpty()) "Tap me to talk · your friends will appear above"
+                                else "Tap me to talk · tap a friend to send",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             StatusChip(home?.profile?.status, enabled && registered, setStatus)
                         }
@@ -218,7 +265,7 @@ internal fun Playground(
             val sizePx = with(density) { 84.dp.toPx() }
             val pos = at + myCardAt - rootAt - Offset(sizePx / 2, sizePx / 2)
             Box(Modifier.zIndex(5f).offset { IntOffset(pos.x.roundToInt(), pos.y.roundToInt()) }.size(84.dp)) {
-                LivingCharacter(home?.profile ?: VisitProfile("me", CharacterRegistry.current.id, "You"),
+                LivingCharacter(home?.profile ?: VisitProfile("me", companion.id, "You"),
                     MonkeyState.DRAGGED, Modifier.fillMaxSize(), me = true)
             }
         }
@@ -248,17 +295,30 @@ internal fun Playground(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FriendTile(peer: VisitPeer, pad: Color, highlighted: Boolean, modifier: Modifier,
-                       open: () -> Unit, actions: () -> Unit, safety: () -> Unit) {
+private fun FriendTile(peer: VisitPeer, pad: Color, highlighted: Boolean, ringOpen: Boolean, enabled: Boolean, modifier: Modifier,
+                       tap: () -> Unit, closeRing: () -> Unit, pick: (RingAction) -> Unit,
+                       open: () -> Unit, more: () -> Unit, safety: () -> Unit) {
     val profile = peer.profile
+    val scope = rememberCoroutineScope()
+    val hop = remember { Animatable(0f) }
+    var menu by remember { mutableStateOf(false) }
     Column(modifier.padding(4.dp).background(
-        if (highlighted) MaterialTheme.colorScheme.primaryContainer else Color.Transparent, RoundedCornerShape(24.dp))
-        .combinedClickable(onClick = open, onLongClick = actions).padding(vertical = 6.dp),
+        if (highlighted || ringOpen) MaterialTheme.colorScheme.primaryContainer else Color.Transparent, RoundedCornerShape(24.dp))
+        .combinedClickable(onClickLabel = "Actions for ${profile.displayName}", onLongClickLabel = "More for ${profile.displayName}",
+            onClick = {
+                if (!ringOpen) scope.launch {   // the character hops when you tap it
+                    hop.animateTo(-20f, tween(130))
+                    hop.animateTo(0f, spring(dampingRatio = 0.35f, stiffness = Spring.StiffnessMedium))
+                }
+                tap()
+            },
+            onLongClick = { closeRing(); menu = true })
+        .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
-        // unread: a cloud over the head with the latest text + count
+        // unread: a cloud over the head with the latest text + count (tap it = open the chat)
         Box(Modifier.height(40.dp).fillMaxWidth().padding(horizontal = 6.dp), contentAlignment = Alignment.BottomCenter) {
             if (peer.unread > 0) {
-                Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
+                Surface(onClick = open, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
                     Row(Modifier.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(peer.unreadPreview ?: "New message", style = MaterialTheme.typography.bodySmall, maxLines = 1,
@@ -275,16 +335,47 @@ private fun FriendTile(peer: VisitPeer, pad: Color, highlighted: Boolean, modifi
             val w = size.width * 0.78f
             drawOval(pad, topLeft = Offset((size.width - w) / 2f, size.height - 26f), size = Size(w, 34f))
         }, contentAlignment = Alignment.Center) {
-            LivingCharacter(profile, profile.status.pose(), Modifier.size(110.dp))
-            SmallFloatingActionButton(onClick = actions, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 6.dp).size(32.dp),
-                containerColor = MaterialTheme.colorScheme.primaryContainer) { Text("+", style = MaterialTheme.typography.titleMedium) }
+            LivingCharacter(profile, if (ringOpen) MonkeyState.WAVE else profile.status.pose(),
+                Modifier.size(110.dp).graphicsLayer { translationY = hop.value.dp.toPx() })
+            if (ringOpen) FriendActionRing(enabled, close = closeRing, pick = pick)
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text("💬 Chat") }, onClick = { menu = false; open() })
+                DropdownMenuItem(text = { Text("🎁 More surprises") }, enabled = enabled, onClick = { menu = false; more() })
+                DropdownMenuItem(text = { Text("🛡️ Block or report") }, onClick = { menu = false; safety() })
+            }
         }
         Text(profile.displayName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(listOfNotNull(profile.status?.label, peer.streak.takeIf { it > 0 }?.let { "🔥 $it" }).joinToString(" · ")
             .ifEmpty { " " }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        TextButton(onClick = safety, contentPadding = PaddingValues(0.dp), modifier = Modifier.height(24.dp)) {
-            Text("⋯", style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+/** v10.94: five round buttons pop out around the tapped friend. Tap outside (or the friend again) to close. */
+@Composable
+private fun FriendActionRing(enabled: Boolean, close: () -> Unit, pick: (RingAction) -> Unit) {
+    val appear = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { appear.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow)) }
+    val boxSize = (RING_RADIUS + RING_BUTTON / 2 + 6f) * 2
+    Popup(alignment = Alignment.Center, onDismissRequest = close, properties = PopupProperties(focusable = true)) {
+        Box(Modifier.size(boxSize.dp).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = close),
+            contentAlignment = Alignment.Center) {
+            ringActions.forEachIndexed { i, action ->
+                val (dx, dy) = ringOffset(i, ringActions.size, RING_RADIUS)
+                val t = appear.value
+                Surface(onClick = { pick(action) }, enabled = enabled || action.kind == null, shape = CircleShape,
+                    color = if (action.kind == null) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primaryContainer,
+                    shadowElevation = 4.dp,
+                    modifier = Modifier.offset { IntOffset((dx * t).dp.roundToPx(), (dy * t).dp.roundToPx()) }
+                        .graphicsLayer { val sc = t.coerceIn(0f, 1.2f); scaleX = sc; scaleY = sc }
+                        .size(RING_BUTTON.dp)
+                        .semantics { contentDescription = action.label }) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        Text(action.glyph, style = MaterialTheme.typography.titleMedium)
+                        Text(action.label, style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, maxLines = 1)
+                    }
+                }
+            }
         }
     }
 }
@@ -371,39 +462,42 @@ internal fun GettingStarted(home: VisitHome?, openStudio: () -> Unit, addFriend:
     val made = com.combo.monkeycompanion.character.CustomCompanionRegistry.allSpecs().isNotEmpty()
     val firstFriend = home?.peers?.firstOrNull()?.profile
     val sent = prefs.getBoolean("sent_first_visit", false)
+    // v10.94: a thin bar instead of a card, so friends stay at the top of Home
     if (made && firstFriend != null && sent) {
         if (seen) return
-        Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("🎉 Unlocked: Games & Shows", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text("Your characters can now play games, put on shows and use their powers.", style = MaterialTheme.typography.bodyMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (openPlay != null) Button(onClick = { prefs.edit().putBoolean("unlock_seen", true).apply(); seen = true; openPlay() }) { Text("Open Play") }
-                    TextButton(onClick = { prefs.edit().putBoolean("unlock_seen", true).apply(); seen = true }) { Text("Got it") }
-                }
-            }
+        val gotIt = { prefs.edit().putBoolean("unlock_seen", true).apply(); seen = true }
+        ThinBar {
+            Text("🎉 Games & Shows unlocked", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (openPlay != null) TextButton(onClick = { gotIt(); openPlay() }) { Text("Open") }
+            TextButton(onClick = gotIt) { Text("Got it") }
         }
         return
     }
-    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Get started", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            StartStep(1, "Make my character", made, "Make", openStudio)
-            StartStep(2, "Add a friend", firstFriend != null, "Add", addFriend)
-            StartStep(3, "Send a visit", sent, "Send", if (firstFriend != null) ({ openFriend(firstFriend) }) else addFriend)
+    val steps = listOf(
+        StartStep("Make my character", made, "Make", openStudio),
+        StartStep("Add a friend", firstFriend != null, "Add", addFriend),
+        StartStep("Send a visit", sent, "Send", if (firstFriend != null) ({ openFriend(firstFriend) }) else addFriend),
+    )
+    val done = steps.count { it.done }
+    val next = steps.firstOrNull { !it.done } ?: return
+    ThinBar {
+        Text("$done/${steps.size}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Get started: ${next.label}", style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            LinearProgressIndicator(progress = { done / steps.size.toFloat() }, modifier = Modifier.fillMaxWidth().height(4.dp))
         }
+        TextButton(onClick = next.onClick) { Text(next.action) }
     }
 }
 
+private class StartStep(val label: String, val done: Boolean, val action: String, val onClick: () -> Unit)
+
 @Composable
-private fun StartStep(number: Int, label: String, done: Boolean, action: String, onClick: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.size(30.dp).background(if (done) Color(0xFF2FA88E) else MaterialTheme.colorScheme.surfaceVariant, CircleShape),
-            contentAlignment = Alignment.Center) {
-            Text(if (done) "✓" else "$number", fontWeight = FontWeight.Bold, color = if (done) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
-            color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
-        if (!done) FilledTonalButton(onClick = onClick) { Text(action) }
+private fun ThinBar(content: @Composable RowScope.() -> Unit) {
+    Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer) {
+        Row(Modifier.padding(start = 14.dp, end = 4.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp), content = content)
     }
 }

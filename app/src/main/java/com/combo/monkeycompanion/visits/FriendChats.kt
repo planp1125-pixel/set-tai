@@ -102,10 +102,7 @@ internal fun FriendChats(
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
-    // v10.57: Home shows the Playground; a toggle switches to the plain list (remembered on this phone)
-    val prefs = remember(context) { context.getSharedPreferences("settai_friend_visits", 0) }
-    var listMode by remember { mutableStateOf(prefs.getBoolean("home_list", false)) }
-    LaunchedEffect(listMode) { prefs.edit().putBoolean("home_list", listMode).apply() }
+    // v10.94: Home always shows the Playground; the plain list is in the Friends tab only
     val friend = home?.peers?.firstOrNull { it.profile.handle == selected }?.profile
 
     fun attempt(task: suspend () -> Unit) {
@@ -136,7 +133,7 @@ internal fun FriendChats(
                 if (client.registered) {
                     val snapshot = client.syncChats()
                     home = snapshot
-                    val onPlayground = homeStage && !listMode && selected == null && screen.isEmpty()
+                    val onPlayground = homeStage && selected == null && screen.isEmpty()
                     val arrived = client.presentInApp(snapshot, selected.takeIf { screen.isEmpty() }, showAll = onPlayground)
                     if (!onPlayground && arrived != null) banner = arrived
                 }
@@ -334,8 +331,8 @@ internal fun FriendChats(
                 selected != null -> Box(Modifier.fillMaxSize().padding(16.dp)) {
                     if (home != null) Text("This friend is unavailable.") else Text("Loading chat…")
                 }
-                homeStage && !listMode -> Column(Modifier.weight(1f)) {
-                    PlaygroundToggle(listMode) { listMode = it }
+                // v10.94: Home is always the Playground (friends first); the list view lives in the Friends tab only.
+                homeStage -> Column(Modifier.weight(1f)) {
                     GettingStarted(home,
                         openStudio = { context.startActivity(android.content.Intent(context, com.combo.monkeycompanion.ui.CompanionStudioActivity::class.java)) },
                         addFriend = { openFriendsTab?.invoke() ?: run { findReturn = ""; screen = "find" } },
@@ -357,21 +354,6 @@ internal fun FriendChats(
                         safety = ::openSafety, modifier = Modifier.fillMaxSize())
                 }
                 else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 6.dp)) {
-                    if (homeStage) item("toggle") { PlaygroundToggle(listMode) { listMode = it } }
-                    if (homeStage) {
-                        item("stage") {
-                            HomeStage(home?.profile, !busy) { status ->
-                                if (!client.registered) screen = "invite" else attempt {
-                                    client.setStatus(status)
-                                    home = home?.let { it.copy(profile = it.profile.copy(status = status)) }
-                                    home = client.syncChats()
-                                }
-                            }
-                        }
-                        item("friend-stage") {
-                            FriendsOnStage(home?.peers.orEmpty(), open = { selected = it.handle; notice = null }, safety = ::openSafety)
-                        }
-                    }
                     if (friendsOnly) item("friends-top") {
                         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             FloatingVisitsQuickCard(client)
@@ -816,7 +798,6 @@ internal fun requestChatNotifications(context: Context) {
     }
 }
 
-/** v10.57: Playground / List switch at the top of Home. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ReceiptMark(receipt: VisitReceipt) {
@@ -825,17 +806,6 @@ private fun ReceiptMark(receipt: VisitReceipt) {
     Text(if (receipt == VisitReceipt.SENT) "✓" else "✓✓", color = color,
         style = MaterialTheme.typography.labelMedium,
         modifier = Modifier.clearAndSetSemantics { contentDescription = receipt.label })
-}
-
-@Composable
-internal fun PlaygroundToggle(list: Boolean, change: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Your friends", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        SingleChoiceSegmentedButtonRow {
-            SegmentedButton(selected = !list, onClick = { change(false) }, shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text("Playground") }
-            SegmentedButton(selected = list, onClick = { change(true) }, shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text("List") }
-        }
-    }
 }
 
 /** v10.57: the mic turns speech into text in the box (no audio is stored or sent). */
