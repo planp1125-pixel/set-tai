@@ -598,7 +598,12 @@ internal class VisitClient(
     }
 
     suspend fun pendingOverlay(incoming: List<FloatingVisit>): List<FloatingVisit> = withContext(Dispatchers.IO) {
-        incoming.filter { archive.delivery(it.message.id) == VisitDelivery.PENDING }
+        val merged = linkedMapOf<Long, FloatingVisit>()
+        for (v in archive.pendingLocalVisits()) merged[v.message.id] = v
+        for (v in incoming) {
+            if (archive.delivery(v.message.id) == VisitDelivery.PENDING) merged[v.message.id] = v
+        }
+        merged.values.sortedBy { it.message.id }
     }
 
     suspend fun claimOverlay(incoming: List<FloatingVisit>, returnAfter: Long): List<FloatingVisit> = presentationLock.withLock {

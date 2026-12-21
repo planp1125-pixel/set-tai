@@ -64,7 +64,7 @@ internal object VisitNotifications {
             .setContentTitle("${request.profile.displayName} wants to be friends")
             .setContentText("Tap to accept or decline")
             .setContentIntent(open).setAutoCancel(true).setOnlyAlertOnce(true)
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setCategory(NotificationCompat.CATEGORY_SOCIAL).build())
         return true
     }
@@ -82,7 +82,7 @@ internal object VisitNotifications {
             .setSmallIcon(R.mipmap.ic_launcher_monochrome).setContentTitle(peer.profile.displayName)
             .setContentText(if (peer.unread == 1) "New PopPal message" else "${peer.unread} new PopPal messages")
             .setContentIntent(open).setAutoCancel(true).setOnlyAlertOnce(true)
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
         if (VisitClient(context).overlayEnabled && Settings.canDrawOverlays(context)) {
             val showIntent = Intent(context, VisitNotificationActionReceiver::class.java)

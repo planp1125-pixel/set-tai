@@ -277,6 +277,29 @@ internal class VisitChatStore(context: Context, path: String, private val now: (
         return claimed
     }
 
+    fun pendingLocalVisits(): List<FloatingVisit> {
+        val names = readableDatabase.rawQuery("SELECT peers FROM snapshot", null).use {
+            if (!it.moveToFirst() || it.isNull(0)) emptyMap() else {
+                val arr = JSONArray(it.getString(0))
+                List(arr.length(), arr::getJSONObject).associate { o ->
+                    val p = o.profile()
+                    p.handle to p.displayName
+                }
+            }
+        }
+        return readableDatabase.rawQuery(
+            "SELECT $fields FROM messages WHERE incoming = 1 AND seen = 0 AND delivery = ? ORDER BY id LIMIT 24",
+            arrayOf(VisitDelivery.PENDING.value.toString()),
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    val msg = cursor.message()
+                    add(FloatingVisit(msg, names[msg.sender] ?: msg.sender))
+                }
+            }
+        }
+    }
+
     fun requeuePeerForOverlay(peer: String) {
         writableDatabase.execSQL(
             "UPDATE messages SET delivery = ?, missed = 0 WHERE peer = ? AND incoming = 1 AND seen = 0 AND delivery IN (?, ?)",

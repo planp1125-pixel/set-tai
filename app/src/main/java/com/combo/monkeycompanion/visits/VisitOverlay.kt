@@ -214,7 +214,7 @@ internal class VisitOverlay(
     }
 
     private suspend fun checkInbox() {
-        val incoming = client.floatingVisits()
+        val incoming = runCatching { client.floatingVisits() }.getOrDefault(emptyList())
         if (client.overlayEnabled && active == null) {
             queue = client.pendingOverlay(incoming)
         }
