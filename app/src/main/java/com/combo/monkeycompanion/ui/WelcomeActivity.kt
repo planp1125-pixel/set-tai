@@ -209,6 +209,13 @@ class WelcomeActivity : ComponentActivity() {
     @Composable private fun ScreenVisitsStep(allow: () -> Unit, proceed: () -> Unit) {
         val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
         val granted = remember(lifecycle) { Settings.canDrawOverlays(this@WelcomeActivity) }
+        LaunchedEffect(Unit) {
+            if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) {
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 419)
+            }
+        }
         LaunchedEffect(granted, lifecycle) {
             if (granted && lifecycle == Lifecycle.State.RESUMED) proceed()
         }

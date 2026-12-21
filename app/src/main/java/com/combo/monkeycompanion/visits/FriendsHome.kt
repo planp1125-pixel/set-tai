@@ -55,16 +55,22 @@ internal fun FloatingVisitsQuickCard(client: VisitClient, modifier: Modifier = M
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
     val revision by VisitClient.overlayRevision.collectAsState()
     val granted = remember(context, lifecycle) { Settings.canDrawOverlays(context) }
+    val notifEnabled = remember(context, lifecycle) {
+        context.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()
+    }
     val enabled = remember(client, revision) { client.overlayEnabled }
     val active = enabled && granted
     val subtitle = when {
+        !notifEnabled -> "Notifications are off · Tap Allow so friend messages reach you"
         active -> "On · Friends walk onto your screen anytime"
         enabled && !granted -> "Allow 'Display over other apps' so friends can visit"
         else -> "Off · Friends arrive as normal notifications"
     }
     Card(
         onClick = {
-            if (!granted) {
+            if (!notifEnabled) {
+                requestChatNotifications(context)
+            } else if (!granted) {
                 client.overlayEnabled = true
                 openOverlayPermission(context)
             } else {
@@ -74,7 +80,7 @@ internal fun FloatingVisitsQuickCard(client: VisitClient, modifier: Modifier = M
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (enabled && !granted)
+            containerColor = if (!notifEnabled || (enabled && !granted))
                 MaterialTheme.colorScheme.secondaryContainer
             else
                 MaterialTheme.colorScheme.surfaceContainerLow,
@@ -89,7 +95,9 @@ internal fun FloatingVisitsQuickCard(client: VisitClient, modifier: Modifier = M
                 Text("Floating friend visits", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (enabled && !granted) {
+            if (!notifEnabled) {
+                TextButton(onClick = { requestChatNotifications(context) }) { Text("Allow") }
+            } else if (enabled && !granted) {
                 TextButton(onClick = { openOverlayPermission(context) }) { Text("Allow") }
             }
             Switch(

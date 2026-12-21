@@ -596,7 +596,7 @@ class SettaiDesignActivity : ComponentActivity() {
                                                 DestinationRow("Night campfire") { v5("campfire") }
                                                 DestinationRow("Screen hug") { v5("comfort_hug") }
                                                 DestinationRow("Cheer-up sign") { v5("comfort_sign") }
-                                                DestinationRow("Filter coffee") { v5("comfort_coffee") }
+                                                DestinationRow("Coffee break") { v5("comfort_coffee") }
                                             }
                                             "powers" -> {
                                                 DestinationRow("Skills") { open(SkillsActivity::class.java) }

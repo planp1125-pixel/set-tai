@@ -282,7 +282,7 @@ class MonkeyView(
             }
             cmd == "eye_break" -> {
                 com.combo.monkeycompanion.agent.DailyUtilityEngine.triggerEyeBreakNow(20f)
-                sayInfo("🧘 20-20-20 Eye & Neck Break! Look 20ft away for 20 seconds, machan 👀🌿", 4500L)
+                sayInfo("🧘 20-20-20 Eye & Neck Break! Look 20ft away for 20 seconds 👀🌿", 4500L)
                 invalidate()
             }
             cmd == "breathe" -> startBreatheBuddy()
@@ -2614,7 +2614,7 @@ class MonkeyView(
         val left = mx + boxW / 2f < sw() / 2f
         val x = (if (left) mx + boxW * 0.75f else mx - size + boxW * 0.25f).toInt().coerceIn(0, max(0, h.screenWidth() - size))
         val y = (my + boxH * 0.1f - size * 0.3f).toInt().coerceIn(0, max(0, h.screenHeight() - size))
-        val v = BiteHoleView(context, System.nanoTime()) { removeBiteHole(); say("Sari sari, screen fixed! 😇🔧", 2500L) }
+        val v = BiteHoleView(context, System.nanoTime()) { removeBiteHole(); say("All good, screen fixed! 😇🔧", 2500L) }
         val lp = android.view.WindowManager.LayoutParams(size, size, x, y,
             if (android.os.Build.VERSION.SDK_INT >= 26) android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else @Suppress("DEPRECATION") android.view.WindowManager.LayoutParams.TYPE_PHONE,
             android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
@@ -2622,7 +2622,7 @@ class MonkeyView(
         if (runCatching { wm.addView(v, lp) }.isFailure) { sayInfo("Can't bite the screen right now 😅", 2500L); return }
         biteView = v
         controller.play(MonkeyState.GAG, 2.4f)
-        say("Nom nom nom! Screen romba crunchy 😋", 2600L)
+        say("Nom nom nom! Screen is super crunchy 😋", 2600L)
         for (i in 0..2) ui.postDelayed({ biteView?.addBite(); performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY) }, 300L + i * 550L)
         ui.postDelayed({ if (biteView != null) sayInfo("Tap the hole to fix it 🙈", 2500L) }, 2400L)
     }
@@ -6364,13 +6364,13 @@ class MonkeyView(
     // ---------------- v8.0 Heart & Care + Co-Presence Rituals (Focus Desk, 60s Breathe, Night Campfire) ----------------
         private var comfortKind: com.combo.monkeycompanion.heart.ComfortKind? = null
     private var comfortT = 0f
-    private var comfortSignText = "You got this, machan ❤️"
+    private var comfortSignText = "You got this! ❤️"
     private val utilityPillRect = RectF()
 
     val debugComfortKind get() = comfortKind
 
     /** Plays a warm physical comfort animation on the glass (SIGN_CARD, GLASS_KNOCK_HUG, OFFER_COFFEE). */
-    fun playComfort(kind: com.combo.monkeycompanion.heart.ComfortKind, signText: String = "You got this, machan ❤️", line: String? = null) {
+    fun playComfort(kind: com.combo.monkeycompanion.heart.ComfortKind, signText: String = "You got this! ❤️", line: String? = null) {
         if (hiddenTab && host != null && !wp && !autoUnhide()) return
         comfortKind = kind
         comfortT = 0f
@@ -6395,7 +6395,7 @@ class MonkeyView(
     private fun celebrateFocusDone() {
         if (host == null) return
         controller.danceNow(talk = false)
-        say("🎉 Focus session complete!! Proud of you, machan — time for a stretch & water break! 🏆🍌", 5000L)
+        say("🎉 Focus session complete!! Proud of you — time for a stretch & water break! 🏆🍌", 5000L)
         if (!saver) {
             val f = feetScreen(tmpPt)
             repeat(16) {
@@ -6417,7 +6417,7 @@ class MonkeyView(
         com.combo.monkeycompanion.mind.MindHub.focusBuddy.start(minutes)
         focusIdleT = 0f
         controller.play(MonkeyState.SIT, minutes * 60f)
-        say("📚 Pulling out my study desk for $minutes min! I'll work quietly right here with you, machan ✍️☕", 4200L)
+        say("📚 Pulling out my study desk for $minutes min! I'll work quietly right here with you ✍️☕", 4200L)
         if (host != null) runCatching { com.combo.monkeycompanion.powers.ActionLog.add(context, "Focus Desk Buddy started (${minutes}m)", character.name) }
         updateGeometry(); invalidate()
         if (!running && live && !paused) start()
@@ -6428,7 +6428,7 @@ class MonkeyView(
         com.combo.monkeycompanion.mind.MindHub.focusBuddy.stop()
         com.combo.monkeycompanion.mind.MindHub.breatheBuddy.start()
         controller.play(MonkeyState.SIT, 60f)
-        say("🫧 Sit with me for 60 seconds, machan. Follow the glowing ring: 4s breathe in · 4s hold · 6s breathe out 🌿", 4800L)
+        say("🫧 Sit with me for 60 seconds. Follow the glowing ring: 4s breathe in · 4s hold · 6s breathe out 🌿", 4800L)
         if (host != null) runCatching { com.combo.monkeycompanion.powers.ActionLog.add(context, "60s Calm Breathing Buddy started", character.name) }
         updateGeometry(); invalidate()
         if (!running && live && !paused) start()
@@ -6438,7 +6438,7 @@ class MonkeyView(
     fun startCampfire(manual: Boolean = true) {
         com.combo.monkeycompanion.mind.MindHub.campfire.start(byUser = manual)
         controller.play(MonkeyState.SIT, 30f)
-        if (manual) say("🔥 Lit a cozy campfire at the bottom edge. Warm your hands with us, machan 🌙✨", 4000L)
+        if (manual) say("🔥 Lit a cozy campfire at the bottom edge. Warm your hands with us 🌙✨", 4000L)
         if (host != null) runCatching { com.combo.monkeycompanion.powers.ActionLog.add(context, "Night Campfire lit", character.name) }
         updateGeometry(); invalidate()
         if (!running && live && !paused) start()
@@ -6494,7 +6494,7 @@ class MonkeyView(
                     com.combo.monkeycompanion.mind.MindHub.mind()?.drives?.let { it.contentment = (it.contentment + 0.25f).coerceAtMost(1f); it.annoyance *= 0.3f }
                     com.combo.monkeycompanion.mind.MindHub.care.currentMood = com.combo.monkeycompanion.heart.UserMood.NEUTRAL
                     controller.play(MonkeyState.HAPPY_PAT, 2.2f)
-                    say("✨ 60 seconds done! Hope your chest feels lighter, machan. I'm always here 💛", 4200L)
+                    say("✨ 60 seconds done! Hope your chest feels lighter. I'm always here 💛", 4200L)
                 }
             }
         }

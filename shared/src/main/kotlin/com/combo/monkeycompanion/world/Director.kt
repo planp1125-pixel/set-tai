@@ -14,7 +14,7 @@ class Director(private val cooldownMs: Long = 3 * 60_000L) {
     enum class Kind(val label: String) {
         NOTIF_SCOLD("notification card scolding"),
         GUARD_TOP_EDGE("top-edge watchtower debate"),
-        COFFEE_4PM("4 PM filter coffee break"),
+        COFFEE_4PM("4 PM coffee break"),
         LOW_BATTERY_HUDDLE("low-battery huddle (<20%)"),
         CHARGER_CHEER("feeding-time charger cheer"),
         HEAT_FANNING("warm-weather fanning"),
@@ -119,7 +119,7 @@ class Director(private val cooldownMs: Long = 3 * 60_000L) {
             )
             Kind.COFFEE_4PM -> BanterScene(
                 kind, leadId, buddyId,
-                leadLine = "4 PM filter coffee time! Pouring a steaming cup for my neighbour ☕✨",
+                leadLine = "4 PM coffee time! Pouring a steaming cup for my neighbour ☕✨",
                 buddyLine = "Aah, strong decoction! Best break in the phone ☕💛",
                 leadState = MonkeyState.HAPPY_PAT, buddyState = MonkeyState.HAPPY_PAT
             )
@@ -137,7 +137,7 @@ class Director(private val cooldownMs: Long = 3 * 60_000L) {
             )
             Kind.HEAT_FANNING -> BanterScene(
                 kind, leadId, buddyId,
-                leadLine = "Whew, ${state.tempC.toInt()}°C under the glass! Fan me, machan 🥵🌿",
+                leadLine = "Whew, ${state.tempC.toInt()}°C under the glass! Fan me, buddy 🥵🌿",
                 buddyLine = "Opening cooling baffles… stand next to my vents! ❄️⚙️",
                 leadState = MonkeyState.SIT, buddyState = MonkeyState.WAVE
             )

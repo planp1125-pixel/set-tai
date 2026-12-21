@@ -492,7 +492,7 @@ object DailyUtilityEngine {
             eyeBreakEndsAt = 0L
             saveTimers()
             onUtilityBadgeChanged?.invoke()
-            return "👀 Eye & neck stretch complete! Proud of you, machan ✨"
+            return "👀 Eye & neck stretch complete! Proud of you ✨"
         }
         if (activeDeliveryBadge != null && nowMs < activeDeliveryExpiresAt) {
             val msg = activeDeliveryBadge

@@ -53,9 +53,9 @@ data class BodyFeatures(val tail: Boolean = false, val ears: Boolean = false, va
 
 /** Short generic lines for the new verbs ("monkey" / "PopPal" get polished into the character's own noun / name). */
 object ReactionLines {
-    val FLINCH = listOf("Eek! 😳", "Whoa! You scared me!", "Hey! Gentle! 😅", "Ayyo! 🙀")
+    val FLINCH = listOf("Eek! 😳", "Whoa! You scared me!", "Hey! Gentle! 😅", "Whoa! 🙀")
     val LEAN_IN = listOf("Mmm… right there 🥰", "More head pats please ✨", "*melts* 😌")
-    val NOD = listOf("Mm-hm! 😊", "Yes yes!", "Agreed, machan 👍")
+    val NOD = listOf("Mm-hm! 😊", "Yes yes!", "Agreed, buddy 👍")
     val SHOW_OFF = listOf("Watch this! ✨", "Ta-daaa! 🤩", "Did you see that?! 😎")
     val TAIL_SWAT = listOf("Not the tail again! 😤", "Tail is off limits! 🙅", "Swish! Hands off 😾")
     val TAIL_CURL = listOf("*happy tail curl* 💕", "Okay, that's nice 😊")

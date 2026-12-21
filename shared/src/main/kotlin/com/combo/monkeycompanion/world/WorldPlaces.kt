@@ -109,7 +109,7 @@ object WorldPlaces {
                 "superboy" -> "Whoa — $count visitors crowding the $app $place gate! I'm on crowd control 🦸🔔"
                 "armour" -> "Visitor flood at the $app $place ($count knocking). Raising shield bubble 🛡️"
                 "mask" -> "A whole parade ($count!) just marched into the $app $place! 🎺"
-                else -> "Machan, $count visitors are knocking at the $app $place gate at once! 📬🐒"
+                else -> "Whoa, $count visitors are knocking at the $app $place gate at once! 📬🐒"
             }
         } else {
             val clean = summary.take(65)

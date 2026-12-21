@@ -310,7 +310,7 @@ class Stage(private val h: StageHost) : PairHub.Listener {
         "superboy" -> if (hard) "HEY! Not cool, citizen! 😠" else "Whoa… the world is spinning ⭐"
         "armour" -> if (hard) "Suit stabilisers OVERLOADED! 😤" else "Gyros wobbling… 🌀"
         "mask" -> if (hard) "Mask almost fell off! Stop it! 😠" else "Everything's… doubled… ⭐⭐"
-        else -> if (hard) "Dei! Stop shaking me! 😡" else listOf("Wheee— I'm dizzy 😵‍💫", "Stars… I see stars ⭐").random()
+        else -> if (hard) "Hey! Stop shaking me! 😡" else listOf("Wheee— I'm dizzy 😵‍💫", "Stars… I see stars ⭐").random()
     }
 
     // ======================= 3. festivals, coffee =======================

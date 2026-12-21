@@ -52,14 +52,14 @@ class ChaseRun private constructor(val aspect: Float, val legs: List<Leg>, val e
         total = intro + run + endDur
         fun pick(vararg s: String) = s[rnd.nextInt(s.size)]
         lines += Line(0.0f, 1.2f, Role.RAT, pick("Pidi paakalam! 🐭", "Catch me if you can! 😜"))
-        lines += Line(0.5f, 1.2f, Role.CAT, pick("Nillu da!! 😾", "Vidamaaten! 😼"))
-        lines += Line(intro + run * 0.35f, 1.3f, Role.RAT, pick("Wall-la kooda odaren! 🧗", "Mela vaa poonai! 😝"))
+        lines += Line(0.5f, 1.2f, Role.CAT, pick("Hold it right there!! 😾", "Not letting you go! 😼"))
+        lines += Line(intro + run * 0.35f, 1.3f, Role.RAT, pick("I can run up walls too! 🧗", "Catch me up here, kitty! 😝"))
         lines += Line(intro + run * 0.62f, 1.2f, Role.CAT, pick("Kitta vandhuten!! 😼", "Innum konjam!! 💢"))
         val e0 = intro + run
         when (ending) {
-            EndKind.RAT_WINS -> { lines += Line(e0 + 0.1f, 1.4f, Role.RAT, pick("Chittu wins! 🏆", "Laddu enakku dhaan! 🏆")); lines += Line(e0 + 1.3f, 1.2f, Role.CAT, "Adutha thadava paaru! 😾") }
-            EndKind.CAT_BONKED -> { lines += Line(e0 + 0.3f, 1.3f, Role.CAT, "DOING!! 💫"); lines += Line(e0 + 1.2f, 1.2f, Role.RAT, "Hehe, wall-ku sorry sollu! 😆") }
-            EndKind.FRIENDS -> { lines += Line(e0 + 0.2f, 1.3f, Role.CAT, "Seri seri… friends? 🤝"); lines += Line(e0 + 1.2f, 1.2f, Role.RAT, "Friends! ❤️") }
+            EndKind.RAT_WINS -> { lines += Line(e0 + 0.1f, 1.4f, Role.RAT, pick("Chittu wins! 🏆", "The snack is all mine! 🏆")); lines += Line(e0 + 1.3f, 1.2f, Role.CAT, "Wait till next time! 😾") }
+            EndKind.CAT_BONKED -> { lines += Line(e0 + 0.3f, 1.3f, Role.CAT, "DOING!! 💫"); lines += Line(e0 + 1.2f, 1.2f, Role.RAT, "Hehe, say sorry to the wall! 😆") }
+            EndKind.FRIENDS -> { lines += Line(e0 + 0.2f, 1.3f, Role.CAT, "Okay okay… friends? 🤝"); lines += Line(e0 + 1.2f, 1.2f, Role.RAT, "Friends! ❤️") }
             EndKind.CAT_BALL -> { lines += Line(e0 + 0.2f, 1.3f, Role.CAT, "AAAH en vaal!! 🙀"); lines += Line(e0 + 1.3f, 1.2f, Role.RAT, "Poonai ball! ⚽😂") }
         }
         lines.sortBy { it.at }

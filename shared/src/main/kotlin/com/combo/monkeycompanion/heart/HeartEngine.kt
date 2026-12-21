@@ -13,18 +13,18 @@ import kotlin.random.Random
  *  - Generates a compact `heartPromptNote` with a 1-line empathetic response example for small on-device models (Gemma 2B).
  */
 enum class UserMood(val label: String, val needsComfort: Boolean, val empatheticExample: String) {
-    NEUTRAL("calm / neutral", false, "Hey machan! What are we up to today? 🍌"),
-    STRESSED("stressed / overwhelmed", true, "Ayyo machan, take a slow breath da—one step at a time, naan irukken (I'm right here with you) ❤️"),
-    SAD("sad / feeling low", true, "Come here da 🫂 Some days are just heavy, and that's okay. I'm sitting right here on your glass with you."),
-    ANXIOUS("anxious / big event ahead", true, "Don't worry da, you've prepared for this! Take a sip of water—you've totally got this 💪✨"),
-    TIRED("tired / exhausted", true, "Romba vela paathuta (you've worked so hard today), machan. Rest your eyes for a bit, I'll guard the phone 😴☕"),
-    HAPPY("happy / celebrating", false, "Semma machan!! 🎉 Let's gooo! I'm doing my happy dance for you right now 💃🍌");
+    NEUTRAL("calm / neutral", false, "Hey friend! What are we up to today? 🍌"),
+    STRESSED("stressed / overwhelmed", true, "Hey, take a slow breath — one step at a time, I'm right here with you ❤️"),
+    SAD("sad / feeling low", true, "Come here 🫂 Some days are just heavy, and that's okay. I'm sitting right here on your glass with you."),
+    ANXIOUS("anxious / big event ahead", true, "Don't worry, you've prepared for this! Take a sip of water — you've totally got this 💪✨"),
+    TIRED("tired / exhausted", true, "You've worked so hard today. Rest your eyes for a bit, I'll guard the phone 😴☕"),
+    HAPPY("happy / celebrating", false, "Woohoo!! 🎉 Let's gooo! I'm doing my happy dance for you right now 💃🍌");
 }
 
 enum class ComfortKind(val label: String, val secs: Float) {
     SIGN_CARD("hand-drawn cheer sign", 6.5f),
     GLASS_KNOCK_HUG("warm screen hug (*tap-tap*)", 6.0f),
-    OFFER_COFFEE("steaming brass filter coffee", 6.5f);
+    OFFER_COFFEE("steaming hot coffee", 6.5f);
 }
 
 data class CareCheckIn(
@@ -72,12 +72,12 @@ object HeartEngine {
     )
 
     private val SIGN_MESSAGES = mapOf(
-        UserMood.STRESSED to listOf("1 step at a time ❤️", "Breathe da, you got this", "Drink water machan 💧", "Naan irukken da 💛"),
+        UserMood.STRESSED to listOf("1 step at a time ❤️", "Breathe, you got this", "Drink water 💧", "I'm right here 💛"),
         UserMood.SAD to listOf("Sending a big hug 🫂", "I'm right here with you ❤️", "Proud of you always 💛", "Better days ahead 🌅"),
-        UserMood.ANXIOUS to listOf("You got this, machan! 💪", "All the best da! 🌟", "Deep breath — you're ready", "Fingers crossed for you 🤞"),
-        UserMood.TIRED to listOf("Rest your eyes da 😴", "Hot filter coffee for you ☕", "You worked hard today ❤️", "Take a 5m break 🌿"),
-        UserMood.HAPPY to listOf("Proud of you machan! 🏆", "Semma!! Party time 🎉", "Champion energy! ⭐"),
-        UserMood.NEUTRAL to listOf("You got this, machan ❤️", "1 step at a time", "Drink water da 💧", "Proud of you! 🌟"),
+        UserMood.ANXIOUS to listOf("You got this! 💪", "All the best! 🌟", "Deep breath — you're ready", "Fingers crossed for you 🤞"),
+        UserMood.TIRED to listOf("Rest your eyes 😴", "Hot coffee for you ☕", "You worked hard today ❤️", "Take a 5m break 🌿"),
+        UserMood.HAPPY to listOf("Proud of you! 🏆", "Woohoo!! Party time 🎉", "Champion energy! ⭐"),
+        UserMood.NEUTRAL to listOf("You got this! ❤️", "1 step at a time", "Drink water 💧", "Proud of you! 🌟"),
     )
 
     /** Detects emotional tone from a user's message (English + Tamil/Tanglish). */
@@ -147,18 +147,18 @@ object HeartEngine {
             "mask" -> "Ta-da! Read the sign, my friend: “$signText” 🎩🪧"
             "billa" -> "*purrs softly and holds up a cardboard sign*: “$signText” 🐱🪧"
             "chittu" -> "*stands on tiptoe with a tiny sign*: “$signText” 🐭🪧"
-            else -> "Made a little sign just for you, machan: “$signText” 🐒🪧"
+            else -> "Made a little sign just for you: “$signText” 🐒🪧"
         }
         ComfortKind.GLASS_KNOCK_HUG -> when (characterId) {
             "superboy" -> "*tap-tap on the glass* Sending you a super-hug right through the screen 🫂💛"
             "armour" -> "*gentle tap on the glass* Suit heaters on warm — screen hug engaged 🫂🛡️"
             "billa" -> "*headbutts the inside of the glass and purrs* Screen hug for you 🐱🫂"
             "chittu" -> "*presses tiny paws on the glass* Big mouse hug for you! 🐭🫂"
-            else -> "*tap-tap* Pressing my paws on the glass — big screen hug for you, machan 🫂❤️"
+            else -> "*tap-tap* Pressing my paws on the glass — big screen hug for you 🫂❤️"
         }
         ComfortKind.OFFER_COFFEE -> when (characterId) {
-            "armour" -> "Fresh brass davara of filter coffee, brewed to 78°C. Sit and sip slowly ☕✨"
-            else -> "Brought you a hot, frothy filter coffee in a brass davara ☕💛 Sit with me for a minute, machan."
+            "armour" -> "Fresh hot coffee, brewed to 78°C. Sit and sip slowly ☕✨"
+            else -> "Brought you a hot, frothy cup of coffee ☕💛 Sit with me for a minute."
         }
     }
 
@@ -194,12 +194,12 @@ object HeartEngine {
     /** Warm in-character follow-up line when a scheduled CareCheckIn comes due the next morning. */
     fun checkInLine(c: CareCheckIn, characterId: String): String {
         val body = when (c.kind) {
-            "interview" -> "Machan, yesterday you had that big interview—epdi pochu (how did it go)? I kept my fingers crossed all night! 🤞💛"
-            "exam" -> "Hey machan! Yesterday you mentioned ${c.topic}—epdi eluthuna (how did it go)? Proud of you either way! 📚✨"
-            "presentation" -> "Good morning machan! How did ${c.topic} go? Hope you knocked it out of the park! 🌟"
-            "doctor" -> "Hey da, checking in after ${c.topic}—how are you feeling today? Remember to take rest and drink water 💧❤️"
-            "deadline" -> "Machan! You were working through ${c.topic}—did you get some sleep? Hope the pressure eased up today ☕💛"
-            else -> "Good morning machan 🌅 Yesterday was a heavy day for you—how is your heart feeling today? I'm right here with you 🫂💛"
+            "interview" -> "Hey friend, yesterday you had that big interview — how did it go? I kept my fingers crossed all night! 🤞💛"
+            "exam" -> "Hey! Yesterday you mentioned ${c.topic} — how did it go? Proud of you either way! 📚✨"
+            "presentation" -> "Good morning! How did ${c.topic} go? Hope you knocked it out of the park! 🌟"
+            "doctor" -> "Hey, checking in after ${c.topic} — how are you feeling today? Remember to rest and drink water 💧❤️"
+            "deadline" -> "Hey! You were working through ${c.topic} — did you get some sleep? Hope the pressure eased up today ☕💛"
+            else -> "Good morning 🌅 Yesterday was a heavy day for you — how is your heart feeling today? I'm right here with you 🫂💛"
         }
         return when (characterId) {
             "superboy" -> "Hero check-in! $body"

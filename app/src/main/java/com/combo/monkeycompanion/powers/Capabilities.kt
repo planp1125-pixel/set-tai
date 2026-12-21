@@ -336,7 +336,7 @@ object Capabilities {
             val p = if (mx > 0) target * 100 / mx else 0
             Plan.Act("Set $name volume to $p%? ${if (p == 0) "🔇" else "🔊"}", if (target > cur) BodyAction.JUMP else null, if (p >= 70 && target > cur) Prop.EAR_PAWS else Prop.NONE) {
                 am.setStreamVolume(st, target, AudioManager.FLAG_SHOW_UI)
-                "${name.replaceFirstChar { it.uppercase() }} volume is $p% now. " + if (p >= 70) "Aiyo, my ears! 🙉" else if (p == 0) "Shhh… 🤫" else "🎚️"
+                "${name.replaceFirstChar { it.uppercase() }} volume is $p% now. " + if (p >= 70) "Whoa, my ears! 🙉" else if (p == 0) "Shhh… 🤫" else "🎚️"
             }
         },
         Capability("set_ringer", CapGroup.SOUND, "Ringer mode", "Set ringer to normal, vibrate or silent.",

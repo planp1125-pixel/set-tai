@@ -48,8 +48,8 @@ class PhoneMomentsTest {
         assertEquals(ChargeStyle.CABLE, PhoneMoments.chargeStyle("armour"))
         assertEquals(ChargeStyle.GIANT_PLUG, PhoneMoments.chargeStyle("mask"))
         assertEquals(ChargeStyle.ZAP, PhoneMoments.chargeStyle("newbie"))
-        assertTrue(PhoneMoments.line(Moment.CHARGE, "monkey", kotlin.random.Random(0)).contains("machan") ||
-            PhoneMoments.line(Moment.CHARGE, "monkey", kotlin.random.Random(1)).contains("machan"))
+        assertTrue(PhoneMoments.line(Moment.CHARGE, "monkey", kotlin.random.Random(0)).contains("⚡") &&
+            PhoneMoments.line(Moment.CHARGE, "monkey", kotlin.random.Random(1)).contains("⚡"))
         for (m in Moment.entries) for (id in listOf("monkey", "superboy", "armour", "mask")) assertTrue(PhoneMoments.line(m, id).isNotBlank())
         assertTrue(PhoneMoments.line(Moment.UNPLUG, "monkey").contains("current", ignoreCase = true))
     }

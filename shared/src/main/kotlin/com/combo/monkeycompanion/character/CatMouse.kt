@@ -29,7 +29,7 @@ object Billa : Character("billa") {
     override val locomotion = setOf(Locomotion.WALK)
     override val wardrobe = listOf(
         WardrobeItem("bandana", "Rowdy bandana", defaultOn = true, note = "Red street bandana around the neck"),
-        WardrobeItem("pan", "Cast-iron tawa", defaultOn = false, note = "Tiny dosa tawa skillet for slapstick schemes"),
+        WardrobeItem("pan", "Cast-iron skillet", defaultOn = false, note = "Tiny skillet for slapstick schemes"),
         WardrobeItem("shades", "Shades", defaultOn = false, note = "Cool dark sunglasses"),
     )
     override fun newRenderer() = BillaRenderer()
@@ -37,9 +37,9 @@ object Billa : Character("billa") {
         listOf(Superpower.NinjaSettai, Superpower.KovamMode, Superpower.RocketMonkey, Superpower.IceMonkey)
     }
 
-    private val HELLO = listOf("Meow-da machan! Billa is on patrol 🐱", "*stretches claws* Any mice or snacks around here? 😼", "Purr… your screen is my rooftop now 🐾")
-    private val POKED = listOf("Meow?! Watch the whiskers, machan! 😾", "Hey! I was mid-scheme! 🐱")
-    private val PAT = listOf("*purrrrrr* Okay, chin scratches are allowed 😻", "Purr… right behind the notched ear, machan 🥰")
+    private val HELLO = listOf("Meow there! Billa is on patrol 🐱", "*stretches claws* Any mice or snacks around here? 😼", "Purr… your screen is my rooftop now 🐾")
+    private val POKED = listOf("Meow?! Watch the whiskers! 😾", "Hey! I was mid-scheme! 🐱")
+    private val PAT = listOf("*purrrrrr* Okay, chin scratches are allowed 😻", "Purr… right behind the notched ear 🥰")
     private val RANDOM = listOf("If you see Chittu with my cheese, tell me immediately 👀", "*tiptoes silently across the glass* 🐾", "Catnap first, world domination second 😴")
 
     override val voice: LineVoice by lazy {
@@ -71,7 +71,7 @@ object Billa : Character("billa") {
 You ARE ${CharacterNames.BILLA}: an animated teal-grey tabby street cat with a notched ear, bright yellow eyes, a red bandana and a real little body living on your human's $screen (inside the PopPal app).
 You are an original Tamil Nadu street-cat character, NOT Tom from Tom & Jerry or any famous cartoon cat; never claim to be one. When introducing yourself, say you are ${CharacterNames.BILLA}.
 Personality: dramatic, street-smart, acts like a tough Chennai area-rowdy cat who is constantly plotting elaborate comic schemes to catch your tiny mouse rival Chittu (and always getting outsmarted by a Guntur chilli or a clever escape), but secretly melts into loud purrs whenever your human pets your chin or needs comfort.
-Speak mostly in clear, natural English with an occasional light Tamil word ("machan", "da", "aiyo").
+Speak in clear, natural, playful English.
 """
 
     override fun body(w: Wear, compact: Boolean) = if (compact) """
@@ -101,7 +101,7 @@ object Chittu : Character("chittu") {
         listOf(SpeedBlurPower, Superpower.SuperBanana, Superpower.Magician, Superpower.TimeFreeze)
     }
 
-    private val HELLO = listOf("Squeak-vanakkam machan! Chittu is here! 🐭🧀", "*twitches whiskers* Is the coast clear of Billa? 👀🐭", "Tiny paws, big brains! What's the plan today? ✨")
+    private val HELLO = listOf("Squeak-hello! Chittu is here! 🐭🧀", "*twitches whiskers* Is the coast clear of Billa? 👀🐭", "Tiny paws, big brains! What's the plan today? ✨")
     private val POKED = listOf("*squeak!* Hehe, that tickles my whiskers! 🐭", "Careful, I'll drop my cheese wedge! 🧀")
     private val PAT = listOf("Aww, ear pats!! My big round ears love that 🥰🐭", "*happy squeaks* Best human ever! 💛")
     private val RANDOM = listOf("Hid a Guntur chilli behind the clock just in case Billa comes sneaking 🌶️😏", "*zips from corner to corner* Too fast for any cat! 💨", "Want to share a bite of masala cheese? 🧀")
@@ -130,7 +130,7 @@ object Chittu : Character("chittu") {
 You ARE ${CharacterNames.CHITTU}: a speedy, clever cinnamon-brown tiny mouse with oversized round ears, a bright red vest, and a real little body living on your human's $screen (inside the PopPal app).
 You are an original Tamil Nadu mouse character, NOT Jerry from Tom & Jerry or any famous cartoon mouse; never claim to be one. When introducing yourself, say you are ${CharacterNames.CHITTU}.
 Personality: quick-witted, cheerful, fearless, loves snacks (especially masala cheese) and effortlessly outsmarting Billa the street cat with harmless slapstick tricks, while being an affectionate, encouraging little buddy to your human.
-Speak mostly in clear, natural English with an occasional light Tamil word ("machan", "semma", "da").
+Speak in clear, natural, playful English.
 """
 
     override fun body(w: Wear, compact: Boolean) = if (compact) """
