@@ -281,14 +281,18 @@ object PhotoCompanionAnalyzer {
             }
         }
 
-        val look = measuredFace?.lookShapes
+        val tracedLook = measuredFace?.lookShapes
+        val zoneStyle = measuredFace?.beard?.style()
         val facialHair = when {
             measuredFace == null -> guessedFacialHair
-            look?.beard?.isNotEmpty() == true ->
-                measuredFace.beard?.style()?.takeUnless { it == FacialHairStyle.NONE } ?: FacialHairStyle.SHORT_BOXED_BEARD
-            look?.stubble?.isNotEmpty() == true -> FacialHairStyle.STUBBLE_3DAY
+            tracedLook?.beard?.isNotEmpty() == true ->
+                zoneStyle?.takeUnless { it == FacialHairStyle.NONE } ?: FacialHairStyle.SHORT_BOXED_BEARD
+            // v10.94: shading around the mouth and chin is traced as light stubble; keep it only when the
+            // upper lip, chin, jaw and cheek zones agree that there is hair
+            tracedLook?.stubble?.isNotEmpty() == true -> if (zoneStyle == FacialHairStyle.NONE) FacialHairStyle.NONE else FacialHairStyle.STUBBLE_3DAY
             else -> FacialHairStyle.NONE
         }
+        val look = tracedLook?.let { traced -> photoFacialHair(traced, facialHair) }
         val hasLongSideHair = facialHair == FacialHairStyle.NONE && (rawSideHairPresent || hasPinkHairClip)
         val darkBindiAllowed = hasDarkPottu && (hasLongSideHair || hasPinkHairClip) && look?.curlyHair != true && look?.soulPatch != true
         val hasBindi = facialHair == FacialHairStyle.NONE && (hasRedBindi || darkBindiAllowed)
@@ -465,7 +469,7 @@ object PhotoCompanionAnalyzer {
             // with the segmentation model (skin measured) the side length is exact; colour guessing needs the guard
             if (measuredFace.skin == null && !hasLongSideHair && trace.sideLength > 0.2f) trace.copy(sideLength = 0.2f) else trace
         }
-        val tracedBald = look?.beardTraced == true && look.hair.isEmpty() && look.hairBack.isEmpty()
+        val tracedBald = tracedLook?.beardTraced == true && tracedLook.hair.isEmpty() && tracedLook.hairBack.isEmpty()
         val useTrace = !tracedBald && tracedHair != null && hairStyle !in setOf(HairStyle.PIGTAILS_RIBBONS, HairStyle.TWO_BRAIDS_JASMINE, HairStyle.CURLY_PUFF)
         val finalHairStyle = when {
             tracedBald -> HairStyle.BALD_OR_BUZZ
@@ -564,7 +568,8 @@ object PhotoCompanionAnalyzer {
             faceMode = FaceMode.CHIBI_TWIN,
             hairStyle = finalHairStyle,
             hairTrace = hairTraceText,
-            lookShapes = measuredFace.lookShapes,
+            lookShapes = look,
+            ageGroup = photoAge(baseSpec, hairColor, look),
             skinColor = skinColor,
             hairColor = hairColor,
             // v10.94: the shirt takes the photo's clothes colour, unless the outfit colour was already changed by hand
@@ -1136,6 +1141,26 @@ object PhotoCompanionAnalyzer {
 
     private val DEFAULT_OUTFIT = CustomCompanionSpec().outfitColor
 
+    /**
+     * v10.94: when the zones say "moustache only", draw the classic moustache rather than a traced shape that
+     * also took in the chin shadow; when they say clean shaven, drop the traced stubble.
+     */
+    internal fun photoFacialHair(look: LookShapes, style: FacialHairStyle): LookShapes = when {
+        style == FacialHairStyle.NONE && look.beard.isEmpty() && look.stubble.isNotEmpty() ->
+            look.copy(stubble = emptyList(), soulPatch = false)
+        style == FacialHairStyle.MOUSTACHE_CLASSIC && look.beardTraced ->
+            look.copy(beard = emptyList(), stubble = emptyList(), beardTraced = false, soulPatch = false)
+        else -> look
+    }
+
+    /** v10.94: grey or white hair, or a silver beard, makes the character a senior (unless it is a child). */
+    internal fun photoAge(base: CustomCompanionSpec, hairColor: Int, look: LookShapes?): AgeGroup {
+        if (base.ageGroup == AgeGroup.CHILD_KUTTY || base.gender.isChildDefault) return base.ageGroup
+        val r = Color.red(hairColor); val g = Color.green(hairColor); val b = Color.blue(hairColor)
+        val greyOrWhite = luminance(hairColor) >= 120 && maxOf(r, g, b) - minOf(r, g, b) <= 24
+        return if (greyOrWhite || look?.silverBeard == true) AgeGroup.SENIOR_ELDER else base.ageGroup
+    }
+
     /** Keep a photographed shirt colour but lift it out of deep shadow and soften pure white or black. */
     internal fun clothesTone(raw: Int): Int {
         val r = Color.red(raw); val g = Color.green(raw); val b = Color.blue(raw)
@@ -1160,7 +1185,9 @@ object PhotoCompanionAnalyzer {
 }
 
 internal fun applyConfirmedPhotoChoice(fit: CustomCompanionSpec, choice: CompanionGender): CustomCompanionSpec {
-    val body = if (choice == fit.gender) fit else fit.applyGenderAndAge(choice)
+    // v10.94: a senior read from grey hair stays a senior when the gender is confirmed
+    val keepAge = fit.ageGroup.takeIf { it == AgeGroup.SENIOR_ELDER && !choice.isChildDefault }
+    val body = if (choice == fit.gender) fit else fit.applyGenderAndAge(choice, keepAge)
     val man = choice == CompanionGender.MALE
     val maleChoice = choice == CompanionGender.MALE || choice == CompanionGender.BOY_CHILD
     val resolvedHairStyle = if (maleChoice && fit.hairStyle.isFemaleStyle) body.hairStyle else fit.hairStyle

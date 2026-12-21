@@ -549,8 +549,66 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
         append(path, shape.points, gap, eyeLine, closed = false) { x, y -> x to y }
         c.save()
         c.translate(p.lookX * 0.55f, mesh.noseYOffset * 42f)
-        stroke(c, ChibiHumanRenderer.darken(spec.skinColor, 0.66f), 1.65f)
+        val line = ChibiHumanRenderer.darken(spec.skinColor, 0.66f)
+        stroke(c, line, 1.65f)
+        // v10.94: small nostril wings at both ends, sized by the person's measured nose width,
+        // so a broad nose and a narrow nose no longer look the same
+        measure(shape)
+        val half = bounds.width() * 0.5f * gap
+        if (half > 1.2f) {
+            val wing = (half * 0.34f).coerceIn(1.0f, 3.4f)
+            for (side in intArrayOf(-1, 1)) {
+                val x = (if (side < 0) bounds.left else bounds.right) * gap
+                val y = eyeLine + bounds.centerY() * gap
+                path.reset()
+                path.moveTo(x - side * wing * 0.15f, y + wing * 0.25f)
+                path.quadTo(x + side * wing * 0.75f, y - wing * 0.10f, x + side * wing * 0.05f, y - wing * 1.05f)
+                stroke(c, line, 1.25f, 190)
+            }
+        }
         c.restore()
+    }
+
+    /**
+     * v10.94: seniors get two soft smile lines from the nose wings toward the mouth corners and two faint
+     * forehead lines, so age shows on the face and not only in the hair colour. Eyes are left as they are.
+     */
+    fun ageLines(c: Canvas, p: Pose) {
+        val look = spec.lookShapes ?: return
+        val nose = look.nose ?: return
+        val lip = look.upperLip ?: return
+        measure(nose)
+        val noseLeft = bounds.left; val noseRight = bounds.right; val noseY = bounds.centerY()
+        measure(lip)
+        val lipLeft = bounds.left; val lipRight = bounds.right; val lipY = bounds.centerY()
+        if (lipY <= noseY) return
+        val line = ChibiHumanRenderer.darken(spec.skinColor, 0.80f)
+        c.save()
+        c.translate(p.lookX * 0.55f, mesh.noseYOffset * 42f)
+        for (side in intArrayOf(-1, 1)) {
+            val sx = ((if (side < 0) noseLeft else noseRight) + side * 0.07f) * gap
+            val sy = eyeLine + (noseY - 0.02f) * gap
+            val ex = ((if (side < 0) lipLeft else lipRight) + side * 0.03f) * gap
+            val ey = eyeLine + (lipY + 0.06f) * gap
+            path.reset()
+            path.moveTo(sx, sy)
+            path.quadTo(sx + side * 0.09f * gap, (sy + ey) * 0.5f, ex, ey)
+            stroke(c, line, 1.15f, 150)
+        }
+        c.restore()
+        val brows = listOfNotNull(look.browL, look.browR)
+        if (brows.size == 2) {
+            measure(brows[0]); val top0 = bounds.top
+            measure(brows[1]); val top = minOf(top0, bounds.top)
+            for (k in 1..2) {
+                val y = eyeLine + (top - 0.16f * k) * gap
+                val w = (0.42f - 0.08f * k) * gap
+                path.reset()
+                path.moveTo(-w, y + 0.8f)
+                path.quadTo(0f, y - 1.2f, w, y + 0.8f)
+                stroke(c, line, 1.0f, 95)
+            }
+        }
     }
 
     fun lips(c: Canvas, p: Pose, upper: ShapePath, lower: ShapePath): Float {

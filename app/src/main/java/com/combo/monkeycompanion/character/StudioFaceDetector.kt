@@ -97,6 +97,7 @@ internal object StudioFaceDetector {
         val lookShapes = traceFaceFeatures(face, units, masks)
         val eyewear = PortraitAppearance.eyewear(bitmap, units, lookShapes)
         val whiteReference = PortraitAppearance.neutralHighlight(bitmap, parts)
+        val skin = parts?.let { runCatching { regionSamples(bitmap, it, PersonParts.FACE_SKIN, face.boundingBox)?.let(::skinColour) }.getOrNull() }
         val editableTrace = lookShapes.faceOutline?.points?.chunked(2)?.map { (x, y) -> x to y }
             ?.takeIf { it.size in 12..48 && it.all { (x, y) -> abs(x) <= 2.5f && abs(y) <= 2.5f } }
 
@@ -117,9 +118,9 @@ internal object StudioFaceDetector {
             photoShape = faceShape?.let { if (editableTrace != null) it.copy(outline = editableTrace) else it },
             lookShapes = lookShapes,
             hair = runCatching { traceHair(bitmap, face, outline, centerX, eyeLine, eyeDistance, parts) }.getOrNull(),
-            skin = parts?.let { runCatching { regionSamples(bitmap, it, PersonParts.FACE_SKIN, face.boundingBox)?.let(::skinColour) }.getOrNull() },
-            hairColour = parts?.let { runCatching { regionSamples(bitmap, it, PersonParts.HAIR, face.boundingBox)?.let { pixels -> PortraitAppearance.hairShade(pixels, whiteReference) } }.getOrNull() },
-            beard = parts?.takeIf { lookShapes.beard.isNotEmpty() }?.let {
+            skin = skin,
+            hairColour = parts?.let { runCatching { regionSamples(bitmap, it, PersonParts.HAIR, face.boundingBox)?.let { pixels -> PortraitAppearance.hairShade(pixels, whiteReference, skin) } }.getOrNull() },
+            beard = parts?.takeIf { lookShapes.beard.isNotEmpty() || lookShapes.stubble.isNotEmpty() }?.let {
                 runCatching { beardZones(bitmap, face, it, centerX, eyeLine, eyeDistance) }.getOrNull()
             },
             eyewear = eyewear,

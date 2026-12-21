@@ -38,7 +38,7 @@ internal object PortraitAppearance {
             bright.map(Color::green).average().roundToInt(), bright.map(Color::blue).average().roundToInt())
     }
 
-    fun hairShade(pixels: List<Int>, highlight: Int?): Int? {
+    fun hairShade(pixels: List<Int>, highlight: Int?, skin: Int? = null): Int? {
         if (pixels.size < 16) return null
         val corrected = pixels.map { whiteBalance(it, highlight) }.sortedBy(::light)
         val neutralGrey = corrected.count { light(it) >= 105 && isNeutral(it, 24) }
@@ -60,7 +60,20 @@ internal object PortraitAppearance {
         val from = (corrected.size * 0.30f).roundToInt().coerceIn(0, corrected.lastIndex)
         val to = (corrected.size * 0.58f).roundToInt().coerceIn(from + 1, corrected.size)
         val representative = averageColor(corrected.subList(from, to))
-        return closestHair(representative, lightNeutral = false)
+        val picked = closestHair(representative, lightNeutral = false)
+        return if (skin != null && warmthFromLight(representative, whiteBalance(skin, highlight))) palette[0] else picked
+    }
+
+    /**
+     * v10.94: old prints, sunsets and warm room light tint everything orange, so black hair reads as brown.
+     * Dark hair that is no warmer than the person's own skin in the same photo is black under a warm light;
+     * real brown hair is clearly warmer (redder against blue) than the skin beside it.
+     */
+    internal fun warmthFromLight(hair: Int, skin: Int): Boolean {
+        if (light(hair) >= 100) return false
+        val hairWarmth = Color.red(hair).toFloat() / Color.blue(hair).coerceAtLeast(8)
+        val skinWarmth = Color.red(skin).toFloat() / Color.blue(skin).coerceAtLeast(8)
+        return hairWarmth <= skinWarmth * 1.08f
     }
 
     fun naturalHair(pixel: Int, highlight: Int? = null): Int {

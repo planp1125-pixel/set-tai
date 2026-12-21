@@ -1064,6 +1064,21 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                 raw += "Dark hair" to base.copy(hairColor = black)
             }
         }
+        // v10.94: the second-best guesses for what the photo reading most often gets wrong
+        if (hasBeard) {
+            raw += "Moustache only" to base.copy(facialHair = FacialHairStyle.MOUSTACHE_CLASSIC,
+                lookShapes = look.copy(beard = emptyList(), stubble = emptyList(), beardTraced = false, soulPatch = false))
+            raw += "Clean shaven" to base.copy(facialHair = FacialHairStyle.NONE,
+                lookShapes = look.copy(beard = emptyList(), stubble = emptyList(), beardTraced = true, soulPatch = false))
+        }
+        val hr = Color.red(base.hairColor); val hg = Color.green(base.hairColor); val hb = Color.blue(base.hairColor)
+        val greyOrWhite = (hr * 3 + hg * 4 + hb) / 8 >= 120 && maxOf(hr, hg, hb) - minOf(hr, hg, hb) <= 24
+        if (!greyOrWhite && !base.gender.isChildDefault) {
+            raw += "Grey hair" to base.copy(hairColor = Color.rgb(142, 140, 136), ageGroup = AgeGroup.SENIOR_ELDER)
+        }
+        if (look.hair.isNotEmpty() && !base.gender.isFemale && !base.gender.isChildDefault) {
+            raw += "Bald on top" to base.copy(lookShapes = look.copy(hair = emptyList()))
+        }
         val unique = ArrayList<Pair<String, CustomCompanionSpec>>()
         for (entry in raw) {
             if (unique.none { it.second == entry.second }) unique += entry

@@ -1298,6 +1298,7 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         val traced = spec.lookShapes?.nose
         if (traced != null) {
             tracedFace.nose(c, p, traced)
+            if (spec.ageGroup == AgeGroup.SENIOR_ELDER) tracedFace.ageLines(c, p)
             return
         }
         val mesh = spec.faceMesh
