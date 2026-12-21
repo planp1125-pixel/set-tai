@@ -2,23 +2,62 @@ name: Face model
 
 # Builds the on-phone face-attribute model (bald, hair colour, curls, beard, glasses, age) from openly licensed
 # photos, labelled by a large teacher model, and checks it against the 82 hand-labelled test faces.
+# The teacher is slow on one CPU runner, so six runners each label a sixth of the new photos.
 on:
   push:
     branches: ['claude/**']
     paths: ['facemodel/**', '.github/workflows/face-model.yml']
   workflow_dispatch:
 
+env:
+  PACKAGES: mediapipe==0.10.21 "transformers>=4.47" sentencepiece protobuf pillow scikit-learn "pyarrow<17" huggingface_hub torch --extra-index-url https://download.pytorch.org/whl/cpu
+
 jobs:
-  teacher:
+  label:
+    if: ${{ !contains(github.event.head_commit.message, '[train only]') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
       - name: Python packages
-        run: pip install -q mediapipe==0.10.21 "transformers>=4.47" sentencepiece protobuf pillow scikit-learn "pyarrow<17" huggingface_hub torch --extra-index-url https://download.pytorch.org/whl/cpu
+        run: pip install -q ${{ env.PACKAGES }}
+      - name: Restore training photos and teacher labels
+        uses: actions/cache/restore@v4
+        with:
+          path: train-crops
+          key: train-photos-v2
+          restore-keys: train-photos-v2-
+      - name: FairFace photos (CC BY 4.0)
+        run: python3 facemodel/fairface.py train-crops 3000
+      - name: Teacher labels for this shard
+        timeout-minutes: 130
+        run: python3 facemodel/label.py train-crops shard-${{ matrix.shard }}.json ${{ matrix.shard }} 6
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: labels-${{ matrix.shard }}
+          path: shard-${{ matrix.shard }}.json
+          if-no-files-found: ignore
+
+  train:
+    needs: label
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Python packages
+        run: pip install -q ${{ env.PACKAGES }}
       - name: Cache test photos
         uses: actions/cache@v4
         with:
@@ -33,19 +72,25 @@ jobs:
           path: train-crops
           key: train-photos-v2
           restore-keys: train-photos-v2-
-      - name: Collect openly licensed training photos (public domain, CC0, CC BY)
-        if: ${{ !contains(github.event.head_commit.message, '[train only]') }}
-        timeout-minutes: 130
-        run: python3 facemodel/collect.py train-crops 2000 5
       - name: FairFace photos (CC BY 4.0)
-        if: ${{ !contains(github.event.head_commit.message, '[train only]') }}
         run: python3 facemodel/fairface.py train-crops 3000
-      - name: Teacher labels
-        if: ${{ !contains(github.event.head_commit.message, '[train only]') }}
-        timeout-minutes: 200
-        run: python3 facemodel/label.py train-crops train-crops/teacher.json
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: labels-*
+          path: shards
+          merge-multiple: true
+      - name: Merge the shard labels
+        run: |
+          python3 - <<'PY'
+          import glob, json, os
+          path = "train-crops/teacher.json"
+          labels = json.load(open(path)) if os.path.exists(path) else {}
+          for f in glob.glob("shards/*.json"):
+              labels.update(json.load(open(f)))
+          json.dump(labels, open(path, "w"))
+          print("labels", len(labels), "fairface", sum(k.startswith("f") for k in labels))
+          PY
       - name: Save training photos and teacher labels
-        if: always()
         uses: actions/cache/save@v4
         with:
           path: train-crops

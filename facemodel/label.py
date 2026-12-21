@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Teacher labels (Google SigLIP so400m, Apache 2.0) for every crop in a folder: probabilities per attribute.
-Usage: label.py CROPS_DIR OUT_JSON"""
+Usage: label.py CROPS_DIR OUT_JSON [SHARD NSHARDS]
+With SHARD/NSHARDS it labels only every NSHARDS-th unlabelled photo, so several runners can share the work."""
 import glob, json, os, sys
 import torch
 from PIL import Image
@@ -34,6 +35,10 @@ if __name__ == "__main__":
     run = teacher()
     labels = json.load(open(out)) if os.path.exists(out) else {}   # label only photos added since the last run
     files = [f for f in files if os.path.basename(f) not in labels]
+    if len(sys.argv) > 4:
+        shard, shards = int(sys.argv[3]), int(sys.argv[4])
+        files = files[shard::shards]
+        labels = {}   # a shard writes only its own labels; the train job merges them
     print("to label", len(files), "already", len(labels), flush=True)
     for i in range(0, len(files), 16):
         batch = [(f, c) for f in files[i:i + 16] if (c := face_crop(f)) is not None]
@@ -41,7 +46,8 @@ if __name__ == "__main__":
             continue
         for (f, _), probs in zip(batch, run([c for _, c in batch])):
             labels[os.path.basename(f)] = probs
-        if i % 320 == 0:
-            print("labelled", i, flush=True)
+        if i % 160 == 0:
+            print("labelled", i, "of", len(files), flush=True)
+            json.dump(labels, open(out, "w"))   # keep what is done if the step runs out of time
     json.dump(labels, open(out, "w"))
     print("labelled", len(labels))
