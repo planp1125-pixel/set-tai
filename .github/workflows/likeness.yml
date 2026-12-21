@@ -8,7 +8,6 @@ on:
 
 jobs:
   candidates:
-    if: ${{ hashFiles('likeness/labels.tsv') == '' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,7 +20,6 @@ jobs:
           ls *.jpg | sort > list.txt
           split -l 30 list.txt part_
           for p in part_*; do
-            montage $(cat $p | sed 's/.*/& -label %t/' | tr '\n' ' ') -tile 6x5 -geometry 190x230+4+4 -pointsize 14 ../sheet_$p.jpg 2>/dev/null || \
             montage -label '%t' $(cat $p) -tile 6x5 -geometry 190x230+4+4 -pointsize 14 ../sheet_$p.jpg
           done
           cd ..
