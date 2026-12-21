@@ -27,17 +27,24 @@ jobs:
           restore-keys: likeness-photos-
       - name: Test photos
         run: python3 likeness/fetch_photos.py likeness-photos
-      - name: Cache training photos and teacher labels
-        uses: actions/cache@v4
+      - name: Restore training photos and teacher labels
+        uses: actions/cache/restore@v4
         with:
           path: train-crops
-          key: train-crops-${{ hashFiles('facemodel/collect.py', 'facemodel/common.py', 'facemodel/label.py') }}
+          key: train-crops-v1
+          restore-keys: train-crops-v1-
       - name: Collect openly licensed training photos (public domain, CC0, CC BY)
         timeout-minutes: 100
         run: '[ -f train-crops/meta.json ] || python3 facemodel/collect.py train-crops 2400'
       - name: Teacher labels
         timeout-minutes: 120
         run: '[ -f train-crops/teacher.json ] || python3 facemodel/label.py train-crops train-crops/teacher.json'
+      - name: Save training photos and teacher labels
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: train-crops
+          key: train-crops-v1-${{ github.run_id }}
       - name: Train the small heads and score them on the 82 test faces
         run: |
           python3 facemodel/train.py train-crops train-crops/teacher.json likeness-photos face_attributes.json
