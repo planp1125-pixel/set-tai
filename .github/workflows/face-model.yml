@@ -1,0 +1,31 @@
+name: Face model
+
+# Builds the on-phone face-attribute model (bald, hair colour, curls, beard, glasses, age) from openly licensed
+# photos, labelled by a large teacher model, and checks it against the 82 hand-labelled test faces.
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['facemodel/**', '.github/workflows/face-model.yml']
+  workflow_dispatch:
+
+jobs:
+  teacher:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Python packages
+        run: pip install -q mediapipe==0.10.21 "transformers>=4.47" sentencepiece protobuf pillow torch --extra-index-url https://download.pytorch.org/whl/cpu
+      - name: Cache test photos
+        uses: actions/cache@v4
+        with:
+          path: likeness-photos
+          key: likeness-photos-${{ hashFiles('likeness/labels.tsv') }}
+          restore-keys: likeness-photos-
+      - name: Test photos
+        run: python3 likeness/fetch_photos.py likeness-photos
+      - name: Teacher accuracy on the 82 test faces
+        run: python3 facemodel/teacher_eval.py likeness-photos
