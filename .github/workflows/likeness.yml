@@ -29,6 +29,11 @@ jobs:
           mkdir -p app/src/main/assets
           curl -fsSL --retry 3 -o app/src/main/assets/selfie_multiclass_256x256.tflite \
             https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite
+      - name: MediaPipe image embedder for the face model (Apache 2.0)
+        run: |
+          URL=$(python3 -c "import json;print(json.load(open('app/src/main/assets/face_attributes.json'))['embedder_url'])")
+          curl -fsSL --retry 3 -o app/src/main/assets/face_embedder.tflite "$URL"
+          ls -l app/src/main/assets/face_embedder.tflite
       - name: Character Studio unit tests
         run: |
           cat > "$RUNNER_TEMP/ci.init.gradle.kts" <<'GR'
@@ -91,7 +96,7 @@ jobs:
   score:
     if: ${{ github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[no score]') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 70
+    timeout-minutes: 170
     env:
       SETTAI_MAVEN_CENTRAL_MIRROR: https://maven-central.storage-download.googleapis.com/maven2
     steps:
@@ -106,6 +111,11 @@ jobs:
           mkdir -p app/src/main/assets
           curl -fsSL --retry 3 -o app/src/main/assets/selfie_multiclass_256x256.tflite \
             https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite
+      - name: MediaPipe image embedder for the face model (Apache 2.0)
+        run: |
+          URL=$(python3 -c "import json;print(json.load(open('app/src/main/assets/face_attributes.json'))['embedder_url'])")
+          curl -fsSL --retry 3 -o app/src/main/assets/face_embedder.tflite "$URL"
+          ls -l app/src/main/assets/face_embedder.tflite
       - name: Cache test photos
         uses: actions/cache@v4
         with:
@@ -149,6 +159,8 @@ jobs:
             python3 likeness/segment.py app/src/main/assets/selfie_multiclass_256x256.tflite crops
             for m in crops/*.mask; do id=$(basename $m .mask); adb exec-in run-as com.planplabs.poppal sh -c "'cat > files/likeness/$id.mask'" < $m; done; true
             for id in $(tail -n +2 likeness/labels.tsv | cut -f1); do adb shell am instrument -w -e id $id -e class com.combo.monkeycompanion.LikenessScoreTest com.planplabs.poppal.test/androidx.test.runner.AndroidJUnitRunner | grep -q crashed && echo "crashed $id"; done; true
+            mkdir -p faces; for id in $(tail -n +2 likeness/labels.tsv | cut -f1); do adb exec-out run-as com.planplabs.poppal cat files/likeness/${id}.txt > faces/${id}.txt; adb exec-out run-as com.planplabs.poppal cat files/likeness/${id}_face.png > faces/${id}_face.png; done; true
+            if grep -l "model=false" faces/*.txt > /dev/null 2>&1; then python3 likeness/embed.py app/src/main/assets/face_embedder.tflite faces; for m in faces/*.emb; do id=$(basename $m .emb); adb exec-in run-as com.planplabs.poppal sh -c "'cat > files/likeness/$id.emb'" < $m; done; for id in $(grep -l "model=false" faces/*.txt | xargs -n1 basename | sed 's/.txt//'); do adb shell am instrument -w -e id $id -e class com.combo.monkeycompanion.LikenessScoreTest com.planplabs.poppal.test/androidx.test.runner.AndroidJUnitRunner > /dev/null; done; fi; true
             adb shell am instrument -w -e summary 1 -e class com.combo.monkeycompanion.LikenessScoreTest com.planplabs.poppal.test/androidx.test.runner.AndroidJUnitRunner | tee instrument.txt
             adb logcat -d -s LIKENESS:I > likeness.txt || true
             adb logcat -d -b crash > crash.txt || true

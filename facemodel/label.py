@@ -32,7 +32,9 @@ if __name__ == "__main__":
     folder, out = sys.argv[1], sys.argv[2]
     files = sorted(glob.glob(os.path.join(folder, "t*.jpg")))
     run = teacher()
-    labels = {}
+    labels = json.load(open(out)) if os.path.exists(out) else {}   # label only photos added since the last run
+    files = [f for f in files if os.path.basename(f) not in labels]
+    print("to label", len(files), "already", len(labels), flush=True)
     for i in range(0, len(files), 16):
         batch = [(f, c) for f in files[i:i + 16] if (c := face_crop(f)) is not None]
         if not batch:

@@ -1,0 +1,162 @@
+package com.combo.monkeycompanion.character
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.Paint
+import com.google.mediapipe.framework.image.BitmapImageBuilder
+import com.google.mediapipe.tasks.core.BaseOptions
+import com.google.mediapipe.tasks.vision.core.RunningMode
+import com.google.mediapipe.tasks.vision.imageembedder.ImageEmbedder
+import org.json.JSONObject
+import kotlin.math.exp
+import kotlin.math.hypot
+
+/**
+ * v10.95: what the on-phone face model reads from a photo: bald, hair colour, curls, beard, glasses, age.
+ * The photo never leaves the phone. Google's MediaPipe MobileNet-V3 image embedder (Apache 2.0) turns the face
+ * crop into numbers, and small trained heads (face_attributes.json) turn those into answers. The heads were trained
+ * on openly licensed Commons photos (public domain, CC0, CC BY) labelled by Google's SigLIP model (Apache 2.0).
+ */
+internal data class FaceAttributes(
+    val hair: String, val hairSure: Float,
+    val bald: Boolean, val baldSure: Float,
+    val curly: Boolean, val curlySure: Float,
+    val facial: String, val facialSure: Float,
+    val facialGrey: Boolean, val facialColourSure: Float,
+    val glasses: String, val glassesSure: Float,
+    val senior: Boolean, val seniorSure: Float,
+    val female: Boolean, val femaleSure: Float,
+) {
+    companion object {
+        const val EMBEDDER = "face_embedder.tflite"
+        const val HEADS = "face_attributes.json"
+        const val SURE = 0.6f
+
+        private class Head(val classes: List<String>, val w: Array<FloatArray>, val b: FloatArray)
+        @Volatile private var heads: Map<String, Head>? = null
+
+        private fun heads(context: Context): Map<String, Head>? = heads ?: runCatching {
+            val json = JSONObject(context.assets.open(HEADS).bufferedReader().readText()).getJSONObject("heads")
+            json.keys().asSequence().associateWith { name ->
+                val h = json.getJSONObject(name)
+                val classes = h.getJSONArray("classes").let { a -> List(a.length()) { a.getString(it) } }
+                val w = h.getJSONArray("W").let { rows -> Array(rows.length()) { r -> rows.getJSONArray(r).let { row -> FloatArray(row.length()) { row.getDouble(it).toFloat() } } } }
+                val b = h.getJSONArray("b").let { a -> FloatArray(a.length()) { a.getDouble(it).toFloat() } }
+                Head(classes, w, b)
+            }
+        }.getOrNull()?.also { heads = it }
+
+        /** The same square crop as training: 4.2 eye distances wide, centred a little below the eyes, 256 px. */
+        fun crop(bitmap: Bitmap, eyeX: Float, eyeY: Float, eyeDistance: Float, size: Int = 256): Bitmap? {
+            if (eyeDistance < 12f) return null
+            val side = 4.2f * eyeDistance
+            val left = eyeX - side / 2f
+            val top = eyeY + 0.35f * eyeDistance - side / 2f
+            val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val m = Matrix().apply { postTranslate(-left, -top); postScale(size / side, size / side) }
+            Canvas(out).apply { drawColor(Color.BLACK); drawBitmap(bitmap, m, Paint(Paint.FILTER_BITMAP_FLAG)) }
+            return out
+        }
+
+        fun embed(context: Context, crop: Bitmap): FloatArray? = runCatching {
+            if (context.assets.list("")?.contains(EMBEDDER) != true) return null
+            val options = ImageEmbedder.ImageEmbedderOptions.builder()
+                .setBaseOptions(BaseOptions.builder().setModelAssetPath(EMBEDDER).build())
+                .setRunningMode(RunningMode.IMAGE).setL2Normalize(true).setQuantize(false).build()
+            ImageEmbedder.createFromOptions(context, options).use { embedder ->
+                embedder.embed(BitmapImageBuilder(crop).build()).embeddingResult().embeddings().first().floatEmbedding()
+            }
+        }.getOrNull()
+
+        fun read(context: Context, bitmap: Bitmap, eyeX: Float, eyeY: Float, eyeDistance: Float): FaceAttributes? {
+            val crop = crop(bitmap, eyeX, eyeY, eyeDistance) ?: return null
+            val x = embed(context, crop) ?: return null
+            return fromEmbedding(context, x)
+        }
+
+        fun fromEmbedding(context: Context, x: FloatArray): FaceAttributes? {
+            val heads = heads(context) ?: return null
+            fun answer(name: String, fallback: String): Pair<String, Float> {
+                val h = heads[name] ?: return fallback to 0f
+                if (h.w.isEmpty() || h.w[0].size != x.size) return fallback to 0f
+                val z = FloatArray(h.classes.size) { c -> h.b[c] + h.w[c].indices.sumOf { (h.w[c][it] * x[it]).toDouble() }.toFloat() }
+                val max = z.max()
+                val e = z.map { exp((it - max).toDouble()) }
+                val best = e.indices.maxBy { e[it] }
+                return h.classes[best] to (e[best] / e.sum()).toFloat()
+            }
+            val hair = answer("hair", "black")
+            val bald = answer("bald", "n")
+            val curly = answer("curly", "n")
+            val facial = answer("facial", "none")
+            val colour = answer("facial_colour", "dark")
+            val glasses = answer("glasses", "none")
+            val senior = answer("senior", "n")
+            val female = answer("female", "n")
+            return FaceAttributes(
+                hair.first, hair.second, bald.first == "y", bald.second, curly.first == "y", curly.second,
+                facial.first, facial.second, colour.first == "grey", colour.second, glasses.first, glasses.second,
+                senior.first == "y", senior.second, female.first == "y", female.second,
+            )
+        }
+
+        /** Hair colour for a model answer, keeping the measured shade when it is already of that colour. */
+        fun hairColour(answer: String, measured: Int): Int {
+            val named = mapOf(
+                "black" to Color.rgb(27, 22, 20), "brown" to Color.rgb(111, 74, 50), "blond" to Color.rgb(194, 155, 91),
+                "red" to Color.rgb(133, 66, 42), "grey" to Color.rgb(142, 140, 136), "white" to Color.rgb(221, 217, 207),
+            )
+            val darkBrown = Color.rgb(63, 44, 35)
+            val nearest = named.minBy { (_, c) ->
+                val dr = Color.red(c) - Color.red(measured); val dg = Color.green(c) - Color.green(measured); val db = Color.blue(c) - Color.blue(measured)
+                3 * dr * dr + 4 * dg * dg + db * db
+            }.key
+            if (nearest == answer || (answer == "black" && measured == darkBrown)) return measured
+            return named.getValue(answer)
+        }
+    }
+
+    /** Apply the confident answers to a fitted character. Eyes, hairline and face shape stay as traced. */
+    fun applyTo(spec: CustomCompanionSpec): CustomCompanionSpec {
+        var s = spec
+        var look = spec.lookShapes
+        val man = !spec.gender.isFemale && !spec.gender.isChildDefault
+        if (hairSure >= SURE && !(bald && baldSure >= SURE)) s = s.copy(hairColor = hairColour(hair, s.hairColor))
+        if (look != null && curlySure >= SURE) look = look.copy(curlyHair = curly)
+        if (look != null && bald && baldSure >= SURE && look.hair.isNotEmpty()) look = look.copy(hair = emptyList())
+        if (glassesSure >= SURE) s = s.copy(glasses = glasses != "none", darkLenses = glasses == "sun")
+        if (seniorSure >= SURE && s.ageGroup != AgeGroup.CHILD_KUTTY && !s.gender.isChildDefault) {
+            s = s.copy(ageGroup = if (senior) AgeGroup.SENIOR_ELDER else if (s.ageGroup == AgeGroup.SENIOR_ELDER) AgeGroup.ADULT_REGULAR else s.ageGroup)
+        }
+        if (look != null && man && facialSure >= SURE) {
+            when (facial) {
+                "none" -> {
+                    look = look.copy(beard = emptyList(), stubble = emptyList(), beardTraced = true, soulPatch = false)
+                    s = s.copy(facialHair = FacialHairStyle.NONE)
+                }
+                "moustache" -> {
+                    look = look.copy(beard = emptyList(), stubble = emptyList(), beardTraced = false, soulPatch = false)
+                    s = s.copy(facialHair = FacialHairStyle.MOUSTACHE_CLASSIC)
+                }
+                "stubble" -> {
+                    look = if (look.stubble.isNotEmpty() || look.beard.isNotEmpty()) look.copy(beardDensity = 1)
+                    else look.copy(beardTraced = false)
+                    s = s.copy(facialHair = FacialHairStyle.STUBBLE_3DAY)
+                }
+                "beard" -> {
+                    if (look.beard.isEmpty()) {
+                        look = look.copy(stubble = emptyList(), beardTraced = false)
+                        s = s.copy(facialHair = FacialHairStyle.SHORT_BOXED_BEARD)
+                    } else if (s.facialHair == FacialHairStyle.NONE || s.facialHair == FacialHairStyle.MOUSTACHE_CLASSIC) {
+                        s = s.copy(facialHair = FacialHairStyle.SHORT_BOXED_BEARD)
+                    }
+                }
+            }
+        }
+        if (look != null && man && facialColourSure >= SURE && facial != "none") look = look.copy(silverBeard = facialGrey)
+        return s.copy(lookShapes = look?.let { if (it.version < 4 && (it.silverBeard || it.beardDensity != 3 || it.soulPatch)) it.copy(version = 4) else it })
+    }
+}

@@ -37,7 +37,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.combo.monkeycompanion.character.CustomCharacter
+import com.combo.monkeycompanion.character.CompanionGender
 import com.combo.monkeycompanion.character.CustomCompanionSpec
+import com.combo.monkeycompanion.character.FaceAttributes
 import com.combo.monkeycompanion.character.PhotoCompanionAnalyzer
 import com.combo.monkeycompanion.character.PhotoFaceShape
 import com.combo.monkeycompanion.character.StudioFaceDetector
@@ -63,7 +65,20 @@ internal fun fitStudioPhoto(
 ): PhotoCompanionAnalyzer.DetectionResult? {
     val parts = StudioSegmenter.parts(context, bitmap)
     val geometry = StudioFaceDetector.measure(bitmap, selected, parts) ?: return null
-    return PhotoCompanionAnalyzer.analyze(bitmap, base, geometry)
+    val result = PhotoCompanionAnalyzer.analyze(bitmap, base, geometry)
+    // v10.95: the on-phone face model answers bald, hair colour, curls, beard, glasses and age
+    val attributes = FaceAttributes.read(context, bitmap, geometry.eyeCenter.x, geometry.eyeCenter.y, geometry.eyeDistance)
+        ?: return result
+    return withFaceAttributes(result, attributes)
+}
+
+internal fun withFaceAttributes(result: PhotoCompanionAnalyzer.DetectionResult, attributes: FaceAttributes): PhotoCompanionAnalyzer.DetectionResult {
+    val gender = when {
+        result.suggestedGender.isChildDefault || attributes.femaleSure < 0.7f -> result.suggestedGender
+        attributes.female -> CompanionGender.FEMALE
+        else -> CompanionGender.MALE
+    }
+    return result.copy(spec = attributes.applyTo(result.spec), suggestedGender = gender)
 }
 
 private data class PhotoPair(val photo: Bitmap?, val character: Bitmap?) {

@@ -22,6 +22,8 @@ import com.combo.monkeycompanion.character.StudioSegmenter
 import com.combo.monkeycompanion.character.applyConfirmedPhotoChoice
 import com.combo.monkeycompanion.ui.STUDIO_CROP_ASPECT_HEIGHT
 import com.combo.monkeycompanion.ui.scorecardCharacter
+import com.combo.monkeycompanion.ui.withFaceAttributes
+import com.combo.monkeycompanion.character.FaceAttributes
 import com.combo.monkeycompanion.ui.studioCropRect
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -91,16 +93,25 @@ class LikenessScoreTest {
         return StudioSegmenter.parts(app, photo)
     }
 
+    private val args get() = InstrumentationRegistry.getArguments()
+
     private fun scoreOne(app: android.content.Context, assets: android.content.res.AssetManager, row: Map<String, String>): String {
         val id = row.getValue("id")
         val (photo, expected) = crop(assets, id) ?: return "no face"
         val parts = parts(app, id, photo)
         val segmented = parts != null
         val geometry = StudioFaceDetector.measure(photo, expected, parts) ?: return "not fitted"
-        val result = runCatching { PhotoCompanionAnalyzer.analyze(photo, CustomCompanionSpec(), geometry) }.getOrNull() ?: return "not fitted"
+        val fitted = runCatching { PhotoCompanionAnalyzer.analyze(photo, CustomCompanionSpec(), geometry) }.getOrNull() ?: return "not fitted"
+        // The face model: on the device when its embedder runs here, else from the computer (<id>.emb, same crop)
+        val embedding = FaceAttributes.crop(photo, geometry.eyeCenter.x, geometry.eyeCenter.y, geometry.eyeDistance)?.let { crop ->
+            File(app.filesDir, "likeness/${id}_face.png").outputStream().use { crop.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            FaceAttributes.embed(app, crop)
+        } ?: File(app.filesDir, "likeness/$id.emb").takeIf { it.exists() }?.readText()?.trim()?.split(',')?.map { it.toFloat() }?.toFloatArray()
+        val attributes = if (args.getString("rules") == null) embedding?.let { FaceAttributes.fromEmbedding(app, it) } else null
+        val result = attributes?.let { withFaceAttributes(fitted, it) } ?: fitted
         val spec = applyConfirmedPhotoChoice(result.spec, result.suggestedGender)
         val got = describe(spec)
-        val out = StringBuilder("fitted\tsegmented=$segmented\tshirt=#%06X".format(spec.outfitColor and 0xFFFFFF))
+        val out = StringBuilder("fitted\tsegmented=$segmented\tmodel=${attributes != null}\tshirt=#%06X".format(spec.outfitColor and 0xFFFFFF))
         for (a in attrs) out.append("\t").append(a).append('=').append(got[a])
         File(app.filesDir, "likeness/$id.jpg").outputStream().use {
             tile(result.portraitBitmap, scorecardCharacter(spec, 240)).compress(Bitmap.CompressFormat.JPEG, 85, it)
@@ -114,6 +125,7 @@ class LikenessScoreTest {
         val tiles = ArrayList<Pair<String, Bitmap>>()
         var fitted = 0
         var segmented = 0
+        var withModel = 0
         val status = HashMap<String, Int>()
         for (row in rows) {
             val id = row.getValue("id")
@@ -126,6 +138,7 @@ class LikenessScoreTest {
             }
             fitted++
             if (fields.any { it == "segmented=true" }) segmented++
+            if (fields.any { it == "model=true" }) withModel++
             val got = fields.drop(1).mapNotNull { f -> f.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1] } }.toMap()
             val parts = ArrayList<String>()
             for (a in attrs) {
@@ -152,7 +165,7 @@ class LikenessScoreTest {
             Log.i(TAG, "SCORE\t$a\t$r/$t\t${if (t == 0) "-" else "%.0f%%".format(100f * r / t)}")
         }
         Log.i(TAG, "SCORE\tall\t$sumRight/$sumTotal\t${if (sumTotal == 0) "-" else "%.0f%%".format(100f * sumRight / sumTotal)}")
-        Log.i(TAG, "SCORE\tfitted\t$fitted/${rows.size}\tsegmented $segmented\t$status")
+        Log.i(TAG, "SCORE\tfitted\t$fitted/${rows.size}\tsegmented $segmented\tmodel $withModel\t$status")
         writeSheets(dir, tiles)
     }
 
