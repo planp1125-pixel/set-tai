@@ -14,13 +14,13 @@ import com.combo.monkeycompanion.character.CustomCompanionSpec
 import com.combo.monkeycompanion.character.FacialHairStyle
 import com.combo.monkeycompanion.character.HairStyle
 import com.combo.monkeycompanion.character.LookShapes
+import com.combo.monkeycompanion.character.PersonParts
 import com.combo.monkeycompanion.character.PhotoCompanionAnalyzer
 import com.combo.monkeycompanion.character.ShapePath
 import com.combo.monkeycompanion.character.StudioFaceDetector
 import com.combo.monkeycompanion.character.StudioSegmenter
 import com.combo.monkeycompanion.character.applyConfirmedPhotoChoice
 import com.combo.monkeycompanion.ui.STUDIO_CROP_ASPECT_HEIGHT
-import com.combo.monkeycompanion.ui.fitStudioPhoto
 import com.combo.monkeycompanion.ui.scorecardCharacter
 import com.combo.monkeycompanion.ui.studioCropRect
 import org.junit.Test
@@ -50,6 +50,14 @@ class LikenessScoreTest {
         val rows = lines.drop(1).filter { it.isNotBlank() }.map { l -> header.zip(l.split('\t')).toMap() }
         if (args.getString("diag") != null) { diagnose(app); return }
         if (args.getString("summary") != null) { summary(dir, rows); return }
+        if (args.getString("crop") != null) {
+            for (row in rows) {
+                val id = row.getValue("id")
+                val cropped = crop(assets, id) ?: continue
+                File(dir, "${id}_crop.png").outputStream().use { cropped.first.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
+            return
+        }
         val only = args.getString("id")
         for (row in rows) {
             val id = row.getValue("id")
@@ -58,18 +66,38 @@ class LikenessScoreTest {
         }
     }
 
-    private fun scoreOne(app: android.content.Context, assets: android.content.res.AssetManager, row: Map<String, String>): String {
-        val id = row.getValue("id")
-        val bytes = runCatching { assets.open("likeness/$id.jpg").use { it.readBytes() } }.getOrNull() ?: return "missing"
-        val image = PhotoCompanionAnalyzer.decodeBitmapWithExif(bytes) ?: return "missing"
-        val selected = StudioFaceDetector.faces(image).maxByOrNull { it.width() * it.height() } ?: return "no face"
+    /** The same face crop the Studio scorecard makes before fitting. */
+    private fun crop(assets: android.content.res.AssetManager, id: String): Pair<Bitmap, Rect>? {
+        val bytes = runCatching { assets.open("likeness/$id.jpg").use { it.readBytes() } }.getOrNull() ?: return null
+        val image = PhotoCompanionAnalyzer.decodeBitmapWithExif(bytes) ?: return null
+        val selected = StudioFaceDetector.faces(image).maxByOrNull { it.width() * it.height() } ?: return null
         val size = maxOf(selected.width(), selected.height()) * 1.60f
         val crop = studioCropRect(image.width, image.height, Offset(selected.exactCenterX(), selected.exactCenterY()), size,
             aspectHeight = STUDIO_CROP_ASPECT_HEIGHT)
         val photo = Bitmap.createBitmap(image, crop.left, crop.top, crop.width(), crop.height())
-        val expected = Rect(selected).apply { offset(-crop.left, -crop.top) }
-        val segmented = StudioSegmenter.parts(app, photo) != null
-        val result = runCatching { fitStudioPhoto(app, photo, expected, CustomCompanionSpec()) }.getOrNull() ?: return "not fitted"
+        return photo to Rect(selected).apply { offset(-crop.left, -crop.top) }
+    }
+
+    /**
+     * MediaPipe's segmenter needs GLES 3.1 compute shaders, which the CI emulator lacks, so CI runs the same
+     * model (selfie_multiclass_256x256) on the computer and pushes the category mask as "<id>.mask".
+     */
+    private fun parts(app: android.content.Context, id: String, photo: Bitmap): PersonParts? {
+        val mask = File(app.filesDir, "likeness/$id.mask")
+        if (mask.exists()) {
+            val bytes = mask.readBytes()
+            if (bytes.size == photo.width * photo.height) return PersonParts(photo.width, photo.height, bytes)
+        }
+        return StudioSegmenter.parts(app, photo)
+    }
+
+    private fun scoreOne(app: android.content.Context, assets: android.content.res.AssetManager, row: Map<String, String>): String {
+        val id = row.getValue("id")
+        val (photo, expected) = crop(assets, id) ?: return "no face"
+        val parts = parts(app, id, photo)
+        val segmented = parts != null
+        val geometry = StudioFaceDetector.measure(photo, expected, parts) ?: return "not fitted"
+        val result = runCatching { PhotoCompanionAnalyzer.analyze(photo, CustomCompanionSpec(), geometry) }.getOrNull() ?: return "not fitted"
         val spec = applyConfirmedPhotoChoice(result.spec, result.suggestedGender)
         val got = describe(spec)
         val out = StringBuilder("fitted\tsegmented=$segmented\tshirt=#%06X".format(spec.outfitColor and 0xFFFFFF))
