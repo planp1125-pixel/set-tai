@@ -67,7 +67,7 @@ jobs:
             adb shell am instrument -w -e crop 1 -e class com.combo.monkeycompanion.LikenessScoreTest com.planplabs.poppal.test/androidx.test.runner.AndroidJUnitRunner > /dev/null
             mkdir -p crops; for id in $(tail -n +2 likeness/labels.tsv | cut -f1); do adb exec-out run-as com.planplabs.poppal cat files/likeness/${id}_crop.png > crops/${id}_crop.png; [ -s crops/${id}_crop.png ] || rm -f crops/${id}_crop.png; done; ls crops | wc -l
             python3 likeness/segment.py app/src/main/assets/selfie_multiclass_256x256.tflite crops
-            for m in crops/*.mask; do id=$(basename $m .mask); adb exec-in run-as com.planplabs.poppal sh -c "cat > files/likeness/$id.mask" < $m; done; true
+            for m in crops/*.mask; do id=$(basename $m .mask); adb exec-in run-as com.planplabs.poppal sh -c "'cat > files/likeness/$id.mask'" < $m; done; true
             for id in $(tail -n +2 likeness/labels.tsv | cut -f1); do adb shell am instrument -w -e id $id -e class com.combo.monkeycompanion.LikenessScoreTest com.planplabs.poppal.test/androidx.test.runner.AndroidJUnitRunner | grep -q crashed && echo "crashed $id"; done; true
             adb shell am instrument -w -e summary 1 -e class com.combo.monkeycompanion.LikenessScoreTest com.planplabs.poppal.test/androidx.test.runner.AndroidJUnitRunner | tee instrument.txt
             adb logcat -d -s LIKENESS:I > likeness.txt || true
