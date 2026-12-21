@@ -1,0 +1,13 @@
+name: Likeness score
+
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['likeness/**', '.github/workflows/likeness.yml', 'app/src/main/java/com/combo/monkeycompanion/character/**', 'app/src/androidTest/**']
+  workflow_dispatch:
+
+jobs:
+  noop:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo setup
