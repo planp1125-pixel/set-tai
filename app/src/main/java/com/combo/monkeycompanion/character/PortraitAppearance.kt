@@ -70,10 +70,12 @@ internal object PortraitAppearance {
      * real brown hair is clearly warmer (redder against blue) than the skin beside it.
      */
     internal fun warmthFromLight(hair: Int, skin: Int): Boolean {
-        if (light(hair) >= 100) return false
+        // Only for clearly warm-tinted photos (skin far redder than blue) and dark hair: on ordinary photos the
+        // likeness test showed this turning light-brown hair black.
+        if (light(hair) >= 72) return false
         val hairWarmth = Color.red(hair).toFloat() / Color.blue(hair).coerceAtLeast(8)
         val skinWarmth = Color.red(skin).toFloat() / Color.blue(skin).coerceAtLeast(8)
-        return hairWarmth <= skinWarmth * 1.08f
+        return skinWarmth >= 1.85f && hairWarmth <= skinWarmth * 1.08f
     }
 
     fun naturalHair(pixel: Int, highlight: Int? = null): Int {

@@ -1148,17 +1148,44 @@ object PhotoCompanionAnalyzer {
     internal fun photoFacialHair(look: LookShapes, style: FacialHairStyle): LookShapes = when {
         style == FacialHairStyle.NONE && look.beard.isEmpty() && look.stubble.isNotEmpty() ->
             look.copy(stubble = emptyList(), soulPatch = false)
-        style == FacialHairStyle.MOUSTACHE_CLASSIC && look.beardTraced ->
+        // a dense traced beard across the chin is a real beard (grey beards fool the zone check), not a moustache
+        style == FacialHairStyle.MOUSTACHE_CLASSIC && look.beardTraced && !denseChin(look) ->
             look.copy(beard = emptyList(), stubble = emptyList(), beardTraced = false, soulPatch = false)
         else -> look
     }
 
-    /** v10.94: grey or white hair, or a silver beard, makes the character a senior (unless it is a child). */
+    /** v10.94: grey or white hair makes the character a senior (unless it is a child). */
     internal fun photoAge(base: CustomCompanionSpec, hairColor: Int, look: LookShapes?): AgeGroup {
         if (base.ageGroup == AgeGroup.CHILD_KUTTY || base.gender.isChildDefault) return base.ageGroup
         val r = Color.red(hairColor); val g = Color.green(hairColor); val b = Color.blue(hairColor)
         val greyOrWhite = luminance(hairColor) >= 120 && maxOf(r, g, b) - minOf(r, g, b) <= 24
-        return if (greyOrWhite || look?.silverBeard == true) AgeGroup.SENIOR_ELDER else base.ageGroup
+        // hair only: a silver-beard reading alone also fired on dark beards in the likeness test
+        return if (greyOrWhite) AgeGroup.SENIOR_ELDER else base.ageGroup
+    }
+
+    /** True when the dense traced beard covers most of the chin just under the lower lip. */
+    internal fun denseChin(look: LookShapes): Boolean {
+        val lipBottom = look.lowerLip?.points?.let { p -> (1 until p.size step 2).maxOf { p[it] } } ?: return false
+        var hit = 0
+        var n = 0
+        for (u in listOf(-0.18f, -0.06f, 0.06f, 0.18f)) for (dv in listOf(0.10f, 0.18f, 0.26f)) {
+            n++
+            if (look.beard.any { insideShape(it, u, lipBottom + dv) }) hit++
+        }
+        return hit >= n * 0.4f
+    }
+
+    private fun insideShape(shape: ShapePath, x: Float, y: Float): Boolean {
+        val p = shape.points
+        val n = p.size / 2
+        var inside = false
+        var j = n - 1
+        for (i in 0 until n) {
+            val xi = p[i * 2]; val yi = p[i * 2 + 1]; val xj = p[j * 2]; val yj = p[j * 2 + 1]
+            if ((yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside
+            j = i
+        }
+        return inside
     }
 
     /** Keep a photographed shirt colour but lift it out of deep shadow and soften pure white or black. */
