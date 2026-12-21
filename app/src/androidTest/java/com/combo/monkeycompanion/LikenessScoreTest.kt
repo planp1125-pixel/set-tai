@@ -1,0 +1,212 @@
+package com.combo.monkeycompanion
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
+import android.util.Log
+import androidx.compose.ui.geometry.Offset
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.combo.monkeycompanion.character.AgeGroup
+import com.combo.monkeycompanion.character.CustomCompanionSpec
+import com.combo.monkeycompanion.character.FacialHairStyle
+import com.combo.monkeycompanion.character.HairStyle
+import com.combo.monkeycompanion.character.LookShapes
+import com.combo.monkeycompanion.character.PhotoCompanionAnalyzer
+import com.combo.monkeycompanion.character.ShapePath
+import com.combo.monkeycompanion.character.StudioFaceDetector
+import com.combo.monkeycompanion.character.StudioSegmenter
+import com.combo.monkeycompanion.character.applyConfirmedPhotoChoice
+import com.combo.monkeycompanion.ui.STUDIO_CROP_ASPECT_HEIGHT
+import com.combo.monkeycompanion.ui.fitStudioPhoto
+import com.combo.monkeycompanion.ui.scorecardCharacter
+import com.combo.monkeycompanion.ui.studioCropRect
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+/**
+ * Likeness score: runs the real Character Studio photo pipeline (ML Kit + MediaPipe + tracer) on labelled,
+ * openly licensed photos and counts how often the drawn character gets each feature right.
+ * Photos and labels are put in androidTest assets by CI (likeness/fetch_photos.py). Results go to logcat
+ * (tag LIKENESS) and contact sheets to the app's files folder.
+ */
+@RunWith(AndroidJUnit4::class)
+class LikenessScoreTest {
+    private val attrs = listOf("hair", "bald", "curly", "facial", "facial_colour", "glasses", "senior", "female")
+
+    @Test
+    fun score() {
+        val inst = InstrumentationRegistry.getInstrumentation()
+        val app = inst.targetContext
+        val assets = inst.context.assets
+        val lines = assets.open("likeness/labels.tsv").bufferedReader().readLines()
+        val header = lines.first().split('\t')
+        val rows = lines.drop(1).filter { it.isNotBlank() }.map { l -> header.zip(l.split('\t')).toMap() }
+        val right = HashMap<String, Int>()
+        val total = HashMap<String, Int>()
+        val tiles = ArrayList<Pair<String, Bitmap>>()
+        var fitted = 0
+        var photos = 0
+        var segmented = 0
+        for (row in rows) {
+            val id = row.getValue("id")
+            val bytes = runCatching { assets.open("likeness/$id.jpg").use { it.readBytes() } }.getOrNull() ?: continue
+            val image = PhotoCompanionAnalyzer.decodeBitmapWithExif(bytes) ?: continue
+            photos++
+            val selected = StudioFaceDetector.faces(image).maxByOrNull { it.width() * it.height() }
+            if (selected == null) { Log.i(TAG, "ROW\t$id\tno face"); continue }
+            val size = maxOf(selected.width(), selected.height()) * 1.60f
+            val crop = studioCropRect(image.width, image.height, Offset(selected.exactCenterX(), selected.exactCenterY()), size,
+                aspectHeight = STUDIO_CROP_ASPECT_HEIGHT)
+            val photo = Bitmap.createBitmap(image, crop.left, crop.top, crop.width(), crop.height())
+            val expected = Rect(selected).apply { offset(-crop.left, -crop.top) }
+            if (StudioSegmenter.parts(app, photo) != null) segmented++
+            val result = runCatching { fitStudioPhoto(app, photo, expected, CustomCompanionSpec()) }.getOrNull()
+            if (result == null) { Log.i(TAG, "ROW\t$id\tnot fitted"); continue }
+            fitted++
+            val spec = applyConfirmedPhotoChoice(result.spec, result.suggestedGender)
+            val got = describe(spec)
+            val parts = ArrayList<String>()
+            for (a in attrs) {
+                val want = row[a] ?: continue
+                if (want == "?" || want == "-") continue
+                if (a == "facial_colour" && row["facial"] in setOf("none", "?")) continue
+                if (a == "hair" && row["bald"] == "y") continue
+                val have = got[a] ?: continue
+                total[a] = (total[a] ?: 0) + 1
+                val ok = have == want
+                if (ok) right[a] = (right[a] ?: 0) + 1
+                parts += "$a=${if (ok) "ok" else "$want>$have"}"
+            }
+            Log.i(TAG, "ROW\t$id\t" + parts.joinToString(" "))
+            tiles += "$id ${parts.count { !it.endsWith("=ok") }}x" to tile(result.portraitBitmap, scorecardCharacter(spec, 240))
+        }
+        var sumRight = 0
+        var sumTotal = 0
+        for (a in attrs) {
+            val r = right[a] ?: 0
+            val t = total[a] ?: 0
+            sumRight += r; sumTotal += t
+            Log.i(TAG, "SCORE\t$a\t$r/$t\t${if (t == 0) "-" else "%.0f%%".format(100f * r / t)}")
+        }
+        Log.i(TAG, "SCORE\tall\t$sumRight/$sumTotal\t${if (sumTotal == 0) "-" else "%.0f%%".format(100f * sumRight / sumTotal)}")
+        Log.i(TAG, "SCORE\tfitted\t$fitted/$photos\tsegmented $segmented")
+        writeSheets(File(app.filesDir, "likeness").apply { deleteRecursively(); mkdirs() }, tiles)
+    }
+
+    private fun describe(spec: CustomCompanionSpec): Map<String, String> {
+        val look = spec.lookShapes
+        val bald = spec.hairStyle == HairStyle.BALD_OR_BUZZ || look != null && !hasTopHair(look)
+        val facial = facialHair(spec, look)
+        val drawnBeard = if (look?.silverBeard == true && lum(spec.hairColor) < 125) Color.rgb(214, 212, 208) else spec.hairColor
+        return mapOf(
+            "hair" to hairName(spec.hairColor),
+            "bald" to if (bald) "y" else "n",
+            "curly" to if (look?.curlyHair == true || spec.hairStyle == HairStyle.CURLY_WAVY_CROP || spec.hairStyle == HairStyle.CURLY_PUFF) "y" else "n",
+            "facial" to facial,
+            "facial_colour" to if (lum(drawnBeard) >= 120) "grey" else "dark",
+            "glasses" to when { !spec.glasses -> "none"; spec.darkLenses -> "sun"; else -> "glasses" },
+            "senior" to if (spec.ageGroup == AgeGroup.SENIOR_ELDER) "y" else "n",
+            "female" to if (spec.gender.isFemale) "y" else "n",
+        )
+    }
+
+    /** Hair is on top when a hair shape covers the middle of the head above the face. */
+    private fun hasTopHair(look: LookShapes): Boolean {
+        val top = look.faceOutline?.points?.let { p -> (1 until p.size step 2).minOf { p[it] } } ?: -1.2f
+        val shapes = look.hair + look.hairBack
+        var hits = 0
+        var n = 0
+        for (u in listOf(-0.2f, 0f, 0.2f)) for (k in 0..6) {
+            n++
+            if (shapes.any { contains(it, u, top - 0.45f + k * 0.12f) }) hits++
+        }
+        return hits >= n * 0.25f
+    }
+
+    private fun facialHair(spec: CustomCompanionSpec, look: LookShapes?): String {
+        if (spec.gender.isFemale || spec.gender.isChildDefault || spec.ageGroup == AgeGroup.CHILD_KUTTY) return "none"
+        if (look == null || !look.beardTraced) return when (spec.facialHair) {
+            FacialHairStyle.NONE -> "none"
+            FacialHairStyle.MOUSTACHE_CLASSIC -> "moustache"
+            FacialHairStyle.STUBBLE_3DAY -> "stubble"
+            else -> "beard"
+        }
+        val lipTop = look.upperLip?.points?.let { p -> (1 until p.size step 2).minOf { p[it] } } ?: 0.95f
+        val lipBottom = look.lowerLip?.points?.let { p -> (1 until p.size step 2).maxOf { p[it] } } ?: 1.25f
+        fun cover(shapes: List<ShapePath>, us: List<Float>, vs: List<Float>): Float {
+            var hit = 0
+            for (u in us) for (v in vs) if (shapes.any { contains(it, u, v) }) hit++
+            return hit.toFloat() / (us.size * vs.size)
+        }
+        val chinU = listOf(-0.18f, -0.06f, 0.06f, 0.18f)
+        val chinV = listOf(lipBottom + 0.10f, lipBottom + 0.18f, lipBottom + 0.26f)
+        val lipU = listOf(-0.22f, -0.11f, 0f, 0.11f, 0.22f)
+        val lipV = listOf(lipTop - 0.10f, lipTop - 0.05f)
+        val denseChin = cover(look.beard, chinU, chinV)
+        val anyChin = cover(look.beard + look.stubble, chinU, chinV)
+        val lip = cover(look.beard + look.stubble, lipU, lipV)
+        return when {
+            denseChin >= 0.4f -> "beard"
+            anyChin >= 0.4f -> "stubble"
+            lip >= 0.4f -> "moustache"
+            look.beard.isNotEmpty() || look.stubble.isNotEmpty() -> "stubble"
+            else -> "none"
+        }
+    }
+
+    private fun contains(shape: ShapePath, x: Float, y: Float): Boolean {
+        val p = shape.points
+        val n = p.size / 2
+        var inside = false
+        var j = n - 1
+        for (i in 0 until n) {
+            val xi = p[i * 2]; val yi = p[i * 2 + 1]; val xj = p[j * 2]; val yj = p[j * 2 + 1]
+            if ((yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside
+            j = i
+        }
+        return inside
+    }
+
+    private fun hairName(c: Int): String {
+        val named = listOf("black" to Color.rgb(27, 22, 20), "black" to Color.rgb(63, 44, 35), "brown" to Color.rgb(111, 74, 50),
+            "grey" to Color.rgb(142, 140, 136), "white" to Color.rgb(221, 217, 207), "blond" to Color.rgb(194, 155, 91),
+            "red" to Color.rgb(133, 66, 42))
+        return named.minBy { (_, n) ->
+            val dr = Color.red(n) - Color.red(c); val dg = Color.green(n) - Color.green(c); val db = Color.blue(n) - Color.blue(c)
+            3 * dr * dr + 4 * dg * dg + db * db
+        }.first
+    }
+
+    private fun lum(c: Int) = (Color.red(c) * 299 + Color.green(c) * 587 + Color.blue(c) * 114) / 1000
+
+    private fun tile(photo: Bitmap, character: Bitmap): Bitmap {
+        val out = Bitmap.createBitmap(480, 260, Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        c.drawColor(Color.rgb(23, 21, 23))
+        c.drawBitmap(photo, null, Rect(0, 20, 240, 260), null)
+        c.drawBitmap(character, null, Rect(240, 20, 480, 260), null)
+        return out
+    }
+
+    private fun writeSheets(dir: File, tiles: List<Pair<String, Bitmap>>) {
+        val paint = Paint().apply { color = Color.WHITE; textSize = 18f; isAntiAlias = true }
+        tiles.chunked(16).forEachIndexed { index, chunk ->
+            val sheet = Bitmap.createBitmap(480 * 4, 260 * 4, Bitmap.Config.ARGB_8888)
+            val c = Canvas(sheet)
+            c.drawColor(Color.BLACK)
+            chunk.forEachIndexed { i, (label, bmp) ->
+                val x = (i % 4) * 480f
+                val y = (i / 4) * 260f
+                c.drawBitmap(bmp, x, y, null)
+                c.drawText(label, x + 6f, y + 17f, paint)
+            }
+            File(dir, "sheet_%02d.jpg".format(index + 1)).outputStream().use { sheet.compress(Bitmap.CompressFormat.JPEG, 82, it) }
+        }
+    }
+
+    companion object { const val TAG = "LIKENESS" }
+}

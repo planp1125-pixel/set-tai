@@ -1,27 +1,72 @@
 name: Likeness score
 
+# Runs the real Character Studio photo pipeline on labelled, openly licensed photos (likeness/labels.tsv)
+# on an emulator and prints how often each drawn feature matches the photo. No release is published.
 on:
   push:
     branches: ['claude/**']
-    paths: ['likeness/**', '.github/workflows/likeness.yml', 'app/src/main/java/com/combo/monkeycompanion/character/**', 'shared/src/main/kotlin/com/combo/monkeycompanion/rig/**', 'app/src/androidTest/**']
+    paths: ['likeness/**', '.github/workflows/likeness.yml', 'app/src/main/java/com/combo/monkeycompanion/character/**', 'app/src/main/java/com/combo/monkeycompanion/ui/StudioPhotoScorecard.kt', 'shared/src/main/kotlin/com/combo/monkeycompanion/**', 'app/src/androidTest/**', 'app/build.gradle.kts']
   workflow_dispatch:
 
 jobs:
-  candidates:
+  score:
     runs-on: ubuntu-latest
+    timeout-minutes: 70
+    env:
+      SETTAI_MAVEN_CENTRAL_MIRROR: https://maven-central.storage-download.googleapis.com/maven2
     steps:
       - uses: actions/checkout@v4
-      - name: Fetch openly licensed portrait candidates from Wikimedia Commons
-        run: python3 likeness/fetch_candidates.py
-      - name: Contact sheets (printed as base64 so they can be read from the log)
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: MediaPipe multi-class selfie model (Apache 2.0)
         run: |
-          sudo apt-get install -y -qq imagemagick > /dev/null
-          cd cand
-          ls *.jpg | sort > list.txt
-          split -l 30 list.txt part_
-          for p in part_*; do
-            montage -label '%t' $(cat $p) -tile 6x5 -geometry 190x230+4+4 -pointsize 14 ../sheet_$p.jpg
-          done
-          cd ..
-          echo "=====CANDIDATES====="; base64 -w0 cand/candidates.json; echo
-          for s in sheet_*.jpg; do echo "=====SHEET $s====="; base64 -w0 "$s"; echo; done
+          mkdir -p app/src/main/assets
+          curl -fsSL --retry 3 -o app/src/main/assets/selfie_multiclass_256x256.tflite \
+            https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite
+      - name: Cache test photos
+        uses: actions/cache@v4
+        with:
+          path: likeness-photos
+          key: likeness-photos-${{ hashFiles('likeness/labels.tsv') }}
+          restore-keys: likeness-photos-
+      - name: Test photos from Wikimedia Commons
+        run: |
+          python3 likeness/fetch_photos.py likeness-photos
+          mkdir -p app/src/androidTest/assets/likeness
+          cp likeness-photos/*.jpg app/src/androidTest/assets/likeness/
+          cp likeness/labels.tsv app/src/androidTest/assets/likeness/
+      - name: Build app and test APKs (x86_64 for the emulator)
+        run: ./gradlew :app:assemblePlayDebug :app:assemblePlayDebugAndroidTest -PsettaiEmulatorAbi=true --stacktrace
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run the score on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            adb install -r -t $(ls app/build/outputs/apk/play/debug/*.apk | head -1)
+            adb install -r -t $(ls app/build/outputs/apk/androidTest/play/debug/*.apk | head -1)
+            adb logcat -c
+            adb shell am instrument -w -e class com.combo.monkeycompanion.LikenessScoreTest com.planplabs.poppal.test/androidx.test.runner.AndroidJUnitRunner | tee instrument.txt
+            adb logcat -d -s LIKENESS:I > likeness.txt || true
+            mkdir -p sheets
+            for n in 01 02 03 04 05 06; do adb exec-out run-as com.planplabs.poppal cat files/likeness/sheet_$n.jpg > sheets/sheet_$n.jpg || true; done
+      - name: Results
+        if: always()
+        run: |
+          echo "===== RESULTS ====="
+          cat likeness.txt 2>/dev/null | sed 's/^.*LIKENESS: //' || true
+          tail -20 instrument.txt 2>/dev/null || true
+          for s in sheets/*.jpg; do [ -s "$s" ] && { echo "=====SHEET $s====="; base64 -w0 "$s"; echo; }; done
+          grep "SCORE" likeness.txt | sed 's/^.*LIKENESS: //' | sed 's/^/::notice title=Likeness::/' || true

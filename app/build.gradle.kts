@@ -28,7 +28,12 @@ android {
             URI.create(visitServer.trim()).takeIf { it.scheme == "https" }?.host
         }.getOrNull() ?: "unconfigured.invalid"
         manifestPlaceholders["settaiAppLabel"] = "@string/app_name"
-        ndk { abiFilters += listOf("arm64-v8a") }
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+            // Likeness score CI runs the photo pipeline on an x86_64 emulator; shipped builds stay arm64 only.
+            if (providers.gradleProperty("settaiEmulatorAbi").isPresent) abiFilters += listOf("x86_64")
+        }
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
         // CI: keystore decoded from repo secrets. Local builds: unchanged (box debug keystore).
@@ -112,6 +117,8 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.17")
     testImplementation("androidx.test:core:1.7.0")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
 }
 
 if (file("google-services.json").exists()) {
