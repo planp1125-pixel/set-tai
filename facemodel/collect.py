@@ -55,19 +55,23 @@ seen = set(skip) | {m["title"] for m in meta}
 done_cats = {}
 for m in meta:
     done_cats[m["cat"]] = done_cats.get(m["cat"], 0) + 1
-for cat, want in CATS.items():
-    if want == 0 or len(meta) >= limit:
-        continue
-    got, cont = done_cats.get(cat, 0), None
-    while got < want and len(meta) < limit and time.time() - start < budget:
+# Round-robin: one page of each category per pass, so men, women, beards, glasses and ages stay balanced.
+conts = {c: None for c, w in CATS.items() if w > 0}
+counts = {c: done_cats.get(c, 0) for c in conts}
+active = [c for c in conts if counts[c] < CATS[c]]
+while active and len(meta) < limit and time.time() - start < budget:
+    for cat in list(active):
+        if len(meta) >= limit or time.time() - start >= budget:
+            break
         params = {"action": "query", "generator": "categorymembers", "gcmtitle": "Category:" + cat, "gcmtype": "file",
                   "gcmlimit": "50", "prop": "imageinfo", "iiprop": "url|size|extmetadata",
-                  "iiextmetadatafilter": "LicenseShortName|Artist", "iiurlwidth": "500"}
-        if cont:
-            params["gcmcontinue"] = cont
+                  "iiextmetadatafilter": "LicenseShortName|Artist", "iiurlwidth": "960"}
+        if conts[cat]:
+            params["gcmcontinue"] = conts[cat]
         data = get(params)
-        pages = data.get("query", {}).get("pages", [])
-        for p in pages:
+        for p in data.get("query", {}).get("pages", []):
+            if counts[cat] >= CATS[cat]:
+                break
             info = (p.get("imageinfo") or [{}])[0]
             lic = ((info.get("extmetadata") or {}).get("LicenseShortName") or {}).get("value", "")
             if p["title"] in seen or not licence_ok(lic) or not info.get("thumburl"):
@@ -75,8 +79,8 @@ for cat, want in CATS.items():
             if not p["title"].lower().endswith((".jpg", ".jpeg", ".png")) or info.get("width", 0) < 300:
                 continue
             seen.add(p["title"])
-            body = fetch(info["thumburl"])
-            time.sleep(0.8)
+            body = fetch(info["thumburl"])  # 960 px is a standard thumbnail size, served from cache
+            time.sleep(0.5)
             if not body:
                 continue
             path = os.path.join(out, "raw.jpg")
@@ -88,15 +92,15 @@ for cat, want in CATS.items():
             if crop is None:
                 continue
             n = len(meta)
-            os.replace(path, os.path.join(out, f"t{n:05d}.jpg"))  # keep the photo; crops are made when used
+            os.replace(path, os.path.join(out, f"t{n:05d}.jpg"))
             artist = ((info.get("extmetadata") or {}).get("Artist") or {}).get("value", "")
             meta.append({"file": f"t{n:05d}.jpg", "title": p["title"], "licence": lic, "artist": artist[:200], "cat": cat})
-            got += 1
-        cont = data.get("continue", {}).get("gcmcontinue")
+            counts[cat] += 1
+        conts[cat] = data.get("continue", {}).get("gcmcontinue")
+        if not conts[cat] or counts[cat] >= CATS[cat]:
+            active.remove(cat)
         json.dump(meta, open(meta_path, "w"), indent=0)
-        print(cat, got, len(meta), flush=True)
-        if not cont:
-            break
+        print(cat, counts[cat], len(meta), round((time.time() - start) / 60), "min", flush=True)
 json.dump(meta, open(meta_path, "w"), indent=0)
 open(os.path.join(out, "collect.done"), "w").write(str(len(meta)))
 print("collected", len(meta))

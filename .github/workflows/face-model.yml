@@ -34,8 +34,8 @@ jobs:
           key: train-photos-v2
           restore-keys: train-photos-v2-
       - name: Collect openly licensed training photos (public domain, CC0, CC BY)
-        timeout-minutes: 100
-        run: '[ -f train-crops/collect.done ] || python3 facemodel/collect.py train-crops 2000 70'
+        timeout-minutes: 130
+        run: '[ -f train-crops/collect.done ] || python3 facemodel/collect.py train-crops 2000 110'
       - name: Teacher labels
         timeout-minutes: 120
         run: '[ -f train-crops/teacher.json ] || python3 facemodel/label.py train-crops train-crops/teacher.json'

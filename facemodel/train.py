@@ -41,8 +41,9 @@ def predict(heads, x):
     return out
 
 def describe(pred):
-    d = {a: pred[a][0] for a in ("hair", "bald", "curly", "facial_colour", "glasses", "senior", "female")}
-    d["facial"] = "none" if d["female"] == "y" else pred["facial"][0]
+    default = {"hair": "black", "bald": "n", "curly": "n", "facial_colour": "dark", "glasses": "none", "senior": "n", "female": "n"}
+    d = {a: (pred[a][0] if a in pred else default[a]) for a in default}
+    d["facial"] = "none" if d["female"] == "y" or "facial" not in pred else pred["facial"][0]
     return d
 
 def score(rows, crops, fn):
