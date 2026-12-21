@@ -223,7 +223,7 @@ internal object LookTracer {
                 colours[i] >= reference[side] * 1.06f
             // Curved outer upper cheeks fall into natural lighting shade; require a stronger drop there than on the jaw/chin.
             val outerCheek = abs(faceU[i] - chinCentre) > 0.62f && faceV[i] < cheekJawLine
-            val stubbleRatio = if (outerCheek) 0.68f else 0.79f
+            val stubbleRatio = if (outerCheek) 0.70f else 0.81f
             beard[i] = colours[i] < reference[side] * 0.58f || greyScalpSilver || brightWhiteBeard
             stubble[i] = colours[i] < reference[side] * stubbleRatio || greyScalpSilver || brightWhiteBeard
         }
