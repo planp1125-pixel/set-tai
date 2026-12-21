@@ -13,7 +13,11 @@ options = vision.ImageSegmenterOptions(
 done = 0
 with vision.ImageSegmenter.create_from_options(options) as segmenter:
     for path in sorted(glob.glob(os.path.join(folder, "*_crop.png"))):
-        image = mp.Image.create_from_file(path)
+        try:
+            image = mp.Image.create_from_file(path)
+        except Exception as e:  # a photo with no face has no crop (the file holds run-as's error text)
+            print("skip", path, e)
+            continue
         mask = segmenter.segment(image).category_mask.numpy_view()
         pid = os.path.basename(path)[:-len("_crop.png")]
         with open(os.path.join(folder, pid + ".mask"), "wb") as f:
