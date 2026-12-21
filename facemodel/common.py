@@ -29,6 +29,23 @@ PROMPTS = {
     "female": ["a photo of a man", "a photo of a woman"],
 }
 
+# Yes/no questions combined into one answer: more reliable than one four-way question for facial hair.
+BINARY = {
+    "beard": ["a photo of a man with a clean-shaven chin", "a photo of a man with a beard on his chin"],
+    "moustache": ["a photo of a man with no moustache", "a photo of a man with a moustache"],
+    "stubble": ["a photo of a man with smooth clean-shaven skin", "a photo of a man with stubble"],
+    "hair_grey": ["a photo of a person with dark hair", "a photo of a person with grey or white hair"],
+}
+
+def facial_from(p_beard, p_moustache, p_stubble):
+    if p_beard > 0.5:
+        return "beard"
+    if p_moustache > 0.5:
+        return "moustache"
+    if p_stubble > 0.5:
+        return "stubble"
+    return "none"
+
 _detector = None
 
 def detector():

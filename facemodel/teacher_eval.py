@@ -9,7 +9,7 @@ def vec(out):
     return out if torch.is_tensor(out) else (getattr(out, "pooler_output", None) if getattr(out, "pooler_output", None) is not None else out[0])
 from transformers import AutoModel, AutoProcessor
 sys.path.insert(0, __import__("os").path.dirname(__file__))
-from common import ATTRS, PROMPTS, face_crop, read_labels
+from common import ATTRS, BINARY, PROMPTS, face_crop, facial_from, read_labels
 
 for repo in ["google/siglip-base-patch16-224", "google/siglip2-base-patch16-224", "google/siglip-so400m-patch14-384",
              "litert-community/MediaPipe-ImageEmbedder-MobileNet-V3-Small", "litert-community/MediaPipe-ImageEmbedder-MobileNet-V3-Large"]:
@@ -28,11 +28,12 @@ for r in rows:
         crops[r["id"]] = c
 print("crops", len(crops), "of", len(rows))
 
-for name in sys.argv[2:] or ["google/siglip-base-patch16-224", "google/siglip-so400m-patch14-384"]:
+for name in sys.argv[2:] or ["google/siglip-so400m-patch14-384"]:
     model = AutoModel.from_pretrained(name).eval()
     proc = AutoProcessor.from_pretrained(name)
     with torch.no_grad():
         text = {a: vec(model.get_text_features(**proc(text=p, padding="max_length", return_tensors="pt"))) for a, p in PROMPTS.items()}
+        text.update({"bin_" + a: vec(model.get_text_features(**proc(text=p, padding="max_length", return_tensors="pt"))) for a, p in BINARY.items()})
         text = {a: t / t.norm(dim=-1, keepdim=True) for a, t in text.items()}
         ids = list(crops)
         feats = []
@@ -49,7 +50,12 @@ for name in sys.argv[2:] or ["google/siglip-base-patch16-224", "google/siglip-so
             if want in ("?", "-") or (a == "facial_colour" and row["facial"] in ("none", "?")) or (a == "hair" and row["bald"] == "y"):
                 continue
             got = classes[int((feats[j] @ text[a].T).argmax())]
+            if a == "facial":
+                pb = [float(torch.softmax((feats[j] @ text["bin_" + q].T) * 30, -1)[1]) for q in ("beard", "moustache", "stubble")]
+                got2 = facial_from(*pb)
+                total["facial2"] = total.get("facial2", 0) + 1
+                right["facial2"] = right.get("facial2", 0) + (got2 == want)
             total[a] = total.get(a, 0) + 1
             right[a] = right.get(a, 0) + (got == want)
-    s = sum(right.values()); t = sum(total.values())
+    s = sum(v for k, v in right.items() if k != "facial2"); t = sum(v for k, v in total.items() if k != "facial2")
     print("TEACHER", name, " ".join(f"{a}={right.get(a,0)}/{total[a]}" for a in total), f"all={s}/{t}={100*s/t:.0f}%")
