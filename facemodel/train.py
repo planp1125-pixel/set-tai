@@ -32,6 +32,19 @@ HEADS = {"hair": ("hair", ATTRS["hair"]), "bald": ("bald", ATTRS["bald"]), "curl
          "senior": ("senior", ATTRS["senior"]), "female": ("female", ATTRS["female"]),
          "facial": ("facial", ATTRS["facial"])}
 
+# Accuracy of the app's own rules (v10.93.1) on the 82 test faces; a head is used on the phone only if it beats them.
+RULES = {"hair": 31 / 51, "bald": 58 / 66, "curly": 54 / 68, "facial": 37 / 69, "facial_colour": 25 / 30,
+         "glasses": 57 / 71, "senior": 44 / 56, "female": 58 / 71}
+
+def colour_features(img):
+    """Mean colour of the hair band, chin and cheeks of the 256 px crop (the phone computes the same 12 numbers)."""
+    a = np.asarray(img.convert("RGB").resize((256, 256)), dtype=np.float32) / 255.0
+    def region(y0, y1, x0, x1):
+        r = a[int(y0 * 256):int(y1 * 256), int(x0 * 256):int(x1 * 256)].reshape(-1, 3)
+        dark = r[np.argsort(r.sum(1))[: max(1, len(r) // 4)]].mean(0)   # darker quarter: hair strands, not shine
+        return np.concatenate([r.mean(0), dark])
+    return np.concatenate([region(0.04, 0.22, 0.30, 0.70), region(0.66, 0.80, 0.38, 0.62)])
+
 def predict(heads, x):
     out = {}
     for name, h in heads.items():
@@ -64,13 +77,26 @@ def score(rows, crops, fn):
 if __name__ == "__main__":
     folder, tjson, photos, out = sys.argv[1:5]
     teacher = json.load(open(tjson))
+    ff = os.path.join(folder, "fairface.json")
+    if os.path.exists(ff):
+        # FairFace's own labels are better than the teacher's guesses for gender and age
+        for m in json.load(open(ff)):
+            t = teacher.get(m["file"])
+            if t is None:
+                continue
+            female = 1.0 if str(m["gender"]) in ("1", "Female") else 0.0
+            t["female"] = [1 - female, female]
+            senior = 1.0 if m["age"] in ("60-69", "more than 70") else 0.0 if m["age"] not in ("50-59",) else 0.5
+            t["senior"] = [1 - senior, senior]
     rows = read_labels("likeness/labels.tsv")
     crops = {r["id"]: c for r in rows if (c := face_crop(f"{photos}/{r['id']}.jpg")) is not None}
     files = sorted(teacher)
     best = None
     for kind in ("small", "large"):
         embed, size = embedder(kind)
-        X = np.stack([embed(face_crop(os.path.join(folder, f))) for f in files])
+        def feats(img):
+            return np.concatenate([embed(img), 2.0 * colour_features(img)])
+        X = np.stack([feats(face_crop(os.path.join(folder, f))) for f in files])
         heads = {}
         for name, (key, classes) in HEADS.items():
             P = np.array([teacher[f][key] for f in files])
@@ -93,12 +119,29 @@ if __name__ == "__main__":
                 for ci, c in enumerate(clf.classes_):
                     W[c] = clf.coef_[ci]; b[c] = clf.intercept_[ci]
             heads[name] = {"classes": classes, "W": W.round(5).tolist(), "b": b.round(5).tolist()}
-        result = score(rows, crops, lambda img: describe(predict(heads, embed(img))))
+        result = score(rows, crops, lambda img: describe(predict(heads, feats(img))))
         print("STUDENT", kind, f"embedder {size/1e6:.1f} MB", result, flush=True)
         acc = int(result.split("all=")[1].split("/")[0])
         if best is None or acc > best[0]:
             best = (acc, kind, heads)
     acc, kind, heads = best
-    json.dump({"embedder": kind, "embedder_url": EMBEDDERS[kind], "heads": heads,
+    # per-attribute accuracy of the chosen heads on the 82 faces, to decide which heads the phone uses
+    embed, _ = embedder(kind)
+    use = []
+    for a in RULES:
+        right = total = 0
+        for r in rows:
+            if r["id"] not in crops:
+                continue
+            want = r.get(a, "?")
+            if want in ("?", "-") or (a == "facial_colour" and r["facial"] in ("none", "?")) or (a == "hair" and r["bald"] == "y"):
+                continue
+            img = crops[r["id"]]
+            got = describe(predict(heads, np.concatenate([embed(img), 2.0 * colour_features(img)])))[a]
+            total += 1; right += got == want
+        print("HEAD", a, f"{right}/{total}", "rules", f"{RULES[a]:.2f}", "use" if total and right / total > RULES[a] else "keep rules")
+        if total and right / total > RULES[a]:
+            use.append(a)
+    json.dump({"embedder": kind, "use": use, "colour_weight": 2.0, "embedder_url": EMBEDDERS[kind], "heads": heads,
                "teacher": "google/siglip-so400m-patch14-384 (Apache 2.0)", "train_images": len(files)}, open(out, "w"))
     print("CHOSEN", kind, acc)

@@ -30,7 +30,7 @@ def teacher():
 
 if __name__ == "__main__":
     folder, out = sys.argv[1], sys.argv[2]
-    files = sorted(glob.glob(os.path.join(folder, "t*.jpg")))
+    files = sorted(f for f in glob.glob(os.path.join(folder, "*.jpg")) if os.path.basename(f)[0] in "tf")
     run = teacher()
     labels = json.load(open(out)) if os.path.exists(out) else {}   # label only photos added since the last run
     files = [f for f in files if os.path.basename(f) not in labels]

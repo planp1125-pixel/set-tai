@@ -18,7 +18,7 @@ jobs:
         with:
           python-version: '3.11'
       - name: Python packages
-        run: pip install -q mediapipe==0.10.21 "transformers>=4.47" sentencepiece protobuf pillow scikit-learn torch --extra-index-url https://download.pytorch.org/whl/cpu
+        run: pip install -q mediapipe==0.10.21 "transformers>=4.47" sentencepiece protobuf pillow scikit-learn pyarrow huggingface_hub torch --extra-index-url https://download.pytorch.org/whl/cpu
       - name: Cache test photos
         uses: actions/cache@v4
         with:
@@ -34,10 +34,15 @@ jobs:
           key: train-photos-v2
           restore-keys: train-photos-v2-
       - name: Collect openly licensed training photos (public domain, CC0, CC BY)
+        if: ${{ !contains(github.event.head_commit.message, '[train only]') }}
         timeout-minutes: 130
-        run: python3 facemodel/collect.py train-crops 2000 110
+        run: python3 facemodel/collect.py train-crops 2000 5
+      - name: FairFace photos (CC BY 4.0)
+        if: ${{ !contains(github.event.head_commit.message, '[train only]') }}
+        run: python3 facemodel/fairface.py train-crops 3000
       - name: Teacher labels
-        timeout-minutes: 120
+        if: ${{ !contains(github.event.head_commit.message, '[train only]') }}
+        timeout-minutes: 200
         run: python3 facemodel/label.py train-crops train-crops/teacher.json
       - name: Save training photos and teacher labels
         if: always()
