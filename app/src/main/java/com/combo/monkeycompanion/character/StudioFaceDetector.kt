@@ -177,8 +177,19 @@ internal object StudioFaceDetector {
         fun lum(c: Int) = (android.graphics.Color.red(c) * 3 + android.graphics.Color.green(c) * 4 + android.graphics.Color.blue(c)) / 8
         val n = pixels.size
         val pick = pixels.sortedBy(::lum).subList(n / 4, n * 85 / 100)
-        return android.graphics.Color.rgb(pick.sumOf { android.graphics.Color.red(it) } / pick.size,
-            pick.sumOf { android.graphics.Color.green(it) } / pick.size, pick.sumOf { android.graphics.Color.blue(it) } / pick.size)
+        val r = pick.sumOf { android.graphics.Color.red(it) } / pick.size
+        val g = pick.sumOf { android.graphics.Color.green(it) } / pick.size
+        val b = pick.sumOf { android.graphics.Color.blue(it) } / pick.size
+        // Black-and-white / grayscale photos have near-zero chroma; map to a warm natural skin tone instead of grey.
+        if (maxOf(r, g, b) - minOf(r, g, b) <= 8) {
+            val l = (r * 3 + g * 4 + b) / 8f
+            return android.graphics.Color.rgb(
+                (l * 1.08f).toInt().coerceIn(96, 238),
+                (l * 0.89f).toInt().coerceIn(72, 200),
+                (l * 0.74f).toInt().coerceIn(54, 168),
+            )
+        }
+        return android.graphics.Color.rgb(r, g, b)
     }
 
     /** v10.61: how much of each beard zone is hair (not face skin): upper lip, chin, jaw sides, cheeks. */

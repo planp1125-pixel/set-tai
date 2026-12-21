@@ -241,6 +241,54 @@ class PortraitAppearanceTest {
         assertEquals(darkBrown, PortraitAppearance.hairShade(List(100) { darkBrown }, null))
         assertEquals(grey, PortraitAppearance.naturalHair(Color.rgb(130, 128, 125)))
         assertEquals(white, PortraitAppearance.naturalHair(Color.rgb(218, 215, 208)))
+        // Medium brown hair with 25% deep strand shadows must stay brown, not clamp to black.
+        val mediumBrownWithShadows = List(25) { Color.rgb(34, 24, 20) } +
+            List(60) { Color.rgb(112, 76, 48) } +
+            List(15) { Color.rgb(160, 124, 92) }
+        val pickedBrown = PortraitAppearance.hairShade(mediumBrownWithShadows, null)
+        assertTrue("medium brown hair must not turn jet black ($pickedBrown)", pickedBrown != black)
+    }
+
+    @Test
+    fun deepEyeSocketsWithoutBridgeDoNotTriggerGlassesWhileBridgedRimlessDoes() {
+        val units = FaceUnits(44f to 40f, 84f to 40f)
+        fun render(pixel: (Int, Int) -> Int): Bitmap = Bitmap.createBitmap(
+            IntArray(128 * 100) { i ->
+                val v = pixel(i % 128, i / 128)
+                Color.rgb(v, v, v)
+            },
+            128, 100, Bitmap.Config.ARGB_8888,
+        )
+        // Deep uneven eye-socket shadows + dark brows with NO nose bridge.
+        val deepSocketsNoBridge = render { x, y ->
+            val dx = minOf(abs(x - 44), abs(x - 84))
+            val dy = abs(y - 40)
+            val eye = dx <= 6 && dy <= 2
+            val brow = (x in 30..56 || x in 72..98) && y in 27..30
+            val leftSocket = x in 32..56 && y in 48..50 || (x in 32..34 && y in 34..50)
+            val rightFaint = x in 72..96 && y in 48..49 || (x in 94..95 && y in 36..49)
+            when {
+                eye || brow -> 40
+                leftSocket -> 110
+                rightFaint -> 148
+                else -> 179
+            }
+        }
+        // Thin rimless frames: metallic nose bridge + subtle outer temple hinges on both sides.
+        val bridgedRimless = render { x, y ->
+            val dx = minOf(abs(x - 44), abs(x - 84))
+            val dy = abs(y - 40)
+            val eye = dx <= 6 && dy <= 2
+            val bridge = y in 38..39 && x in 55..73
+            val hinges = (x in 32..33 || x in 95..96) && y in 35..46
+            when {
+                eye -> 40
+                bridge || hinges -> 145
+                else -> 179
+            }
+        }
+        assertEquals(PhotoEyewear.NONE, PortraitAppearance.eyewear(deepSocketsNoBridge, units))
+        assertEquals(PhotoEyewear.GLASSES, PortraitAppearance.eyewear(bridgedRimless, units))
     }
 
     @Test

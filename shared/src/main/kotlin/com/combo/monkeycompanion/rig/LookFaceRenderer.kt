@@ -200,7 +200,8 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
         val look = spec.lookShapes?.takeIf { it.beardTraced } ?: return
         val scale = gap
         val baseline = eyeLine
-        val colour = spec.hairColor
+        val hairLum = (Color.red(spec.hairColor) * 299 + Color.green(spec.hairColor) * 587 + Color.blue(spec.hairColor) * 114) / 1000
+        val colour = if (look.silverBeard && hairLum < 125) Color.rgb(214, 212, 208) else spec.hairColor
         val chinDrop = p.mouthOpen.coerceIn(0f, 1f) * LookStyle.CHIN_OPEN / scale
         if (lastBeardRecipe !== look) {
             lastBeardRecipe = look

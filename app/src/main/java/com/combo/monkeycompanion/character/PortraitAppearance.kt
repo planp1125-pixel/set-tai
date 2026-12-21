@@ -55,8 +55,11 @@ internal object PortraitAppearance {
             val representative = averageColor(corrected.subList(from, to))
             return closestHair(representative, lightNeutral = true, greyOnly = true)
         }
-        val dark = corrected.take((corrected.size * 0.25f).roundToInt().coerceAtLeast(1))
-        val representative = averageColor(dark)
+        // Sample the 25th–55th percentile (body of hair, skipping deep strand shadows that turn brown hair black
+        // while still ignoring specular glare highlights at the top of the distribution).
+        val from = (corrected.size * 0.25f).roundToInt().coerceIn(0, corrected.lastIndex)
+        val to = (corrected.size * 0.55f).roundToInt().coerceIn(from + 1, corrected.size)
+        val representative = averageColor(corrected.subList(from, to))
         return closestHair(representative, lightNeutral = false)
     }
 
@@ -258,10 +261,10 @@ internal object PortraitAppearance {
             }
             val topStart = ((browLine + 0.01f) / 0.025f).roundToInt().coerceIn(-12, -7)
             val strongLower = horizontalRimRun(7..18, 0.78f, 13f, 0.11f) >= 6
-            val thinLower = strongLower || horizontalRimRun(7..18, 0.88f, 11f, 0.085f) >= 7
+            val thinLower = strongLower || horizontalRimRun(7..18, 0.89f, 10f, 0.075f) >= 6
             val topRim = horizontalRimRun(topStart..-7, 0.80f, 13f, 0.11f) >= 6
             val strongSide = sideRimRun(0.78f, 13f, 0.11f) >= 4
-            val thinSide = strongSide || sideRimRun(0.88f, 11f, 0.085f) >= 5
+            val thinSide = strongSide || sideRimRun(0.89f, 10f, 0.075f) >= 4
             return EyeEvidence(
                 cheek = cheek,
                 covered = core && coversOutside && coversBrow && !visibleEye && longestRim >= 5,
@@ -304,12 +307,14 @@ internal object PortraitAppearance {
         val strongBoth = topOrBridge && left.strongLower && right.strongLower && left.strongSide && right.strongSide
         val strongLowerPair = left.strongLower && right.strongLower &&
             (left.strongSide || right.strongSide) && bridge
-        val unevenPair = topOrBridge && (
+        // Require a confirmed nose bridge for uneven/thin frames so deep eye sockets without glasses never hallucinate frames.
+        val unevenPair = bridge && (
             (left.strongLower && left.strongSide && right.thinLower && right.thinSide) ||
             (right.strongLower && right.strongSide && left.thinLower && left.thinSide)
         )
         val bridgedPair = bridge && (
             (left.thinLower && right.thinLower && (left.thinSide || right.thinSide)) ||
+            (left.thinSide && right.thinSide) ||
             (left.strongSide && right.strongSide)
         )
         return when {

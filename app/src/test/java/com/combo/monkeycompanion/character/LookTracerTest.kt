@@ -1087,6 +1087,122 @@ class LookTracerTest {
         assertTrue("goatee stays symmetric (left=${xs.min()}, right=${xs.max()})", kotlin.math.abs(xs.min() + xs.max()) < 0.25f)
     }
 
+    @Test
+    fun detectsWhiteBeardOnDarkHairedOrBaldManAndRendersItSilver() {
+        val size = 128
+        val labels = ByteArray(size * size)
+        val pixels = IntArray(size * size) { Color.WHITE }
+        for (y in 16..109) {
+            for (x in 26..101) {
+                val i = y * size + x
+                val sideHair = (x in 26..33 || x in 94..101) && y in 30..62
+                val face = x in 30..97 && y in 20..109 && !sideHair
+                val whiteBeard = face && y in 74..107 && (x in 31..96) && !(x in 52..76 && y in 76..84)
+                when {
+                    sideHair -> {
+                        labels[i] = PersonParts.HAIR.toByte()
+                        pixels[i] = Color.rgb(34, 30, 28)
+                    }
+                    face -> {
+                        labels[i] = PersonParts.FACE_SKIN.toByte()
+                        val grain = (x * 7 + y * 13) % 19 - 9
+                        pixels[i] = if (whiteBeard) {
+                            val v = (204 + grain).coerceIn(180, 225)
+                            Color.rgb(v, v, v)
+                        } else {
+                            Color.rgb(154, 102, 76)
+                        }
+                    }
+                }
+            }
+        }
+        val bitmap = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+        val look = checkNotNull(
+            LookTracer.trace(
+                bitmap, PersonParts(size, size, labels),
+                listOf(30f to 20f, 98f to 20f, 98f to 110f, 30f to 110f),
+                FaceUnits(47f to 49f, 81f to 49f), 18f / 34f, RectF(56f, 76f, 73f, 83f),
+            )
+        )
+        assertTrue("white beard detected even with dark side hair", look.beardTraced && look.beard.isNotEmpty())
+        assertTrue("silverBeard flag set for bright white beard", look.silverBeard)
+        val decoded = checkNotNull(LookShapes.decode(look.encode()))
+        assertTrue("silverBeard round-trips through v4 encoding", decoded.silverBeard)
+        val rendered = render(
+            CustomCompanionSpec(
+                hairColor = Color.rgb(34, 30, 28),
+                skinColor = Color.rgb(154, 102, 76),
+                lookShapes = decoded,
+            )
+        )
+        val chin = rendered.getPixel(80, 114)
+        assertTrue("silver beard renders bright silver-white instead of black hairColor", Color.red(chin) > 175 && Color.blue(chin) > 170)
+    }
+
+    @Test
+    fun rejectsSmoothOneSidedCheekShadowOnCleanShavenFace() {
+        val size = 128
+        val labels = ByteArray(size * size)
+        val pixels = IntArray(size * size) { Color.WHITE }
+        for (y in 12..109) {
+            for (x in 30..97) {
+                val i = y * size + x
+                val hair = x in 31..96 && y in 12..34
+                val smoothShadow = x in 30..44 && y in 66..106
+                if (hair) {
+                    labels[i] = PersonParts.HAIR.toByte()
+                    pixels[i] = Color.rgb(72, 52, 38)
+                } else if (y >= 38) {
+                    labels[i] = PersonParts.FACE_SKIN.toByte()
+                    pixels[i] = if (smoothShadow) Color.rgb(74, 58, 48) else Color.rgb(198, 156, 132)
+                }
+            }
+        }
+        val bitmap = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+        val look = checkNotNull(
+            LookTracer.trace(
+                bitmap, PersonParts(size, size, labels),
+                listOf(30f to 20f, 98f to 20f, 98f to 110f, 30f to 110f),
+                FaceUnits(47f to 49f, 81f to 49f), 18f / 34f, RectF(56f, 76f, 73f, 83f),
+            )
+        )
+        assertTrue("smooth one-sided cheek shadow must stay clean-shaven", look.beardTraced && look.beard.isEmpty() && look.stubble.isEmpty())
+    }
+
+    @Test
+    fun mirrorsLopsidedSideHairOnBaldHeadSymmetrically() {
+        val size = 128
+        val labels = ByteArray(size * size)
+        val pixels = IntArray(size * size) { Color.WHITE }
+        for (y in 16..109) {
+            for (x in 22..105) {
+                val i = y * size + x
+                val leftSideHair = x in 22..32 && y in 30..62
+                val face = x in 30..97 && y in 20..109 && !leftSideHair
+                when {
+                    leftSideHair -> {
+                        labels[i] = PersonParts.HAIR.toByte()
+                        pixels[i] = Color.rgb(34, 32, 30)
+                    }
+                    face -> {
+                        labels[i] = PersonParts.FACE_SKIN.toByte()
+                        pixels[i] = Color.rgb(168, 126, 98)
+                    }
+                }
+            }
+        }
+        val bitmap = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+        val look = checkNotNull(
+            LookTracer.trace(
+                bitmap, PersonParts(size, size, labels),
+                listOf(30f to 20f, 98f to 20f, 98f to 110f, 30f to 110f),
+                FaceUnits(47f to 49f, 81f to 49f), 18f / 34f, RectF(56f, 76f, 73f, 83f),
+            )
+        )
+        val hairXs = look.hair.flatMap { it.points.filterIndexed { i, _ -> i % 2 == 0 } }
+        assertTrue("bald side hair mirrored to both left and right sides", hairXs.any { it < -0.7f } && hairXs.any { it > 0.7f })
+    }
+
     private fun rectangle(left: Float, top: Float, right: Float, bottom: Float) =
         ShapePath(listOf(left, top, right, top, right, bottom, left, bottom))
 

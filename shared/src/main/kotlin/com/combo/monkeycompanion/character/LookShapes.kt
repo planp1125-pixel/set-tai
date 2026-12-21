@@ -65,10 +65,12 @@ data class LookShapes(
     val beardDensity: Int = 3,
     /** Small centred tuft of facial hair directly beneath the lower lip (soul patch). */
     val soulPatch: Boolean = false,
+    /** Facial hair is bright white/silver even if scalp hair is dark or bald. */
+    val silverBeard: Boolean = false,
 ) {
     fun encode(): String {
         require(version in 1..4)
-        require(version >= 4 || (beardDensity == 3 && !soulPatch))
+        require(version >= 4 || (beardDensity == 3 && !soulPatch && !silverBeard))
         require(version >= 3 || !curlyHair)
         require(beardDensity in 1..3)
         require(stubble.size <= 2 && stubble.all { it.points.size <= 48 })
@@ -107,7 +109,7 @@ data class LookShapes(
                 stubble.forEach(::path)
             }
             if (version >= 3) out.writeBoolean(curlyHair)
-            if (version >= 4) out.writeByte(beardDensity or if (soulPatch) 4 else 0)
+            if (version >= 4) out.writeByte(beardDensity or (if (soulPatch) 4 else 0) or (if (silverBeard) 8 else 0))
         }
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes.toByteArray()).also {
             require(it.length < 4096)
@@ -166,12 +168,13 @@ data class LookShapes(
                 val beardMeta = if (version >= 4) byte() else 3
                 val beardDensity = beardMeta and 3
                 val soulPatch = (beardMeta and 4) != 0
-                require(beardDensity in 1..3 && (beardMeta and 7.inv()) == 0)
+                val silverBeard = (beardMeta and 8) != 0
+                require(beardDensity in 1..3 && (beardMeta and 15.inv()) == 0)
                 require(!data.hasRemaining())
                 LookShapes(version = version, hair = hair, hairBack = back, beard = beard, faceOutline = face,
                     browL = browL, browR = browR, eyeL = eyeL, eyeR = eyeR, upperLip = upperLip,
                     lowerLip = lowerLip, nose = nose, shade = shades, beardTraced = beardTraced, stubble = stubble,
-                    curlyHair = curlyHair, beardDensity = beardDensity, soulPatch = soulPatch)
+                    curlyHair = curlyHair, beardDensity = beardDensity, soulPatch = soulPatch, silverBeard = silverBeard)
             } catch (_: IllegalArgumentException) {
                 null
             } catch (_: java.nio.BufferUnderflowException) {
