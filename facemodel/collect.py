@@ -19,6 +19,8 @@ CATS = {
     "Portrait photographs of men by year": 0,
 }
 out, limit = sys.argv[1], int(sys.argv[2])
+budget = float(sys.argv[3]) * 60 if len(sys.argv) > 3 else 1e9   # minutes: stop cleanly and keep what we have
+start = time.time()
 os.makedirs(out, exist_ok=True)
 skip = {r["title"] for r in read_labels("likeness/labels.tsv")}
 
@@ -47,13 +49,17 @@ def licence_ok(lic):
         return False
     return l.startswith(("public domain", "pd", "cc0", "cc by ", "cc-by")) or l in ("cc by", "cc0 1.0")
 
-meta = []
-seen = set(skip)
+meta_path = os.path.join(out, "meta.json")
+meta = json.load(open(meta_path)) if os.path.exists(meta_path) else []   # resume an earlier, cut-short collection
+seen = set(skip) | {m["title"] for m in meta}
+done_cats = {}
+for m in meta:
+    done_cats[m["cat"]] = done_cats.get(m["cat"], 0) + 1
 for cat, want in CATS.items():
     if want == 0 or len(meta) >= limit:
         continue
-    got, cont = 0, None
-    while got < want and len(meta) < limit:
+    got, cont = done_cats.get(cat, 0), None
+    while got < want and len(meta) < limit and time.time() - start < budget:
         params = {"action": "query", "generator": "categorymembers", "gcmtitle": "Category:" + cat, "gcmtype": "file",
                   "gcmlimit": "50", "prop": "imageinfo", "iiprop": "url|size|extmetadata",
                   "iiextmetadatafilter": "LicenseShortName|Artist", "iiurlwidth": "500"}
@@ -87,8 +93,10 @@ for cat, want in CATS.items():
             meta.append({"file": f"t{n:05d}.jpg", "title": p["title"], "licence": lic, "artist": artist[:200], "cat": cat})
             got += 1
         cont = data.get("continue", {}).get("gcmcontinue")
+        json.dump(meta, open(meta_path, "w"), indent=0)
         print(cat, got, len(meta), flush=True)
         if not cont:
             break
-json.dump(meta, open(os.path.join(out, "meta.json"), "w"), indent=0)
+json.dump(meta, open(meta_path, "w"), indent=0)
+open(os.path.join(out, "collect.done"), "w").write(str(len(meta)))
 print("collected", len(meta))
