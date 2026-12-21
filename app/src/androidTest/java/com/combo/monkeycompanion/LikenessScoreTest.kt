@@ -44,6 +44,7 @@ class LikenessScoreTest {
         val assets = inst.context.assets
         val lines = assets.open("likeness/labels.tsv").bufferedReader().readLines()
         val header = lines.first().split('\t')
+        diagnose(app)
         val rows = lines.drop(1).filter { it.isNotBlank() }.map { l -> header.zip(l.split('\t')).toMap() }
         val right = HashMap<String, Int>()
         val total = HashMap<String, Int>()
@@ -95,6 +96,20 @@ class LikenessScoreTest {
         Log.i(TAG, "SCORE\tall\t$sumRight/$sumTotal\t${if (sumTotal == 0) "-" else "%.0f%%".format(100f * sumRight / sumTotal)}")
         Log.i(TAG, "SCORE\tfitted\t$fitted/$photos\tsegmented $segmented")
         writeSheets(File(app.filesDir, "likeness").apply { deleteRecursively(); mkdirs() }, tiles)
+    }
+
+    /** Why the segmentation model may not run here (missing native library, model asset or delegate). */
+    private fun diagnose(app: android.content.Context) {
+        Log.i(TAG, "DIAG\tabis=${android.os.Build.SUPPORTED_ABIS.joinToString()} model=${app.assets.list("")?.contains(StudioSegmenter.MODEL)}")
+        Log.i(TAG, "DIAG\tlibs=${File(app.applicationInfo.nativeLibraryDir).list()?.joinToString()}")
+        runCatching {
+            val options = com.google.mediapipe.tasks.vision.imagesegmenter.ImageSegmenter.ImageSegmenterOptions.builder()
+                .setBaseOptions(com.google.mediapipe.tasks.core.BaseOptions.builder().setModelAssetPath(StudioSegmenter.MODEL).build())
+                .setRunningMode(com.google.mediapipe.tasks.vision.core.RunningMode.IMAGE)
+                .setOutputCategoryMask(true).setOutputConfidenceMasks(false).build()
+            com.google.mediapipe.tasks.vision.imagesegmenter.ImageSegmenter.createFromOptions(app, options).close()
+        }.onFailure { Log.i(TAG, "DIAG\tsegmenter failed: ${it.javaClass.name}: ${it.message?.take(300)}") }
+            .onSuccess { Log.i(TAG, "DIAG\tsegmenter ok") }
     }
 
     private fun describe(spec: CustomCompanionSpec): Map<String, String> {
