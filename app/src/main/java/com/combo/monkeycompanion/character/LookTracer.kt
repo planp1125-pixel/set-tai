@@ -160,15 +160,15 @@ internal object LookTracer {
             (units.centerY * scale).toInt(), (eyeGap * scale).roundToInt())
         // On bald/receding heads (crown centre bare, only side fringes present), mirror side hair
         // symmetrically across the face axis so bright lighting on one side never creates a lopsided tuft.
+        var backRaw = majority(hairBack, width, height)
         run {
             var crownCenterHair = 0
             var leftSideHair = 0
             var rightSideHair = 0
             for (i in frontMask.indices) {
-                if (!frontMask[i]) continue
-                val u = faceU[i]
-                val v = faceV[i]
-                if (abs(u) <= 0.35f && v < browTop) crownCenterHair++
+                if (!frontMask[i] && !backRaw[i]) continue
+                val (u, v) = units.project((i % width + 0.5f) / scale, (i / width + 0.5f) / scale)
+                if (frontMask[i] && abs(u) <= 0.35f && v < browTop) crownCenterHair++
                 if (u < -0.55f) leftSideHair++
                 else if (u > 0.55f) rightSideHair++
             }
@@ -176,18 +176,24 @@ internal object LookTracer {
             val lopsidedBaldSides = crownCenterHair < maxOf(12, (eyeGap * scale * 0.12f).roundToInt()) &&
                 sideTotal >= 16 && minOf(leftSideHair, rightSideHair) < maxOf(leftSideHair, rightSideHair) * 0.45f
             if (lopsidedBaldSides) {
-                val mirrored = frontMask.copyOf()
-                for (i in frontMask.indices) {
-                    if (!frontMask[i] || abs(faceU[i]) < 0.45f) continue
-                    val (mxPx, myPx) = units.pixel(-faceU[i], faceV[i])
-                    val mx = (mxPx * scale).roundToInt()
-                    val my = (myPx * scale).roundToInt()
-                    if (mx in 0 until width && my in 0 until height) {
-                        val mi = my * width + mx
-                        if (!inside[mi]) mirrored[mi] = true
+                fun mirrorSide(mask: BooleanArray): BooleanArray {
+                    val mirrored = mask.copyOf()
+                    for (i in mask.indices) {
+                        if (!mask[i]) continue
+                        val (u, v) = units.project((i % width + 0.5f) / scale, (i / width + 0.5f) / scale)
+                        if (abs(u) < 0.45f) continue
+                        val (mxPx, myPx) = units.pixel(-u, v)
+                        val mx = (mxPx * scale).roundToInt()
+                        val my = (myPx * scale).roundToInt()
+                        if (mx in 0 until width && my in 0 until height) {
+                            val mi = my * width + mx
+                            if (!inside[mi] || v < browTop || abs(u) >= 0.82f) mirrored[mi] = true
+                        }
                     }
+                    return mirrored
                 }
-                frontMask = mirrored
+                frontMask = mirrorSide(frontMask)
+                backRaw = mirrorSide(backRaw)
             }
         }
         val faceOutline = paths(faceMask, width, height, minArea, tolerance, scale, units, 1)
@@ -206,21 +212,20 @@ internal object LookTracer {
             lower[i] = lower[i] && faceV[i] < chinGuard
             val side = if (faceU[i] < 0f) 0 else 1
             if (!lower[i] || reference[side] <= 0) continue
-            // Detect white/silver facial hair even on bald or dark-haired men (e.g. grey/white beard with dark side hair).
+            // Detect white/silver facial hair even on bald or dark-haired men and under warm lighting
+            // (white beards under golden/stage light retain chroma 28–55 while warm skin beside them is 85–125).
             val greyScalpSilver = greyScalpHair && refChroma[side] >= 22 &&
-                chroma[i] <= minOf(28, (refChroma[side] * 0.62f).roundToInt())
+                chroma[i] <= minOf(46, (refChroma[side] * 0.58f).roundToInt()) &&
+                (colours[i] >= reference[side] * 1.04f ||
+                    (colours[i] >= reference[side] * 0.82f && chroma[i] <= minOf(28, (refChroma[side] * 0.42f).roundToInt())))
             val brightWhiteBeard = !greyScalpHair && refChroma[side] >= 24 &&
-                chroma[i] <= minOf(24, (refChroma[side] * 0.55f).roundToInt()) &&
-                colours[i] >= reference[side] * 1.15f
+                chroma[i] <= minOf(56, (refChroma[side] * 0.55f).roundToInt()) &&
+                colours[i] >= reference[side] * 1.06f
             // Curved outer upper cheeks fall into natural lighting shade; require a stronger drop there than on the jaw/chin.
             val outerCheek = abs(faceU[i] - chinCentre) > 0.62f && faceV[i] < cheekJawLine
-            val stubbleRatio = if (outerCheek) 0.68f else 0.76f
-            beard[i] = colours[i] < reference[side] * 0.58f ||
-                (greyScalpSilver && (colours[i] >= reference[side] * 1.12f || colours[i] < reference[side] * 0.65f)) ||
-                brightWhiteBeard
-            stubble[i] = colours[i] < reference[side] * stubbleRatio ||
-                (greyScalpSilver && colours[i] >= reference[side] * 1.09f) ||
-                brightWhiteBeard
+            val stubbleRatio = if (outerCheek) 0.68f else 0.79f
+            beard[i] = colours[i] < reference[side] * 0.58f || greyScalpSilver || brightWhiteBeard
+            stubble[i] = colours[i] < reference[side] * stubbleRatio || greyScalpSilver || brightWhiteBeard
         }
         val radius = (eyeGap * scale * 0.025f).roundToInt().coerceIn(1, 4)
         val smoothSkin = texture(cheekMask, colours, width, radius, avgCheek)
@@ -293,12 +298,13 @@ internal object LookTracer {
             if (reference[side] > 0) {
                 val isSilver = if (greyScalpHair) {
                     refChroma[side] >= 22 &&
-                        colours[i] >= reference[side] * 1.09f &&
-                        chroma[i] <= minOf(28, (refChroma[side] * 0.62f).roundToInt())
+                        chroma[i] <= minOf(46, (refChroma[side] * 0.58f).roundToInt()) &&
+                        (colours[i] >= reference[side] * 1.04f ||
+                            (colours[i] >= reference[side] * 0.82f && chroma[i] <= minOf(28, (refChroma[side] * 0.42f).roundToInt())))
                 } else {
                     refChroma[side] >= 24 &&
-                        colours[i] >= reference[side] * 1.15f &&
-                        chroma[i] <= minOf(24, (refChroma[side] * 0.55f).roundToInt())
+                        colours[i] >= reference[side] * 1.06f &&
+                        chroma[i] <= minOf(56, (refChroma[side] * 0.55f).roundToInt())
                 }
                 if (isSilver) {
                     silverMask[i] = true
@@ -531,7 +537,7 @@ internal object LookTracer {
             }
         }
         val hairTolerance = if (curly) tolerance * 0.55f else tolerance
-        val backMask = open(majority(hairBack, width, height), width, height, (eyeGap * scale * 0.028f).roundToInt().coerceIn(1, 3))
+        val backMask = open(backRaw, width, height, (eyeGap * scale * 0.028f).roundToInt().coerceIn(1, 3))
         return LookShapes(
             version = 4,
             hair = paths(frontMask, width, height, minArea * 0.45f, hairTolerance, scale, units, 3, passes = if (curly) 2 else 3),
