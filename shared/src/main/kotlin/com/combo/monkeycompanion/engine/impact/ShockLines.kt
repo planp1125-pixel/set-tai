@@ -14,7 +14,7 @@ object ShockLines {
         "rocketgirl" -> "Rocket fuel + current = BAD idea 🚀⚡ cough!"
         "hollowman" -> "Even invisible me can feel that! 👻⚡ Now I'm visible… and black!"
         "surfer" -> "Wipeout… by electricity?! 🏄⚡ My hair!"
-        else -> "Current adikuthu!! ⚡ Who plugged that in?! *cough*"
+        else -> "BZZZT!! ⚡ Who plugged that in?! *cough*"
     }
 
     fun remember(characterId: String): String = when (characterId) {

@@ -168,7 +168,7 @@ object MoreCaps {
             Plan.Answer(if (bd.isEmpty()) "No contact birthdays in the next 30 days. 🎂" else "🎂 " + bd.joinToString(", ") { (n, _, d) -> n + when (d) { 0 -> " today!"; 1 -> " tomorrow"; else -> " in $d days" } })
         },
         Capability("call_contact", CapGroup.PIM, "Call someone", "Find a contact by name and open the dialer with their number (the user presses call; never placed automatically).",
-            listOf(Param("name", "string", "Contact name, e.g. Amma")), change = true,
+            listOf(Param("name", "string", "Contact name, e.g. Mom")), change = true,
             perm = { Perm.CONTACTS }, needs = listOf(Perm.CONTACTS), tag = "call", tagHelp = "[call NAME]", fromTag = { t -> t.takeIf { it.isNotBlank() }?.let { mapOf("name" to it) } }) { c, _, a ->
             val n = a.s("name").ifBlank { return@Capability Plan.Fail("Call who?") }
             val hits = findContacts(c, n)

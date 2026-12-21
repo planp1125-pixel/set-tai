@@ -242,7 +242,7 @@ internal object LookTracer {
                     texture(sideUpperStubble, colours, width, radius, avgCheek),
                     texture(sideUpperStubble, colours, width, 1, avgCheek),
                 )
-                if (sideTex < maxOf(0.028f * texScale, smoothSkin * 1.25f + 0.004f)) {
+                if (sideTex < maxOf(0.025f * texScale, smoothSkin * 1.15f + 0.002f)) {
                     for (i in sideUpperStubble.indices) if (sideUpperStubble[i]) stubble[i] = false
                 }
             }

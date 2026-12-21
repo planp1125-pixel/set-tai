@@ -50,8 +50,8 @@ enum class CompanionGender(
 
 enum class RelationshipPreset(val id: String, val label: String, val callUser: String, val tagline: String) {
     SELF_TWIN("self", "My Look-Alike Twin (Me!) 😎", "Boss", "Your animated mini-me twin living right on your screen"),
-    BESTIE("bestie", "Best Friend / Machan 🤝", "Machan", "Your loyal Tamil Nadu bestie who cheers, jokes, and hangs out with you"),
-    DAUGHTER_KID("daughter", "5yr Child / Kid 👧🧒", "Appa/Amma", "Cheerful little kid companion who dances, hugs, and brightens your phone"),
+    BESTIE("bestie", "Best Friend 🤝", "Buddy", "Your loyal bestie who cheers, jokes, and hangs out with you"),
+    DAUGHTER_KID("daughter", "5yr Child / Kid 👧🧒", "Mom/Dad", "Cheerful little kid companion who dances, hugs, and brightens your phone"),
     HERO("hero", "Super Hero Look-Alike 🦸", "Chief", "Your custom superhero avatar with cape, jets, and ninja powers"),
     PET_SIBLING("sibling", "Family / Sibling 🌟", "Anna/Akka", "Playful family look-alike full of comedy, stunts, and heart");
 
@@ -1567,14 +1567,14 @@ class CustomCharacter(spec: CustomCompanionSpec) : Character(spec.id) {
                     ),
                     Lines.TICKLE to listOf(
                         "Hehehe stop tickling me, $call! 😂💛",
-                        "Aiyo $call, that tickles so much! 🤣",
+                        "Haha $call, that tickles so much! 🤣",
                     ),
                     Lines.PAT to listOf(
                         "Aww, head pats from $call! My favourite! 🥰",
                         "Best $call in the whole world! 💛",
                     ),
                     Lines.DANCE to listOf(
-                        "Watch my dance step, $call! Kuthu beat on! 💃✨",
+                        "Watch my dance step, $call! Party beat on! 💃✨",
                         "One, two, three, jump! Dance with me, $call! 🎉",
                     ),
                     Lines.PEEKABOO to listOf(
@@ -1584,19 +1584,19 @@ class CustomCharacter(spec: CustomCompanionSpec) : Character(spec.id) {
                 else -> mapOf(
                     Lines.HELLO to listOf(
                         "Yo $call! $nm here — looking sharp in ${spec.outfitStyle.label.substringBefore(" (")}! 😎✨",
-                        "Vanakkam $call! Your look-alike twin is ready for action! 🚀",
-                        "Semma day ahead, $call! Need any superpower backup? ⚡",
+                        "Hey $call! Your look-alike twin is ready for action! 🚀",
+                        "Awesome day ahead, $call! Need any superpower backup? ⚡",
                     ),
                     Lines.TICKLE to listOf(
                         "Haha hey $call, watch the ribs! 😂",
-                        "Aiyo $call, don't poke the belly! 🤣",
+                        "Whoa $call, don't poke the belly! 🤣",
                     ),
                     Lines.PAT to listOf(
                         "Careful of the hairstyle, $call! Took me 5 minutes to set! 😎",
                         "Respect, $call! Fist bump! 👊",
                     ),
                     Lines.DANCE to listOf(
-                        "Mass entry dance step, $call! Whistle podu! 🕺🔥",
+                        "Grand entrance dance step, $call! Let's go! 🕺🔥",
                         "Look at this footwork, $call! Full energy! 🎶",
                     ),
                     Lines.PEEKABOO to listOf(

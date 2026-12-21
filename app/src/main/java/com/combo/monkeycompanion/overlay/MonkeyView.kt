@@ -6337,7 +6337,7 @@ class MonkeyView(
                 notifCard.subtitleText = com.combo.monkeycompanion.agent.NotifSummary.localRecapLine(notifCard.groups)
                 invalidate()
                 if (ChatHub.hasRealBrain()) {
-                    val prompt = "Summarise these notifications in one short Tamil Nadu friend sentence: " +
+                    val prompt = "Summarise these notifications in one short friendly sentence: " +
                         notifCard.groups.joinToString("; ") { "${it.title}: ${it.summaryText}" }
                     ChatHub.quip(prompt) { q ->
                         if (!q.isNullOrBlank() && notifCardOpen) {

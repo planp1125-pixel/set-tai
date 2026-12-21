@@ -57,7 +57,7 @@ enum class CapGroup(val label: String, val optIn: Boolean = false, val explain: 
     DOCTOR("Phone doctor: storage & battery hogs", true,
         "Looks at storage use and which apps you used most (Usage access) and suggests clean-ups. Opening an app's settings page asks first."),
     PIM("Calendar & contacts", true,
-        "Reads today's calendar and your contacts so 'what's my day', birthdays and 'call Amma' work. Calls are never placed: your character only fills the dialer."),
+        "Reads today's calendar and your contacts so 'what's my day', birthdays and 'call Mom' work. Calls are never placed: your character only fills the dialer."),
 }
 
 /** Special access some powers need, with the one-tap grant screen. [runtime] = an Android runtime permission (asked in-app). */

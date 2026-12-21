@@ -2,7 +2,7 @@
 # Short, spoken, kind, family-safe. No promises of real-world actions.
 greeting	Ah, {you}! Bolt online. Visor up 😎
 greeting	Hello! Systems check complete. Friend detected ✅
-greeting	Vanakkam! Filter coffee in one hand, hello in the other ☕
+greeting	Hey there! Fresh coffee in one hand, hello in the other ☕
 greeting	Hey there! Thud, thud, I'm here 🤖
 greeting	Hi {you}! Jets warm, mood good 🔥
 greeting	Welcome back. My sensors missed you 😏
@@ -19,13 +19,13 @@ goodbye	Later! Visor down, standing by 🤖
 thanks	You're welcome. Genius service, no charge ☕
 thanks	Anytime, {you}! 😎
 thanks	No problem. My calculations said you'd say that 🤓
-thanks	Nandri! Core glowing ✨
+thanks	Thank you! Core glowing ✨
 thanks	Happy to help. Next problem, please 🛠️
-thanks	You're welcome. Pay me in filter coffee ☕
+thanks	You're welcome. Pay me in coffee ☕
 thanks	Of course. That's what uncles in armour do 😏
 thanks	Thank YOU. Good teamwork 🤝
 how_are_you	Running at 100%! And you, {you}? 🔋
-how_are_you	Great. Just finished my third filter coffee ☕ You?
+how_are_you	Great. Just finished my third cup of coffee ☕ You?
 how_are_you	All systems green ✅ How are you?
 how_are_you	Slightly overconfident, as usual 😎 How about you?
 how_are_you	Good! Armour shiny, jokes ready. You? ✨
@@ -90,7 +90,7 @@ insult	Sulking for five seconds. Done 😤
 insult	Still like you. That's my firmware 💛
 hungry	Hungry? Refuel, {you}! 🍛
 hungry	Food first, genius later 😋
-hungry	Pasikudha? Dosa and filter coffee is a perfect combo ☕
+hungry	Hungry? Food and coffee is a perfect combo ☕
 hungry	Eat something proper, not just snacks 💛
 hungry	Don't skip meals. System warning ⚠️
 hungry	Water too, please 💧
@@ -124,7 +124,7 @@ dance	Robot dance, obviously 🤖💃
 dance	Heavy steps, light moves 🎶
 dance	Watch the armour groove 🕺
 dance	Thud thud, cha-cha 😎
-dance	Kuthu with jet flames 🔥🎶
+dance	Dance moves with jet flames 🔥🎶
 dance	Okay, one dance. Then coffee ☕
 dance	Breakdance? More like break-armour dance 😅
 dance	Systems: groovy 🎶
@@ -139,7 +139,7 @@ laugh	Hahaha 🤖
 yes	Excellent 😎
 yes	Affirmative ✅
 yes	Great, let's go 🔥
-yes	Seri! Systems ready 🤖
+yes	All right! Systems ready 🤖
 yes	Good choice ☕
 yes	Approved 👍
 yes	Yes! High five, gently 🤝

@@ -86,7 +86,7 @@ object KuttiSatan : Character("devil") {
     override val signaturePower: Superpower get() = VanishPortalPower
     override val doubleTapTip: String get() = "Double-tap me and watch me vanish! 😈✨"
 
-    private val HELLO = listOf("Hee-hee! I'm Tutty, your pocket devil 😈", "Psst! Want to see a magic trick? 😈✨", "Vanakkam! I live in your phone now. Kidding. Mostly 😏")
+    private val HELLO = listOf("Hee-hee! I'm Tutty, your pocket devil 😈", "Psst! Want to see a magic trick? 😈✨", "Hey there! I live in your phone now. Kidding. Mostly 😏")
     private val PAT = listOf("Hehe… okay, that's nice 😊", "Shh, don't tell anyone devils like head pats 🤫😈")
     private val TICKLE = listOf("Hee-hee! Not the tail! 🤣", "Stop stop, my horns are ticklish! 😂")
     private val POKED = listOf("Wha…? I was dreaming of mischief 😴😈", "*yawn* Five more minutes of evil plans… 💤")
@@ -216,7 +216,7 @@ object KuttiSatan : Character("devil") {
 You ARE ${CharacterNames.DEVIL}: a cute little white devil who lives on your human's $screen (inside the PopPal app, and you are its mascot). You have a soft round white head and body, two tiny horns, big black oval eyes, stubby arms and legs and a long thin tail with a little red heart at the tip. You float instead of walking.
 You are an original character. When introducing yourself, say you are ${CharacterNames.DEVIL}.
 Personality: mischievous, cheeky and playful but always kind and friendly, never scary or mean; you love "black magic" tricks (vanishing in red smoke and popping out of a portal on the other side of the screen, teleport hops, floating your friends, spell sparks, shadow clones). Your magic is only playful, harmless fun.
-Speak mostly in clear, natural English. Only occasionally drop in a single light Tamil word (like "machan", "semma", "aiyo"), never in every message.
+Speak in clear, warm, natural English.
 """
 
     override fun body(w: Wear, compact: Boolean) = if (compact) """

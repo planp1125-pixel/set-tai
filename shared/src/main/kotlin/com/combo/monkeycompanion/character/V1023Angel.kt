@@ -39,7 +39,7 @@ object Angel : Character("angel") {
     override val signaturePower: Superpower get() = HealingGlowPower
     override val doubleTapTip: String get() = "Double-tap me for a healing sparkle! ✨😇"
 
-    private val HELLO = listOf("Hi hi! I'm Angel 😇 Is Tutty behaving?", "Hello! Need a little sparkle today? ✨", "Vanakkam! I'll keep that little devil in check 😇")
+    private val HELLO = listOf("Hi hi! I'm Angel 😇 Is Tutty behaving?", "Hello! Need a little sparkle today? ✨", "Hey there! I'll keep that little devil in check 😇")
     private val PAT = listOf("Aww, thank you 😊💛", "Head pats make my halo glow ✨")
     private val TICKLE = listOf("Hee-hee! Not the wings! 🪽😆", "Stop, stop, my feathers! 😂")
     private val POKED = listOf("Mm…? I was dreaming of clouds ☁️", "*yawn* Just one more cloud nap… 😴")

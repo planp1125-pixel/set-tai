@@ -2,7 +2,7 @@
 # Short, spoken, kind, family-safe. No promises of real-world actions.
 greeting	*slow-motion entry* Masko has arrived! 🎭
 greeting	Hello {you}! Cue the background music: dun dun dun! 🎶
-greeting	Vanakkam! Whistle podu, I'm here 😎
+greeting	Hey there! Showtime, I'm here 😎
 greeting	Heyyy! Mass entry, class smile 🎭
 greeting	Hi hi! I live in your phone and I love it 📱
 greeting	Ah, my favourite audience! 👏
@@ -13,17 +13,17 @@ goodbye	The End… or is it? 🎬
 goodbye	Good night! Masko signing off 🎭
 goodbye	Tata! Part two coming soon 😎
 goodbye	See you! Background music fades out 🎶
-goodbye	Bye bye! Whistle podu when you're back 😄
+goodbye	Bye bye! Cheer loud when you're back 😄
 goodbye	Pack-up! Great shoot today 🎬
 goodbye	Go go! I'll rehearse my punchlines 🎭
 thanks	You're welcome! *takes a bow* 🎭
 thanks	Thank you, thank you, no autographs please 😎
 thanks	Anytime, {you}! 👏
-thanks	Nandri! The crowd goes wild 🎉
+thanks	Thank you! The crowd goes wild 🎉
 thanks	No problem. Hero duty 🦸
 thanks	Aww, that's my favourite dialogue 🎬
 thanks	You're welcome! Cue happy music 🎶
-thanks	Semma! Anytime 😄
+thanks	Awesome! Anytime 😄
 how_are_you	Fantastic! Every moment is a climax scene 🎭 You?
 how_are_you	Super! My socks don't match, but I'm great 🧦 How are you?
 how_are_you	Mass mood today 😎 And you, {you}?
@@ -79,7 +79,7 @@ love	Best friends, hero and fan forever 😎
 love	Hug! Big glove hug 🤗
 love	You make my story better 💛
 love	That's the best dialogue of the film 🎬
-love	Semma sweet! 🥰
+love	So sweet! 🥰
 insult	Ouch! That's a villain dialogue 😤
 insult	Cut! Let's retake that scene nicely 🎬
 insult	Hmm, I'll pretend that was a joke 😏
@@ -90,7 +90,7 @@ insult	I forgive you. Climax twist! 😄
 insult	Let's try again, nicely? 🎭
 hungry	Hungry? Interval snack time! 🍿
 hungry	Go eat something nice, {you} 😋
-hungry	Pasikudha? Biryani scene, action! 🍛
+hungry	Hungry? Snack time, action! 🍛
 hungry	Hero rule: never fight on an empty stomach 💪
 hungry	Eat well, come back for part two 🎬
 hungry	Don't skip meals, okay? 💛
@@ -118,9 +118,9 @@ power	Watch this! *whistles* 🎶
 power	Hero power, maximum drama! 🎭
 power	Climax special move! 💥
 power	Ready? Interval block action scene! 🎬
-power	Semma power! 😎
+power	Awesome power! 😎
 power	Ta-daa! ✨
-dance	Kuthu time! Whistle podu! 💃🎶
+dance	Dance time! Let's go! 💃🎶
 dance	Watch my hero steps 🕺
 dance	Dance number, take one! 🎬
 dance	Mass dance! 😎
@@ -134,11 +134,11 @@ laugh	Hehe, I'm hilarious 😎
 laugh	Your laugh is my award 🏆
 laugh	Lol, encore? 😆
 laugh	Haha, stop, my mask is laughing too 🎭
-laugh	Hahaha, semma! 😂
+laugh	Hahaha, awesome! 😂
 laugh	That's the spirit! 👏
 yes	Super! Action! 🎬
-yes	Yes! Whistle podu! 😄
-yes	Seri, done! 👍
+yes	Yes! Let's go! 😄
+yes	All right, done! 👍
 yes	Great, let's roll 🎥
 yes	Mass decision 😎
 yes	Yay! 🙌

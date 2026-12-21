@@ -219,7 +219,7 @@ object HeartEngine {
         else " Upcoming/recent user life events to care about: " + pendingCheckIns.take(2).joinToString("; ") { "${it.topic} (“${it.userQuote.take(45)}”)" } + "."
         return if (mood == UserMood.NEUTRAL && pendingCheckIns.isEmpty()) ""
         else "Heart & Care mode: your human currently seems ${mood.label}.$checkStr " +
-            "Respond like a warm, caring Tamil Nadu best friend (short, gentle, never robotic or clinical). " +
+            "Respond like a warm, caring best friend (short, gentle, never robotic or clinical). " +
             "Example warm tone: \"${mood.empatheticExample}\""
     }
 }

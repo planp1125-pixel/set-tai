@@ -120,7 +120,7 @@ class Director(private val cooldownMs: Long = 3 * 60_000L) {
             Kind.COFFEE_4PM -> BanterScene(
                 kind, leadId, buddyId,
                 leadLine = "4 PM coffee time! Pouring a steaming cup for my neighbour ☕✨",
-                buddyLine = "Aah, strong decoction! Best break in the phone ☕💛",
+                buddyLine = "Aah, fresh coffee! Best break in the phone ☕💛",
                 leadState = MonkeyState.HAPPY_PAT, buddyState = MonkeyState.HAPPY_PAT
             )
             Kind.LOW_BATTERY_HUDDLE -> BanterScene(

@@ -8,7 +8,7 @@ import kotlin.random.Random
 /** Echo's signature: a hat-tip wind-up, then a long, smooth moonwalk glide across the floor and a toe-stand finish. */
 object MoonwalkPower : Superpower("moonwalk", "Moonwalk", "Glides backwards across the whole screen, then freezes up on his toes", emptySet()) {
     override val startLines get() = listOf("Hee-hee! Watch the floor… 🕺", "Smooth mode: ON 🎩", "Shamone! Backwards we go ✨", "Floor is ice, I am nice 😎")
-    override val landLines get() = listOf("*toe stand* …and FREEZE. 🕴️", "Semma smooth, no? 😎", "The floor is still shining ✨")
+    override val landLines get() = listOf("*toe stand* …and FREEZE. 🕴️", "Super smooth, right? 😎", "The floor is still shining ✨")
     override val crashChance get() = 0f
     override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random): List<PowerStep> {
         val far = if (x0 < 0.5f) 0.9f else 0.1f
@@ -30,7 +30,7 @@ object DanceSpinPower : Superpower("dancespin", "Spin & freeze", "A double spin,
 
 /** Echo: tips the hat to you (nobody under it), bows, puts it back. */
 object HatTipPower : Superpower("hattip", "Hat tip", "Lifts his hat to you: there is nobody under it", emptySet()) {
-    override val startLines get() = listOf("For you, my friend 🎩", "*tips hat* Vanakkam 🎩", "Gentleman mode 🎩✨")
+    override val startLines get() = listOf("For you, my friend 🎩", "*tips hat* Hello there 🎩", "Gentleman mode 🎩✨")
     override val landLines get() = listOf("Yes, nobody inside. Surprise! 👻🎩", "Hat back on. Looking sharp 😎")
     override val crashChance get() = 0f
     override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 2.9f))
@@ -71,7 +71,7 @@ object BigWavePower : Superpower("bigwave", "Big wave ride", "Paddles in and sur
 /** Wavy: an aerial off the lip, a full flip, and (sometimes) a splashy wipeout gag. */
 object AerialFlipPower : Superpower("aerial", "Aerial flip", "Launches off a wave lip into a full flip; sometimes a wipeout", emptySet()) {
     override val startLines get() = listOf("Watch this trick! 🏄‍♀️", "Air time! ✨", "One… two… FLIP! 🤸‍♀️")
-    override val landLines get() = listOf("Stuck it! 😎", "Ten out of ten, judges? 🏆", "Semma landing 🌊")
+    override val landLines get() = listOf("Stuck it! 😎", "Ten out of ten, judges? 🏆", "Awesome landing 🌊")
     override val crashLines get() = listOf("WIPEOUT! *glug glug* 😵💦", "I meant to do that… 🤣🌊", "Board 1, me 0 😅")
     override val crashChance get() = 0.3f
     override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random): List<PowerStep> {
