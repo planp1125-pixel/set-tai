@@ -294,7 +294,7 @@ internal class VisitChatStore(context: Context, path: String, private val now: (
             buildList {
                 while (cursor.moveToNext()) {
                     val msg = cursor.message()
-                    add(FloatingVisit(msg, names[msg.sender] ?: msg.sender))
+                    add(FloatingVisit(msg, names[msg.sender] ?: msg.sender, journey = false))
                 }
             }
         }
