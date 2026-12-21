@@ -3,6 +3,10 @@
 as their model cards state them. Usage: teacher_eval.py PHOTOS_DIR"""
 import json, sys, urllib.request
 import numpy as np, torch
+
+def vec(out):
+    """get_*_features returns a tensor in older transformers and an output object in newer ones."""
+    return out if torch.is_tensor(out) else (getattr(out, "pooler_output", None) if getattr(out, "pooler_output", None) is not None else out[0])
 from transformers import AutoModel, AutoProcessor
 sys.path.insert(0, __import__("os").path.dirname(__file__))
 from common import ATTRS, PROMPTS, face_crop, read_labels
@@ -28,13 +32,13 @@ for name in sys.argv[2:] or ["google/siglip-base-patch16-224", "google/siglip-so
     model = AutoModel.from_pretrained(name).eval()
     proc = AutoProcessor.from_pretrained(name)
     with torch.no_grad():
-        text = {a: model.get_text_features(**proc(text=p, padding="max_length", return_tensors="pt")) for a, p in PROMPTS.items()}
+        text = {a: vec(model.get_text_features(**proc(text=p, padding="max_length", return_tensors="pt"))) for a, p in PROMPTS.items()}
         text = {a: t / t.norm(dim=-1, keepdim=True) for a, t in text.items()}
         ids = list(crops)
         feats = []
         for i in range(0, len(ids), 16):
             px = proc(images=[crops[k] for k in ids[i:i + 16]], return_tensors="pt")
-            f = model.get_image_features(**px)
+            f = vec(model.get_image_features(**px))
             feats.append(f / f.norm(dim=-1, keepdim=True))
         feats = torch.cat(feats)
     right, total = {}, {}
