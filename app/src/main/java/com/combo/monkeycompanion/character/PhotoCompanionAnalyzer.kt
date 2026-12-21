@@ -567,6 +567,9 @@ object PhotoCompanionAnalyzer {
             lookShapes = measuredFace.lookShapes,
             skinColor = skinColor,
             hairColor = hairColor,
+            // v10.94: the shirt takes the photo's clothes colour, unless the outfit colour was already changed by hand
+            outfitColor = measuredFace.clothes?.takeIf { baseSpec.outfitColor == DEFAULT_OUTFIT }?.let(::clothesTone)
+                ?: baseSpec.outfitColor,
             glasses = measuredFace.eyewear?.let { it != PhotoEyewear.NONE } ?: baseSpec.glasses,
             darkLenses = measuredFace.eyewear?.let { it == PhotoEyewear.SUNGLASSES } ?: baseSpec.darkLenses,
             facePortraitBase64 = b64,
@@ -1129,6 +1132,16 @@ object PhotoCompanionAnalyzer {
             }
         }
         return out
+    }
+
+    private val DEFAULT_OUTFIT = CustomCompanionSpec().outfitColor
+
+    /** Keep a photographed shirt colour but lift it out of deep shadow and soften pure white or black. */
+    internal fun clothesTone(raw: Int): Int {
+        val r = Color.red(raw); val g = Color.green(raw); val b = Color.blue(raw)
+        val l = luminance(raw)
+        val lift = if (l < 40) 40f / l.coerceAtLeast(1) else 1f
+        return Color.rgb((r * lift).toInt().coerceIn(30, 244), (g * lift).toInt().coerceIn(30, 244), (b * lift).toInt().coerceIn(30, 244))
     }
 
     fun encodePngBase64(bmp: Bitmap): String {

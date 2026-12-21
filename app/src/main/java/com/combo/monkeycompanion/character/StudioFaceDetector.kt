@@ -124,6 +124,37 @@ internal object StudioFaceDetector {
             },
             eyewear = eyewear,
             whiteReference = whiteReference,
+            clothes = parts?.let { runCatching { clothesColour(bitmap, it, face.boundingBox) }.getOrNull() },
+        )
+    }
+
+    /** v10.94: the main colour of the clothes under the face (shirt, collar, saree), from the segmentation model. */
+    private fun clothesColour(bmp: Bitmap, parts: PersonParts, box: Rect): Int? {
+        val y0 = (box.bottom + box.height() / 8).coerceIn(0, bmp.height)
+        val x0 = (box.left - box.width() / 2).coerceAtLeast(0)
+        val x1 = (box.right + box.width() / 2).coerceAtMost(bmp.width)
+        val step = (box.width() / 60).coerceAtLeast(1)
+        val pixels = ArrayList<Int>()
+        var y = y0
+        while (y < bmp.height) {
+            var x = x0
+            while (x < x1) {
+                if (parts.at(x.toFloat(), y.toFloat()) == PersonParts.CLOTHES) pixels += bmp.getPixel(x, y)
+                x += step
+            }
+            y += step
+        }
+        if (pixels.size < 60) return null
+        // Largest group of similar colours, so a tie, buttons or a pattern do not muddy the shirt colour.
+        val groups = pixels.groupBy {
+            (android.graphics.Color.red(it) / 43) * 36 + (android.graphics.Color.green(it) / 43) * 6 + android.graphics.Color.blue(it) / 43
+        }
+        val main = groups.values.maxBy { it.size }
+        if (main.size < pixels.size / 5) return null
+        return android.graphics.Color.rgb(
+            main.sumOf { android.graphics.Color.red(it) } / main.size,
+            main.sumOf { android.graphics.Color.green(it) } / main.size,
+            main.sumOf { android.graphics.Color.blue(it) } / main.size,
         )
     }
 
@@ -391,6 +422,8 @@ internal data class StudioFaceGeometry(
     val lookShapes: LookShapes? = null,
     val eyewear: PhotoEyewear? = null,
     val whiteReference: Int? = null,
+    /** v10.94: main clothes colour under the face, when the segmentation model found clothes. */
+    val clothes: Int? = null,
 ) {
     /** v10.59 cartoon rule: what makes you different from the average face is drawn a bit stronger, not averaged away. */
     private fun boost(ratio: Float, average: Float = 1f) = average + (ratio - average) * EXAGGERATE
