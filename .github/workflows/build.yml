@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [main, feature/friend-visits]
+    branches: [main, feature/friend-visits, 'claude/**']   # v10.94: side branches build an APK artifact too
     tags: ['v*']
   workflow_dispatch:
     inputs:
