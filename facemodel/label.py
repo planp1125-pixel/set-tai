@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+"""Teacher labels (Google SigLIP so400m, Apache 2.0) for every crop in a folder: probabilities per attribute.
+Usage: label.py CROPS_DIR OUT_JSON"""
+import glob, json, os, sys
+import torch
+from PIL import Image
+from transformers import AutoModel, AutoProcessor
+sys.path.insert(0, os.path.dirname(__file__))
+from common import BINARY, PROMPTS
+
+NAME = "google/siglip-so400m-patch14-384"
+
+def vec(out):
+    return out if torch.is_tensor(out) else (out.pooler_output if getattr(out, "pooler_output", None) is not None else out[0])
+
+def teacher():
+    model = AutoModel.from_pretrained(NAME).eval()
+    proc = AutoProcessor.from_pretrained(NAME)
+    with torch.no_grad():
+        qs = dict(PROMPTS)
+        qs.update({"bin_" + k: v for k, v in BINARY.items()})
+        text = {a: vec(model.get_text_features(**proc(text=p, padding="max_length", return_tensors="pt"))) for a, p in qs.items()}
+        text = {a: t / t.norm(dim=-1, keepdim=True) for a, t in text.items()}
+    def run(images):
+        with torch.no_grad():
+            f = vec(model.get_image_features(**proc(images=images, return_tensors="pt")))
+            f = f / f.norm(dim=-1, keepdim=True)
+            return [{a: torch.softmax((f[i] @ t.T) * 30, -1).tolist() for a, t in text.items()} for i in range(len(images))]
+    return run
+
+if __name__ == "__main__":
+    folder, out = sys.argv[1], sys.argv[2]
+    files = sorted(glob.glob(os.path.join(folder, "t*.jpg")))
+    run = teacher()
+    labels = {}
+    for i in range(0, len(files), 16):
+        batch = files[i:i + 16]
+        for f, probs in zip(batch, run([Image.open(p).convert("RGB") for p in batch])):
+            labels[os.path.basename(f)] = probs
+        if i % 320 == 0:
+            print("labelled", i, flush=True)
+    json.dump(labels, open(out, "w"))
+    print("labelled", len(labels))

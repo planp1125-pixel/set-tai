@@ -11,14 +11,14 @@ on:
 jobs:
   teacher:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
       - name: Python packages
-        run: pip install -q mediapipe==0.10.21 "transformers>=4.47" sentencepiece protobuf pillow torch --extra-index-url https://download.pytorch.org/whl/cpu
+        run: pip install -q mediapipe==0.10.21 "transformers>=4.47" sentencepiece protobuf pillow scikit-learn torch --extra-index-url https://download.pytorch.org/whl/cpu
       - name: Cache test photos
         uses: actions/cache@v4
         with:
@@ -27,5 +27,20 @@ jobs:
           restore-keys: likeness-photos-
       - name: Test photos
         run: python3 likeness/fetch_photos.py likeness-photos
-      - name: Teacher accuracy on the 82 test faces
-        run: python3 facemodel/teacher_eval.py likeness-photos
+      - name: Cache training photos and teacher labels
+        uses: actions/cache@v4
+        with:
+          path: train-crops
+          key: train-crops-${{ hashFiles('facemodel/collect.py', 'facemodel/common.py', 'facemodel/label.py') }}
+      - name: Collect openly licensed training photos (public domain, CC0, CC BY)
+        timeout-minutes: 100
+        run: '[ -f train-crops/meta.json ] || python3 facemodel/collect.py train-crops 2400'
+      - name: Teacher labels
+        timeout-minutes: 120
+        run: '[ -f train-crops/teacher.json ] || python3 facemodel/label.py train-crops train-crops/teacher.json'
+      - name: Train the small heads and score them on the 82 test faces
+        run: |
+          python3 facemodel/train.py train-crops train-crops/teacher.json likeness-photos face_attributes.json
+          ls -l face_attributes.json
+          echo "=====HEADS====="; base64 -w0 face_attributes.json; echo
+          echo "=====META====="; python3 -c "import json;m=json.load(open('train-crops/meta.json'));print(json.dumps([{k:x[k] for k in ('title','licence','artist')} for x in m]))" | base64 -w0; echo
