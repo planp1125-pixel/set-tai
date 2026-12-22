@@ -250,6 +250,26 @@ internal object StudioFaceDetector {
         val lipBottom = lowerLip.maxOf { it.y }
         val mouthL = upperLip.minOf { it.x }; val mouthR = upperLip.maxOf { it.x }
         val chinY = outline.maxOf { it.y }
+        // v10.95.3: middle brightness of a zone against the cheeks; a dark moustache is far below 1, clean skin near 1,
+        // grey or white hair above 1. Chin shadow under the lip barely moves it, unlike the dark-pixel share.
+        fun tone(x0: Float, x1: Float, y0: Float, y1: Float): Float {
+            val values = ArrayList<Int>()
+            var y = y0
+            while (y < y1) {
+                var x = x0
+                while (x < x1) {
+                    when (parts.at(x, y)) {
+                        PersonParts.FACE_SKIN, PersonParts.HAIR, PersonParts.OTHERS -> lum(x, y)?.let { values += it }
+                        else -> {}
+                    }
+                    x += 1.5f
+                }
+                y += 1.5f
+            }
+            if (values.size < 6) return Float.NaN
+            values.sort()
+            return values[values.size / 2] / skinLum.coerceAtLeast(1).toFloat()
+        }
         fun cover(x0: Float, x1: Float, y0: Float, y1: Float): Float {
             var hair = 0; var all = 0
             var y = y0
@@ -274,6 +294,8 @@ internal object StudioFaceDetector {
                 cover(mouthR + side * 0.4f, mouthR + side * 2f, lipBottom, chinY - side)) / 2f,
             cheeks = (cover(mouthL - side * 2.4f, mouthL - side, noseY, lipTop + side) +
                 cover(mouthR + side, mouthR + side * 2.4f, noseY, lipTop + side)) / 2f,
+            upperLipTone = tone(mouthL, mouthR, noseY + 1f, lipTop),
+            chinTone = tone(cx - eyeDist * 0.3f, cx + eyeDist * 0.3f, lipBottom + 1f, chinY - 1f),
         )
     }
 
@@ -451,8 +473,19 @@ internal data class StudioFaceGeometry(
 }
 
 /** v10.61: share of each beard zone covered by hair, 0..1. */
-internal data class BeardZones(val upperLip: Float, val chin: Float, val jawSides: Float, val cheeks: Float) {
+internal data class BeardZones(
+    val upperLip: Float, val chin: Float, val jawSides: Float, val cheeks: Float,
+    val upperLipTone: Float = Float.NaN, val chinTone: Float = Float.NaN,
+) {
+    /** v10.95.3: the upper lip is clearly darker than the cheeks while the chin is plain skin: a moustache, nothing else. */
+    val moustacheOnly: Boolean get() = upperLipTone < 0.65f && upperLip > 0.5f && chinTone in 0.7f..1.0f && jawSides < 0.45f
+
+    /** v10.95.3: upper lip and chin both close to the cheek tone: clean shaven, whatever the chin shadow. */
+    val cleanShaven: Boolean get() = upperLipTone in 0.75f..1.0f && chinTone in 0.75f..1.0f && upperLip < 0.5f
+
     fun style(): FacialHairStyle = when {
+        moustacheOnly -> FacialHairStyle.MOUSTACHE_CLASSIC
+        cleanShaven -> FacialHairStyle.NONE
         upperLip < 0.25f && chin < 0.25f && jawSides < 0.25f -> if (cheeks > 0.15f || chin > 0.12f) FacialHairStyle.STUBBLE_3DAY else FacialHairStyle.NONE
         chin > 0.55f && jawSides > 0.55f && cheeks > 0.45f -> FacialHairStyle.FULL_BEARD_MADRAS
         chin > 0.40f && jawSides > 0.40f -> FacialHairStyle.SHORT_BOXED_BEARD

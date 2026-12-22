@@ -115,6 +115,13 @@ class LikenessScoreTest {
         val got = describe(spec)
         val out = StringBuilder("fitted\tsegmented=$segmented\tmodel=${attributes != null}\tshirt=#%06X".format(spec.outfitColor and 0xFFFFFF))
         for (a in attrs) out.append("\t").append(a).append('=').append(got[a])
+        // v10.95.3: the numbers behind the moustache, clean-shaven and glasses choices
+        val z = geometry.beard
+        fun f(v: Float) = if (v.isNaN()) "-" else "%.2f".format(v)
+        out.append("\twhy=").append(if (z == null) "nozones" else "lip${f(z.upperLipTone)}/${f(z.upperLip)},chin${f(z.chinTone)}/${f(z.chin)},jaw${f(z.jawSides)}" +
+            (if (z.moustacheOnly) ",MO" else "") + (if (z.cleanShaven) ",CL" else ""))
+            .append(",rulesgl-").append(geometry.eyewear ?: "-")
+        attributes?.let { out.append(",fh-${it.facial}-${f(it.facialSure)},gl-${it.glasses}-${f(it.glassesSure)}") }
         File(app.filesDir, "likeness/$id.jpg").outputStream().use {
             tile(result.portraitBitmap, scorecardCharacter(spec, 240)).compress(Bitmap.CompressFormat.JPEG, 85, it)
         }
@@ -154,7 +161,7 @@ class LikenessScoreTest {
                 if (ok) right[a] = (right[a] ?: 0) + 1
                 parts += "$a=${if (ok) "ok" else "$want>$have"}"
             }
-            Log.i(TAG, "ROW\t$id\t${got["shirt"]}\t" + parts.joinToString(" "))
+            Log.i(TAG, "ROW\t$id\t${got["shirt"]}\t" + parts.joinToString(" ") + "\t" + (got["why"] ?: ""))
             val tile = File(dir, "$id.jpg").takeIf { it.exists() }?.let { android.graphics.BitmapFactory.decodeFile(it.path) }
             if (tile != null) tiles += "$id ${parts.count { !it.endsWith("=ok") }}x" to tile
         }

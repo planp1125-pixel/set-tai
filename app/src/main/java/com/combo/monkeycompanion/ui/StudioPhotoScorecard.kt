@@ -40,6 +40,7 @@ import com.combo.monkeycompanion.character.CustomCharacter
 import com.combo.monkeycompanion.character.CompanionGender
 import com.combo.monkeycompanion.character.CustomCompanionSpec
 import com.combo.monkeycompanion.character.FaceAttributes
+import com.combo.monkeycompanion.character.PhotoDebug
 import com.combo.monkeycompanion.character.PhotoCompanionAnalyzer
 import com.combo.monkeycompanion.character.PhotoFaceShape
 import com.combo.monkeycompanion.character.StudioFaceDetector
@@ -68,8 +69,9 @@ internal fun fitStudioPhoto(
     val result = PhotoCompanionAnalyzer.analyze(bitmap, base, geometry)
     // v10.95: the on-phone face model answers bald, hair colour, curls, beard, glasses and age
     val attributes = FaceAttributes.read(context, bitmap, geometry.eyeCenter.x, geometry.eyeCenter.y, geometry.eyeDistance)
-        ?: return result
-    return withFaceAttributes(result, attributes)
+    val final = if (attributes == null) result else withFaceAttributes(result, attributes)
+    if (com.combo.monkeycompanion.BuildConfig.LIKENESS_DEBUG) runCatching { PhotoDebug.record(geometry, attributes, final.spec) }
+    return final
 }
 
 /** v10.95: the model only changes the suggested gender when it is very sure; one clean-shaven man read as 0.86 female. */

@@ -404,6 +404,9 @@ class StudioLiveStageView(context: Context, var character: CustomCharacter) : Vi
             "Looks like you? Change anything below."
         }
         c.drawText(statusHint, 14f * d, 37f * d, subPaint)
+        if (com.combo.monkeycompanion.BuildConfig.LIKENESS_DEBUG && !showFaceMesh) {   // v10.95.3: test builds only
+            com.combo.monkeycompanion.character.PhotoDebug.lines.forEachIndexed { i, line -> c.drawText(line, 14f * d, (51f + i * 13f) * d, subPaint) }
+        }
     }
 
     private fun drawCharacterInRegion(c: Canvas, centerX: Float, stageH: Float, zoom: Float, reference: RectF? = null) {

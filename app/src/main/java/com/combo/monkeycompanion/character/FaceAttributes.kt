@@ -36,6 +36,7 @@ internal data class FaceAttributes(
         const val SURE = 0.6f
         const val GLASSES_ON = 0.8f
         const val FACIAL_NONE = 0.75f
+        const val FACIAL_CHANGE = 0.8f
 
         private class Head(val classes: List<String>, val w: Array<FloatArray>, val b: FloatArray)
         private class Model(val heads: Map<String, Head>, val use: Set<String>, val colourWeight: Float)
@@ -162,7 +163,14 @@ internal data class FaceAttributes(
         // v10.95.2: "none" clears traced stubble at the usual sureness, but a moustache or beard the rules found
         // only at 75% (moustaches were being removed)
         val hasHair = s.facialHair != FacialHairStyle.NONE && s.facialHair != FacialHairStyle.STUBBLE_3DAY
-        if (look != null && man && facialSure >= if (facial == "none" && hasHair) FACIAL_NONE else SURE) {
+        // v10.95.3: the upper-lip check is reliable for a moustache, so the model needs 80% to turn it into
+        // something else
+        val facialBar = when {
+            facial == "none" && hasHair -> FACIAL_NONE
+            facial != "moustache" && s.facialHair == FacialHairStyle.MOUSTACHE_CLASSIC -> FACIAL_CHANGE
+            else -> SURE
+        }
+        if (look != null && man && facialSure >= facialBar) {
             when (facial) {
                 "none" -> {
                     look = look.copy(beard = emptyList(), stubble = emptyList(), beardTraced = true, soulPatch = false)

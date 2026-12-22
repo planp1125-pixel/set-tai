@@ -15,8 +15,8 @@ android {
         applicationId = "com.planplabs.poppal"
         minSdk = 26
         targetSdk = 35
-        versionCode = 277
-        versionName = "10.95.2"
+        versionCode = 278
+        versionName = "10.95.3"
         val visitServer = providers.gradleProperty("settaiVisitServer").orElse("").get()
         val serverLiteral = visitServer.replace("\\", "\\\\").replace("\"", "\\\"")
         buildConfigField("String", "FRIEND_VISIT_SERVER", "\"$serverLiteral\"")
@@ -24,6 +24,8 @@ android {
         val googleClient = providers.gradleProperty("settaiGoogleClientId").orElse("").get().trim()
         require(googleClient.isEmpty() || Regex("[A-Za-z0-9._-]+").matches(googleClient)) { "settaiGoogleClientId looks wrong" }
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleClient\"")
+        // v10.95.3: likeness test builds draw why each photo got its moustache, beard and glasses
+        buildConfigField("boolean", "LIKENESS_DEBUG", providers.gradleProperty("settaiLikenessDebug").isPresent.toString())
         manifestPlaceholders["settaiVisitHost"] = runCatching {
             URI.create(visitServer.trim()).takeIf { it.scheme == "https" }?.host
         }.getOrNull() ?: "unconfigured.invalid"

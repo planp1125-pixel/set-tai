@@ -76,7 +76,7 @@ jobs:
           SETTAI_KEYSTORE_PASSWORD: ${{ secrets.SETTAI_KEYSTORE_PASSWORD }}
           SETTAI_KEY_ALIAS: ${{ secrets.SETTAI_KEY_ALIAS }}
           SETTAI_KEY_PASSWORD: ${{ secrets.SETTAI_KEY_PASSWORD }}
-        run: ./gradlew :app:assemblePlayRelease --stacktrace
+        run: ./gradlew :app:assemblePlayRelease -PsettaiLikenessDebug=true --stacktrace
       - name: Test pre-release with the APK (one-tap download on the phone)
         run: |
           mkdir -p out
