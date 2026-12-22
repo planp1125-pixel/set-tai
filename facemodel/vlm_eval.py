@@ -28,7 +28,17 @@ FIELDS = {"hair colour": ("hair", {w: w for w in ATTRS["hair"]} | {"gray": "grey
           "over 60 years old": ("senior", {"yes": "y", "no": "n"}),
           "gender": ("female", {"man": "n", "male": "n", "woman": "y", "female": "y"})}
 
+ORDER = ["hair colour", "bald on top", "curly hair", "facial hair", "facial hair colour", "glasses", "over 60 years old", "gender"]
+
 def parse(text):
+    items = [w.strip(" .") for w in text.lower().replace("\n", ",").split(",") if w.strip(" .")]
+    if len(items) == len(ORDER) and all(":" not in w for w in items):   # a bare list of answers, in order
+        out = {}
+        for key, w in zip(ORDER, items):
+            attr, words = FIELDS[key]
+            if w.split()[-1] in words:
+                out[attr] = words[w.split()[-1]]
+        return out
     out = {}
     for line in text.lower().splitlines():
         for key in sorted(FIELDS, key=len, reverse=True):   # "facial hair colour" before "facial hair"
@@ -77,7 +87,7 @@ if __name__ == "__main__":
                 continue
             total[a] = total.get(a, 0) + 1
             right[a] = right.get(a, 0) + (got.get(a) == want)
-        print("ROW", r["id"], got, flush=True)
+        print("ROW", r["id"], got, repr(text), flush=True)
     s, t = sum(right.values()), sum(total.values())
     print("VLM", name, f"{(time.time() - t0) / max(n, 1):.1f}s/photo",
           " ".join(f"{a}={right.get(a, 0)}/{total[a]}" for a in total), f"all={s}/{t}={100 * s / max(t, 1):.0f}%")
