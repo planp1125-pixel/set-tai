@@ -890,13 +890,16 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         val mw = if (mesh.photoShape != null) (8.2f * mesh.mouthWidthRatio).coerceIn(6f, 12f) else 10f
         val noseY = mesh.photoShape?.let { PhotoFaceShape.EYE_Y + it.noseY * it.scale } ?: (my - 8f)
         val cheekY = noseY + (my - noseY) * 0.35f
+        // v10.97.1: the sideburn end of the beard's top line sits higher, by the ear, so the line runs down
+        // across the cheek to the moustache like a real beard line instead of straight across the face
+        val sideY = noseY - 1.5f
         val openDrop = p.mouthOpen.coerceIn(0f, 1f) * 2.5f
         val chin = botY + openDrop
         val lipBottom = my + 2.6f + openDrop
 
         // stubble over the cheeks and jaw: a soft shadow and fine dots, under any beard
         if (spec.cheekStubble || style == BeardStyle.STUBBLE) {
-            fullRegion(beardShape, rx, cheekY, my, mw, mx, chin, 0f)
+            fullRegion(beardShape, rx, sideY, cheekY, my, mw, mx, chin, 0f)
             c.save(); c.clipPath(headShapePath)
             fill.shader = null
             fill.color = Color.argb(if (style == BeardStyle.STUBBLE) 70 else 48, Color.red(colour), Color.green(colour), Color.blue(colour))
@@ -916,8 +919,8 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         when (style) {
             BeardStyle.GOATEE -> goatee(beardShape, mx, lipBottom, chin, mw * 0.55f, below)
             BeardStyle.CIRCLE -> circle(beardShape, mx, my, lipBottom, chin, mw, below)
-            BeardStyle.SHORT -> jawBand(beardShape, rx, cheekY, my, mw, mx, chin, lipBottom)
-            else -> fullRegion(beardShape, rx, cheekY, my, mw, mx, chin, below, square = style == BeardStyle.BOXED, long = style == BeardStyle.LONG)
+            BeardStyle.SHORT -> jawBand(beardShape, rx, sideY, cheekY, my, mw, mx, chin, lipBottom)
+            else -> fullRegion(beardShape, rx, sideY, cheekY, my, mw, mx, chin, below, square = style == BeardStyle.BOXED, long = style == BeardStyle.LONG)
         }
         // the beard may hang a little below the chin: clip to the face plus that drop
         beardClip.set(headShapePath)
@@ -928,15 +931,17 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         }
         c.save(); c.clipPath(beardClip)
         fill.shader = null
-        fill.color = Color.argb(235, Color.red(colour), Color.green(colour), Color.blue(colour))
-        c.drawPath(beardShape, fill)
-        // fading rim: the outer edge is thinner hair, so lighter strokes over it blend into the skin
-        stroke.shader = null
-        for ((w, a) in listOf(2.4f to 70, 1.2f to 110)) {
-            stroke.strokeWidth = w
-            stroke.color = Color.argb(a, Color.red(spec.skinColor), Color.green(spec.skinColor), Color.blue(spec.skinColor))
-            c.drawPath(beardShape, stroke)
+        // v10.97.1: a soft top edge that grows out of the skin: two fainter copies a little higher first, then the
+        // beard itself (no outline, which made it look stuck on)
+        for ((dy, a) in listOf(2.0f to 55, 1.0f to 110)) {
+            c.save(); c.translate(0f, -dy)
+            fill.color = Color.argb(a, Color.red(colour), Color.green(colour), Color.blue(colour))
+            c.drawPath(beardShape, fill)
+            stubbleDots(c, beardShape, colour, a)
+            c.restore()
         }
+        fill.color = Color.argb(232, Color.red(colour), Color.green(colour), Color.blue(colour))
+        c.drawPath(beardShape, fill)
         stubbleDots(c, beardShape, lighten(colour, 26), 70)
         c.restore()
     }
@@ -988,26 +993,28 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
     }
 
     /** Short beard along the jaw: a band inside the face edge from the cheeks round the chin, plus the chin. */
-    private fun jawBand(path: Path, rx: Float, cheekY: Float, my: Float, mw: Float, mx: Float, chin: Float, lipBottom: Float) {
+    private fun jawBand(path: Path, rx: Float, sideY: Float, cheekY: Float, my: Float, mw: Float, mx: Float, chin: Float, lipBottom: Float) {
         val band = (rx * 0.30f).coerceIn(4f, 9f)
         path.reset()
-        path.moveTo(-rx - 3f, cheekY)
-        path.lineTo(-rx + band, cheekY)
+        path.moveTo(-rx - 3f, sideY)
+        path.quadTo(-rx + band * 0.6f, sideY, -rx + band, cheekY + 1.5f)
         path.cubicTo(-rx + band * 1.1f, my, mx - mw * 0.9f, lipBottom + 0.5f, mx, lipBottom + 0.8f)
-        path.cubicTo(mx + mw * 0.9f, lipBottom + 0.5f, rx - band * 1.1f, my, rx - band, cheekY)
-        path.lineTo(rx + 3f, cheekY)
+        path.cubicTo(mx + mw * 0.9f, lipBottom + 0.5f, rx - band * 1.1f, my, rx - band, cheekY + 1.5f)
+        path.quadTo(rx - band * 0.6f, sideY, rx + 3f, sideY)
         path.lineTo(rx + 3f, chin + 2f)
         path.lineTo(-rx - 3f, chin + 2f)
         path.close()
     }
 
     /** Full beard: everything below a line that runs from the cheeks down to just above the moustache. */
-    private fun fullRegion(path: Path, rx: Float, cheekY: Float, my: Float, mw: Float, mx: Float, chin: Float, below: Float,
+    private fun fullRegion(path: Path, rx: Float, sideY: Float, cheekY: Float, my: Float, mw: Float, mx: Float, chin: Float, below: Float,
                            square: Boolean = false, long: Boolean = false) {
         path.reset()
-        path.moveTo(-rx - 3f, cheekY)
-        path.cubicTo(-rx * 0.55f, cheekY + 1.2f, mx - mw * 1.45f, my - 3.8f, mx, my - 3.2f)
-        path.cubicTo(mx + mw * 1.45f, my - 3.8f, rx * 0.55f, cheekY + 1.2f, rx + 3f, cheekY)
+        // the beard line: from the sideburn by the ear, sloping down across the cheek to the moustache corner
+        path.moveTo(-rx - 3f, sideY)
+        path.cubicTo(-rx * 0.80f, cheekY + 2.5f, mx - mw * 1.7f, my - 5.5f, mx - mw * 1.05f, my - 3.6f)
+        path.quadTo(mx, my - 3.0f, mx + mw * 1.05f, my - 3.6f)
+        path.cubicTo(mx + mw * 1.7f, my - 5.5f, rx * 0.80f, cheekY + 2.5f, rx + 3f, sideY)
         val bottom = chin + below
         when {
             long -> {

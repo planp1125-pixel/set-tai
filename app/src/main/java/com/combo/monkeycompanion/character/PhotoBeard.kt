@@ -83,10 +83,16 @@ internal object PhotoBeard {
                 }.also { if (it == BeardStyle.GOATEE || it == BeardStyle.CIRCLE || it == BeardStyle.SHORT) cheeks = stubbleOnCheeks }
             }
         }
+        // v10.97.1: a beard as light as the skin round it is grey or white, even when the hair reads dark
+        // (old black-and-white photos read the hair wrong); dark beards read well under 0.8 of the skin
+        val lightBeard = zones != null && style != BeardStyle.NONE && style != BeardStyle.STUBBLE &&
+            zones.chinTone >= 0.85f && zones.upperLipTone >= 0.8f
         val tone = when {
-            look?.silverBeard != true -> BeardTone.MATCH
-            zones != null && zones.upperLipTone > 1.25f && zones.chinTone > 1.25f -> BeardTone.WHITE
-            else -> BeardTone.GREY
+            look?.silverBeard == true && zones != null && zones.upperLipTone > 1.25f && zones.chinTone > 1.25f -> BeardTone.WHITE
+            look?.silverBeard == true -> BeardTone.GREY
+            lightBeard && zones!!.chinTone >= 0.9f && zones.upperLipTone >= 0.9f -> BeardTone.WHITE
+            lightBeard -> BeardTone.GREY
+            else -> BeardTone.MATCH
         }
         return spec.copy(beardStyle = style, moustacheShape = moustache, cheekStubble = cheeks, beardTone = tone,
             facialHair = style.legacy(moustache))
