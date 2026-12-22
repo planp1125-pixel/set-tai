@@ -1,0 +1,34 @@
+name: Face teacher check
+
+# Compares small open vision-language models as labellers on the 82 hand-labelled test faces.
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['facemodel/vlm_eval.py', '.github/workflows/face-teacher.yml']
+  workflow_dispatch:
+
+jobs:
+  vlm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ['Qwen/Qwen2-VL-2B-Instruct', 'HuggingFaceTB/SmolVLM-Instruct', 'HuggingFaceTB/SmolVLM-500M-Instruct']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Python packages
+        run: pip install -q mediapipe==0.10.21 "transformers>=4.49" accelerate sentencepiece protobuf pillow torchvision num2words huggingface_hub torch --extra-index-url https://download.pytorch.org/whl/cpu
+      - name: Cache test photos
+        uses: actions/cache@v4
+        with:
+          path: likeness-photos
+          key: likeness-photos-${{ hashFiles('likeness/labels.tsv') }}
+          restore-keys: likeness-photos-
+      - name: Test photos
+        run: python3 likeness/fetch_photos.py likeness-photos
+      - name: Ask the model about each test face
+        run: python3 facemodel/vlm_eval.py likeness-photos ${{ matrix.model }}

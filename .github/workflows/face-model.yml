@@ -6,7 +6,7 @@ name: Face model
 on:
   push:
     branches: ['claude/**']
-    paths: ['facemodel/**', '.github/workflows/face-model.yml']
+    paths: ['facemodel/**', '!facemodel/vlm_eval.py', '.github/workflows/face-model.yml']
   workflow_dispatch:
 
 env:
