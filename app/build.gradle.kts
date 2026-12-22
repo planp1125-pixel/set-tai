@@ -15,8 +15,8 @@ android {
         applicationId = "com.planplabs.poppal"
         minSdk = 26
         targetSdk = 35
-        versionCode = 280
-        versionName = "10.96.0"
+        versionCode = 281
+        versionName = "10.96.1"
         val visitServer = providers.gradleProperty("settaiVisitServer").orElse("").get()
         val serverLiteral = visitServer.replace("\\", "\\\\").replace("\"", "\\\"")
         buildConfigField("String", "FRIEND_VISIT_SERVER", "\"$serverLiteral\"")

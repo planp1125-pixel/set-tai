@@ -479,7 +479,14 @@ internal data class BeardZones(
 ) {
     /** v10.95.3: the upper lip is clearly darker than the cheeks while the chin is plain skin: a moustache, nothing else. */
     // v10.96: no jaw-side condition: on the phone, hair and shadow beside the jaw read 0.7 to 0.96 on moustache-only faces
-    val moustacheOnly: Boolean get() = upperLipTone < 0.65f && upperLip > 0.5f && chinTone in 0.7f..1.0f
+    val darkLip: Boolean get() = upperLipTone < 0.65f && upperLip > 0.5f
+    val moustacheOnly: Boolean get() = darkLip && chinTone in 0.7f..1.0f
+
+    /** v10.96.1: a thin pencil moustache covers less of the upper lip than a thick one (0.72 against 0.86 to 0.98). */
+    val thinMoustache: Boolean get() = upperLip < 0.8f
+
+    /** v10.96.1: white or grey beard: lip and chin both clearly lighter than the cheeks (1.66 and 1.75 on your photo). */
+    val whiteBeard: Boolean get() = upperLipTone > 1.3f && chinTone > 1.3f
 
     /** v10.95.3: upper lip and chin both close to the cheek tone: clean shaven, whatever the chin shadow. */
     val cleanShaven: Boolean get() = upperLipTone in 0.75f..1.0f && chinTone in 0.75f..1.0f && upperLip < 0.5f

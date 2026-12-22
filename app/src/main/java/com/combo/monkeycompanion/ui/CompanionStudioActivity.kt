@@ -848,7 +848,11 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                         choices.glasses) { choices = choices.copy(glasses = it) }
                     ChoiceRow("Hair colour", com.combo.monkeycompanion.character.PhotoChoices.HairColour.entries.map { it.label to it },
                         choices.hairColour) { choices = choices.copy(hairColour = it) }
-                    ChoiceRow("Hair", listOf("Straight" to false, "Curly" to true), choices.curly) { choices = choices.copy(curly = it) }
+                    // v10.96.1: bald on top as a third choice (a bald man with grey sides got a full head of hair)
+                    ChoiceRow("Hair", listOf("Straight" to "straight", "Curly" to "curly", "Bald" to "bald"),
+                        when { choices.bald -> "bald"; choices.curly -> "curly"; else -> "straight" }) {
+                        choices = choices.copy(curly = it == "curly", bald = it == "bald")
+                    }
                 }
             },
             confirmButton = {

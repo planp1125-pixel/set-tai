@@ -167,11 +167,20 @@ internal data class FaceAttributes(
         val hasHair = s.facialHair != FacialHairStyle.NONE && s.facialHair != FacialHairStyle.STUBBLE_3DAY
         // v10.95.3: the upper-lip check is reliable for a moustache, so the model needs 80% to overrule it
         val facialBar = when {
-            facial == "none" && hasHair -> FACIAL_NONE
-            // v10.95.4: on the 82 test faces the upper-lip and chin tones were right every time they fired
+            // v10.95.4: on the 82 test faces the upper-lip and chin tones were right every time they fired.
+            // v10.96.1: checked before the "none" bar, which let a 0.75 "none" remove a thick moustache
             zones?.moustacheOnly == true && facial != "moustache" -> FACIAL_CHANGE
             zones?.cleanShaven == true && facial != "none" -> FACIAL_CHANGE
+            zones?.whiteBeard == true && facial != "beard" -> FACIAL_CHANGE
+            facial == "none" && hasHair -> FACIAL_NONE
             else -> SURE
+        }
+        // v10.96.1: a dark upper lip over a shadowed chin (0.55 to 0.7) is a moustache unless the model sees a beard
+        // (Gandhi's chin reads 0.60, a real short beard 0.69 with the model 98% sure)
+        if (look != null && man && zones != null && zones.darkLip && zones.chinTone in 0.55f..0.7f &&
+            !(facial == "beard" && facialSure >= SURE) && s.facialHair != FacialHairStyle.MOUSTACHE_CLASSIC) {
+            look = look.copy(beard = emptyList(), stubble = emptyList(), beardTraced = false, soulPatch = false)
+            s = s.copy(facialHair = FacialHairStyle.MOUSTACHE_CLASSIC)
         }
         if (look != null && man && facialSure >= facialBar) {
             when (facial) {

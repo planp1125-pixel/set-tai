@@ -11,6 +11,8 @@ internal data class PhotoChoices(
     val glasses: Glasses,
     val hairColour: HairColour,
     val curly: Boolean,
+    /** v10.96.1: bald on top; the traced sides and back stay */
+    val bald: Boolean = false,
 ) {
     enum class Facial(val label: String) { NONE("None"), STUBBLE("Stubble"), MOUSTACHE("Moustache"), BEARD("Beard") }
     enum class Glasses(val label: String) { NONE("None"), GLASSES("Glasses"), SUNGLASSES("Sunglasses") }
@@ -38,6 +40,7 @@ internal data class PhotoChoices(
             },
             hairColour = nearest(spec.hairColor),
             curly = spec.lookShapes?.curlyHair == true,
+            bald = spec.lookShapes?.let { it.hair.isEmpty() } ?: (spec.hairStyle == HairStyle.BALD_OR_BUZZ),
         )
 
         fun nearest(color: Int): HairColour = HairColour.entries.minBy { c ->
@@ -56,6 +59,9 @@ internal data class PhotoChoices(
         if (glasses != guessed.glasses) s = s.copy(glasses = glasses != Glasses.NONE, darkLenses = glasses == Glasses.SUNGLASSES)
         if (hairColour != guessed.hairColour) s = s.copy(hairColor = hairColour.color)
         if (look != null && curly != guessed.curly) look = look.copy(curlyHair = curly)
+        if (bald && !guessed.bald) {
+            if (look != null) look = look.copy(hair = emptyList(), curlyHair = false) else s = s.copy(hairStyle = HairStyle.BALD_OR_BUZZ)
+        }
         if (man && facialHair != guessed.facialHair) {
             when (facialHair) {
                 Facial.NONE -> {

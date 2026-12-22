@@ -289,6 +289,8 @@ object PhotoCompanionAnalyzer {
             // v10.95.3: the zone tones decide moustache-only and clean shaven, whatever the tracer drew
             zones?.moustacheOnly == true -> FacialHairStyle.MOUSTACHE_CLASSIC
             zones?.cleanShaven == true -> FacialHairStyle.NONE
+            // v10.96.1: a white beard is lighter than the skin, so the darkness rules read it as stubble
+            zones?.whiteBeard == true -> FacialHairStyle.SHORT_BOXED_BEARD
             tracedLook?.beard?.isNotEmpty() == true ->
                 zoneStyle?.takeUnless { it == FacialHairStyle.NONE } ?: FacialHairStyle.SHORT_BOXED_BEARD
             // v10.94: shading around the mouth and chin is traced as light stubble; keep it only when the
@@ -301,7 +303,10 @@ object PhotoCompanionAnalyzer {
         }
         val look = tracedLook?.let { traced ->
             when {
-                zones?.moustacheOnly == true -> traced.copy(beard = emptyList(), stubble = emptyList(), beardTraced = false, soulPatch = false)
+                zones?.moustacheOnly == true -> traced.copy(beard = emptyList(), stubble = emptyList(), beardTraced = false, soulPatch = false,
+                    beardDensity = if (zones!!.thinMoustache) 1 else 3).let { if (zones.thinMoustache && it.version < 4) it.copy(version = 4) else it }
+                zones?.whiteBeard == true -> traced.copy(silverBeard = true, beardDensity = 3).let { if (it.version < 4) it.copy(version = 4) else it }
+                    .let { if (it.beard.isEmpty()) it.copy(stubble = emptyList(), beardTraced = false) else it }
                 zones?.cleanShaven == true -> traced.copy(beard = emptyList(), stubble = emptyList(), soulPatch = false)
                 facialHair == FacialHairStyle.MOUSTACHE_CLASSIC && traced.beard.isEmpty() && traced.stubble.isEmpty() ->
                     traced.copy(beardTraced = false, soulPatch = false)
