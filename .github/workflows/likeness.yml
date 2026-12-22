@@ -11,6 +11,11 @@ on:
 permissions:
   contents: write   # the build job publishes a test pre-release with the APK
 
+# v10.96.4: the same friend server and Google sign-in settings as the normal build, so test APKs show friends
+env:
+  ORG_GRADLE_PROJECT_settaiVisitServer: ${{ vars.SETTAI_VISIT_SERVER || 'https://settai-friend-visits.settai-companion.workers.dev' }}
+  ORG_GRADLE_PROJECT_settaiGoogleClientId: ${{ vars.SETTAI_GOOGLE_CLIENT_ID || secrets.SETTAI_GOOGLE_CLIENT_ID }}
+
 jobs:
   build:
     runs-on: ubuntu-latest
