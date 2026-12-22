@@ -8,8 +8,14 @@ from PIL import Image
 from transformers import AutoModel, AutoProcessor
 
 chars_dir, crops_dir = sys.argv[1], sys.argv[2]
+def readable(path):
+    try:
+        Image.open(path).verify(); return True
+    except Exception:
+        return False
+
 ids = sorted(os.path.basename(f)[:-4] for f in glob.glob(f"{chars_dir}/*.png")
-             if os.path.exists(f"{crops_dir}/{os.path.basename(f)[:-4]}_crop.png"))
+             if readable(f) and readable(f"{crops_dir}/{os.path.basename(f)[:-4]}_crop.png"))
 if len(ids) < 8:
     print("RECOGNITION too few", len(ids)); sys.exit(0)
 name = "google/siglip-so400m-patch14-384"

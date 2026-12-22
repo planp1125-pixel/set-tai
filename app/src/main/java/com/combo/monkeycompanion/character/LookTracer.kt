@@ -840,7 +840,11 @@ internal object LookTracer {
         curlDebug = "curl " + listOfNotNull("top".takeIf { topCurlyFine }, "lobes".takeIf { topCurlyLobes }, "sides".takeIf { sideCurly },
             "volume".takeIf { voluminousCoils }, "fringe".takeIf { fullScallopForehead }).joinToString("+").ifEmpty { "-" } +
             " tex %.3f/%.3f".format(detail, coilDetail)
-        return (topCurlyFine || topCurlyLobes || sideCurly || voluminousCoils || fullScallopForehead) && detail >= 0.036f
+        // v10.96.2: on the 82 test faces, big hair alone ("volume") or crown lobes alone marked 14 straight-haired
+        // people curly; their texture read 0.07 to 0.14, real curls 0.19 and up. Alone, each now needs strong texture.
+        val lobesAlone = topCurlyLobes && detail >= 0.15f
+        val volumeAlone = voluminousCoils && detail >= 0.18f
+        return (topCurlyFine || sideCurly || fullScallopForehead || lobesAlone || volumeAlone) && detail >= 0.036f
     }
 
     private var curlDebug = ""

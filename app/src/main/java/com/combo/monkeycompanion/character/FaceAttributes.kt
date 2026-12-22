@@ -171,14 +171,21 @@ internal data class FaceAttributes(
             // v10.96.1: checked before the "none" bar, which let a 0.75 "none" remove a thick moustache
             zones?.moustacheOnly == true && facial != "moustache" -> FACIAL_CHANGE
             zones?.cleanShaven == true && facial != "none" -> FACIAL_CHANGE
-            zones?.whiteBeard == true && facial != "beard" -> FACIAL_CHANGE
             facial == "none" && hasHair -> FACIAL_NONE
             else -> SURE
         }
+        // v10.96.2: lip and chin far lighter than the cheeks is a white beard only on an older man; on younger and fair
+        // faces it is just lighting (two test faces read 1.3 to 1.7 with no beard at all)
+        if (look != null && man && zones?.whiteBeard == true && senior && seniorSure >= SURE && !(female && femaleSure >= 0.5f) &&
+            (s.facialHair == FacialHairStyle.NONE || s.facialHair == FacialHairStyle.STUBBLE_3DAY)) {
+            look = look.copy(silverBeard = true, beardDensity = 3).let { if (it.beard.isEmpty()) it.copy(stubble = emptyList(), beardTraced = false) else it }
+            s = s.copy(facialHair = FacialHairStyle.SHORT_BOXED_BEARD)
+        }
         // v10.96.1: a dark upper lip over a shadowed chin (0.55 to 0.7) is a moustache unless the model sees a beard
         // (Gandhi's chin reads 0.60, a real short beard 0.69 with the model 98% sure)
+        // v10.96.2: only when the model also leans to a moustache (a real short beard read 0.60 with the model at stubble)
         if (look != null && man && zones != null && zones.darkLip && zones.chinTone in 0.55f..0.7f &&
-            !(facial == "beard" && facialSure >= SURE) && s.facialHair != FacialHairStyle.MOUSTACHE_CLASSIC) {
+            facial == "moustache" && s.facialHair != FacialHairStyle.MOUSTACHE_CLASSIC) {
             look = look.copy(beard = emptyList(), stubble = emptyList(), beardTraced = false, soulPatch = false)
             s = s.copy(facialHair = FacialHairStyle.MOUSTACHE_CLASSIC)
         }
