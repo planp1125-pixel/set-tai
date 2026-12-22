@@ -114,6 +114,18 @@ enum class FacialHairStyle(val id: String, val label: String) {
     }
 }
 
+/** v10.96.2: the shape of a moustache drawn on its own or over a beard. */
+enum class MoustacheShape(val id: String, val label: String) {
+    PENCIL("pencil", "Pencil"),
+    CLASSIC("classic", "Classic"),
+    THICK("thick", "Thick"),
+    HANDLEBAR("handlebar", "Handlebar");
+
+    companion object {
+        fun of(id: String?) = entries.firstOrNull { it.id.equals(id, ignoreCase = true) || it.name.equals(id, ignoreCase = true) } ?: CLASSIC
+    }
+}
+
 enum class EyeStyle(val id: String, val label: String) {
     BOLD_MASCULINE("bold", "Bold Brows & Expressive Almond Eyes"),
     NATURAL_WARM("natural", "Warm Balanced Eyes & Brows"),
@@ -864,6 +876,7 @@ data class CustomCompanionSpec(
     val faceMesh: FaceLandmarkMesh = FaceLandmarkMesh(),
     val faceShape: FaceShape = FaceShape.SQUARE_JAW,
     val facialHair: FacialHairStyle = FacialHairStyle.SHORT_BOXED_BEARD,
+    val moustacheShape: MoustacheShape = MoustacheShape.CLASSIC,
     val eyeStyle: EyeStyle = EyeStyle.BOLD_MASCULINE,
     val faceMode: FaceMode = FaceMode.CHIBI_TWIN,
     val hairStyle: HairStyle = HairStyle.CURLY_WAVY_CROP,
@@ -1120,6 +1133,7 @@ data class CustomCompanionSpec(
             append("\"faceMesh\":\"${faceMesh.encode()}\",")
             append("\"faceShape\":\"${faceShape.id}\",")
             append("\"facialHair\":\"${facialHair.id}\",")
+            append("\"moustacheShape\":\"${moustacheShape.id}\",")
             append("\"eyeStyle\":\"${eyeStyle.id}\",")
             append("\"faceMode\":\"${faceMode.id}\",")
             append("\"hairStyle\":\"${hairStyle.id}\",")
@@ -1225,6 +1239,7 @@ data class CustomCompanionSpec(
                 faceMesh = FaceLandmarkMesh.decode(str("faceMesh", "")),
                 faceShape = FaceShape.of(str("faceShape", "square")),
                 facialHair = FacialHairStyle.of(str("facialHair", "short_beard")),
+                moustacheShape = MoustacheShape.of(str("moustacheShape", "classic")),
                 eyeStyle = EyeStyle.of(str("eyeStyle", "bold")),
                 faceMode = FaceMode.of(str("faceMode", "chibi")),
                 hairStyle = HairStyle.of(str("hairStyle", "wavy_crop")),

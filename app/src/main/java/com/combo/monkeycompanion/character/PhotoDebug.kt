@@ -20,6 +20,7 @@ internal object PhotoDebug {
         lines = listOf(
             "$model",
             "$zones · $traced",
+            LookTracer.lastDebug,
             "rules glasses ${geometry.eyewear ?: "-"} · drawn ${spec.facialHair.name.lowercase()} gl ${spec.glasses} hair #%06X".format(spec.hairColor and 0xFFFFFF),
         )
     }

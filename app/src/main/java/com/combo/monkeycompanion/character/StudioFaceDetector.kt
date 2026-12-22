@@ -485,6 +485,14 @@ internal data class BeardZones(
     /** v10.96.1: a thin pencil moustache covers less of the upper lip than a thick one (0.72 against 0.86 to 0.98). */
     val thinMoustache: Boolean get() = upperLip < 0.8f
 
+    /** v10.96.2: thin covers under 0.8 of the lip; thick is very dark (under 0.3) or covers nearly all of it and is dark. */
+    fun moustacheShape(): MoustacheShape = when {
+        !darkLip -> MoustacheShape.CLASSIC
+        thinMoustache -> MoustacheShape.PENCIL
+        upperLipTone < 0.3f || (upperLip >= 0.95f && upperLipTone < 0.45f) -> MoustacheShape.THICK
+        else -> MoustacheShape.CLASSIC
+    }
+
     /** v10.96.1: white or grey beard: lip and chin both clearly lighter than the cheeks (1.66 and 1.75 on your photo). */
     val whiteBeard: Boolean get() = upperLipTone > 1.3f && chinTone > 1.3f
 

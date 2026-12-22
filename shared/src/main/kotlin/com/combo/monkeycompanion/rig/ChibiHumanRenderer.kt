@@ -8,6 +8,7 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import com.combo.monkeycompanion.character.AgeGroup
+import com.combo.monkeycompanion.character.MoustacheShape
 import com.combo.monkeycompanion.character.CompanionGender
 import com.combo.monkeycompanion.character.BodyBuild
 import com.combo.monkeycompanion.character.CustomCharacter
@@ -1285,19 +1286,33 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         ) {
             val mx = p.lookX * 0.5f + spec.faceMesh.mouthXOffset * 28f
             val my = mouthCenterY(spec.faceMesh) - 4.7f - p.mouthSmile.coerceIn(-0.5f, 1f) * 0.8f
-            val w = if (spec.faceMesh.photoShape != null) (8.2f * spec.faceMesh.mouthWidthRatio).coerceIn(6f, 12f)
+            // v10.96.2: moustache shapes: pencil is thin, thick is bushy and a little wider, handlebar curls up at the ends
+            val shape = if (spec.facialHair == FacialHairStyle.MOUSTACHE_CLASSIC && spec.lookShapes?.beardDensity == 1 &&
+                spec.moustacheShape == MoustacheShape.CLASSIC) MoustacheShape.PENCIL else spec.moustacheShape
+            val baseW = if (spec.faceMesh.photoShape != null) (8.2f * spec.faceMesh.mouthWidthRatio).coerceIn(6f, 12f)
                 else if (spec.facialHair == FacialHairStyle.FULL_BEARD_MADRAS) 14.5f else 12.2f
+            val w = when (shape) {
+                MoustacheShape.THICK -> baseW * 1.08f
+                MoustacheShape.HANDLEBAR -> baseW * 1.12f
+                else -> baseW
+            }
             val thickness = when (spec.facialHair) {
                 FacialHairStyle.FULL_BEARD_MADRAS -> 3.6f
                 FacialHairStyle.STUBBLE_3DAY -> 1.8f
-                // v10.96.1: a thin pencil moustache from the photo
-                FacialHairStyle.MOUSTACHE_CLASSIC -> if (spec.lookShapes?.beardDensity == 1) 1.6f else 2.9f
-                else -> 2.9f
+                else -> when (shape) {
+                    MoustacheShape.PENCIL -> 1.5f
+                    MoustacheShape.THICK -> 3.8f
+                    MoustacheShape.HANDLEBAR -> 2.4f
+                    MoustacheShape.CLASSIC -> 2.9f
+                }
             }
             val alpha = if (spec.facialHair == FacialHairStyle.STUBBLE_3DAY) 77 else 255
             // v10.96.1: a grey or white beard keeps its own colour even when the hair is dark
             val moustacheColour = if (spec.lookShapes?.silverBeard == true) android.graphics.Color.rgb(214, 210, 202) else spec.hairColor
             tracedFace.moustache(c, mx, my, w, w, thickness, moustacheColour, alpha)
+            if (shape == MoustacheShape.HANDLEBAR && spec.facialHair != FacialHairStyle.STUBBLE_3DAY) {
+                tracedFace.handlebarTips(c, mx, my, w, thickness, moustacheColour, alpha)
+            }
         }
         val traced = spec.lookShapes?.nose
         if (traced != null) {

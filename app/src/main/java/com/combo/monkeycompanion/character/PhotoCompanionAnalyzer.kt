@@ -555,6 +555,8 @@ object PhotoCompanionAnalyzer {
             faceMesh = faceMesh,
             faceShape = faceShape,
             facialHair = facialHair,
+            // v10.96.2: pencil, classic or thick, from how much of the upper lip the moustache covers and how dark it is
+            moustacheShape = zones?.takeIf { facialHair == FacialHairStyle.MOUSTACHE_CLASSIC }?.moustacheShape() ?: baseSpec.moustacheShape,
             eyeStyle = eyeStyle,
             faceMode = FaceMode.CHIBI_TWIN,
             hairStyle = finalHairStyle,

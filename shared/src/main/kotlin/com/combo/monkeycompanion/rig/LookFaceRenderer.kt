@@ -425,6 +425,21 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
         fill(c, colour, alpha)
     }
 
+    /** v10.96.2: the curled-up ends of a handlebar moustache, drawn just outside the moustache's own ends. */
+    fun handlebarTips(c: Canvas, x: Float, y: Float, half: Float, thickness: Float, colour: Int, alpha: Int = 255) {
+        for (sign in listOf(-1f, 1f)) {
+            val ex = x + sign * half
+            path.reset()
+            path.moveTo(ex - sign * thickness * 0.6f, y - thickness * 0.10f)
+            path.cubicTo(ex + sign * thickness * 0.9f, y + thickness * 0.15f, ex + sign * thickness * 1.6f, y - thickness * 0.5f,
+                ex + sign * thickness * 1.25f, y - thickness * 1.35f)
+            path.cubicTo(ex + sign * thickness * 1.05f, y - thickness * 0.75f, ex + sign * thickness * 0.55f, y - thickness * 0.35f,
+                ex - sign * thickness * 0.6f, y - thickness * 0.65f)
+            path.close()
+            fill(c, colour, alpha)
+        }
+    }
+
     fun eye(c: Canvas, p: Pose, contour: ShapePath?, left: Boolean) {
         val fallback = if (left) fallbackLeft else fallbackRight
         var shape = contour ?: fallback

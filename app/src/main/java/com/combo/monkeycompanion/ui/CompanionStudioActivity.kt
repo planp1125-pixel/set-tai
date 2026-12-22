@@ -843,6 +843,10 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                     if (gender == CompanionGender.MALE) {
                         ChoiceRow("Facial hair", com.combo.monkeycompanion.character.PhotoChoices.Facial.entries.map { it.label to it },
                             choices.facialHair) { choices = choices.copy(facialHair = it) }
+                        if (choices.facialHair == com.combo.monkeycompanion.character.PhotoChoices.Facial.MOUSTACHE) {
+                            ChoiceRow("Moustache", com.combo.monkeycompanion.character.MoustacheShape.entries.map { it.label to it },
+                                choices.moustache) { choices = choices.copy(moustache = it) }
+                        }
                     }
                     ChoiceRow("Glasses", com.combo.monkeycompanion.character.PhotoChoices.Glasses.entries.map { it.label to it },
                         choices.glasses) { choices = choices.copy(glasses = it) }

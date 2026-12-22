@@ -121,10 +121,14 @@ class LikenessScoreTest {
         out.append("\twhy=").append(if (z == null) "nozones" else "lip${f(z.upperLipTone)}/${f(z.upperLip)},chin${f(z.chinTone)}/${f(z.chin)},jaw${f(z.jawSides)}" +
             (if (z.moustacheOnly) ",MO" else "") + (if (z.cleanShaven) ",CL" else ""))
             .append(",rulesgl-").append(geometry.eyewear ?: "-")
+            .append(",").append(com.combo.monkeycompanion.character.LookTracer.lastDebug.replace('\t', ' ').replace('=', ':'))
         attributes?.let { out.append(",fh-${it.facial}-${f(it.facialSure)},gl-${it.glasses}-${f(it.glassesSure)}") }
+        val character = scorecardCharacter(spec, 240)
         File(app.filesDir, "likeness/$id.jpg").outputStream().use {
-            tile(result.portraitBitmap, scorecardCharacter(spec, 240)).compress(Bitmap.CompressFormat.JPEG, 85, it)
+            tile(result.portraitBitmap, character).compress(Bitmap.CompressFormat.JPEG, 85, it)
         }
+        // v10.96.2: the character alone, for the recognition check (can an image model find its own photo?)
+        File(app.filesDir, "likeness/${id}_char.png").outputStream().use { character.compress(Bitmap.CompressFormat.PNG, 100, it) }
         return out.toString()
     }
 

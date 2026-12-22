@@ -13,6 +13,8 @@ internal data class PhotoChoices(
     val curly: Boolean,
     /** v10.96.1: bald on top; the traced sides and back stay */
     val bald: Boolean = false,
+    /** v10.96.2: pencil, classic, thick or handlebar, when the facial hair is a moustache */
+    val moustache: MoustacheShape = MoustacheShape.CLASSIC,
 ) {
     enum class Facial(val label: String) { NONE("None"), STUBBLE("Stubble"), MOUSTACHE("Moustache"), BEARD("Beard") }
     enum class Glasses(val label: String) { NONE("None"), GLASSES("Glasses"), SUNGLASSES("Sunglasses") }
@@ -41,6 +43,8 @@ internal data class PhotoChoices(
             hairColour = nearest(spec.hairColor),
             curly = spec.lookShapes?.curlyHair == true,
             bald = spec.lookShapes?.let { it.hair.isEmpty() } ?: (spec.hairStyle == HairStyle.BALD_OR_BUZZ),
+            moustache = if (spec.moustacheShape == MoustacheShape.CLASSIC && spec.facialHair == FacialHairStyle.MOUSTACHE_CLASSIC &&
+                spec.lookShapes?.beardDensity == 1) MoustacheShape.PENCIL else spec.moustacheShape,
         )
 
         fun nearest(color: Int): HairColour = HairColour.entries.minBy { c ->
@@ -82,6 +86,7 @@ internal data class PhotoChoices(
                 }
             }
         }
+        if (man && s.facialHair == FacialHairStyle.MOUSTACHE_CLASSIC && moustache != guessed.moustache) s = s.copy(moustacheShape = moustache)
         // grey or white hair chosen on a man with facial hair: his beard or moustache is grey too
         val silver = hairColour == HairColour.GREY || hairColour == HairColour.WHITE
         if (look != null && man && hairColour != guessed.hairColour && s.facialHair != FacialHairStyle.NONE) look = look.copy(silverBeard = silver)

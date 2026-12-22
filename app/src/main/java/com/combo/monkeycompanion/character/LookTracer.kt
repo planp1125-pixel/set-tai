@@ -10,6 +10,9 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal object LookTracer {
+    /** v10.96.2: why the last photo got curls and a bald top, for the test build's details line and the likeness test. */
+    @Volatile var lastDebug: String = ""
+
     fun trace(
         bitmap: Bitmap,
         parts: PersonParts,
@@ -196,9 +199,31 @@ internal object LookTracer {
                 backRaw = mirrorSide(backRaw)
             }
         }
+        // v10.96.2: thin hair on top lets the scalp show through. Inside the crown, count the hair pixels that look like
+        // skin (close to the cheek brightness and as warm as it); when half or more do, the top is bald and only the
+        // sides and back are drawn. Only for grey or dark hair, so blond hair is never read as scalp.
+        var crownHair = 0
+        var crownScalp = 0
+        for (i in frontMask.indices) {
+            if (!frontMask[i] || avgCheek <= 0) continue
+            val (u, v) = units.project((i % width + 0.5f) / scale, (i / width + 0.5f) / scale)
+            if (abs(u) > 0.45f || v >= browTop) continue
+            crownHair++
+            if (abs(colours[i] - avgCheek) <= avgCheek * 0.15f && chroma[i] >= avgChroma * 0.6f) crownScalp++
+        }
+        val scalpShare = if (crownHair > 0) crownScalp.toFloat() / crownHair else 0f
+        val baldTop = (greyScalpHair || darkHair) && crownHair >= maxOf(24, (eyeGap * scale * 0.3f).roundToInt()) && scalpShare >= BALD_SCALP
+        if (baldTop) {
+            for (i in frontMask.indices) {
+                if (!frontMask[i]) continue
+                val (u, v) = units.project((i % width + 0.5f) / scale, (i / width + 0.5f) / scale)
+                if (abs(u) <= 0.62f && v < browTop) frontMask[i] = false
+            }
+        }
         val faceOutline = paths(faceMask, width, height, minArea, tolerance, scale, units, 1)
             .firstOrNull() ?: return null
-        val curly = hasCurls(hairOnHead, hairFront, colours, width, height, eyeGap * scale, faceWidth * scale)
+        val curly = hasCurls(hairOnHead, hairFront, colours, width, height, eyeGap * scale, faceWidth * scale) && !baldTop
+        lastDebug = "$curlDebug · crown %.2f of %d${if (baldTop) " BALD" else ""}".format(scalpShare, crownHair)
         if (!curly) frontMask = open(frontMask, width, height, (eyeGap * scale * 0.032f).roundToInt().coerceIn(1, 3))
         val leveledOutline = outline.map { (x, y) -> units.project(x, y) }
         val chinBottom = leveledOutline.maxOf { it.second }
@@ -812,8 +837,14 @@ internal object LookTracer {
         // Straight bangs can have sparse jagged tips on the bottom edge; require oscillating ripples on the crown/sides,
         // voluminous coil texture, or dense scalloped curls all along the forehead edge when the crown is cropped flat.
         val fullScallopForehead = botV >= 12 && botF >= 6 && botB >= botV * 0.65f && detail >= 0.046f
+        curlDebug = "curl " + listOfNotNull("top".takeIf { topCurlyFine }, "lobes".takeIf { topCurlyLobes }, "sides".takeIf { sideCurly },
+            "volume".takeIf { voluminousCoils }, "fringe".takeIf { fullScallopForehead }).joinToString("+").ifEmpty { "-" } +
+            " tex %.3f/%.3f".format(detail, coilDetail)
         return (topCurlyFine || topCurlyLobes || sideCurly || voluminousCoils || fullScallopForehead) && detail >= 0.036f
     }
+
+    private var curlDebug = ""
+    private const val BALD_SCALP = 0.5f
 
     /** Extend skin under the measured bangs when the landmark forehead starts too low. */
     private fun extendForeheadToHair(

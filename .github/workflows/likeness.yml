@@ -171,6 +171,13 @@ jobs:
             adb logcat -d '*:E' | tail -80 > errors.txt || true
             mkdir -p sheets
             for n in 01 02 03 04 05 06; do adb exec-out run-as com.planplabs.poppal cat files/likeness/sheet_$n.jpg > sheets/sheet_$n.jpg || true; done
+            mkdir -p chars; for id in $(tail -n +2 likeness/labels.tsv | cut -f1); do adb exec-out run-as com.planplabs.poppal cat files/likeness/${id}_char.png > chars/${id}.png; [ -s chars/${id}.png ] || rm -f chars/${id}.png; done; ls chars | wc -l
+      - name: Recognition check (can an image model pick each character's own photo?)
+        if: always()
+        timeout-minutes: 25
+        run: |
+          pip install -q "transformers>=4.47" sentencepiece protobuf torch --extra-index-url https://download.pytorch.org/whl/cpu
+          python3 likeness/recognition.py chars crops
       - name: Results
         if: always()
         run: |
