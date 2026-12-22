@@ -159,8 +159,10 @@ internal data class FaceAttributes(
             // v10.95.1: light hair on an older person is white, not blond (warm light tints white hair yellow)
             if (senior && hairColour("blond", s.hairColor) == s.hairColor) s = s.copy(hairColor = hairColour("white", s.hairColor))
         }
-        // v10.95.1: clearing facial hair the photo shows needs a surer "none" (moustaches were being removed)
-        if (look != null && man && facialSure >= if (facial == "none") FACIAL_NONE else SURE) {
+        // v10.95.2: "none" clears traced stubble at the usual sureness, but a moustache or beard the rules found
+        // only at 75% (moustaches were being removed)
+        val hasHair = s.facialHair != FacialHairStyle.NONE && s.facialHair != FacialHairStyle.STUBBLE_3DAY
+        if (look != null && man && facialSure >= if (facial == "none" && hasHair) FACIAL_NONE else SURE) {
             when (facial) {
                 "none" -> {
                     look = look.copy(beard = emptyList(), stubble = emptyList(), beardTraced = true, soulPatch = false)
