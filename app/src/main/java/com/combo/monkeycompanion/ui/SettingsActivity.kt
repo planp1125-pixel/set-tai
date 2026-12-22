@@ -392,6 +392,9 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
         var help by rememberSaveable { mutableStateOf(false) }
         DestinationRow("Help", expanded = help) { help = !help }
         if (help) SNote("Invite people from Chats. To start a floating companion, open Characters, choose your main character, then tap Start companion.")
+        var credits by rememberSaveable { mutableStateOf(false) }
+        DestinationRow("Face model credits", expanded = credits) { credits = !credits }   // v10.95: CC BY credit for the training photos
+        if (credits) SNote(remember { runCatching { assets.open("face_model_credits.txt").bufferedReader().use { it.readText() } }.getOrDefault("") })
     }
 
     @Composable

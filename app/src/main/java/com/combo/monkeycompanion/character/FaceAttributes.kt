@@ -36,18 +36,39 @@ internal data class FaceAttributes(
         const val SURE = 0.6f
 
         private class Head(val classes: List<String>, val w: Array<FloatArray>, val b: FloatArray)
-        @Volatile private var heads: Map<String, Head>? = null
+        private class Model(val heads: Map<String, Head>, val use: Set<String>, val colourWeight: Float)
+        @Volatile private var model: Model? = null
 
-        private fun heads(context: Context): Map<String, Head>? = heads ?: runCatching {
-            val json = JSONObject(context.assets.open(HEADS).bufferedReader().readText()).getJSONObject("heads")
-            json.keys().asSequence().associateWith { name ->
+        private fun model(context: Context): Model? = model ?: runCatching {
+            val root = JSONObject(context.assets.open(HEADS).bufferedReader().readText())
+            val json = root.getJSONObject("heads")
+            val heads = json.keys().asSequence().associateWith { name ->
                 val h = json.getJSONObject(name)
                 val classes = h.getJSONArray("classes").let { a -> List(a.length()) { a.getString(it) } }
                 val w = h.getJSONArray("W").let { rows -> Array(rows.length()) { r -> rows.getJSONArray(r).let { row -> FloatArray(row.length()) { row.getDouble(it).toFloat() } } } }
                 val b = h.getJSONArray("b").let { a -> FloatArray(a.length()) { a.getDouble(it).toFloat() } }
                 Head(classes, w, b)
             }
-        }.getOrNull()?.also { heads = it }
+            val use = root.optJSONArray("use")?.let { a -> List(a.length()) { a.getString(it) }.toSet() } ?: heads.keys
+            Model(heads, use, root.optDouble("colour_weight", 0.0).toFloat())
+        }.getOrNull()?.also { model = it }
+
+        /** Hair band and chin colour of the 256 px crop: mean and darker-quarter mean, the 12 numbers training used. */
+        fun colourFeatures(crop: Bitmap): FloatArray {
+            val size = 256
+            val px = IntArray(size * size)
+            val c = if (crop.width == size && crop.height == size) crop else Bitmap.createScaledBitmap(crop, size, size, true)
+            c.getPixels(px, 0, size, 0, 0, size, size)
+            fun region(y0: Float, y1: Float, x0: Float, x1: Float): List<Float> {
+                val pixels = ArrayList<Int>()
+                for (y in (y0 * size).toInt() until (y1 * size).toInt()) for (x in (x0 * size).toInt() until (x1 * size).toInt()) pixels += px[y * size + x]
+                fun mean(list: List<Int>) = listOf(list.map { Color.red(it) }.average(), list.map { Color.green(it) }.average(),
+                    list.map { Color.blue(it) }.average()).map { (it / 255.0).toFloat() }
+                val dark = pixels.sortedBy { Color.red(it) + Color.green(it) + Color.blue(it) }.take(maxOf(1, pixels.size / 4))
+                return mean(pixels) + mean(dark)
+            }
+            return (region(0.04f, 0.22f, 0.30f, 0.70f) + region(0.66f, 0.80f, 0.38f, 0.62f)).toFloatArray()
+        }
 
         /** The same square crop as training: 4.2 eye distances wide, centred a little below the eyes, 256 px. */
         fun crop(bitmap: Bitmap, eyeX: Float, eyeY: Float, eyeDistance: Float, size: Int = 256): Bitmap? {
@@ -73,12 +94,14 @@ internal data class FaceAttributes(
 
         fun read(context: Context, bitmap: Bitmap, eyeX: Float, eyeY: Float, eyeDistance: Float): FaceAttributes? {
             val crop = crop(bitmap, eyeX, eyeY, eyeDistance) ?: return null
-            val x = embed(context, crop) ?: return null
-            return fromEmbedding(context, x)
+            val embedding = embed(context, crop) ?: return null
+            return fromFeatures(context, embedding, colourFeatures(crop))
         }
 
-        fun fromEmbedding(context: Context, x: FloatArray): FaceAttributes? {
-            val heads = heads(context) ?: return null
+        fun fromFeatures(context: Context, embedding: FloatArray, colour: FloatArray): FaceAttributes? {
+            val m = model(context) ?: return null
+            val heads = m.heads.filterKeys { it in m.use }
+            val x = embedding + FloatArray(colour.size) { colour[it] * m.colourWeight }
             fun answer(name: String, fallback: String): Pair<String, Float> {
                 val h = heads[name] ?: return fallback to 0f
                 if (h.w.isEmpty() || h.w[0].size != x.size) return fallback to 0f

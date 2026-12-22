@@ -103,11 +103,13 @@ class LikenessScoreTest {
         val geometry = StudioFaceDetector.measure(photo, expected, parts) ?: return "not fitted"
         val fitted = runCatching { PhotoCompanionAnalyzer.analyze(photo, CustomCompanionSpec(), geometry) }.getOrNull() ?: return "not fitted"
         // The face model: on the device when its embedder runs here, else from the computer (<id>.emb, same crop)
-        val embedding = FaceAttributes.crop(photo, geometry.eyeCenter.x, geometry.eyeCenter.y, geometry.eyeDistance)?.let { crop ->
+        val faceCrop = FaceAttributes.crop(photo, geometry.eyeCenter.x, geometry.eyeCenter.y, geometry.eyeDistance)
+        val embedding = faceCrop?.let { crop ->
             File(app.filesDir, "likeness/${id}_face.png").outputStream().use { crop.compress(Bitmap.CompressFormat.PNG, 100, it) }
             FaceAttributes.embed(app, crop)
         } ?: File(app.filesDir, "likeness/$id.emb").takeIf { it.exists() }?.readText()?.trim()?.split(',')?.map { it.toFloat() }?.toFloatArray()
-        val attributes = if (args.getString("rules") == null) embedding?.let { FaceAttributes.fromEmbedding(app, it) } else null
+        val attributes = if (args.getString("rules") == null && faceCrop != null)
+            embedding?.let { FaceAttributes.fromFeatures(app, it, FaceAttributes.colourFeatures(faceCrop)) } else null
         val result = attributes?.let { withFaceAttributes(fitted, it) } ?: fitted
         val spec = applyConfirmedPhotoChoice(result.spec, result.suggestedGender)
         val got = describe(spec)

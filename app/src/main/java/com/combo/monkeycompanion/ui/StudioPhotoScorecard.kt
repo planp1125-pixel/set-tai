@@ -72,9 +72,12 @@ internal fun fitStudioPhoto(
     return withFaceAttributes(result, attributes)
 }
 
+/** v10.95: the model only changes the suggested gender when it is very sure; one clean-shaven man read as 0.86 female. */
+private const val FEMALE_SURE = 0.9f
+
 internal fun withFaceAttributes(result: PhotoCompanionAnalyzer.DetectionResult, attributes: FaceAttributes): PhotoCompanionAnalyzer.DetectionResult {
     val gender = when {
-        result.suggestedGender.isChildDefault || attributes.femaleSure < 0.7f -> result.suggestedGender
+        result.suggestedGender.isChildDefault || attributes.femaleSure < FEMALE_SURE -> result.suggestedGender
         attributes.female -> CompanionGender.FEMALE
         else -> CompanionGender.MALE
     }

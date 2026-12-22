@@ -85,7 +85,7 @@ jobs:
         with:
           tag_name: likeness-${{ github.run_number }}
           target_commitish: ${{ github.sha }}
-          name: Photo likeness test ${{ github.run_number }}
+          name: Photo likeness test ${{ github.run_number }} (test build, not for the Play Store)
           prerelease: true
           make_latest: "false"
           files: out/poppal-likeness-test.apk
