@@ -155,6 +155,8 @@ internal data class FaceAttributes(
         if (look != null && bald && baldSure >= SURE && look.hair.isNotEmpty()) look = look.copy(hair = emptyList())
         // v10.95.1: adding glasses needs a surer answer than taking them away (your photos got glasses they don't wear)
         if (glassesSure >= if (glasses == "none") SURE else GLASSES_ON) s = s.copy(glasses = glasses != "none", darkLenses = glasses == "sun")
+        // v10.96: when the old glasses rule and the model disagree, the model wins (your photos got glasses at model "none" 0.58)
+        else if (glasses == "none" && s.glasses) s = s.copy(glasses = false, darkLenses = false)
         if (seniorSure >= SURE && s.ageGroup != AgeGroup.CHILD_KUTTY && !s.gender.isChildDefault) {
             s = s.copy(ageGroup = if (senior) AgeGroup.SENIOR_ELDER else if (s.ageGroup == AgeGroup.SENIOR_ELDER) AgeGroup.ADULT_REGULAR else s.ageGroup)
             // v10.95.1: light hair on an older person is white, not blond (warm light tints white hair yellow)

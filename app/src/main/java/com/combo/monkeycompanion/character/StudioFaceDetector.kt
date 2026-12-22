@@ -478,7 +478,8 @@ internal data class BeardZones(
     val upperLipTone: Float = Float.NaN, val chinTone: Float = Float.NaN,
 ) {
     /** v10.95.3: the upper lip is clearly darker than the cheeks while the chin is plain skin: a moustache, nothing else. */
-    val moustacheOnly: Boolean get() = upperLipTone < 0.65f && upperLip > 0.5f && chinTone in 0.7f..1.0f && jawSides < 0.45f
+    // v10.96: no jaw-side condition: on the phone, hair and shadow beside the jaw read 0.7 to 0.96 on moustache-only faces
+    val moustacheOnly: Boolean get() = upperLipTone < 0.65f && upperLip > 0.5f && chinTone in 0.7f..1.0f
 
     /** v10.95.3: upper lip and chin both close to the cheek tone: clean shaven, whatever the chin shadow. */
     val cleanShaven: Boolean get() = upperLipTone in 0.75f..1.0f && chinTone in 0.75f..1.0f && upperLip < 0.5f

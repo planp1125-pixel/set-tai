@@ -801,44 +801,71 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
 
     @androidx.compose.runtime.Composable
     private fun ConfirmPhotoPerson(result: PhotoCompanionAnalyzer.DetectionResult) {
+        // v10.96: one quick check, filled in with the app's guess; most people just press Done
+        var gender by androidx.compose.runtime.remember(result) { androidx.compose.runtime.mutableStateOf(result.suggestedGender) }
+        val guess = androidx.compose.runtime.remember(result) { com.combo.monkeycompanion.character.PhotoChoices.guess(result.spec) }
+        var choices by androidx.compose.runtime.remember(result) { androidx.compose.runtime.mutableStateOf(guess) }
+        @androidx.compose.runtime.Composable
+        fun <T> ChoiceRow(title: String, options: List<Pair<String, T>>, selected: T, pick: (T) -> Unit) {
+            androidx.compose.material3.Text(title, style = androidx.compose.material3.MaterialTheme.typography.labelMedium)
+            androidx.compose.foundation.layout.Row(
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
+            ) {
+                for ((label, value) in options) {
+                    androidx.compose.material3.FilterChip(
+                        selected = selected == value,
+                        onClick = { pick(value) },
+                        label = {
+                            androidx.compose.material3.Text(
+                                label, maxLines = 1, softWrap = false,
+                                style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                            )
+                        },
+                        modifier = androidx.compose.ui.Modifier.weight(1f),
+                    )
+                }
+            }
+        }
         androidx.compose.material3.AlertDialog(
             onDismissRequest = ::closePhoto,
             title = { androidx.compose.material3.Text("Who is this?") },
             text = {
-                androidx.compose.foundation.layout.Row(
-                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+                androidx.compose.foundation.layout.Column(
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
+                    modifier = androidx.compose.ui.Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()),
                 ) {
-                    for ((label, choice) in listOf(
+                    ChoiceRow("Person", listOf(
                         "Man" to CompanionGender.MALE,
                         "Woman" to CompanionGender.FEMALE,
                         "Boy" to CompanionGender.BOY_CHILD,
                         "Girl" to CompanionGender.GIRL_CHILD,
-                    )) {
-                        androidx.compose.material3.FilterChip(
-                            selected = result.suggestedGender == choice,
-                            onClick = {
-                                pendingPhoto = null
-                                evenBeardBackup = null
-                                val confirmed = applyConfirmedPhotoChoice(result.spec, choice)
-                                basePhotoSpec = confirmed
-                                lookVariantIndex = 0
-                                updateDraft(confirmed)
-                                ensureStage().uploadedPhotoThumb = result.portraitBitmap
-                                showPhotoMatch()
-                            },
-                            label = {
-                                androidx.compose.material3.Text(
-                                    label,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                            },
-                            modifier = androidx.compose.ui.Modifier.weight(1f),
-                        )
+                    ), gender) { gender = it }
+                    if (gender == CompanionGender.MALE) {
+                        ChoiceRow("Facial hair", com.combo.monkeycompanion.character.PhotoChoices.Facial.entries.map { it.label to it },
+                            choices.facialHair) { choices = choices.copy(facialHair = it) }
                     }
+                    ChoiceRow("Glasses", com.combo.monkeycompanion.character.PhotoChoices.Glasses.entries.map { it.label to it },
+                        choices.glasses) { choices = choices.copy(glasses = it) }
+                    ChoiceRow("Hair colour", com.combo.monkeycompanion.character.PhotoChoices.HairColour.entries.map { it.label to it },
+                        choices.hairColour) { choices = choices.copy(hairColour = it) }
+                    ChoiceRow("Hair", listOf("Straight" to false, "Curly" to true), choices.curly) { choices = choices.copy(curly = it) }
                 }
             },
             confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    pendingPhoto = null
+                    evenBeardBackup = null
+                    val confirmed = choices.applyTo(applyConfirmedPhotoChoice(result.spec, gender), guess)
+                    basePhotoSpec = confirmed
+                    lookVariantIndex = 0
+                    updateDraft(confirmed)
+                    ensureStage().uploadedPhotoThumb = result.portraitBitmap
+                    showPhotoMatch()
+                }) {
+                    androidx.compose.material3.Text("Done")
+                }
+            },
+            dismissButton = {
                 androidx.compose.material3.TextButton(onClick = ::closePhoto) {
                     androidx.compose.material3.Text("Cancel")
                 }
