@@ -134,6 +134,15 @@ class LikenessScoreTest {
         }
         // v10.96.2: the character alone, for the recognition check (can an image model find its own photo?)
         File(app.filesDir, "likeness/${id}_char.png").outputStream().use { character.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        // v10.96.3: the same face with the cartoonist's push of its unusual proportions, to compare in the check
+        runCatching {
+            val pushed = geometry.copy(photoShape = com.combo.monkeycompanion.character.PhotoCaricature.apply(
+                geometry.photoShape, geometry, com.combo.monkeycompanion.character.PhotoCaricature.TEST_STRENGTH))
+            val fit2 = PhotoCompanionAnalyzer.analyze(photo, CustomCompanionSpec(), pushed)
+            val res2 = attributes?.let { withFaceAttributes(fit2, it, pushed.beard) } ?: fit2
+            val spec2 = applyConfirmedPhotoChoice(res2.spec, res2.suggestedGender)
+            File(app.filesDir, "likeness/${id}_charc.png").outputStream().use { scorecardCharacter(spec2, 240).compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
         return out.toString()
     }
 

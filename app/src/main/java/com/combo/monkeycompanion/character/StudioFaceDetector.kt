@@ -101,7 +101,7 @@ internal object StudioFaceDetector {
         val editableTrace = lookShapes.faceOutline?.points?.chunked(2)?.map { (x, y) -> x to y }
             ?.takeIf { it.size in 12..48 && it.all { (x, y) -> abs(x) <= 2.5f && abs(y) <= 2.5f } }
 
-        return StudioFaceGeometry(
+        val built = StudioFaceGeometry(
             eyeCenter = PointF(centerX, eyeLine),
             eyeDistance = eyeDistance,
             faceWidth = width,
@@ -115,7 +115,7 @@ internal object StudioFaceDetector {
             jawWidth = jawEdges.max() - jawEdges.min(),
             chinLength = (chinY - lowerLip.bottom).coerceAtLeast(1f),
             lipHeight = (lowerLip.bottom - upperLip.top).coerceAtLeast(1f),
-            photoShape = faceShape?.let { if (editableTrace != null) it.copy(outline = editableTrace) else it },
+            photoShape = faceShape?.let { if (editableTrace != null) it.copy(outline = editableTrace) else it },   // see PhotoCaricature
             lookShapes = lookShapes,
             hair = runCatching { traceHair(bitmap, face, outline, centerX, eyeLine, eyeDistance, parts) }.getOrNull(),
             skin = skin,
@@ -127,6 +127,8 @@ internal object StudioFaceDetector {
             whiteReference = whiteReference,
             clothes = parts?.let { runCatching { clothesColour(bitmap, it, face.boundingBox) }.getOrNull() },
         )
+        // v10.96.3: off until the recognition check shows it helps (PhotoCaricature.STRENGTH)
+        return if (PhotoCaricature.STRENGTH > 0f) built.copy(photoShape = PhotoCaricature.apply(built.photoShape, built)) else built
     }
 
     /** v10.94: the main colour of the clothes under the face (shirt, collar, saree), from the segmentation model. */

@@ -172,12 +172,15 @@ jobs:
             mkdir -p sheets
             for n in 01 02 03 04 05 06; do adb exec-out run-as com.planplabs.poppal cat files/likeness/sheet_$n.jpg > sheets/sheet_$n.jpg || true; done
             mkdir -p chars; for id in $(tail -n +2 likeness/labels.tsv | cut -f1); do adb exec-out run-as com.planplabs.poppal cat files/likeness/${id}_char.png > chars/${id}.png; [ -s chars/${id}.png ] || rm -f chars/${id}.png; done; ls chars | wc -l
+            mkdir -p charsc; for id in $(tail -n +2 likeness/labels.tsv | cut -f1); do adb exec-out run-as com.planplabs.poppal cat files/likeness/${id}_charc.png > charsc/${id}.png; [ -s charsc/${id}.png ] || rm -f charsc/${id}.png; done; ls charsc | wc -l
       - name: Recognition check (can an image model pick each character's own photo?)
         if: always()
         timeout-minutes: 25
         run: |
           pip install -q "transformers>=4.47" sentencepiece protobuf torch --extra-index-url https://download.pytorch.org/whl/cpu
           python3 likeness/recognition.py chars crops
+          echo "With the face-shape push (PhotoCaricature.TEST_STRENGTH):"
+          python3 likeness/recognition.py charsc crops
       - name: Results
         if: always()
         run: |
