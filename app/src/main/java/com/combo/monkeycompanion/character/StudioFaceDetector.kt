@@ -208,7 +208,9 @@ internal object StudioFaceDetector {
     private fun skinColour(pixels: List<Int>): Int {
         fun lum(c: Int) = (android.graphics.Color.red(c) * 3 + android.graphics.Color.green(c) * 4 + android.graphics.Color.blue(c)) / 8
         val n = pixels.size
-        val pick = pixels.sortedBy(::lum).subList(n / 4, n * 85 / 100)
+        // v10.96.1: the lit part of the face (40th to 90th brightness percentile); the old 25th to 85th took in
+        // shadow, stubble and lips, and fair or tanned skin came out noticeably darker than the photo
+        val pick = pixels.sortedBy(::lum).subList(n * 40 / 100, (n * 90 / 100).coerceAtLeast(n * 40 / 100 + 1))
         val r = pick.sumOf { android.graphics.Color.red(it) } / pick.size
         val g = pick.sumOf { android.graphics.Color.green(it) } / pick.size
         val b = pick.sumOf { android.graphics.Color.blue(it) } / pick.size
