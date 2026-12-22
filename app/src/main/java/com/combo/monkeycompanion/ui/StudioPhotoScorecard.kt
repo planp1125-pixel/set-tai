@@ -69,7 +69,9 @@ internal fun fitStudioPhoto(
     val result = PhotoCompanionAnalyzer.analyze(bitmap, base, geometry)
     // v10.95: the on-phone face model answers bald, hair colour, curls, beard, glasses and age
     val attributes = FaceAttributes.read(context, bitmap, geometry.eyeCenter.x, geometry.eyeCenter.y, geometry.eyeDistance)
-    val final = if (attributes == null) result else withFaceAttributes(result, attributes, geometry.beard)
+    val withModel = if (attributes == null) result else withFaceAttributes(result, attributes, geometry.beard)
+    // v10.97: beard style, moustache, cheek stubble and beard colour, drawn from the face outline
+    val final = withModel.copy(spec = com.combo.monkeycompanion.character.PhotoBeard.decide(withModel.spec, geometry.beard))
     if (com.combo.monkeycompanion.BuildConfig.LIKENESS_DEBUG) runCatching { PhotoDebug.record(geometry, attributes, final.spec) }
     return final
 }

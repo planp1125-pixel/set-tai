@@ -114,8 +114,45 @@ enum class FacialHairStyle(val id: String, val label: String) {
     }
 }
 
+/** v10.97: beard styles drawn from the face's own jaw and lip outline. */
+enum class BeardStyle(val id: String, val label: String) {
+    NONE("none", "None"),
+    STUBBLE("stubble", "Stubble"),
+    GOATEE("goatee", "Goatee"),
+    CIRCLE("circle", "Joined"),
+    SHORT("short", "Short"),
+    FULL("full", "Full"),
+    BOXED("boxed", "Boxed"),
+    LONG("long", "Long");
+
+    /** The older single style this maps to, for code that only knows [FacialHairStyle]. */
+    fun legacy(moustache: MoustacheShape): FacialHairStyle = when (this) {
+        NONE -> if (moustache == MoustacheShape.NONE) FacialHairStyle.NONE else FacialHairStyle.MOUSTACHE_CLASSIC
+        STUBBLE -> FacialHairStyle.STUBBLE_3DAY
+        GOATEE, CIRCLE -> FacialHairStyle.GOATEE_SOUL
+        SHORT, BOXED -> FacialHairStyle.SHORT_BOXED_BEARD
+        FULL, LONG -> FacialHairStyle.FULL_BEARD_MADRAS
+    }
+
+    companion object {
+        fun of(id: String?): BeardStyle? = entries.firstOrNull { it.id.equals(id, ignoreCase = true) }
+    }
+}
+
+/** v10.97: beard colour: the hair colour, or grey or white. */
+enum class BeardTone(val id: String, val label: String) {
+    MATCH("match", "Dark"),
+    GREY("grey", "Grey"),
+    WHITE("white", "White");
+
+    companion object {
+        fun of(id: String?) = entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: MATCH
+    }
+}
+
 /** v10.96.2: the shape of a moustache drawn on its own or over a beard. */
 enum class MoustacheShape(val id: String, val label: String) {
+    NONE("none", "None"),
     PENCIL("pencil", "Pencil"),
     CLASSIC("classic", "Classic"),
     THICK("thick", "Thick"),
@@ -877,6 +914,10 @@ data class CustomCompanionSpec(
     val faceShape: FaceShape = FaceShape.SQUARE_JAW,
     val facialHair: FacialHairStyle = FacialHairStyle.SHORT_BOXED_BEARD,
     val moustacheShape: MoustacheShape = MoustacheShape.CLASSIC,
+    /** v10.97: when set, the beard is drawn in this style from the face outline (photo characters); null = older drawing */
+    val beardStyle: BeardStyle? = null,
+    val cheekStubble: Boolean = false,
+    val beardTone: BeardTone = BeardTone.MATCH,
     val eyeStyle: EyeStyle = EyeStyle.BOLD_MASCULINE,
     val faceMode: FaceMode = FaceMode.CHIBI_TWIN,
     val hairStyle: HairStyle = HairStyle.CURLY_WAVY_CROP,
@@ -1134,6 +1175,9 @@ data class CustomCompanionSpec(
             append("\"faceShape\":\"${faceShape.id}\",")
             append("\"facialHair\":\"${facialHair.id}\",")
             append("\"moustacheShape\":\"${moustacheShape.id}\",")
+            append("\"beardStyle\":\"${beardStyle?.id.orEmpty()}\",")
+            append("\"cheekStubble\":$cheekStubble,")
+            append("\"beardTone\":\"${beardTone.id}\",")
             append("\"eyeStyle\":\"${eyeStyle.id}\",")
             append("\"faceMode\":\"${faceMode.id}\",")
             append("\"hairStyle\":\"${hairStyle.id}\",")
@@ -1240,6 +1284,9 @@ data class CustomCompanionSpec(
                 faceShape = FaceShape.of(str("faceShape", "square")),
                 facialHair = FacialHairStyle.of(str("facialHair", "short_beard")),
                 moustacheShape = MoustacheShape.of(str("moustacheShape", "classic")),
+                beardStyle = BeardStyle.of(str("beardStyle", "")),
+                cheekStubble = bool("cheekStubble", false),
+                beardTone = BeardTone.of(str("beardTone", "match")),
                 eyeStyle = EyeStyle.of(str("eyeStyle", "bold")),
                 faceMode = FaceMode.of(str("faceMode", "chibi")),
                 hairStyle = HairStyle.of(str("hairStyle", "wavy_crop")),

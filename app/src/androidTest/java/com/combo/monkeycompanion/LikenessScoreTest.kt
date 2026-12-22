@@ -10,6 +10,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.combo.monkeycompanion.character.AgeGroup
+import com.combo.monkeycompanion.character.BeardStyle
+import com.combo.monkeycompanion.character.BeardTone
+import com.combo.monkeycompanion.character.MoustacheShape
 import com.combo.monkeycompanion.character.CustomCompanionSpec
 import com.combo.monkeycompanion.character.FacialHairStyle
 import com.combo.monkeycompanion.character.HairStyle
@@ -110,7 +113,8 @@ class LikenessScoreTest {
         } ?: File(app.filesDir, "likeness/$id.emb").takeIf { it.exists() }?.readText()?.trim()?.split(',')?.map { it.toFloat() }?.toFloatArray()
         val attributes = if (args.getString("rules") == null && faceCrop != null)
             embedding?.let { FaceAttributes.fromFeatures(app, it, FaceAttributes.colourFeatures(faceCrop)) } else null
-        val result = attributes?.let { withFaceAttributes(fitted, it, geometry.beard) } ?: fitted
+        val result0 = attributes?.let { withFaceAttributes(fitted, it, geometry.beard) } ?: fitted
+        val result = result0.copy(spec = com.combo.monkeycompanion.character.PhotoBeard.decide(result0.spec, geometry.beard))
         val spec = applyConfirmedPhotoChoice(result.spec, result.suggestedGender)
         val got = describe(spec)
         val out = StringBuilder("fitted\tsegmented=$segmented\tmodel=${attributes != null}\tshirt=#%06X".format(spec.outfitColor and 0xFFFFFF))
@@ -123,6 +127,7 @@ class LikenessScoreTest {
             .append(",rulesgl-").append(geometry.eyewear ?: "-")
             .append(",").append(com.combo.monkeycompanion.character.LookTracer.lastDebug.replace('\t', ' ').replace('=', ':'))
         attributes?.let { out.append(",fh-${it.facial}-${f(it.facialSure)},gl-${it.glasses}-${f(it.glassesSure)}") }
+        out.append(",beard-${spec.beardStyle?.id}-${spec.moustacheShape.id}${if (spec.cheekStubble) "-cheeks" else ""}-${spec.beardTone.id} (${com.combo.monkeycompanion.character.PhotoBeard.lastReading})")
         // v10.96.2: face proportions in eye distances, to find each face's most unusual feature
         with(geometry) {
             val e = eyeDistance.coerceAtLeast(1f)
@@ -139,7 +144,8 @@ class LikenessScoreTest {
             val pushed = geometry.copy(photoShape = com.combo.monkeycompanion.character.PhotoCaricature.apply(
                 geometry.photoShape, geometry, com.combo.monkeycompanion.character.PhotoCaricature.TEST_STRENGTH))
             val fit2 = PhotoCompanionAnalyzer.analyze(photo, CustomCompanionSpec(), pushed)
-            val res2 = attributes?.let { withFaceAttributes(fit2, it, pushed.beard) } ?: fit2
+            val res2a = attributes?.let { withFaceAttributes(fit2, it, pushed.beard) } ?: fit2
+            val res2 = res2a.copy(spec = com.combo.monkeycompanion.character.PhotoBeard.decide(res2a.spec, pushed.beard))
             val spec2 = applyConfirmedPhotoChoice(res2.spec, res2.suggestedGender)
             File(app.filesDir, "likeness/${id}_charc.png").outputStream().use { scorecardCharacter(spec2, 240).compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
@@ -214,7 +220,11 @@ class LikenessScoreTest {
         val look = spec.lookShapes
         val bald = spec.hairStyle == HairStyle.BALD_OR_BUZZ || look != null && !hasTopHair(look)
         val facial = facialHair(spec, look)
-        val drawnBeard = if (look?.silverBeard == true && lum(spec.hairColor) < 125) Color.rgb(214, 212, 208) else spec.hairColor
+        val drawnBeard = when {
+            spec.beardStyle != null && spec.beardTone != BeardTone.MATCH -> Color.rgb(200, 198, 194)
+            look?.silverBeard == true && lum(spec.hairColor) < 125 -> Color.rgb(214, 212, 208)
+            else -> spec.hairColor
+        }
         return mapOf(
             "hair" to hairName(spec.hairColor),
             "bald" to if (bald) "y" else "n",
@@ -242,6 +252,13 @@ class LikenessScoreTest {
 
     private fun facialHair(spec: CustomCompanionSpec, look: LookShapes?): String {
         if (spec.gender.isFemale || spec.gender.isChildDefault || spec.ageGroup == AgeGroup.CHILD_KUTTY) return "none"
+        spec.beardStyle?.let { b ->
+            return when (b) {
+                BeardStyle.NONE -> if (spec.moustacheShape == MoustacheShape.NONE) "none" else "moustache"
+                BeardStyle.STUBBLE -> "stubble"
+                else -> "beard"
+            }
+        }
         if (look == null || !look.beardTraced) return when (spec.facialHair) {
             FacialHairStyle.NONE -> "none"
             FacialHairStyle.MOUSTACHE_CLASSIC -> "moustache"

@@ -807,7 +807,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
         var choices by androidx.compose.runtime.remember(result) { androidx.compose.runtime.mutableStateOf(guess) }
         @androidx.compose.runtime.Composable
         fun <T> ChoiceRow(title: String, options: List<Pair<String, T>>, selected: T, pick: (T) -> Unit) {
-            androidx.compose.material3.Text(title, style = androidx.compose.material3.MaterialTheme.typography.labelMedium)
+            if (title.isNotEmpty()) androidx.compose.material3.Text(title, style = androidx.compose.material3.MaterialTheme.typography.labelMedium)
             androidx.compose.foundation.layout.Row(
                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
             ) {
@@ -841,12 +841,17 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                         "Girl" to CompanionGender.GIRL_CHILD,
                     ), gender) { gender = it }
                     if (gender == CompanionGender.MALE) {
-                        ChoiceRow("Facial hair", com.combo.monkeycompanion.character.PhotoChoices.Facial.entries.map { it.label to it },
-                            choices.facialHair) { choices = choices.copy(facialHair = it) }
-                        if (choices.facialHair == com.combo.monkeycompanion.character.PhotoChoices.Facial.MOUSTACHE) {
-                            ChoiceRow("Moustache", com.combo.monkeycompanion.character.MoustacheShape.entries.map { it.label to it },
-                                choices.moustache) { choices = choices.copy(moustache = it) }
+                        // v10.97: beard and moustache are separate choices, so any moustache goes with any beard
+                        val beards = com.combo.monkeycompanion.character.BeardStyle.entries.map { it.label to it }
+                        ChoiceRow("Beard", beards.take(4), choices.beard) { choices = choices.copy(beard = it) }
+                        ChoiceRow("", beards.drop(4), choices.beard) { choices = choices.copy(beard = it) }
+                        ChoiceRow("Moustache", com.combo.monkeycompanion.character.MoustacheShape.entries.map { it.label to it },
+                            choices.moustache) { choices = choices.copy(moustache = it) }
+                        ChoiceRow("Stubble on cheeks", listOf("No" to false, "Yes" to true), choices.cheekStubble) {
+                            choices = choices.copy(cheekStubble = it)
                         }
+                        ChoiceRow("Beard colour", com.combo.monkeycompanion.character.BeardTone.entries.map { it.label to it },
+                            choices.beardTone) { choices = choices.copy(beardTone = it) }
                     }
                     ChoiceRow("Glasses", com.combo.monkeycompanion.character.PhotoChoices.Glasses.entries.map { it.label to it },
                         choices.glasses) { choices = choices.copy(glasses = it) }
@@ -1327,7 +1332,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                                 draft.facialHair, draft.hairStyle, draft.outfitStyle,
                                 draft.glasses, draft.cape, draft.hasBindi, draft.hairBow, draft.jasmine, draft.wings,
                                 onFacialHair = {
-                                    updateDraft(draft.copy(facialHair = it,
+                                    updateDraft(draft.copy(facialHair = it, beardStyle = null,
                                         lookShapes = draft.lookShapes?.copy(beard = emptyList(), stubble = emptyList(), beardTraced = false, soulPatch = false)))
                                 },
                                 onHairStyle = {

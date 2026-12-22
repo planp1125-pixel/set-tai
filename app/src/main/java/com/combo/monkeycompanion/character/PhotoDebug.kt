@@ -21,6 +21,7 @@ internal object PhotoDebug {
             "$model",
             "$zones · $traced",
             LookTracer.lastDebug,
+            "beard ${spec.beardStyle?.id} moustache ${spec.moustacheShape.id}${if (spec.cheekStubble) " +cheeks" else ""} ${spec.beardTone.id} · ${PhotoBeard.lastReading}",
             "rules glasses ${geometry.eyewear ?: "-"} · drawn ${spec.facialHair.name.lowercase()} gl ${spec.glasses} hair #%06X".format(spec.hairColor and 0xFFFFFF),
         )
     }
