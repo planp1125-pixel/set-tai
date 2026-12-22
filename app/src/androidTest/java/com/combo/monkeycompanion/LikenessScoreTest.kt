@@ -123,6 +123,11 @@ class LikenessScoreTest {
             .append(",rulesgl-").append(geometry.eyewear ?: "-")
             .append(",").append(com.combo.monkeycompanion.character.LookTracer.lastDebug.replace('\t', ' ').replace('=', ':'))
         attributes?.let { out.append(",fh-${it.facial}-${f(it.facialSure)},gl-${it.glasses}-${f(it.glassesSure)}") }
+        // v10.96.2: face proportions in eye distances, to find each face's most unusual feature
+        with(geometry) {
+            val e = eyeDistance.coerceAtLeast(1f)
+            out.append(",shape-fw${f(faceWidth / e)}-fh${f(faceHeight / e)}-jw${f(jawWidth / e)}-ch${f(chinLength / e)}-nw${f(noseWidth / e)}-mw${f(mouthWidth / e)}")
+        }
         val character = scorecardCharacter(spec, 240)
         File(app.filesDir, "likeness/$id.jpg").outputStream().use {
             tile(result.portraitBitmap, character).compress(Bitmap.CompressFormat.JPEG, 85, it)
