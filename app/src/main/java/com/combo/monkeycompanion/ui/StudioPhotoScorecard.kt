@@ -83,6 +83,8 @@ internal fun withFaceAttributes(
 ): PhotoCompanionAnalyzer.DetectionResult {
     val gender = when {
         result.suggestedGender.isChildDefault || attributes.femaleSure < FEMALE_SURE -> result.suggestedGender
+        // v10.96: a face with a clearly dark moustache stays a man (one read as a woman at 0.95)
+        attributes.female && zones?.moustacheOnly == true -> result.suggestedGender
         attributes.female -> CompanionGender.FEMALE
         else -> CompanionGender.MALE
     }
