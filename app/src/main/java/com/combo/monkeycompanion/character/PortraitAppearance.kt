@@ -60,6 +60,12 @@ internal object PortraitAppearance {
         val from = (corrected.size * 0.30f).roundToInt().coerceIn(0, corrected.lastIndex)
         val to = (corrected.size * 0.58f).roundToInt().coerceIn(from + 1, corrected.size)
         val representative = averageColor(corrected.subList(from, to))
+        // v10.95.1: white or grey hair under warm light is pale and only faintly tinted; blond is clearly yellow
+        val chroma = maxOf(Color.red(representative), Color.green(representative), Color.blue(representative)) -
+            minOf(Color.red(representative), Color.green(representative), Color.blue(representative))
+        if (light(representative) >= 150 && chroma <= light(representative) * 0.26f) {
+            return closestHair(representative, lightNeutral = true, greyOnly = true)
+        }
         val picked = closestHair(representative, lightNeutral = false)
         return if (skin != null && warmthFromLight(representative, whiteBalance(skin, highlight))) palette[0] else picked
     }

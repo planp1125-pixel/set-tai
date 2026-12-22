@@ -289,7 +289,15 @@ object PhotoCompanionAnalyzer {
                 zoneStyle?.takeUnless { it == FacialHairStyle.NONE } ?: FacialHairStyle.SHORT_BOXED_BEARD
             // v10.94: shading around the mouth and chin is traced as light stubble; keep it only when the
             // upper lip, chin, jaw and cheek zones agree that there is hair
-            tracedLook?.stubble?.isNotEmpty() == true -> if (zoneStyle == FacialHairStyle.NONE) FacialHairStyle.NONE else FacialHairStyle.STUBBLE_3DAY
+            tracedLook?.stubble?.isNotEmpty() == true -> when (zoneStyle) {
+                FacialHairStyle.NONE -> FacialHairStyle.NONE
+                // v10.95.1: a thin moustache is often traced as stubble; the upper-lip zone tells them apart
+                FacialHairStyle.MOUSTACHE_CLASSIC -> FacialHairStyle.MOUSTACHE_CLASSIC
+                else -> FacialHairStyle.STUBBLE_3DAY
+            }
+            // v10.95.1: nothing traced, but the upper lip is clearly dark hair and the chin is clean
+            zoneStyle == FacialHairStyle.MOUSTACHE_CLASSIC && (measuredFace?.beard?.upperLip ?: 0f) >= UNTRACED_MOUSTACHE ->
+                FacialHairStyle.MOUSTACHE_CLASSIC
             else -> FacialHairStyle.NONE
         }
         val look = tracedLook?.let { traced -> photoFacialHair(traced, facialHair) }
@@ -1145,7 +1153,12 @@ object PhotoCompanionAnalyzer {
      * v10.94: when the zones say "moustache only", draw the classic moustache rather than a traced shape that
      * also took in the chin shadow; when they say clean shaven, drop the traced stubble.
      */
+    internal const val UNTRACED_MOUSTACHE = 0.55f
+
     internal fun photoFacialHair(look: LookShapes, style: FacialHairStyle): LookShapes = when {
+        // v10.95.1: moustache found by the zones only: draw the classic moustache
+        style == FacialHairStyle.MOUSTACHE_CLASSIC && look.beard.isEmpty() ->
+            look.copy(stubble = emptyList(), beardTraced = false, soulPatch = false)
         style == FacialHairStyle.NONE && look.beard.isEmpty() && look.stubble.isNotEmpty() ->
             look.copy(stubble = emptyList(), soulPatch = false)
         // a dense traced beard across the chin is a real beard (grey beards fool the zone check), not a moustache

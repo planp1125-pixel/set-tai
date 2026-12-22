@@ -34,6 +34,8 @@ internal data class FaceAttributes(
         const val EMBEDDER = "face_embedder.tflite"
         const val HEADS = "face_attributes.json"
         const val SURE = 0.6f
+        const val GLASSES_ON = 0.8f
+        const val FACIAL_NONE = 0.75f
 
         private class Head(val classes: List<String>, val w: Array<FloatArray>, val b: FloatArray)
         private class Model(val heads: Map<String, Head>, val use: Set<String>, val colourWeight: Float)
@@ -150,11 +152,15 @@ internal data class FaceAttributes(
         if (hairSure >= SURE && !(bald && baldSure >= SURE)) s = s.copy(hairColor = hairColour(hair, s.hairColor))
         if (look != null && curlySure >= SURE) look = look.copy(curlyHair = curly)
         if (look != null && bald && baldSure >= SURE && look.hair.isNotEmpty()) look = look.copy(hair = emptyList())
-        if (glassesSure >= SURE) s = s.copy(glasses = glasses != "none", darkLenses = glasses == "sun")
+        // v10.95.1: adding glasses needs a surer answer than taking them away (your photos got glasses they don't wear)
+        if (glassesSure >= if (glasses == "none") SURE else GLASSES_ON) s = s.copy(glasses = glasses != "none", darkLenses = glasses == "sun")
         if (seniorSure >= SURE && s.ageGroup != AgeGroup.CHILD_KUTTY && !s.gender.isChildDefault) {
             s = s.copy(ageGroup = if (senior) AgeGroup.SENIOR_ELDER else if (s.ageGroup == AgeGroup.SENIOR_ELDER) AgeGroup.ADULT_REGULAR else s.ageGroup)
+            // v10.95.1: light hair on an older person is white, not blond (warm light tints white hair yellow)
+            if (senior && hairColour("blond", s.hairColor) == s.hairColor) s = s.copy(hairColor = hairColour("white", s.hairColor))
         }
-        if (look != null && man && facialSure >= SURE) {
+        // v10.95.1: clearing facial hair the photo shows needs a surer "none" (moustaches were being removed)
+        if (look != null && man && facialSure >= if (facial == "none") FACIAL_NONE else SURE) {
             when (facial) {
                 "none" -> {
                     look = look.copy(beard = emptyList(), stubble = emptyList(), beardTraced = true, soulPatch = false)

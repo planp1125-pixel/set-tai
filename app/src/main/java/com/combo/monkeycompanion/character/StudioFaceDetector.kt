@@ -120,7 +120,7 @@ internal object StudioFaceDetector {
             hair = runCatching { traceHair(bitmap, face, outline, centerX, eyeLine, eyeDistance, parts) }.getOrNull(),
             skin = skin,
             hairColour = parts?.let { runCatching { regionSamples(bitmap, it, PersonParts.HAIR, face.boundingBox)?.let { pixels -> PortraitAppearance.hairShade(pixels, whiteReference, skin) } }.getOrNull() },
-            beard = parts?.takeIf { lookShapes.beard.isNotEmpty() || lookShapes.stubble.isNotEmpty() }?.let {
+            beard = parts?.let {   // v10.95.1: always, so a thick moustache the tracer missed on dark skin still counts
                 runCatching { beardZones(bitmap, face, it, centerX, eyeLine, eyeDistance) }.getOrNull()
             },
             eyewear = eyewear,
