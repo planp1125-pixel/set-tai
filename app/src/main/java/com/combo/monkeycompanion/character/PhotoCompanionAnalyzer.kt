@@ -294,12 +294,17 @@ object PhotoCompanionAnalyzer {
             // v10.94: shading around the mouth and chin is traced as light stubble; keep it only when the
             // upper lip, chin, jaw and cheek zones agree that there is hair
             tracedLook?.stubble?.isNotEmpty() == true -> if (zoneStyle == FacialHairStyle.NONE) FacialHairStyle.NONE else FacialHairStyle.STUBBLE_3DAY
+            // v10.95.4: nothing traced, but the upper lip is dark hair (the chin zone may be cut off by the photo)
+            zoneStyle == FacialHairStyle.MOUSTACHE_CLASSIC && zones != null && zones.upperLip >= 0.55f && zones.upperLipTone < 0.65f ->
+                FacialHairStyle.MOUSTACHE_CLASSIC
             else -> FacialHairStyle.NONE
         }
         val look = tracedLook?.let { traced ->
             when {
                 zones?.moustacheOnly == true -> traced.copy(beard = emptyList(), stubble = emptyList(), beardTraced = false, soulPatch = false)
                 zones?.cleanShaven == true -> traced.copy(beard = emptyList(), stubble = emptyList(), soulPatch = false)
+                facialHair == FacialHairStyle.MOUSTACHE_CLASSIC && traced.beard.isEmpty() && traced.stubble.isEmpty() ->
+                    traced.copy(beardTraced = false, soulPatch = false)
                 else -> photoFacialHair(traced, facialHair)
             }
         }

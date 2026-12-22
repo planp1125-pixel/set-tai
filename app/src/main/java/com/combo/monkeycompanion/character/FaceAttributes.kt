@@ -146,7 +146,7 @@ internal data class FaceAttributes(
     }
 
     /** Apply the confident answers to a fitted character. Eyes, hairline and face shape stay as traced. */
-    fun applyTo(spec: CustomCompanionSpec): CustomCompanionSpec {
+    fun applyTo(spec: CustomCompanionSpec, zones: BeardZones? = null): CustomCompanionSpec {
         var s = spec
         var look = spec.lookShapes
         val man = !spec.gender.isFemale && !spec.gender.isChildDefault
@@ -163,11 +163,12 @@ internal data class FaceAttributes(
         // v10.95.2: "none" clears traced stubble at the usual sureness, but a moustache or beard the rules found
         // only at 75% (moustaches were being removed)
         val hasHair = s.facialHair != FacialHairStyle.NONE && s.facialHair != FacialHairStyle.STUBBLE_3DAY
-        // v10.95.3: the upper-lip check is reliable for a moustache, so the model needs 80% to turn it into
-        // something else
+        // v10.95.3: the upper-lip check is reliable for a moustache, so the model needs 80% to overrule it
         val facialBar = when {
             facial == "none" && hasHair -> FACIAL_NONE
-            facial != "moustache" && s.facialHair == FacialHairStyle.MOUSTACHE_CLASSIC -> FACIAL_CHANGE
+            // v10.95.4: on the 82 test faces the upper-lip and chin tones were right every time they fired
+            zones?.moustacheOnly == true && facial != "moustache" -> FACIAL_CHANGE
+            zones?.cleanShaven == true && facial != "none" -> FACIAL_CHANGE
             else -> SURE
         }
         if (look != null && man && facialSure >= facialBar) {

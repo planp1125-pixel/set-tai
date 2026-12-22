@@ -69,7 +69,7 @@ internal fun fitStudioPhoto(
     val result = PhotoCompanionAnalyzer.analyze(bitmap, base, geometry)
     // v10.95: the on-phone face model answers bald, hair colour, curls, beard, glasses and age
     val attributes = FaceAttributes.read(context, bitmap, geometry.eyeCenter.x, geometry.eyeCenter.y, geometry.eyeDistance)
-    val final = if (attributes == null) result else withFaceAttributes(result, attributes)
+    val final = if (attributes == null) result else withFaceAttributes(result, attributes, geometry.beard)
     if (com.combo.monkeycompanion.BuildConfig.LIKENESS_DEBUG) runCatching { PhotoDebug.record(geometry, attributes, final.spec) }
     return final
 }
@@ -77,13 +77,16 @@ internal fun fitStudioPhoto(
 /** v10.95: the model only changes the suggested gender when it is very sure; one clean-shaven man read as 0.86 female. */
 private const val FEMALE_SURE = 0.9f
 
-internal fun withFaceAttributes(result: PhotoCompanionAnalyzer.DetectionResult, attributes: FaceAttributes): PhotoCompanionAnalyzer.DetectionResult {
+internal fun withFaceAttributes(
+    result: PhotoCompanionAnalyzer.DetectionResult, attributes: FaceAttributes,
+    zones: com.combo.monkeycompanion.character.BeardZones? = null,
+): PhotoCompanionAnalyzer.DetectionResult {
     val gender = when {
         result.suggestedGender.isChildDefault || attributes.femaleSure < FEMALE_SURE -> result.suggestedGender
         attributes.female -> CompanionGender.FEMALE
         else -> CompanionGender.MALE
     }
-    return result.copy(spec = attributes.applyTo(result.spec), suggestedGender = gender)
+    return result.copy(spec = attributes.applyTo(result.spec, zones), suggestedGender = gender)
 }
 
 private data class PhotoPair(val photo: Bitmap?, val character: Bitmap?) {

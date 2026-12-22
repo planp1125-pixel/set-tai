@@ -110,7 +110,7 @@ class LikenessScoreTest {
         } ?: File(app.filesDir, "likeness/$id.emb").takeIf { it.exists() }?.readText()?.trim()?.split(',')?.map { it.toFloat() }?.toFloatArray()
         val attributes = if (args.getString("rules") == null && faceCrop != null)
             embedding?.let { FaceAttributes.fromFeatures(app, it, FaceAttributes.colourFeatures(faceCrop)) } else null
-        val result = attributes?.let { withFaceAttributes(fitted, it) } ?: fitted
+        val result = attributes?.let { withFaceAttributes(fitted, it, geometry.beard) } ?: fitted
         val spec = applyConfirmedPhotoChoice(result.spec, result.suggestedGender)
         val got = describe(spec)
         val out = StringBuilder("fitted\tsegmented=$segmented\tmodel=${attributes != null}\tshirt=#%06X".format(spec.outfitColor and 0xFFFFFF))
