@@ -196,7 +196,7 @@ object PairHub {
         fire { it.onFound(emptyList()) }
         startUdpSearch(ctx)
         val dl = object : NsdManager.DiscoveryListener {
-            override fun onDiscoveryStarted(t: String) { fire { it.onStatus("Looking for Set-Tai phones on this Wi-Fi…") } }
+            override fun onDiscoveryStarted(t: String) { fire { it.onStatus("Looking for PopPal phones on this Wi-Fi…") } }
             override fun onServiceFound(i: NsdServiceInfo) {
                 if (!i.serviceType.contains("_settai") || isMine(i.serviceName)) return
                 found[i.serviceName] = i; val names = allNames(); fire { it.onFound(names) }

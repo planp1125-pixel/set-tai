@@ -85,7 +85,7 @@ object SkitLibrary {
         Skit("dance_battle", "Dance Battle", listOf(r("hollowman"), ANY),
             listOf(
                 Beat(0, MonkeyState.DANCE, "*glides backwards* Can you do THIS, {1}? 🕺✨", 2.0f, "🎶"),
-                Beat(1, MonkeyState.DANCE, "Watch my kuthu steps! 💃", 1.8f, "🎶", Move.TOWARD),
+                Beat(1, MonkeyState.DANCE, "Watch my dance moves! 💃", 1.8f, "🎶", Move.TOWARD),
                 Beat(0, MonkeyState.GIGGLE, "*tips hat… nobody under it* Hee-hee! 🎩", 1.6f, "🎩"),
             ),
             listOf(
@@ -123,12 +123,12 @@ object SkitLibrary {
             )),
         Skit("laddu_race", "Laddu Race", listOf(ANY, ANY),
             listOf(
-                Beat(0, MonkeyState.STARTLED, "A laddu fell from the top! 🟠", 1.6f, "🟠"),
+                Beat(0, MonkeyState.STARTLED, "A sweet treat fell from the top! 🟠", 1.6f, "🟠"),
                 Beat(1, MonkeyState.WALK, "It's MINE! *runs* 💨", 1.4f, null, Move.TOWARD),
                 Beat(0, MonkeyState.WALK, "No, mine! *runs faster* 💨", 1.4f, null, Move.TOWARD),
             ),
             listOf(
-                Ending(0.6f, listOf(Beat(0, MonkeyState.STARTLED, "*BONK* heads crash 💫", 1.8f, "💫"), Beat(1, MonkeyState.STARTLED, "Ow ow… where did the laddu go? 😵", 1.8f))),
+                Ending(0.6f, listOf(Beat(0, MonkeyState.STARTLED, "*BONK* heads crash 💫", 1.8f, "💫"), Beat(1, MonkeyState.STARTLED, "Ow ow… where did the treat go? 😵", 1.8f))),
                 Ending(0.4f, listOf(Beat(1, MonkeyState.HAPPY_PAT, "*grabs it* Sharing is caring? 🟠", 1.6f, "🟠"), Beat(0, MonkeyState.HAPPY_PAT, "Half-half! 😋", 1.4f))),
             ), weight = 0.6f),
     )

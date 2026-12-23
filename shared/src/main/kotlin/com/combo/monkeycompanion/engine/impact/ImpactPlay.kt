@@ -214,7 +214,7 @@ class ImpactPlay {
         /** The line after an impact (Brain off), picked by a counter, never Random. */
         fun line(k: Kind, n: Int): String {
             val pool = when (k) {
-                Kind.SPLAT -> listOf("Aiyyo! Who threw me?! 😵", "My face is a dosa now 🫓", "This glass is harder than it looks da…", "Again?! I'm telling everyone 😤", "Note to self: the screen has walls 🤕")
+                Kind.SPLAT -> listOf("Whoa! Who threw me?! 😵", "My face is a pancake now 🥞", "This glass is harder than it looks…", "Again?! I'm telling everyone 😤", "Note to self: the screen has walls 🤕")
                 Kind.THWACK -> listOf("Ouch! The sky is made of glass?! 🤕", "Who put a ceiling there?!", "My head! My poor head 😵‍💫")
                 Kind.PANCAKE -> listOf("Flat as a chapati 🫓", "My spine went boing 🪗", "Gravity 1, me 0", "I'm a pancake now. Happy? 😑")
             }

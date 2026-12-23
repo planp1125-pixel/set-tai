@@ -42,7 +42,10 @@ import com.combo.monkeycompanion.rig.Pose
  * v4.1 live character preview: draws [who] with its wardrobe, animated at ~20 fps only while on
  * screen. [demo] cycles through moves that show the wardrobe items off (skate, chicken, umbrella...).
  */
-class CharacterPreviewView(ctx: Context, who: Character, private val demo: Boolean = false) : View(ctx) {
+class CharacterPreviewView(
+    ctx: Context, who: Character, private val demo: Boolean = false,
+    private val animated: Boolean = true, private val wardrobeOverride: Wear? = null
+) : View(ctx) {
     var who: Character = who
         set(v) { field = v; renderer = v.newRenderer(); invalidate() }
     private var renderer = who.newRenderer()
@@ -58,8 +61,13 @@ class CharacterPreviewView(ctx: Context, who: Character, private val demo: Boole
     var onMove: ((String) -> Unit)? = null
     private var lastMove = ""
 
+    /** v10.57: what the character is doing when not in demo mode (status pose on the Playground, reactions in chats). */
+    var state: MonkeyState = MonkeyState.IDLE
+        set(v) { if (field != v) { field = v; stateAt = SystemClock.uptimeMillis(); invalidate() } }
+    private var stateAt = SystemClock.uptimeMillis()
+
     private fun step(t: Float): Pair<MonkeyState, Float> {
-        if (!demo) return MonkeyState.IDLE to t
+        if (!demo) return state to (SystemClock.uptimeMillis() - stateAt) / 1000f
         val slot = (t / 3f).toInt() % MOVES.size
         val st = t - (t / 3f).toInt() * 3f
         val (name, state, gag) = MOVES[slot]
@@ -69,8 +77,8 @@ class CharacterPreviewView(ctx: Context, who: Character, private val demo: Boole
     }
 
     override fun onDraw(c: Canvas) {
-        val t = (SystemClock.uptimeMillis() - t0) / 1000f
-        val wear = CharacterRegistry.wear(who)
+        val t = if (animated) (SystemClock.uptimeMillis() - t0) / 1000f else 0f
+        val wear = wardrobeOverride ?: CharacterRegistry.wear(who)
         renderer.wear = wear
         val (state, st) = step(t)
         who.fill(pose, state, t, st, anim, wear)
@@ -91,7 +99,7 @@ class CharacterPreviewView(ctx: Context, who: Character, private val demo: Boole
         }
         if (picked) { r.set(4f, 4f, width - 4f, height - 4f); c.drawRoundRect(r, 24f, 24f, frame) }
         renderer.draw(c, rig, pose, t)
-        if (isShown) postInvalidateDelayed(50L)
+        if (animated && isShown) postInvalidateDelayed(50L)
     }
 
     companion object {
@@ -125,7 +133,11 @@ class WardrobeActivity : androidx.activity.ComponentActivity() {
     private fun Screen(who: com.combo.monkeycompanion.character.Character, @Suppress("UNUSED_PARAMETER") r: Int) {
         val s = AppSettings(this)
         val wear = androidx.compose.runtime.remember { CharacterRegistry.wear(who) }
-        fun save() { s.setWardrobeFor(who.id, wear.encode()); rev++ }
+        fun save() {
+            s.setWardrobeFor(who.id, wear.encode())
+            com.combo.monkeycompanion.visits.VisitClient.queueAvatarSync(this)
+            rev++
+        }
         var preview by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<CharacterPreviewView?>(null) }
         SettaiScreen("${who.name}'s wardrobe", onBack = { finish() }, rev = r) {
             androidx.compose.material3.Card(androidx.compose.ui.Modifier.fillMaxWidth()) {

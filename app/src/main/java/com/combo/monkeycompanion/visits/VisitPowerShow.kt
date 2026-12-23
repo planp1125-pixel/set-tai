@@ -1,0 +1,152 @@
+package com.combo.monkeycompanion.visits
+
+import android.graphics.Canvas
+import com.combo.monkeycompanion.brain.MonkeyState
+import com.combo.monkeycompanion.brain.PowerFlight
+import com.combo.monkeycompanion.brain.PowerPhase
+import com.combo.monkeycompanion.brain.PowerStep
+import com.combo.monkeycompanion.brain.Superpower
+import com.combo.monkeycompanion.character.Character
+import com.combo.monkeycompanion.character.Wear
+import com.combo.monkeycompanion.engine.CharacterProfiles
+import com.combo.monkeycompanion.rig.AnimContext
+import com.combo.monkeycompanion.rig.MonkeyRig
+import com.combo.monkeycompanion.rig.Particles
+import com.combo.monkeycompanion.rig.Pose
+import com.combo.monkeycompanion.rig.PowerEmitter
+import com.combo.monkeycompanion.rig.ScreenFx
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.random.Random
+
+/**
+ * v10.90.8: a "✨ Superpower" visit plays the sender's REAL power (the same flight, jets, bolts and screen
+ * effects as on their own phone), full screen on the friend's phone. The power comes from the message
+ * (the sender picked it); an older message without one uses the character's own first power. A body
+ * with no powers keeps the old rings.
+ */
+internal class VisitPowerShow private constructor(
+    private val character: Character,
+    private val wear: Wear,
+    val power: Superpower,
+    private val plan: List<PowerStep>,
+) {
+    companion object {
+        private const val START_X = 0.78f
+        private const val TAIL_MS = 500L
+        private val ID = Regex("^[a-z0-9_]{1,32}$")
+
+        /** Powers the sender can pick (event-only ones like Bolt's low-battery droop are left out). */
+        fun sendable(character: Character): List<Superpower> = character.powers.filter { it.randomPick }
+
+        fun cleanId(raw: String?): String? = raw?.trim()?.takeIf { ID.matches(it) }
+
+        fun powerFor(character: Character, id: String?): Superpower? =
+            character.powers.firstOrNull { it.id == id } ?: sendable(character).firstOrNull()
+
+        private fun planFor(power: Superpower, seed: Long): List<PowerStep> =
+            power.plan(START_X, 0f, false, Random(seed))
+
+        /** How long the reveal lasts for this message, or null when it isn't a real-power show. */
+        fun durationMs(message: VisitMessage): Long? {
+            if (message.kind != VisitKind.POWER) return null
+            val pw = runCatching { powerFor(message.renderCharacter(), message.power) }.getOrNull() ?: return null
+            val secs = planFor(pw, message.id).fold(0f) { a, s -> a + s.secs }
+            return (secs * 1000f).toLong().coerceAtLeast(2_000L) + TAIL_MS
+        }
+
+        fun of(message: VisitMessage): VisitPowerShow? {
+            if (message.kind != VisitKind.POWER) return null
+            return runCatching {
+                val ch = message.renderCharacter()
+                val pw = powerFor(ch, message.power) ?: return null
+                val wear = Wear(ch).also { if (message.wardrobe != null) it.decode(message.wardrobe) }
+                VisitPowerShow(ch, wear, pw, planFor(pw, message.id))
+            }.getOrNull()
+        }
+    }
+
+    private val renderer = character.newRenderer().also { it.wear = wear }
+    private val profile = CharacterProfiles.of(character)
+    private val rig = MonkeyRig()
+    private val pose = Pose()
+    private val anim = AnimContext()
+    private val flight = PowerFlight()
+    private val particles = Particles()
+    private val emitter = PowerEmitter(particles)
+    private val screenFx = ScreenFx()
+    private val hand = FloatArray(2)
+    private val eye = FloatArray(2)
+    private var lastMs = -1L
+    private var px = Float.NaN
+    private var py = Float.NaN
+    private var vx = 0f
+    private var vy = 0f
+    private var facing = -1f
+    private var flying = false
+
+    private fun restart() {
+        flight.begin(power, plan, false, START_X, 0f)
+        emitter.reset(); particles.clear()
+        anim.power = power; anim.crashed = false; anim.powerK = 0f; anim.speed = 0f; anim.heading = 0f
+        lastMs = 0L; vx = 0f; vy = 0f; px = Float.NaN; py = Float.NaN; facing = -1f; flying = true
+    }
+
+    /** Draw the show [elapsedMs] into the reveal on a [w] x [h] canvas (screen pixels). */
+    fun draw(canvas: Canvas, w: Float, h: Float, elapsedMs: Long, density: Float) {
+        if (lastMs < 0L || elapsedMs < lastMs) restart()
+        var dt = ((elapsedMs - lastMs) / 1000f).coerceIn(0f, 0.25f)
+        lastMs = elapsedMs
+        val frameDt = max(dt, 0.001f)
+        while (flying && dt > 0f) {   // small steps so a late frame doesn't skip a whole leg
+            val step = min(dt, 0.05f)
+            if (!flight.update(step)) flying = false
+            dt -= step
+        }
+        val scale = 0.64f * density * profile.drawScale
+        val margin = 48f * density
+        val ground = h - 36f * density
+        val top = h * 0.14f
+        val fx = if (flying) flight.x else START_X
+        val fy = if (flying) flight.y else 0f
+        val nx = margin + fx * max(1f, w - 2f * margin)
+        val ny = ground - fy * max(1f, ground - top)
+        if (!px.isNaN()) {
+            val k = min(1f, frameDt * 10f)
+            vx += ((nx - px) / frameDt - vx) * k; vy += ((ny - py) / frameDt - vy) * k
+        }
+        px = nx; py = ny
+        val t = elapsedMs / 1000f
+        if (flying) {
+            val ph = flight.phase
+            anim.powerPhase = ph; anim.powerK = flight.k; anim.crashed = flight.crashed
+            anim.carveLean = flight.glideLean; anim.glideSpeed = flight.glideSpeed; anim.gliding = (flight.step?.glide ?: 0f) > 0f
+            anim.sinceRing = emitter.sinceRing; anim.ringLeft = emitter.leftHand
+            val sp = hypot(vx, vy)
+            anim.speed = (sp / (900f * density)).coerceIn(0f, 1f)
+            val moving = ph == PowerPhase.FLY || ph == PowerPhase.SPUTTER || ph == PowerPhase.TAKEOFF
+            if (moving && sp > 40f * density) {
+                anim.heading = Math.toDegrees(atan2(abs(vx).toDouble(), (-vy).toDouble())).toFloat()
+                if (abs(vx) > 60f * density) facing = if (vx > 0f) 1f else -1f
+            }
+            character.fill(pose, MonkeyState.POWER, t, t, anim, wear)
+        } else {
+            character.fill(pose, MonkeyState.IDLE, t, t, anim, wear)
+        }
+        rig.layout(pose, nx, ny, scale, facing)
+        renderer.draw(canvas, rig, pose, t)
+        if (flying) {
+            emitter.frame(rig, pose, power, flight.phase, flight.index, flight.k, vx, vy, facing, scale, frameDt)
+            if (screenFx.wants(flight.phase)) {
+                rig.handPoint(false, hand)
+                eye[0] = 0f; eye[1] = -41f; rig.head.mapPoints(eye)
+                screenFx.draw(canvas, w, h, flight.phase, flight.k, t, flight.crashed, nx, ny, hand[0], hand[1], density,
+                    eye[0], eye[1], if (facing < 0f) -1 else 1)
+            }
+        } else if (particles.active) particles.update(frameDt)
+        particles.draw(canvas)
+    }
+}

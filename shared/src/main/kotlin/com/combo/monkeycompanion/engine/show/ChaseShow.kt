@@ -92,64 +92,64 @@ class ChaseShow private constructor(val beats: List<BeatKind>, val ending: EndKi
         when (s.kind) {
             BeatKind.INTRO -> {
                 pop(s, 0f, R, FxKind.PROP, s.dur * 0.8f, "🟠")
-                say(s, 0.05f, C, pick("Hehe… saapadu ready 😼", "Shh… tiptoe tiptoe 😼"))
+                say(s, 0.05f, C, pick("Hehe… snack time 😼", "Shh… tiptoe tiptoe 😼"))
                 pop(s, 0.78f, R, FxKind.BANG, 0.6f, "!")
-                say(s, 0.8f, R, pick("Aiyo! Poonai!! 🐭", "Billa varaan! Odu! 🐭💨"), 1.3f)
+                say(s, 0.8f, R, pick("Yikes! Cat!! 🐭", "Billa's coming! Run! 🐭💨"), 1.3f)
             }
             BeatKind.EDGE_WRAP -> {
                 pop(s, 0.48f, C, FxKind.STARS, 1.4f); pop(s, 0.46f, C, FxKind.DUST, 0.5f)
-                say(s, 0.48f, C, pick("AIYOO en thalai! 😵", "Suvaru-ku eppadi vandhuchu?! 😵"))
-                say(s, 0.75f, R, pick("Ingae irukken! 😜", "Screen round-u da! 🌍"), 1.2f)
+                say(s, 0.48f, C, pick("OUCH my head! 😵", "Where did that wall come from?! 😵"))
+                say(s, 0.75f, R, pick("Over here! 😜", "The screen wraps around! 🌍"), 1.2f)
             }
             BeatKind.MOUSE_HOLE -> {
                 pop(s, 0f, R, FxKind.HOLE, s.dur, "", 0.5f)
                 pop(s, 0.42f, R, FxKind.DUST, 0.5f)
-                say(s, 0.55f, C, pick("Pidichitten!… illaye?? 🤨", "Kai-la onnum illa! 😾"))
+                say(s, 0.55f, C, pick("Gotcha!… wait, no?! 🤨", "Nothing in my paws! 😾"))
                 pop(s, 0.75f, R, FxKind.DUST, 0.5f)
-                say(s, 0.78f, R, pick("Ta-taa! 😜", "Bye bye poonai! 👋"), 1.2f)
+                say(s, 0.78f, R, pick("Ta-taa! 😜", "Bye bye kitty! 👋"), 1.2f)
             }
             BeatKind.WALL_CLIMB -> {
                 pop(s, 0.62f, C, FxKind.BANG, 0.6f, "?")
-                say(s, 0.62f, C, pick("Enga poyitaan?? 🤔", "Mela-va? Keezha-va? 🤔"), 1.3f)
+                say(s, 0.62f, C, pick("Where did he go?? 🤔", "Up there? Down there? 🤔"), 1.3f)
                 pop(s, 0.98f, R, FxKind.DUST, 0.5f)
                 say(s, 0.8f, R, pick("Wheee! 🐭", "Surprise! 😆"), 1.0f)
             }
             BeatKind.TAIL_BITE -> {
                 pop(s, 0.2f, R, FxKind.DUST, 0.5f)
                 pop(s, 0.5f, C, FxKind.BANG, 0.8f, "!!")
-                say(s, 0.5f, C, "AAAAAH!! 🙀", 1.2f); say(s, 0.45f, R, pick("Kadi! 😁", "Nyam! 😁"), 0.9f)
+                say(s, 0.5f, C, "AAAAAH!! 🙀", 1.2f); say(s, 0.45f, R, pick("Chomp! 😁", "Gotcha! 😁"), 0.9f)
                 pop(s, 0.78f, C, FxKind.DUST, 0.5f)
             }
             BeatKind.DOSA_PAN -> {
                 pop(s, 0f, C, FxKind.PROP, s.dur * 0.6f, "🍳")
-                say(s, 0.4f, R, pick("Miss! 😜", "Kuniyaren! 😜"), 1.0f)
+                say(s, 0.4f, R, pick("Miss! 😜", "Ducking! 😜"), 1.0f)
                 pop(s, 0.62f, C, FxKind.BANG, 0.6f, "BOING"); pop(s, 0.62f, C, FxKind.STARS, 1.2f)
                 pop(s, 0.62f, C, FxKind.PROP, s.dur * 0.38f, "🍳")
-                say(s, 0.64f, C, pick("Dosa kal en mugathula! 🍳😵", "En mookku flat aayiduchu! 🍳"))
+                say(s, 0.64f, C, pick("Frying pan right in my face! 🍳😵", "My nose is flat now! 🍳"))
             }
             BeatKind.LADDU_TRICK -> {
                 pop(s, 0.1f, R, FxKind.PROP, s.dur * 0.45f, "🟠", (s.c0 + s.r0) / 2f)
-                say(s, 0.55f, C, pick("Laddu! Nyam… 😋", "Free laddu-va? 😋"), 1.0f)
+                say(s, 0.55f, C, pick("Sweet treat! Yum… 😋", "Free treat? 😋"), 1.0f)
                 pop(s, 0.72f, C, FxKind.STEAM, 1.0f)
-                say(s, 0.72f, C, pick("Kaaram!! Idhu milagai! 🌶️🔥", "Aaa vaai erigudhu! 🌶️🔥"), 1.4f)
-                say(s, 0.85f, R, "Hehe, fake laddu! 😂", 1.0f)
+                say(s, 0.72f, C, pick("SO SPICY!! That's a chili! 🌶️🔥", "Aaa my mouth is on fire! 🌶️🔥"), 1.4f)
+                say(s, 0.85f, R, "Hehe, spicy decoy! 😂", 1.0f)
             }
             BeatKind.SLIP -> {
                 pop(s, 0.15f, R, FxKind.PROP, s.dur * 0.6f, "🍌", s.c0 + (s.r0 - s.c0) * 0.6f)
                 pop(s, 0.5f, C, FxKind.DUST, 0.6f); pop(s, 0.5f, C, FxKind.BANG, 0.6f, "!")
-                say(s, 0.52f, C, pick("Vazhakkai thol!! 🍌😵", "Waaah! Slip-u! 🍌"), 1.4f)
+                say(s, 0.52f, C, pick("Banana peel!! 🍌😵", "Waaah! Slippery! 🍌"), 1.4f)
             }
             BeatKind.TIPTOE -> {
-                say(s, 0.05f, C, pick("Mella… mella… 🤫", "Sathamae illa… 🤫"), 1.4f)
+                say(s, 0.05f, C, pick("Slowly… slowly… 🤫", "Not a sound… 🤫"), 1.4f)
                 pop(s, 0.6f, R, FxKind.BANG, 0.6f, "!"); pop(s, 0.6f, C, FxKind.BANG, 0.6f, "!")
-                say(s, 0.68f, R, pick("Odu Chittu odu! 💨", "Ayyayyo! 💨"), 1.0f)
+                say(s, 0.68f, R, pick("Run Chittu, run! 💨", "Uh-oh! 💨"), 1.0f)
                 pop(s, 0.7f, R, FxKind.DUST, 0.5f)
             }
             null -> when (s.end) {
-                EndKind.RAT_WINS -> { pop(s, 0f, R, FxKind.PROP, s.dur, "🟠"); say(s, 0.05f, R, pick("Chittu wins! 🐭🏆", "Laddu enakku dhaan! 🏆")); say(s, 0.5f, C, "Adutha thadava paaru! 😾", 1.3f) }
-                EndKind.CAT_BONKED -> { pop(s, 0.45f, C, FxKind.STARS, 1.5f); pop(s, 0.45f, C, FxKind.DUST, 0.5f); say(s, 0.48f, C, "Amma… 😵💫", 1.4f); say(s, 0.2f, R, "Olé! 😆", 0.8f) }
-                EndKind.FRIENDS -> { pop(s, 0.4f, C, FxKind.HEARTS, 1.6f); pop(s, 0.4f, R, FxKind.HEARTS, 1.6f); say(s, 0.3f, C, "Sari sari, friends! 🤝", 1.3f); say(s, 0.6f, R, "Laddu half-half! 🟠😋", 1.1f) }
-                EndKind.CAT_BALL -> { say(s, 0.1f, R, "Poonai ball! 😂⚽", 1.3f); pop(s, 0.1f, C, FxKind.DUST, 0.4f); pop(s, 0.5f, C, FxKind.DUST, 0.4f); pop(s, 0.9f, C, FxKind.DUST, 0.4f) }
+                EndKind.RAT_WINS -> { pop(s, 0f, R, FxKind.PROP, s.dur, "🟠"); say(s, 0.05f, R, pick("Chittu wins! 🐭🏆", "The treat is all mine! 🏆")); say(s, 0.5f, C, "Wait till next time! 😾", 1.3f) }
+                EndKind.CAT_BONKED -> { pop(s, 0.45f, C, FxKind.STARS, 1.5f); pop(s, 0.45f, C, FxKind.DUST, 0.5f); say(s, 0.48f, C, "Ouch… 😵💫", 1.4f); say(s, 0.2f, R, "Olé! 😆", 0.8f) }
+                EndKind.FRIENDS -> { pop(s, 0.4f, C, FxKind.HEARTS, 1.6f); pop(s, 0.4f, R, FxKind.HEARTS, 1.6f); say(s, 0.3f, C, "Okay okay, friends! 🤝", 1.3f); say(s, 0.6f, R, "Let's share the snack! 🟠😋", 1.1f) }
+                EndKind.CAT_BALL -> { say(s, 0.1f, R, "Kitty ball! 😂⚽", 1.3f); pop(s, 0.1f, C, FxKind.DUST, 0.4f); pop(s, 0.5f, C, FxKind.DUST, 0.4f); pop(s, 0.9f, C, FxKind.DUST, 0.4f) }
                 null -> {}
             }
         }

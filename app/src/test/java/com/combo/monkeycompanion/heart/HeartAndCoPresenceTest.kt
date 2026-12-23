@@ -49,7 +49,7 @@ class HeartAndCoPresenceTest {
         val due = restored.popDueCheckIn(tEvening + 8 * 3600_000L, 8 * 60 + 30)
         assertNotNull(due)
         val line = HeartEngine.checkInLine(due!!, "monkey")
-        assertTrue(line, line.contains("interview") && line.contains("epdi pochu"))
+        assertTrue(line, line.contains("interview") && line.contains("how did it go"))
         assertTrue("marked done after popping", restored.pending.isEmpty())
     }
 

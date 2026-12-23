@@ -1,0 +1,800 @@
+package com.combo.monkeycompanion.visits
+
+import android.content.Context
+import android.net.Uri
+import android.util.AtomicFile
+import com.combo.monkeycompanion.BuildConfig
+import com.combo.monkeycompanion.ai.AppSettings
+import com.combo.monkeycompanion.character.Character
+import com.combo.monkeycompanion.character.CharacterRegistry
+import com.combo.monkeycompanion.character.CustomCharacter
+import com.combo.monkeycompanion.character.CustomCompanionSpec
+import com.combo.monkeycompanion.overlay.MonkeyOverlayService
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+
+internal data class VisitProfile(
+    val handle: String, val character: String, val displayName: String = handle,
+    val appearance: String? = null, val wardrobe: String? = null,
+    val username: String? = null, val status: VisitStatus? = null,
+) {
+    fun renderCharacter() = renderVisitCharacter(character, appearance)
+}
+internal data class VisitPeer(
+    val profile: VisitProfile, val unread: Int, val latest: Long, val preview: String? = null, val previewAt: Long = 0,
+    val streak: Int = 0, val streakEndsAt: Long? = null, val missedVisits: Int = 0, val unreadPreview: String? = null,
+)
+internal data class VisitDiscovery(val username: String = "", val discoverable: Boolean = false, val hasCollege: Boolean = false)
+internal data class VisitAcceptance(val id: Long, val profile: VisitProfile, val acceptedAt: Long)
+internal data class VisitRequest(val id: Long, val incoming: Boolean, val profile: VisitProfile)
+internal enum class VisitStatus(val wire: String, val label: String) {
+    IN_CLASS("in_class", "In class"), EXAM("exam", "Exam mode"), FREE("free", "Free"),
+    SLEEPING("sleeping", "Sleeping"), EATING("eating", "Eating");
+
+    companion object {
+        fun fromWire(value: String?) = entries.firstOrNull { it.wire == value }
+    }
+}
+internal data class VisitHome(val profile: VisitProfile, val peers: List<VisitPeer>, val google: Boolean = false)
+internal data class VisitMessage(
+    val id: Long, val sender: String, val character: String, val text: String,
+    val kind: VisitKind = VisitKind.TEXT, val appearance: String? = null, val wardrobe: String? = null,
+    val sent: Long = 0, val recipient: String = "", val read: Boolean = false,
+    val delivery: VisitDelivery = VisitDelivery.PENDING,
+    val receipt: VisitReceipt = VisitReceipt.SENT,
+    /** v10.90.8: for a ✨ Superpower, which of the sender's powers to play (e.g. "rocket"); null = their first one. */
+    val power: String? = null,
+) {
+    fun renderCharacter(): Character = renderVisitCharacter(character, appearance)
+
+    /** Optional 1-line sender note attached to a gift, or null when using the default gift label. */
+    fun giftNote(): String? = text.trim().takeIf {
+        kind.isGift && it.isNotEmpty() && it != kind.actionLabel && it != kind.label
+    }
+
+    /** Short line shown in the visitor's cloud bubble during a gift/power reveal. */
+    fun revealLine(): String = giftNote() ?: kind.defaultRevealLine.ifEmpty { kind.actionLabel }
+}
+
+private fun renderVisitCharacter(character: String, appearance: String?): Character =
+    appearance?.let { CustomCompanionSpec.fromJson(it) }
+        ?.let { CustomCharacter(it.copy(facePortraitBase64 = "", faceGridColors = emptyList(), torsoGridColors = emptyList())) }
+        ?: CharacterRegistry.all.firstOrNull { it.id == character } ?: CharacterRegistry.byId("monkey")!!
+
+internal data class FloatingVisit(val message: VisitMessage, val senderName: String, val journey: Boolean)
+internal data class VisitSendResult(val id: Long, val journey: Boolean)
+internal data class VisitSyncPage(val messages: List<VisitMessage>, val receipts: List<VisitReceiptUpdate>)
+internal data class VisitHistory(val messages: List<VisitMessage>, val firstUnread: Long)
+internal data class VisitAppearance(val character: String, val custom: String? = null, val wardrobe: String? = null)
+
+internal enum class VisitCategory { QUICK, GIFT, POWER, ACTION }
+
+internal const val GIFT_NOTE_MAX_CHARS = 80
+internal const val PROPOSAL_PROMPT = "I have something very special to ask you… May I?"
+internal const val PROPOSAL_REVEAL_MS = 10_000L
+/** The three answers to a proposal, sent back to the proposer as an ordinary chat line. */
+internal val PROPOSAL_ANSWERS = listOf("💖 Yes! I'd love to 💍", "🌸 Let's stay friends 🌸", "⏳ Not now, maybe later")
+
+private val hiddenNoteCharacters = Regex("[\\p{Cc}\u202A-\u202E\u2066-\u2069]")
+
+internal fun sanitizeGiftNote(raw: String): String {
+    val cleaned = raw.replace(hiddenNoteCharacters, " ").replace(Regex("\\s+"), " ").trim()
+    if (cleaned.isEmpty()) return ""
+    var count = 0
+    var index = 0
+    while (index < cleaned.length && count < GIFT_NOTE_MAX_CHARS) {
+        index += java.lang.Character.charCount(cleaned.codePointAt(index))
+        count++
+    }
+    return cleaned.substring(0, index).trimEnd()
+}
+
+internal enum class VisitKind(
+    val wire: String,
+    val label: String,
+    val emoji: String = "",
+    val category: VisitCategory = VisitCategory.ACTION,
+    val askBeforeShow: Boolean = false,
+    val fullScreenFx: Boolean = false,
+    val defaultPrompt: String = "I want to show you something! May I show?",
+    val defaultRevealLine: String = "",
+) {
+    TEXT("text", "", category = VisitCategory.QUICK),
+    HEART("heart", "Heart", category = VisitCategory.QUICK),
+    SAFE("safe", "Reached safely", category = VisitCategory.QUICK),
+    SMILE("smile", "Smile", category = VisitCategory.QUICK),
+    DANCE("dance", "Dance", "💃", VisitCategory.ACTION),
+    CRACK("crack", "Screen crack", "⚡", VisitCategory.POWER, askBeforeShow = true, fullScreenFx = true,
+        defaultPrompt = "Watch out! I want to show you something… May I show?", defaultRevealLine = "Gotcha! ⚡"),
+    HUG("hug", "Hug", "🤗", VisitCategory.ACTION),
+    KISS("kiss", "Kiss", "💋", VisitCategory.ACTION),
+    PARTY("party", "Party", "🎉", VisitCategory.ACTION),
+    SPLASH("splash", "Splash", "💦", VisitCategory.ACTION),
+    POWER("power", "Superpower", "✨", VisitCategory.POWER, askBeforeShow = true, fullScreenFx = true,
+        defaultPrompt = "I want to show you my power! May I show?", defaultRevealLine = "Power up! ✨"),
+    SLEEP("sleep", "Sleep", "💤", VisitCategory.ACTION),
+    NUDGE("nudge", "Nudge", "👋", VisitCategory.ACTION),
+    FLOWER_SHOWER("flower_shower", "Flower shower", "🌸", VisitCategory.GIFT, askBeforeShow = true, fullScreenFx = true,
+        defaultPrompt = "I want to show you something! May I show?", defaultRevealLine = "Flower shower for you!"),
+    CAKE("cake", "Surprise cake", "🎂", VisitCategory.GIFT, askBeforeShow = true, fullScreenFx = true,
+        defaultPrompt = "I brought a surprise for you! May I show?", defaultRevealLine = "Make a wish!"),
+    FIREWORKS("fireworks", "Fireworks", "🎆", VisitCategory.GIFT, askBeforeShow = true, fullScreenFx = true,
+        defaultPrompt = "I want to show you something! May I show?", defaultRevealLine = "Celebration time!"),
+    // v10.82 proposals: the visitor kneels and asks politely; the friend answers Yes / Let's stay friends / Not now.
+    PROPOSE_RING("propose_ring", "Ring", "💍", VisitCategory.GIFT, askBeforeShow = true, fullScreenFx = true,
+        defaultPrompt = PROPOSAL_PROMPT, defaultRevealLine = "Will you be mine? 💍"),
+    PROPOSE_ROSE("propose_rose", "Red rose", "🌹", VisitCategory.GIFT, askBeforeShow = true, fullScreenFx = true,
+        defaultPrompt = PROPOSAL_PROMPT, defaultRevealLine = "This rose is for you… will you be mine? 🌹"),
+    PROPOSE_BOUQUET("propose_bouquet", "Bouquet", "💐", VisitCategory.GIFT, askBeforeShow = true, fullScreenFx = true,
+        defaultPrompt = PROPOSAL_PROMPT, defaultRevealLine = "These are for you. Can I be your special someone? 💐"),
+    PROPOSE_FIREWORKS("propose_fireworks", "Fireworks heart", "🎆", VisitCategory.GIFT, askBeforeShow = true, fullScreenFx = true,
+        defaultPrompt = PROPOSAL_PROMPT, defaultRevealLine = "Look up… will you be mine? 💖"),
+    PROPOSE_BALLOON("propose_balloon", "Balloon ring", "🎈", VisitCategory.GIFT, askBeforeShow = true, fullScreenFx = true,
+        defaultPrompt = PROPOSAL_PROMPT, defaultRevealLine = "A little balloon brought this… will you be mine? 🎈💍");
+
+    val isAction get() = emoji.isNotEmpty()
+    val isGift get() = category == VisitCategory.GIFT
+    val isProposal get() = wire.startsWith("propose_")
+    val actionLabel get() = "$emoji $label"
+
+    companion object {
+        val quick = listOf(HEART, NUDGE, SAFE)
+        val actions = entries.filter { it.isAction }
+        val gifts = entries.filter { it.isGift && !it.isProposal }
+        val proposals = entries.filter { it.isProposal }
+        val powers = entries.filter { it.category == VisitCategory.POWER }
+        val emotes = entries.filter { it.category == VisitCategory.ACTION && it.isAction }
+        fun fromWire(value: String) = entries.firstOrNull { it.wire == value } ?: TEXT
+    }
+}
+
+private val hiddenNameCharacters = Regex("[\\p{Cc}\u202A-\u202E\u2066-\u2069]")
+internal fun validVisitName(value: String): Boolean = value.trim().length in 2..32 &&
+    !hiddenNameCharacters.containsMatchIn(value.trim())
+private val invitePattern = Regex("[a-f0-9]{64}")
+
+internal fun visitOrigin(value: String): HttpUrl? = value.trim().toHttpUrlOrNull()?.takeIf {
+    it.isHttps && it.username.isEmpty() && it.password.isEmpty() && it.encodedPath == "/" &&
+        it.query == null && it.fragment == null
+}
+
+internal fun visitInviteCode(value: String): String? {
+    val input = value.trim()
+    if (invitePattern.matches(input)) return input
+    val uri = Uri.parse(input)
+    val code = when {
+        uri.scheme == "settai-visit" && uri.host == "invite" && uri.pathSegments.size == 1 &&
+            uri.query == null && uri.fragment == null -> uri.lastPathSegment
+        uri.scheme == "https" && uri.path == "/invite" -> uri.fragment
+        else -> null
+    }
+    return code?.takeIf(invitePattern::matches)
+}
+
+/** HTTPS protocol shared by the inbox and the overlay. Redirects cannot forward session credentials. */
+internal class VisitServerException(message: String, val status: Int) : IOException(message)
+
+internal class VisitApi(
+    private val origin: HttpUrl, private val token: () -> String,
+    private val http: OkHttpClient = defaultHttp,
+) {
+    suspend fun register(displayName: String, avatar: VisitAppearance): VisitProfile =
+        call("register", avatar.toJson().put("display_name", displayName)).getJSONObject("profile").profile()
+
+    suspend fun rename(displayName: String): VisitProfile =
+        call("profile", JSONObject().put("display_name", displayName)).getJSONObject("profile").profile()
+
+    suspend fun updateAvatar(avatar: VisitAppearance): VisitProfile =
+        call("profile", avatar.toJson()).getJSONObject("profile").profile()
+
+    private fun VisitAppearance.toJson(): JSONObject =
+        JSONObject().put("character", character).put("appearance", custom).put("wardrobe", wardrobe)
+
+    suspend fun home(): VisitHome {
+        val result = call("home")
+        return VisitHome(result.getJSONObject("profile").profile(), result.getJSONArray("peers").objects().map {
+            VisitPeer(it.profile(), it.getInt("unread"), it.optLong("latest"), it.stringOrNull("preview"), it.optLong("preview_at"), it.optInt("streak"),
+                if (it.has("streak_ends_at")) it.optLong("streak_ends_at") else null)
+        }, result.optBoolean("google", false))
+    }
+
+    /** v10.56: link this account to the Google account behind [idToken]. */
+    suspend fun linkGoogle(idToken: String): Boolean = call("google/link", JSONObject().put("id_token", idToken)).optBoolean("google")
+
+    /** v10.56: a new phone takes over the account linked to this Google account. */
+    suspend fun restoreGoogle(idToken: String): VisitProfile =
+        call("google/restore", JSONObject().put("id_token", idToken)).getJSONObject("profile").profile()
+
+    suspend fun registerPushToken(token: String) {
+        call("push/register", JSONObject().put("token", token))
+    }
+
+    suspend fun invite(): String = call("invites", JSONObject()).getString("code").also {
+        require(invitePattern.matches(it)) { "Invalid invite from the server." }
+    }
+
+    suspend fun redeem(code: String): VisitProfile =
+        call("invites/redeem", JSONObject().put("code", code)).getJSONObject("profile").profile()
+
+    suspend fun disconnect(handle: String) {
+        call("friends/$handle/remove", JSONObject())
+    }
+
+    suspend fun discovery(draft: VisitDiscovery? = null, collegeCode: String? = null): VisitDiscovery {
+        val body = draft?.let {
+            JSONObject().put("username", it.username).put("discoverable", it.discoverable).put("college_code", collegeCode)
+        }
+        val result = call("discovery", body)
+        return VisitDiscovery(result.stringOrNull("username").orEmpty(), result.optBoolean("discoverable"), result.optBoolean("has_college"))
+    }
+
+    suspend fun findUser(username: String): VisitProfile? =
+        call("search", query = listOf("username" to username)).optJSONObject("profile")?.profile()
+
+    suspend fun college(): List<VisitProfile> = call("college").getJSONArray("peers").objects().map { it.profile() }
+
+    suspend fun requests(): List<VisitRequest> = call("requests").getJSONArray("requests").objects().map {
+        VisitRequest(it.getLong("id"), it.getBoolean("incoming"), it.getJSONObject("profile").profile())
+    }
+
+    suspend fun acceptedRequests(): List<VisitAcceptance> =
+        call("activity").getJSONArray("accepted").objects().map {
+            VisitAcceptance(it.getLong("id"), it.getJSONObject("profile").profile(), it.getLong("accepted_at"))
+        }
+
+    suspend fun requestFriend(handle: String): String {
+        val result = call("requests", JSONObject().put("peer", handle))
+        return when {
+            result.optBoolean("connected") -> "Already friends"
+            result.optBoolean("incoming") -> "They sent you a request. Check Requests."
+            else -> "Request sent"
+        }
+    }
+
+    suspend fun respondFriend(id: Long, accept: Boolean) {
+        call("requests/respond", JSONObject().put("id", id).put("accept", accept))
+    }
+
+    suspend fun setStatus(status: VisitStatus) {
+        call("status", JSONObject().put("status", status.wire))
+    }
+
+    suspend fun blocks(): List<VisitProfile> = call("blocks").getJSONArray("peers").objects().map { it.profile() }
+
+    suspend fun block(handle: String, blocked: Boolean) {
+        call("friends/$handle/${if (blocked) "block" else "unblock"}", JSONObject())
+    }
+
+    suspend fun report(handle: String, reason: String) {
+        call("friends/$handle/report", JSONObject().put("reason", reason))
+    }
+
+    suspend fun history(handle: String): VisitHistory {
+        val result = call("messages/$handle")
+        return VisitHistory(result.getJSONArray("messages").objects().map { it.message() }, result.optLong("firstUnread"))
+    }
+
+    suspend fun syncPage(after: Long, receiptsAfter: Long): VisitSyncPage {
+        val result = call("sync", query = listOf("after" to after.toString(), "receipts_after" to receiptsAfter.toString()))
+        val receipts = result.optJSONArray("receipts")?.objects().orEmpty().map {
+            VisitReceiptUpdate(it.getLong("revision"), it.getLong("id"), VisitReceipt.fromWire(it.getString("receipt")))
+        }
+        return VisitSyncPage(result.getJSONArray("messages").objects().map { it.message() }, receipts)
+    }
+
+    suspend fun delivered(ids: List<Long>) {
+        call("receipts/delivered", JSONObject().put("ids", JSONArray(ids)))
+    }
+
+    suspend fun actionSettings(settings: VisitActionSettings? = null): VisitActionSettings {
+        val body = settings?.let { JSONObject().put("mode", it.mode).put("chosen", JSONArray(it.chosen)) }
+        val response = call("action-settings", body)
+        val chosen = response.getJSONArray("chosen")
+        return VisitActionSettings(response.getString("mode"), List(chosen.length(), chosen::getString).toSet())
+    }
+
+    suspend fun send(
+        handle: String, text: String, nonce: String, kind: VisitKind, appearance: VisitAppearance, journey: Boolean = false,
+        power: String? = null,
+    ): VisitSendResult {
+        val result = call("messages/$handle", appearance.toJson().put("text", text).put("nonce", nonce)
+            .put("kind", kind.wire).put("keep_profile", true).put("journey", journey).put("power", power))
+        return VisitSendResult(result.getLong("id"), result.optBoolean("journey"))
+    }
+
+    suspend fun floatingVisits(): List<FloatingVisit> = call("visits/incoming").getJSONArray("visits").objects().map {
+        FloatingVisit(it.message(), it.getString("sender_name"), it.optInt("journey") == 1)
+    }
+
+    suspend fun pendingJourneys(ids: Collection<Long>): Set<Long> {
+        val pending = call("visits/outgoing", JSONObject().put("ids", JSONArray(ids))).getJSONArray("pending")
+        return List(pending.length()) { pending.getLong(it) }.toSet()
+    }
+
+    suspend fun returnVisit(id: Long) {
+        call("visits/return", JSONObject().put("id", id))
+    }
+
+    suspend fun read(handle: String, id: Long) {
+        call("messages/$handle/read", JSONObject().put("id", id))
+    }
+
+    private suspend fun call(route: String, body: JSONObject? = null, query: List<Pair<String, String>> = emptyList()): JSONObject =
+        withContext(Dispatchers.IO) {
+            val url = origin.newBuilder().addPathSegments("v1/$route").apply {
+                query.forEach { (name, value) -> addQueryParameter(name, value) }
+            }.build()
+            val builder = Request.Builder().url(url).header("Authorization", "Bearer ${token()}")
+            if (body != null) builder.post(body.toString().toRequestBody(jsonType))
+            http.newCall(builder.build()).execute().use { response ->
+                val result = try {
+                    JSONObject(response.body?.string().orEmpty())
+                } catch (_: org.json.JSONException) {
+                    throw IOException("The server didn’t return a Friend Visits response.")
+                }
+                if (!response.isSuccessful) throw VisitServerException(result.optString("error", "Couldn’t reach Friend Visits."), response.code)
+                result
+            }
+        }
+
+    private fun JSONObject.message() = VisitMessage(getLong("id"), getString("sender"), getString("character"), getString("body"),
+        VisitKind.fromWire(optString("kind")), stringOrNull("appearance"), stringOrNull("wardrobe"),
+        optLong("sent"), optString("recipient"), !isNull("read_at"),
+        receipt = if (!isNull("read_at")) VisitReceipt.READ else VisitReceipt.fromWire(optString("receipt")),
+        power = stringOrNull("power"))
+
+    private fun JSONObject.profile(): VisitProfile {
+        val handle = getString("handle")
+        return VisitProfile(handle, getString("character"), stringOrNull("display_name") ?: handle,
+            stringOrNull("appearance"), stringOrNull("wardrobe"), stringOrNull("username"), VisitStatus.fromWire(stringOrNull("status")))
+    }
+    private fun JSONObject.stringOrNull(key: String) = if (isNull(key)) null else getString(key)
+    private fun JSONArray.objects() = List(length()) { getJSONObject(it) }
+
+    private companion object {
+        val jsonType = "application/json; charset=utf-8".toMediaType()
+        val defaultHttp = OkHttpClient.Builder().callTimeout(12, TimeUnit.SECONDS)
+            .followRedirects(false).followSslRedirects(false).build()
+    }
+}
+
+internal class VisitClient(
+    context: Context,
+    serverAddress: String = BuildConfig.FRIEND_VISIT_SERVER,
+    apiFactory: (HttpUrl, () -> String) -> VisitApi = { origin, token -> VisitApi(origin, token) },
+) {
+    private val app = context.applicationContext
+    private val preferences = app.getSharedPreferences("friend_visits", Context.MODE_PRIVATE)
+    private val origin = visitOrigin(serverAddress)
+    val configured: Boolean get() = origin != null
+    private val endpoint = origin?.toString()?.trimEnd('/') ?: ""
+    private val archive by lazy { VisitChatStore.open(app, endpoint) }
+    val registered: Boolean get() = configured && preferences.getString("endpoint", "") == endpoint
+    private val api by lazy {
+        apiFactory(checkNotNull(origin) { "Friend Visits was built without a server address." }) { credentials(endpoint) }
+    }
+
+    var overlayEnabled: Boolean
+        get() = preferences.getBoolean("overlay", true)
+        set(value) {
+            preferences.edit().putBoolean("overlay", value).apply()
+            overlayRevision.update { it + 1 }
+            if (!value) FriendVisitService.stop(app)
+        }
+
+    // display_name is the last server-confirmed name. Older builds saved only that value.
+    val savedName: String? get() = preferences.getString("local_display_name", null)
+        ?: preferences.getString("display_name", null)
+
+    val nameNeedsSync: Boolean get() = savedName?.let { name ->
+        !registered || preferences.getString("display_name", null) != name
+    } ?: false
+
+    suspend fun saveNameOnDevice(value: String) = withContext(Dispatchers.IO) {
+        val name = value.trim()
+        require(validVisitName(name)) { "Enter a display name with 2–32 characters." }
+        check(preferences.edit().putString("local_display_name", name).commit()) {
+            "Couldn’t save your name on this phone. Try again."
+        }
+    }
+
+    suspend fun syncName() = avatarLock.withLock {
+        if (!configured) return@withLock
+        val name = savedName ?: return@withLock
+        if (!nameNeedsSync) return@withLock
+        if (!registered) {
+            val registeredProfile = api.register(name, selectedAppearance())
+            val profile = if (registeredProfile.displayName == name) registeredProfile else api.rename(name)
+            preferences.edit().putString("endpoint", endpoint)
+                .putString("display_name", profile.displayName).apply()
+            VisitNotifications.schedule(app)
+            VisitPush.syncToken(app)
+            lastAvatar = null
+        } else {
+            val profile = api.rename(name)
+            preferences.edit().putString("display_name", profile.displayName).apply()
+        }
+        // A newer local edit may have arrived while the request was in flight. The next sync will pick it up.
+    }
+
+    /** v10.56: true once this account is linked to Google (so it can come back on a new phone). */
+    val googleLinked: Boolean get() = preferences.getBoolean("google:$endpoint", false)
+
+    suspend fun linkGoogle(idToken: String) {
+        val linked = api.linkGoogle(idToken)
+        preferences.edit().putBoolean("google:$endpoint", linked).apply()
+    }
+
+    /** v10.56: sign this phone in to the account linked with Google (new phone / reinstall). */
+    suspend fun restoreWithGoogle(idToken: String): VisitProfile = avatarLock.withLock {
+        val profile = api.restoreGoogle(idToken)
+        preferences.edit().putString("endpoint", endpoint).putString("display_name", profile.displayName)
+            .putString("local_display_name", profile.displayName).putBoolean("google:$endpoint", true).apply()
+        VisitNotifications.schedule(app)
+        preferences.edit().remove("push_synced:$endpoint").apply()
+        VisitPush.syncToken(app)
+        lastAvatar = null
+        chatsChanged.update { it + 1 }
+        profile
+    }
+
+    suspend fun home(): VisitHome = api.home().also {
+        preferences.edit().putBoolean("google:$endpoint", it.google).apply()
+        if (savedName == null) preferences.edit().putString("display_name", it.profile.displayName).apply()
+    }
+
+    suspend fun cachedChats(): VisitHome? = withContext(Dispatchers.IO) { archive.home() }
+
+    suspend fun syncChats(): VisitHome = chatSyncLock.withLock {
+        val account = home()
+        withContext(Dispatchers.IO) { archive.saveHome(account) }
+        for (page in 0 until 8) {
+            val (after, receiptsAfter) = withContext(Dispatchers.IO) { archive.cursor() to archive.receiptCursor() }
+            val result = api.syncPage(after, receiptsAfter)
+            withContext(Dispatchers.IO) {
+                archive.savePage(account.profile.handle, result.messages)
+                archive.saveReceipts(result.receipts)
+            }
+            if (result.messages.size < 100 && result.receipts.size < 100) break
+        }
+        chatsChanged.update { it + 1 }
+        flushDeliveryReceipts()
+        flushReadReceipts()
+        tryFlushReturns()
+        checkNotNull(cachedChats())
+    }
+
+    suspend fun cachedThread(handle: String): List<VisitMessage> = withContext(Dispatchers.IO) { archive.thread(handle) }
+
+    suspend fun markChatRead(handle: String, ids: List<Long>) {
+        presentationLock.withLock {
+            withContext(Dispatchers.IO) {
+                archive.markRead(handle, ids)
+                lockedNotified.removeAll(ids.toSet())
+                VisitNotifications.clear(app, handle)
+            }
+        }
+        chatsChanged.update { it + 1 }
+        flushReadReceipts()
+        tryFlushReturns()
+    }
+
+    private suspend fun flushDeliveryReceipts() {
+        try {
+            val pending = withContext(Dispatchers.IO) { archive.pendingDeliveries() }
+            if (pending.isEmpty()) return
+            api.delivered(pending)
+            withContext(Dispatchers.IO) { archive.confirmDeliveries(pending) }
+        } catch (_: IOException) {
+            // A saved message stays in the outbox until the Worker acknowledges it.
+        }
+    }
+
+    private suspend fun flushReadReceipts() = readLock.withLock {
+        val pending = withContext(Dispatchers.IO) { archive.pendingReads() }
+        for ((id, peer) in pending) {
+            try {
+                api.read(peer, id)
+            } catch (failure: VisitServerException) {
+                if (failure.status != 400 && failure.status != 403) throw failure
+            }
+            withContext(Dispatchers.IO) { archive.confirmRead(id) }
+        }
+    }
+
+    suspend fun actionSettings(settings: VisitActionSettings? = null) = api.actionSettings(settings)
+
+    /**
+     * [keepForOverlay] (screen locked, overlay on): post the notification but don't mark the messages delivered,
+     * so the friend's character still walks in with them after the phone is unlocked.
+     */
+    suspend fun notifyUnread(home: VisitHome, keepForOverlay: Boolean = false) = presentationLock.withLock {
+        if (!VisitNotifications.canPostMessages(app)) return@withLock
+        withContext(Dispatchers.IO) {
+            for (peer in home.peers.filter { it.unread > 0 }) {
+                val ids = archive.pendingIncoming(peer.profile.handle)
+                if (keepForOverlay) {
+                    val fresh = ids.filterNot { it in lockedNotified }
+                    if (fresh.isNotEmpty() && VisitNotifications.post(app, peer)) lockedNotified.addAll(fresh)
+                    continue
+                }
+                if (ids.isNotEmpty() && VisitNotifications.post(app, peer)) {
+                    archive.claim(ids, VisitDelivery.NOTIFICATION)
+                }
+            }
+        }
+        tryFlushReturns()
+    }
+
+    fun scheduleNotifications() = VisitNotifications.schedule(app)
+
+    /** A stable Android tag and the shared lock keep concurrent polls from posting twice. */
+    suspend fun notifyRequests(requests: List<VisitRequest>? = null) = requestLock.withLock {
+        if (!registered) return@withLock
+        val incoming = (requests ?: api.requests()).filter { it.incoming }
+        val key = "seen_requests:$endpoint"
+        val seen = preferences.getStringSet(key, emptySet()).orEmpty()
+        val current = incoming.map { it.id.toString() }.toSet()
+        (seen - current).mapNotNull(String::toLongOrNull).forEach { VisitNotifications.clearRequest(app, it) }
+        val posted = incoming.filter { it.id.toString() !in seen && VisitNotifications.postRequest(app, it) }
+        preferences.edit().putStringSet(key, (seen intersect current) + posted.map { it.id.toString() }).apply()
+    }
+
+    suspend fun acceptedRequests(): List<VisitAcceptance> = try {
+        api.acceptedRequests()
+    } catch (error: VisitServerException) {
+        if (error.status == 404) emptyList() else throw error
+    }
+
+    private val acceptancesKey get() = "activity_seen_acceptances:$endpoint"
+
+    fun unseenAcceptances(events: List<VisitAcceptance>): Int {
+        val seen = preferences.getStringSet(acceptancesKey, emptySet()).orEmpty()
+        return events.count { it.id.toString() !in seen }
+    }
+
+    fun seeAcceptances(events: List<VisitAcceptance>) {
+        preferences.edit().putStringSet(acceptancesKey, events.mapTo(mutableSetOf()) { it.id.toString() }).apply()
+    }
+
+    /** Advertise a pending visit on Home or in a banner, then release the sender's round trip. */
+    suspend fun presentInApp(home: VisitHome, except: String? = null, showAll: Boolean = false): VisitPeer? = presentationLock.withLock {
+        withContext(Dispatchers.IO) {
+            var newest: VisitPeer? = null
+            for (peer in home.peers.filter { it.unread > 0 && it.profile.handle != except }) {
+                val ids = archive.pendingIncoming(peer.profile.handle)
+                if (archive.claim(ids, VisitDelivery.IN_APP).isNotEmpty()) {
+                    if (newest == null) newest = peer
+                    if (!showAll) break
+                }
+            }
+            newest
+        }
+    }
+
+    suspend fun claimStage(id: Long): Boolean = presentationLock.withLock {
+        withContext(Dispatchers.IO) { archive.claim(listOf(id), VisitDelivery.STAGE).isNotEmpty() }
+    }
+
+    suspend fun pendingOverlay(incoming: List<FloatingVisit>): List<FloatingVisit> = withContext(Dispatchers.IO) {
+        val merged = linkedMapOf<Long, FloatingVisit>()
+        for (v in archive.pendingLocalVisits()) merged[v.message.id] = v
+        for (v in incoming) {
+            if (archive.delivery(v.message.id) == VisitDelivery.PENDING) merged[v.message.id] = v
+        }
+        merged.values.sortedBy { it.message.id }
+    }
+
+    suspend fun claimOverlay(incoming: List<FloatingVisit>, returnAfter: Long): List<FloatingVisit> = presentationLock.withLock {
+        withContext(Dispatchers.IO) {
+            val claimed = archive.claim(incoming.map { it.message.id }, VisitDelivery.OVERLAY, returnAfter)
+            lockedNotified.removeAll(claimed)
+            val result = incoming.filter { it.message.id in claimed }
+            result.mapTo(hashSetOf()) { it.message.sender }.forEach { VisitNotifications.clear(app, it) }
+            result
+        }
+    }
+
+    fun requeueForOverlaySync(peer: String) {
+        if (!registered) return
+        archive.requeuePeerForOverlay(peer)
+    }
+
+    suspend fun notifyMissedVisit(peerHandle: String) = presentationLock.withLock {
+        val peer = cachedChats()?.peers?.firstOrNull { it.profile.handle == peerHandle && it.unread > 0 } ?: return@withLock
+        withContext(Dispatchers.IO) { VisitNotifications.post(app, peer) }
+    }
+
+    suspend fun finishOverlay(ids: List<Long>, missed: Boolean, attached: Boolean = true) = withContext(Dispatchers.IO) {
+        archive.finishOverlay(ids, missed, attached)
+    }
+
+    private suspend fun tryFlushReturns() {
+        try {
+            flushReturns()
+        } catch (_: IOException) {
+            // The durable receipts can be retried after reconnecting.
+        }
+    }
+
+    private suspend fun flushReturns() = returnLock.withLock {
+        val key = "visit_returns:$endpoint"
+        val legacy = preferences.getStringSet(key, emptySet()).orEmpty().mapNotNull(String::toLongOrNull)
+        val pending = withContext(Dispatchers.IO) { archive.pendingReturns() }
+        for (id in (legacy + pending).distinct().take(24)) {
+            try {
+                api.returnVisit(id)
+            } catch (failure: VisitServerException) {
+                if (failure.status != 404) throw failure
+            }
+            withContext(Dispatchers.IO) { archive.confirmReturn(id) }
+            if (id in legacy) {
+                val remaining = preferences.getStringSet(key, emptySet()).orEmpty() - id.toString()
+                preferences.edit().putStringSet(key, remaining).apply()
+            }
+        }
+    }
+
+    suspend fun registerPushToken(token: String) = pushLock.withLock {
+        val clean = token.trim()
+        if (clean.isEmpty() || !registered) return@withLock
+        val syncedKey = "push_synced:$endpoint"
+        if (preferences.getString(syncedKey, null) == clean) return@withLock
+        api.registerPushToken(clean)
+        preferences.edit().putString(syncedKey, clean).apply()
+    }
+
+    private suspend fun syncAvatar() = avatarLock.withLock {
+        if (!registered) return@withLock
+        val avatar = selectedAppearance()
+        if (lastAvatar == (endpoint to avatar)) return@withLock
+        api.updateAvatar(avatar)
+        lastAvatar = endpoint to avatar
+    }
+    suspend fun inviteLink(): String = "$endpoint/invite#${api.invite()}"
+    suspend fun redeem(code: String) = api.redeem(code)
+    suspend fun disconnect(handle: String) = api.disconnect(handle)
+    suspend fun discovery(draft: VisitDiscovery? = null, collegeCode: String? = null) = api.discovery(draft, collegeCode)
+    suspend fun findUser(username: String) = api.findUser(username)
+    suspend fun college() = api.college()
+    suspend fun requests() = api.requests()
+    suspend fun requestFriend(handle: String): String {
+        runCatching { syncAvatar() }
+        return api.requestFriend(handle)
+    }
+    suspend fun respondFriend(id: Long, accept: Boolean) = requestLock.withLock {
+        api.respondFriend(id, accept)
+        VisitNotifications.clearRequest(app, id)
+    }
+    suspend fun report(handle: String, reason: String) = api.report(handle, reason)
+    suspend fun setStatus(status: VisitStatus) = api.setStatus(status)
+    suspend fun blocks() = chatSyncLock.withLock {
+        api.blocks().also { accounts ->
+            preferences.edit().putStringSet("blocks:$endpoint", accounts.map { it.handle }.toSet()).apply()
+        }
+    }
+
+    fun locallyBlocked(): Set<String> = preferences.getStringSet("blocks:$endpoint", emptySet()).orEmpty()
+
+    suspend fun block(handle: String, blocked: Boolean) = chatSyncLock.withLock {
+        api.block(handle, blocked)
+        val peers = locallyBlocked()
+        preferences.edit().putStringSet("blocks:$endpoint", if (blocked) peers + handle else peers - handle).apply()
+        if (blocked) {
+            withContext(Dispatchers.IO) { archive.hidePeer(handle) }
+            VisitNotifications.clear(app, handle)
+            chatsChanged.update { it + 1 }
+        }
+    }
+
+    suspend fun history(handle: String) = api.history(handle)
+    suspend fun send(handle: String, text: String, nonce: String, kind: VisitKind = VisitKind.TEXT): Long {
+        val avatar = selectedAppearance()
+        // v10.90.8: a ✨ Superpower carries the picked power's id in place of a note
+        val power = if (kind == VisitKind.POWER) VisitPowerShow.cleanId(text) else null
+        val payloadText = if (kind.isGift) sanitizeGiftNote(text) else if (power != null) "" else text
+        val result = api.send(handle, payloadText, nonce, kind, avatar,
+            journey = overlayEnabled && MonkeyOverlayService.running, power = power)
+        app.getSharedPreferences("settai_v3", Context.MODE_PRIVATE).edit().putBoolean("sent_first_visit", true).apply()   // v10.72 Get started
+        withContext(Dispatchers.IO) {
+            archive.accountHandle()?.let { sender ->
+                val body = when {
+                    kind == VisitKind.TEXT -> text.trim()
+                    kind == VisitKind.HEART -> "❤️"
+                    kind == VisitKind.SMILE -> "😊"
+                    kind.isGift && payloadText.isNotEmpty() -> payloadText
+                    kind.isAction -> kind.actionLabel
+                    else -> kind.label
+                }
+                archive.saveOutgoing(VisitMessage(result.id, sender, avatar.character, body, kind,
+                    avatar.custom, avatar.wardrobe, System.currentTimeMillis(), handle, power = power))
+            }
+        }
+        chatsChanged.update { it + 1 }
+        if (result.journey) MonkeyOverlayService.noteOutgoingVisit(app, result.id)
+        return result.id
+    }
+    suspend fun floatingVisits() = api.floatingVisits()
+    suspend fun pendingJourneys(ids: Collection<Long>) = api.pendingJourneys(ids)
+
+    suspend fun read(handle: String, id: Long) = api.read(handle, id)
+
+    internal fun selectedAppearance(): VisitAppearance {
+        val character = CharacterRegistry.byId(AppSettings(app).characterId) ?: CharacterRegistry.byId("monkey")!!
+        val custom = (character as? CustomCharacter)?.spec?.copy(
+            facePortraitBase64 = "", faceGridColors = emptyList(), torsoGridColors = emptyList(),
+            analysisSummary = "", suggestionPrompt = ""
+        )?.toJson()
+        val wardrobe = AppSettings(app).wardrobeFor(character.id) ?: CharacterRegistry.wear(character).encode()
+        return VisitAppearance(if (custom == null) character.id else "monkey", custom, wardrobe)
+    }
+
+    private fun credentials(origin: String): String = synchronized(tokenLock) {
+        val scope = MessageDigest.getInstance("SHA-256").digest(origin.toByteArray())
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        val file = AtomicFile(File(app.noBackupFilesDir, "visit-$scope"))
+        if (file.baseFile.exists()) return@synchronized file.readFully().decodeToString()
+        val value = (UUID.randomUUID().toString() + UUID.randomUUID().toString()).replace("-", "")
+        val stream = file.startWrite()
+        try {
+            stream.write(value.toByteArray())
+            file.finishWrite(stream)
+        } catch (error: IOException) {
+            file.failWrite(stream)
+            throw error
+        }
+        value
+    }
+
+    companion object {
+        private val tokenLock = Any()
+        private val avatarLock = Mutex()
+        private val chatSyncLock = Mutex()
+        private val presentationLock = Mutex()
+        private val requestLock = Mutex()
+        private val returnLock = Mutex()
+        private val readLock = Mutex()
+        private val pushLock = Mutex()
+        val chatsChanged = MutableStateFlow(0L)
+        val overlayRevision = MutableStateFlow(0L)
+        private val lockedNotified = java.util.Collections.synchronizedSet(HashSet<Long>())
+        private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        private var lastAvatar: Pair<String, VisitAppearance>? = null
+
+        fun queueAvatarSync(context: Context) {
+            val client = VisitClient(context)
+            if (!client.registered) return
+            VisitPush.syncToken(context)
+            syncScope.launch {
+                try {
+                    client.syncAvatar()
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    // Home and the next character change retry when connectivity returns.
+                }
+            }
+        }
+    }
+}

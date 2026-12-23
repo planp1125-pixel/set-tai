@@ -80,7 +80,7 @@ class ClipRenderer(private val character: Character, private val wear: Wear?, va
                 c.drawText(line, w / 2 + 2f, y + 2f, shadow); c.drawText(line, w / 2, y, caption)
             }
         }
-        if (f.showLogo) { caption.textSize = 22f; caption.alpha = 230; c.drawText("made with Set-Tai", w / 2, h - 30f, caption) }
+        if (f.showLogo) { caption.textSize = 22f; caption.alpha = 230; c.drawText("made with PopPal", w / 2, h - 30f, caption) }
     }
 
     fun frame(i: Int): Bitmap = Bitmap.createBitmap(ClipScript.W, ClipScript.H, Bitmap.Config.ARGB_8888).also { draw(Canvas(it), i) }

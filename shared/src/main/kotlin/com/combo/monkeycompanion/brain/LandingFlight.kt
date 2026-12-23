@@ -22,8 +22,13 @@ object LandingFlight {
         characterId == "superboy" -> Finish.FIST
         characterId == "armour" -> Finish.HOVER_THUD
         characterId.startsWith("custom") -> {
-            val fs = com.combo.monkeycompanion.character.CustomCompanionRegistry.specById(characterId)?.flightStyle
-            if (fs == com.combo.monkeycompanion.character.FlightStyle.IRONBOY_JET_FLY) Finish.HOVER_THUD else Finish.FIST
+            val spec = com.combo.monkeycompanion.character.CustomCompanionRegistry.specById(characterId)
+            val fs = spec?.flightStyle
+            val boltOnly = spec != null &&
+                fs == com.combo.monkeycompanion.character.FlightStyle.ALL_HERO_MOVES &&
+                ("ironboy_flight" in spec.selectedPowers || "jets" in spec.selectedPowers) &&
+                "superboy_flight" !in spec.selectedPowers && "swoop" !in spec.selectedPowers
+            if (fs == com.combo.monkeycompanion.character.FlightStyle.IRONBOY_JET_FLY || boltOnly) Finish.HOVER_THUD else Finish.FIST
         }
         else -> Finish.CRASH
     }

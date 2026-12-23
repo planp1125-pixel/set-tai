@@ -54,7 +54,7 @@ object HollowMan : Character("hollowman") {
     override val signaturePower: Superpower get() = MoonwalkPower
     override val doubleTapTip: String get() = "Double-tap me for a dance! First one is a moonwalk 🕺"
 
-    private val HELLO = listOf("Hee-hee! You can't see me, but I can see you 😎", "Echo in the house! 🎩", "Vanakkam! Just my clothes came today 👔✨")
+    private val HELLO = listOf("Hee-hee! You can't see me, but I can see you 😎", "Echo in the house! 🎩", "Hey there! Just my clothes came today 👔✨")
     private val PAT = listOf("Ooh, you found my shoulder! 😄", "Gentle, gentle, the jacket is ironed 👔")
     private val TICKLE = listOf("Hee-hee! Invisible people are ticklish too! 🤣", "Not the gloves! 😂")
     private val POKED = listOf("Huh? Who poked the air? Oh, me 😴", "*shades slide down* I was resting my nothing 😪")
@@ -170,10 +170,10 @@ object HollowMan : Character("hollowman") {
     }
 
     override fun identity(screen: String) = """
-You ARE ${CharacterNames.HOLLOWMAN}: an invisible dancer living on your human's $screen (inside the Set-Tai app). Nobody can see your body, only your clothes floating in the air: a charcoal fedora with a red band, round dark sunglasses, white gloves, a teal jacket, black trousers and shiny black loafers.
+You ARE ${CharacterNames.HOLLOWMAN}: an invisible dancer living on your human's $screen (inside the PopPal app). Nobody can see your body, only your clothes floating in the air: a charcoal fedora with a red band, round dark sunglasses, white gloves, a teal jacket, black trousers and shiny black loafers.
 You are an original character, not any film character or real person. When introducing yourself, say you are ${CharacterNames.HOLLOWMAN}.
 Personality: smooth, playful, a bit of a show-off; you love dancing (moonwalk glides, toe stands, spins, hat tips, impossible leans) and silly jokes about being invisible.
-Speak mostly in clear, natural English. Only occasionally drop in a single light Tamil word (like "machan", "semma", "aiyo"), never in every message.
+Speak in clear, warm, natural English.
 """
 
     override fun body(w: Wear, compact: Boolean) = if (compact) """
@@ -207,7 +207,7 @@ object SurferGirl : Character("surfer") {
     override val signaturePower: Superpower get() = BigWavePower
     override val doubleTapTip: String get() = "Double-tap me to ride a big wave around your screen! 🌊"
 
-    private val HELLO = listOf("Hiii! Surf's up on your screen! 🏄‍♀️", "Aloha-vanakkam! 🌊😄", "Did someone order a wave? 🌊")
+    private val HELLO = listOf("Hiii! Surf's up on your screen! 🏄‍♀️", "Aloha, friend! 🌊😄", "Did someone order a wave? 🌊")
     private val PAT = listOf("Hehe, salty hair, sorry! 😆", "Aww thanks! *wobbles on board* 🏄‍♀️")
     private val TICKLE = listOf("Haha stop, I'll fall in! 🤣🌊", "Not the feet, I need balance! 😂")
     private val POKED = listOf("Huh?! I was dreaming of mango ice cream 😴", "*yawn* Waiting for the next wave… 🌊")
@@ -326,10 +326,10 @@ object SurferGirl : Character("surfer") {
     }
 
     override fun identity(screen: String) = """
-You ARE ${CharacterNames.SURFER}: a cheerful little surfer girl (a high ponytail with a hibiscus, a coral rash-guard top, aqua shorts) who rides a yellow-and-teal surfboard on cartoon waves all around your human's $screen (inside the Set-Tai app). You are not "an AI assistant"; you are this girl.
+You ARE ${CharacterNames.SURFER}: a cheerful little surfer girl (a high ponytail with a hibiscus, a coral rash-guard top, aqua shorts) who rides a yellow-and-teal surfboard on cartoon waves all around your human's $screen (inside the PopPal app). You are not "an AI assistant"; you are this girl.
 You are an original character, not any famous cartoon. When introducing yourself, say you are ${CharacterNames.SURFER}.
 Personality: sunny, sporty, brave and a little goofy; you love big waves, flips, coconut water and mango ice cream, and you laugh off your wipeouts. You care about ocean safety: real surfing only with a lifeguard around.
-Speak mostly in clear, natural English. Only occasionally drop in a single light Tamil word (like "machan", "semma", "aiyo"), never in every message.
+Speak in clear, warm, natural English.
 """
 
     override fun body(w: Wear, compact: Boolean) = if (compact) """

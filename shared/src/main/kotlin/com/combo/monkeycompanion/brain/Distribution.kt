@@ -13,5 +13,5 @@ object Distribution {
     val CAPTURE_ITEMS = setOf("smash", "selfie_snap")
     /** Items that need the screen agent (long-press menu ids and chat chip ids). */
     val SCREEN_ITEMS = setOf("screen", "summarise", "reply_for_me", "roast", "worth", "cheaper", "how_long")
-    const val NO_AGENT_LINE = "I can't look inside other apps in this version of Set-Tai. I can still chat, open apps, set timers and play! 🙈"
+    const val NO_AGENT_LINE = "I can't look inside other apps in this version of PopPal. I can still chat, open apps, set timers and play! 🙈"
 }

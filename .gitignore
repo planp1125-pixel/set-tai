@@ -14,3 +14,5 @@ local.properties
 # v10.53: built by CI from mind/ (Rust)
 app/src/main/jniLibs/
 mind/target/
+app/src/main/assets/selfie_multiclass_256x256.tflite
+app/google-services.json

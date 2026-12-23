@@ -41,6 +41,11 @@ internal object SettaiDesignTokens {
     fun scheme(dark: Boolean): ColorScheme = if (dark) {
         darkColorScheme(
             primary = ComposeColor(darkPrimary), onPrimary = ComposeColor(darkBackground),
+            primaryContainer = ComposeColor(0xFF482A2D), onPrimaryContainer = ComposeColor(0xFFFFDADB),
+            secondary = ComposeColor(darkPrimary), onSecondary = ComposeColor(darkBackground),
+            secondaryContainer = ComposeColor(0xFF482A2D), onSecondaryContainer = ComposeColor(0xFFFFDADB),
+            surfaceContainerLow = ComposeColor(0xFF202022), surfaceContainer = ComposeColor(darkSurface),
+            surfaceContainerHigh = ComposeColor(0xFF303033), surfaceContainerHighest = ComposeColor(0xFF38383B),
             background = ComposeColor(darkBackground), surface = ComposeColor(darkSurface),
             onSurface = ComposeColor(darkInk), onBackground = ComposeColor(darkInk),
             outline = ComposeColor(darkOutline), surfaceVariant = ComposeColor(darkInput),
@@ -49,6 +54,11 @@ internal object SettaiDesignTokens {
     } else {
         lightColorScheme(
             primary = ComposeColor(lightPrimary), onPrimary = ComposeColor.White,
+            primaryContainer = ComposeColor(0xFFFFE4E5), onPrimaryContainer = ComposeColor(0xFF79232C),
+            secondary = ComposeColor(lightPrimary), onSecondary = ComposeColor.White,
+            secondaryContainer = ComposeColor(0xFFFFE4E5), onSecondaryContainer = ComposeColor(0xFF79232C),
+            surfaceContainerLow = ComposeColor(0xFFFAFAFB), surfaceContainer = ComposeColor(0xFFF3F3F4),
+            surfaceContainerHigh = ComposeColor(0xFFEBEBED), surfaceContainerHighest = ComposeColor(0xFFE5E5E8),
             background = ComposeColor(lightBackground), surface = ComposeColor(lightSurface),
             onSurface = ComposeColor(lightInk), onBackground = ComposeColor(lightInk),
             outline = ComposeColor(lightOutline), surfaceVariant = ComposeColor(lightInput),

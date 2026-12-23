@@ -12,6 +12,8 @@ class App : Application() {
         super.onCreate()
         com.combo.monkeycompanion.ai.AppSettings(this).applyCharacter()
         ChatHub.init(this)
+        val visits = com.combo.monkeycompanion.visits.VisitClient(this)
+        if (visits.registered) visits.scheduleNotifications()
         val st = com.combo.monkeycompanion.ai.AppSettings(this)
         com.combo.monkeycompanion.brain.PowerPrefs.store = { id -> st.enabledPowers(id) }   // v10.17 per-character power picker
         runCatching { SettaiClock.channel(this) }

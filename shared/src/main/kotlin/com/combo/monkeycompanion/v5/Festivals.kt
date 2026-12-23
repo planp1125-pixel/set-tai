@@ -67,17 +67,17 @@ object Festivals {
 
     fun lines(k: Kind, characterId: String): List<String> {
         val base = when (k) {
-            Kind.NEW_YEAR -> listOf("Happy New Year machan! 🎉 Resolution: more bananas.", "New year, same cute me 🎊")
+            Kind.NEW_YEAR -> listOf("Happy New Year! 🎉 Resolution: more bananas.", "New year, same cute me 🎊")
             Kind.PONGAL -> listOf("Pongalo Pongal! 🍚 The pot is overflowing, like my love for you.", "Happy Pongal! Sweet pongal for everyone 🌾")
             Kind.REPUBLIC -> listOf("Happy Republic Day! 🇮🇳 Salute!", "Jai Hind! 🇮🇳")
-            Kind.RAMZAN -> listOf("Ramzan Mubarak! 🌙 Biryani at your place?", "Eid Mubarak, machan! 🌙✨")
+            Kind.RAMZAN -> listOf("Eid Mubarak! 🌙 Feast at your place?", "Eid Mubarak, friend! 🌙✨")
             Kind.TAMIL_NEW_YEAR -> listOf("Puthandu vazhthukkal! 🌸 Iniya Tamil puthaandu!", "Happy Tamil New Year! Kolam ready 🌸")
             Kind.BAKRID -> listOf("Bakrid Mubarak! 🌙", "Eid ul-Adha Mubarak! 🌙 Share the feast!")
             Kind.INDEPENDENCE -> listOf("Happy Independence Day! 🇮🇳 Flag up!", "Jai Hind! Freedom tastes like jalebi 🇮🇳")
             Kind.VINAYAGAR -> listOf("Happy Vinayagar Chathurthi! 🐘 Kozhukattai for me please!", "Ganapati Bappa! One modak per notification 🐘")
             Kind.AYUDHA_POOJA -> listOf("Happy Ayudha Pooja! I'm blessing your phone 🌼", "Ayudha Pooja: your phone gets a garland today 🌼")
             Kind.DEEPAVALI, Kind.DIWALI -> listOf("Happy Deepavali! 🪔 Oil bath done? Crackers later!", "Deepavali vazhthukkal! 🪔 Leave some sweets for me.")
-            Kind.CHRISTMAS -> listOf("Merry Christmas! 🎄 Ho ho ho machan!", "Merry Christmas! Star on top ⭐")
+            Kind.CHRISTMAS -> listOf("Merry Christmas! 🎄 Ho ho ho!", "Merry Christmas! Star on top ⭐")
         }
         val extra = when (characterId) {
             "superboy" -> "Zoom salutes the festival! ⚡"
@@ -107,9 +107,9 @@ object CoffeeBreak {
     }
 
     fun line(characterId: String): String = when (characterId) {
-        "superboy" -> "4 PM! Even heroes need filter coffee ☕ Strong. Like me."
+        "superboy" -> "4 PM! Even heroes need a coffee break ☕ Strong. Like me."
         "armour" -> "Coffee break! Suit's coffee port engaged ☕"
         "mask" -> "4 o'clock! Degree coffee from the utility belt ☕"
-        else -> listOf("4 PM machan! Filter coffee break ☕ Davara-tumbler style!", "Coffee time! Pour from high, foam is everything ☕").random()
+        else -> listOf("4 PM! Coffee break time ☕", "Coffee time! Foam on top is everything ☕").random()
     }
 }

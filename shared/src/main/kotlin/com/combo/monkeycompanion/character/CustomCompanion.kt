@@ -50,8 +50,8 @@ enum class CompanionGender(
 
 enum class RelationshipPreset(val id: String, val label: String, val callUser: String, val tagline: String) {
     SELF_TWIN("self", "My Look-Alike Twin (Me!) 😎", "Boss", "Your animated mini-me twin living right on your screen"),
-    BESTIE("bestie", "Best Friend / Machan 🤝", "Machan", "Your loyal Tamil Nadu bestie who cheers, jokes, and hangs out with you"),
-    DAUGHTER_KID("daughter", "5yr Child / Kid 👧🧒", "Appa/Amma", "Cheerful little kid companion who dances, hugs, and brightens your phone"),
+    BESTIE("bestie", "Best Friend 🤝", "Buddy", "Your loyal bestie who cheers, jokes, and hangs out with you"),
+    DAUGHTER_KID("daughter", "5yr Child / Kid 👧🧒", "Mom/Dad", "Cheerful little kid companion who dances, hugs, and brightens your phone"),
     HERO("hero", "Super Hero Look-Alike 🦸", "Chief", "Your custom superhero avatar with cape, jets, and ninja powers"),
     PET_SIBLING("sibling", "Family / Sibling 🌟", "Anna/Akka", "Playful family look-alike full of comedy, stunts, and heart");
 
@@ -145,7 +145,9 @@ enum class HairStyle(val id: String, val label: String, val isFemaleStyle: Boole
     TWO_BRAIDS_JASMINE("braids", "Twin Braids & Mallipoo 🌸", true),
     LONG_WAVY("long_wavy", "Long Flowing Wavy Hair 👩", true),
     BOB_CUTE("bob", "Shoulder Fringe Bob 💇‍♀️", true),
-    CURLY_PUFF("curly", "Voluminous Curly Puff ☁️", true);
+    CURLY_PUFF("curly", "Voluminous Curly Puff ☁️", true),
+    /** v10.59: the real hair outline traced from your photo (see [HairTrace]). */
+    TRACED("traced", "Your Own Hair (from photo) 📷", false);
 
     companion object {
         fun of(id: String?) = entries.firstOrNull { it.id.equals(id, ignoreCase = true) || it.name.equals(id, ignoreCase = true) } ?: CURLY_WAVY_CROP
@@ -192,6 +194,8 @@ enum class FlightStyle(val id: String, val label: String, val locomotion: Set<Lo
 enum class MeshFeatureTarget(val id: String, val label: String, val shortLabel: String, val hint: String) {
     WHOLE_MESH("whole", "🌐 Whole Mesh", "🌐 All", "Swipe or use ◀▲▼▶ to align the entire 68-pt mesh over your face"),
     HAIRLINE_TOP("hairline", "💇 Hairline & Forehead", "💇 Hairline", "Swipe ▲/▼ to raise or lower the forehead hairline & top hair crown"),
+    TEMPLE_LEFT("temple_left", "Left temple", "L-Temple", "Drag sideways to shape the left side of the forehead"),
+    TEMPLE_RIGHT("temple_right", "Right temple", "R-Temple", "Drag sideways to shape the right side of the forehead"),
     LEFT_BROW("left_brow", "🤨 Left Eyebrow", "🤨 L-Brow", "Swipe ▲/▼ to move eyebrow height & arch; ➖/➕ for brow thickness"),
     RIGHT_BROW("right_brow", "🤨 Right Eyebrow", "🤨 R-Brow", "Swipe ▲/▼ to move eyebrow height & arch; ➖/➕ for brow thickness"),
     LEFT_EYE("left_eye", "👁️ Left Eye", "👁️ L-Eye", "Swipe ◀/▶/▲/▼ to position eyes; ➖/➕ for eye openness"),
@@ -202,14 +206,44 @@ enum class MeshFeatureTarget(val id: String, val label: String, val shortLabel: 
     JAW_RIGHT("jaw_right", "🧔 Right Jaw & Cheek", "🧔 R-Jaw", "Swipe ◀/▶ or ➖/➕ to narrow or widen cheekbones & jawline"),
     CHIN_BOTTOM("chin", "🧔 Chin Tip", "🧔 Chin", "Swipe ▲/▼ to adjust chin length onto your real chin edge");
 
+    val isTemple get() = this == TEMPLE_LEFT || this == TEMPLE_RIGHT
+
     companion object {
         val HANDLE_TARGETS = listOf(
-            HAIRLINE_TOP, LEFT_BROW, RIGHT_BROW, LEFT_EYE, RIGHT_EYE,
+            HAIRLINE_TOP, TEMPLE_LEFT, TEMPLE_RIGHT, LEFT_BROW, RIGHT_BROW, LEFT_EYE, RIGHT_EYE,
             NOSE_TIP, MOUTH, JAW_LEFT, JAW_RIGHT, CHIN_BOTTOM
         )
         val CHIP_TARGETS = listOf(
             WHOLE_MESH, HAIRLINE_TOP, LEFT_BROW, LEFT_EYE, NOSE_TIP, MOUTH, JAW_LEFT, CHIN_BOTTOM
         )
+    }
+}
+
+/**
+ * v10.59: your real hair shape, measured from the photo and drawn in the cute style.
+ * [crown] = 13 values from the left temple, over the top, to the right temple (every 15°):
+ * how far hair stands out past the face edge, in face radii. Fringe 0 = open forehead … 1 = down to the brows.
+ * [sideLength] 0 = above the ears, 1 = to the chin, 1.8 = past the shoulders.
+ */
+data class HairTrace(
+    val crown: List<Float>,
+    val fringeLeft: Float,
+    val fringeRight: Float,
+    val sideLength: Float,
+) {
+    val bald: Boolean get() = crown.maxOrNull()?.let { it < 0.06f } != false && fringeLeft < 0.1f && fringeRight < 0.1f && sideLength < 0.1f
+
+    fun encode(): String = (crown + listOf(fringeLeft, fringeRight, sideLength))
+        .joinToString(",") { String.format(java.util.Locale.US, "%.3f", it) }
+
+    companion object {
+        const val POINTS = 13
+        fun decode(text: String?): HairTrace? {
+            val v = text?.split(',')?.mapNotNull { it.trim().toFloatOrNull() } ?: return null
+            if (v.size != POINTS + 3 || v.any { it.isNaN() }) return null
+            return HairTrace(v.take(POINTS).map { it.coerceIn(0f, 0.9f) }, v[POINTS].coerceIn(0f, 1f),
+                v[POINTS + 1].coerceIn(0f, 1f), v[POINTS + 2].coerceIn(0f, 1.8f))
+        }
     }
 }
 
@@ -241,7 +275,23 @@ data class FaceLandmarkMesh(
     val mouthYOffset: Float = 0f,
     val chinXOffset: Float = 0f,
     val lipFullnessRatio: Float = 1.0f,
+    val leftTemple: Float = 0f,
+    val rightTemple: Float = 0f,
+    val photoShape: PhotoFaceShape? = null,
 ) {
+    fun templeShift(x: Float, y: Float): Float {
+        val offset = if (x < 0f) leftTemple else rightTemple
+        val heightWeight = (1f - kotlin.math.abs(y + 0.48f) / 0.70f).coerceIn(0f, 1f)
+        val sideWeight = (kotlin.math.abs(x) / 0.65f).coerceIn(0f, 1f)
+        return offset * heightWeight * sideWeight
+    }
+
+    fun eyeHalfSpacing() = photoShape?.let { it.scale * eyeSpacingRatio / it.eyeSpacing / 2f }
+        ?: (28.5f * eyeSpacingRatio).coerceIn(9.4f, 14.2f)
+
+    private fun photoFeatureAnchor(target: MeshFeatureTarget): Pair<Float, Float>? =
+        photoShape?.anchor(target)?.let { (x, y) -> x + templeShift(x, y) to y }
+
     /**
      * Generates the 68 normalized 2D facial landmark vertices `(nx, ny)` in `[-1f..+1f]`
      * calibrated to the `320×320` segmented head portrait coordinate system, incorporating
@@ -346,11 +396,17 @@ data class FaceLandmarkMesh(
 
     /** Returns the normalized `(nx, ny)` anchor coordinate for [target] in `[-1f..+1f]`. */
     fun featureAnchorNormalized(target: MeshFeatureTarget): Pair<Float, Float> {
+        photoFeatureAnchor(target)?.let { (x, y) ->
+            return (x / PhotoFaceShape.PORTRAIT_RADIUS) to
+                ((y - PhotoFaceShape.PORTRAIT_CENTER_Y) / PhotoFaceShape.PORTRAIT_RADIUS)
+        }
         val pts = landmarks68()
         fun avg(i: Int, j: Int) = ((pts[i].first + pts[j].first) * 0.5f) to ((pts[i].second + pts[j].second) * 0.5f)
         return when (target) {
             MeshFeatureTarget.WHOLE_MESH -> pts[30]
             MeshFeatureTarget.HAIRLINE_TOP -> avg(63, 64)
+            MeshFeatureTarget.TEMPLE_LEFT -> (pts[60].first + leftTemple * 0.45f) to pts[60].second
+            MeshFeatureTarget.TEMPLE_RIGHT -> (pts[67].first + rightTemple * 0.45f) to pts[67].second
             MeshFeatureTarget.LEFT_BROW -> pts[19]
             MeshFeatureTarget.RIGHT_BROW -> pts[24]
             MeshFeatureTarget.LEFT_EYE -> avg(37, 40)
@@ -395,6 +451,15 @@ data class FaceLandmarkMesh(
      * Rubber-spline interpolates the entire anatomical group AND drives 1:1 live character reshaping!
      */
     fun nudgeFeature(target: MeshFeatureTarget, dxNorm: Float, dyNorm: Float, dScale: Float = 0f): FaceLandmarkMesh {
+        if (target == MeshFeatureTarget.JAW_LEFT || target == MeshFeatureTarget.JAW_RIGHT || target == MeshFeatureTarget.CHIN_BOTTOM) {
+            photoShape?.let { shape ->
+                val chin = target == MeshFeatureTarget.CHIN_BOTTOM
+                val side = if (target == MeshFeatureTarget.JAW_LEFT) -1f else 1f
+                val dx = dxNorm * PhotoFaceShape.PORTRAIT_RADIUS + if (chin) 0f else side * dScale
+                val dy = dyNorm * PhotoFaceShape.PORTRAIT_RADIUS + if (chin) dScale else 0f
+                return copy(photoShape = shape.moveLowerFace(target, dx, dy))
+            }
+        }
         return when (target) {
             MeshFeatureTarget.WHOLE_MESH -> copy(
                 meshOffsetX = (meshOffsetX + dxNorm).coerceIn(-0.35f, 0.35f),
@@ -404,6 +469,12 @@ data class FaceLandmarkMesh(
             MeshFeatureTarget.HAIRLINE_TOP -> copy(
                 foreheadHeightRatio = (foreheadHeightRatio - dyNorm * 1.85f + dScale * 0.5f).coerceIn(0.72f, 1.42f),
                 hairCrownRatio = (hairCrownRatio - dyNorm * 1.5f + dScale * 0.5f).coerceIn(0.75f, 1.42f),
+            )
+            MeshFeatureTarget.TEMPLE_LEFT -> copy(
+                leftTemple = (leftTemple + dxNorm * PhotoFaceShape.PORTRAIT_RADIUS - dScale).coerceIn(-0.35f, 0.35f),
+            )
+            MeshFeatureTarget.TEMPLE_RIGHT -> copy(
+                rightTemple = (rightTemple + dxNorm * PhotoFaceShape.PORTRAIT_RADIUS + dScale).coerceIn(-0.35f, 0.35f),
             )
             MeshFeatureTarget.LEFT_BROW, MeshFeatureTarget.RIGHT_BROW -> copy(
                 browYOffset = (browYOffset + dyNorm).coerceIn(-0.16f, 0.16f),
@@ -463,7 +534,7 @@ data class FaceLandmarkMesh(
         val pts = ArrayList<Pair<Float, Float>>(68)
         val baseEy = -39.5f
         val ey = baseEy + eyeYOffset * 42f
-        val ex = (28.5f * eyeSpacingRatio).coerceIn(9.4f, 14.2f)
+        val ex = eyeHalfSpacing()
         val jawW = rx * 0.88f
 
         // 1..17: Jawline & Chin Contour matching ChibiHumanRenderer headShapePath
@@ -544,7 +615,25 @@ data class FaceLandmarkMesh(
         fun sx(i: Int) = mapped[i * 2]
         fun sy(i: Int) = mapped[i * 2 + 1]
 
-        drawMapped68Points(c, ::sx, ::sy, mapped[0], mapped[16 * 2], mapped[63 * 2 + 1], mapped[8 * 2 + 1], scanPhase, density, selectedTarget)
+        fun mapHead(x: Float, y: Float): Pair<Float, Float> {
+            val point = floatArrayOf(x, y)
+            headMatrix.mapPoints(point)
+            return point[0] to point[1]
+        }
+        val shape = photoShape
+        val contour = shape?.outline?.map { (x, y) ->
+            mapHead((x + templeShift(x, y)) * shape.scale, PhotoFaceShape.EYE_Y + y * shape.scale)
+        }.orEmpty()
+        drawMapped68Points(c, ::sx, ::sy, mapped[0], mapped[16 * 2], mapped[63 * 2 + 1], mapped[8 * 2 + 1], scanPhase, density, selectedTarget, contour) { target ->
+            if (shape != null) photoFeatureAnchor(target)?.let { (x, y) ->
+                mapHead(x * shape.scale, PhotoFaceShape.EYE_Y + y * shape.scale)
+            }
+            else when (target) {
+                MeshFeatureTarget.TEMPLE_LEFT -> mapHead(-rx + leftTemple * 24f, topY + 15f)
+                MeshFeatureTarget.TEMPLE_RIGHT -> mapHead(rx + rightTemple * 24f, topY + 15f)
+                else -> null
+            }
+        }
     }
 
     /** Draws the glowing iOS Face-ID style triangulated wireframe mesh + 68 nodes + 10 Feature Grab Handles over [rect]. */
@@ -562,7 +651,13 @@ data class FaceLandmarkMesh(
         val ry = rect.height() * 0.462f
         fun sx(i: Int) = cx + pts[i].first * rx
         fun sy(i: Int) = cy + pts[i].second * ry
-        drawMapped68Points(c, ::sx, ::sy, sx(0), sx(16), sy(63), sy(8), scanPhase, density, selectedTarget)
+        val contour = photoShape?.outline?.map { (x, y) ->
+            (cx + (x + templeShift(x, y)) / PhotoFaceShape.PORTRAIT_RADIUS * rx) to
+                (cy + (y - PhotoFaceShape.PORTRAIT_CENTER_Y) / PhotoFaceShape.PORTRAIT_RADIUS * ry)
+        }.orEmpty()
+        drawMapped68Points(c, ::sx, ::sy, sx(0), sx(16), sy(63), sy(8), scanPhase, density, selectedTarget, contour) { target ->
+            if (target.isTemple || photoFeatureAnchor(target) != null) featureAnchorScreen(target, rect) else null
+        }
     }
 
     private fun drawMapped68Points(
@@ -575,7 +670,9 @@ data class FaceLandmarkMesh(
         botY: Float,
         scanPhase: Float,
         density: Float,
-        selectedTarget: MeshFeatureTarget? = null,
+        selectedTarget: MeshFeatureTarget?,
+        contour: List<Pair<Float, Float>>,
+        featurePosition: (MeshFeatureTarget) -> Pair<Float, Float>?,
     ) {
         val wireP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
@@ -608,7 +705,16 @@ data class FaceLandmarkMesh(
             if (closed) path.close()
             c.drawPath(path, contourP)
         }
-        drawRange(0, 16)
+        if (contour.isEmpty()) {
+            drawRange(0, 16)
+        } else {
+            val path = Path()
+            val (x, y) = contour.first()
+            path.moveTo(x, y)
+            for (point in contour.drop(1)) path.lineTo(point.first, point.second)
+            path.close()
+            c.drawPath(path, contourP)
+        }
         drawRange(17, 21)
         drawRange(22, 26)
         drawRange(27, 30)
@@ -625,7 +731,8 @@ data class FaceLandmarkMesh(
         // Draw the 10 glowing anatomical Feature Grab Handles so the user sees where to touch/drag!
         val handleFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         val handleRing = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.8f * density }
-        fun handlePt(t: MeshFeatureTarget): Pair<Float, Float> = when (t) {
+        fun handlePt(t: MeshFeatureTarget): Pair<Float, Float>? = featurePosition(t) ?: when (t) {
+            MeshFeatureTarget.TEMPLE_LEFT, MeshFeatureTarget.TEMPLE_RIGHT -> null
             MeshFeatureTarget.WHOLE_MESH -> sx(30) to sy(30)
             MeshFeatureTarget.HAIRLINE_TOP -> ((sx(63) + sx(64)) * 0.5f) to ((sy(63) + sy(64)) * 0.5f)
             MeshFeatureTarget.LEFT_BROW -> sx(19) to sy(19)
@@ -639,7 +746,7 @@ data class FaceLandmarkMesh(
             MeshFeatureTarget.CHIN_BOTTOM -> sx(8) to sy(8)
         }
         for (target in MeshFeatureTarget.HANDLE_TARGETS) {
-            val (hx, hy) = handlePt(target)
+            val (hx, hy) = handlePt(target) ?: continue
             val isSel = selectedTarget == target || selectedTarget == MeshFeatureTarget.WHOLE_MESH
             val r = (if (selectedTarget == target) 6.5f else 4.2f) * density
             handleFill.color = if (isSel) Color.argb(230, 0xFF, 0xD5, 0x4F) else Color.argb(190, 0x00, 0xE5, 0xFF)
@@ -666,13 +773,14 @@ data class FaceLandmarkMesh(
         mouthWidthRatio, hairCrownRatio, beardDensityRatio, headAspectWidthToHeight,
         foreheadHeightRatio, hairSideWidthRatio, cheekBeardCoverage, soulPatchStrength,
         meshOffsetX, meshOffsetY, meshScale,
-        eyeYOffset, browYOffset, noseXOffset, noseYOffset, mouthXOffset, mouthYOffset, chinXOffset, lipFullnessRatio
-    ).joinToString(",")
+        eyeYOffset, browYOffset, noseXOffset, noseYOffset, mouthXOffset, mouthYOffset, chinXOffset, lipFullnessRatio,
+        leftTemple, rightTemple,
+    ).joinToString(",") + (photoShape?.let { "|${it.encode()}" } ?: "")
 
     companion object {
         fun decode(s: String?): FaceLandmarkMesh {
             if (s.isNullOrBlank()) return FaceLandmarkMesh()
-            val v = s.split(',').mapNotNull { it.trim().toFloatOrNull() }
+            val v = s.substringBefore('|').split(',').mapNotNull { it.trim().toFloatOrNull() }
             if (v.size < 12) return FaceLandmarkMesh()
             return FaceLandmarkMesh(
                 eyeSpacingRatio = v[0], eyeAspectRatio = v[1], browThicknessRatio = v[2], browArchRatio = v[3],
@@ -693,6 +801,9 @@ data class FaceLandmarkMesh(
                 mouthYOffset = v.getOrElse(24) { 0f },
                 chinXOffset = v.getOrElse(25) { 0f },
                 lipFullnessRatio = v.getOrElse(26) { 1.0f },
+                leftTemple = v.getOrElse(27) { 0f },
+                rightTemple = v.getOrElse(28) { 0f },
+                photoShape = s.substringAfter('|', "").takeIf { it.isNotBlank() }?.let(PhotoFaceShape::decode),
             )
         }
     }
@@ -738,7 +849,7 @@ object CustomPowerCatalog {
 
 data class CustomCompanionSpec(
     val id: String = "custom_1",
-    val name: String = "Manik",
+    val name: String = "Buddy",
     val gender: CompanionGender = CompanionGender.MALE,
     val relationship: RelationshipPreset = RelationshipPreset.SELF_TWIN,
     val ageGroup: AgeGroup = AgeGroup.ADULT_REGULAR,
@@ -756,6 +867,9 @@ data class CustomCompanionSpec(
     val eyeStyle: EyeStyle = EyeStyle.BOLD_MASCULINE,
     val faceMode: FaceMode = FaceMode.CHIBI_TWIN,
     val hairStyle: HairStyle = HairStyle.CURLY_WAVY_CROP,
+    /** v10.59: [HairTrace.encode] of the photo's hair; used when [hairStyle] is TRACED. */
+    val hairTrace: String = "",
+    val lookShapes: LookShapes? = null,
     val outfitStyle: OutfitStyle = OutfitStyle.TSHIRT_CARGO,
     val flightStyle: FlightStyle = FlightStyle.ALL_HERO_MOVES,
     val skinColor: Int = Color.rgb(0xC6, 0x8E, 0x68),
@@ -767,6 +881,7 @@ data class CustomCompanionSpec(
     val hairBow: Boolean = false,
     val jasmine: Boolean = false,
     val glasses: Boolean = false,
+    val darkLenses: Boolean = false,
     val wings: Boolean = false,
     val cape: Boolean = false,
     val selectedPowers: Set<String> = CustomPowerCatalog.ALL_POWER_IDS,
@@ -785,14 +900,8 @@ data class CustomCompanionSpec(
     val drama: Float = 0.75f,
 ) {
     fun applyGenderAndAge(newGender: CompanionGender = this.gender, newAge: AgeGroup? = null): CustomCompanionSpec {
-        val defaultNames = setOf("manik", "mani", "priya", "kuttyma", "chottu", "bala", "karthik")
+        val defaultNames = setOf("manik", "mani", "priya", "kuttyma", "chottu", "bala", "karthik", "buddy")
         val isPlaceholderName = name.isBlank() || name.lowercase().trim() in defaultNames
-        val targetAgeForHair = newAge ?: ageGroup
-        val cleanHairColor = run {
-            val r = Color.red(hairColor); val g = Color.green(hairColor); val b = Color.blue(hairColor)
-            val lum = (r * 3 + g * 4 + b) / 8
-            if (targetAgeForHair != AgeGroup.SENIOR_ELDER && lum > 55) Color.rgb(0x22, 0x18, 0x15) else hairColor
-        }
         return when (newGender) {
             CompanionGender.GIRL_CHILD -> {
                 val targetAge = newAge ?: AgeGroup.CHILD_KUTTY
@@ -804,7 +913,6 @@ data class CustomCompanionSpec(
                     name = if (isPlaceholderName) "Kuttyma" else name,
                     gender = CompanionGender.GIRL_CHILD,
                     ageGroup = targetAge,
-                    hairColor = cleanHairColor,
                     relationship = RelationshipPreset.DAUGHTER_KID,
                     bodyBuild = BodyBuild.SLIM,
                     bodyWidthScale = 0.88f,
@@ -817,7 +925,7 @@ data class CustomCompanionSpec(
                     outfitStyle = nextOutfit,
                     hasBindi = true,
                     hairBow = nextHair == HairStyle.PIGTAILS_RIBBONS,
-                    jasmine = nextHair == HairStyle.TWO_BRAIDS_JASMINE || nextOutfit == OutfitStyle.PATTU_PAVADAI,
+                    jasmine = nextHair == HairStyle.TWO_BRAIDS_JASMINE,
                     faceMesh = faceMesh.copy(
                         eyeAspectRatio = 0.54f,
                         browThicknessRatio = 0.92f,
@@ -840,7 +948,6 @@ data class CustomCompanionSpec(
                     name = if (isPlaceholderName) "Chottu" else name,
                     gender = CompanionGender.BOY_CHILD,
                     ageGroup = targetAge,
-                    hairColor = cleanHairColor,
                     relationship = RelationshipPreset.DAUGHTER_KID,
                     bodyBuild = BodyBuild.SLIM,
                     bodyWidthScale = 0.90f,
@@ -877,7 +984,6 @@ data class CustomCompanionSpec(
                     name = if (isPlaceholderName) "Priya" else name,
                     gender = CompanionGender.FEMALE,
                     ageGroup = targetAge,
-                    hairColor = cleanHairColor,
                     relationship = if (relationship == RelationshipPreset.DAUGHTER_KID) RelationshipPreset.SELF_TWIN else relationship,
                     bodyBuild = nextBuild,
                     bodyWidthScale = nextBuild.defaultWidthScale * 0.92f,
@@ -913,10 +1019,9 @@ data class CustomCompanionSpec(
                 val nextOutfit = if (outfitStyle in setOf(OutfitStyle.PATTU_PAVADAI, OutfitStyle.FROCK_DRESS)) OutfitStyle.TSHIRT_CARGO else outfitStyle
                 val nextBeard = if (targetAge == AgeGroup.YOUTH_TEEN) FacialHairStyle.NONE else if (facialHair == FacialHairStyle.NONE) FacialHairStyle.SHORT_BOXED_BEARD else facialHair
                 copy(
-                    name = if (isPlaceholderName) "Manik" else name,
+                    name = if (isPlaceholderName) "Buddy" else name,
                     gender = CompanionGender.MALE,
                     ageGroup = targetAge,
-                    hairColor = cleanHairColor,
                     relationship = if (relationship == RelationshipPreset.DAUGHTER_KID) RelationshipPreset.SELF_TWIN else relationship,
                     heightScale = targetAge.torsoHeightScale,
                     facialHair = nextBeard,
@@ -1018,6 +1123,8 @@ data class CustomCompanionSpec(
             append("\"eyeStyle\":\"${eyeStyle.id}\",")
             append("\"faceMode\":\"${faceMode.id}\",")
             append("\"hairStyle\":\"${hairStyle.id}\",")
+            append("\"hairTrace\":\"$hairTrace\",")
+            lookShapes?.let { append("\"lookShapes\":\"${it.encode()}\",") }
             append("\"outfitStyle\":\"${outfitStyle.id}\",")
             append("\"flightStyle\":\"${flightStyle.id}\",")
             append("\"skinColor\":$skinColor,")
@@ -1029,6 +1136,7 @@ data class CustomCompanionSpec(
             append("\"hairBow\":$hairBow,")
             append("\"jasmine\":$jasmine,")
             append("\"glasses\":$glasses,")
+            if (darkLenses) append("\"darkLenses\":true,")
             append("\"wings\":$wings,")
             append("\"cape\":$cape,")
             append("\"selectedPowers\":[$powersStr],")
@@ -1053,8 +1161,18 @@ data class CustomCompanionSpec(
         fun fromJson(json: String?): CustomCompanionSpec? {
             if (json.isNullOrBlank() || !json.contains("\"name\"")) return null
             fun str(key: String, def: String): String {
-                val m = Regex("\"$key\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"").find(json) ?: return def
-                return m.groupValues[1].replace("\\\"", "\"").replace("\\n", "\n").replace("\\\\", "\\")
+                val prefix = Regex("\"$key\"\\s*:\\s*\"").find(json) ?: return def
+                val start = prefix.range.last + 1
+                var cursor = start
+                // Dense contour recipes and legacy portraits can be thousands of characters.
+                while (cursor < json.length) {
+                    when (json[cursor]) {
+                        '"' -> return json.substring(start, cursor).replace("\\\"", "\"").replace("\\n", "\n").replace("\\\\", "\\")
+                        '\\' -> cursor += 2
+                        else -> cursor++
+                    }
+                }
+                return def
             }
             fun int(key: String, def: Int): Int =
                 Regex("\"$key\"\\s*:\\s*(-?\\d+)").find(json)?.groupValues?.get(1)?.toIntOrNull() ?: def
@@ -1092,7 +1210,7 @@ data class CustomCompanionSpec(
 
             return CustomCompanionSpec(
                 id = str("id", "custom_1").ifBlank { "custom_1" },
-                name = str("name", "Manik").ifBlank { "Manik" },
+                name = str("name", "Buddy").ifBlank { "Buddy" },
                 gender = parsedGender,
                 relationship = RelationshipPreset.of(str("relationship", "self")),
                 ageGroup = age,
@@ -1110,13 +1228,12 @@ data class CustomCompanionSpec(
                 eyeStyle = EyeStyle.of(str("eyeStyle", "bold")),
                 faceMode = FaceMode.of(str("faceMode", "chibi")),
                 hairStyle = HairStyle.of(str("hairStyle", "wavy_crop")),
+                hairTrace = str("hairTrace", "").takeIf { HairTrace.decode(it) != null }.orEmpty(),
+                lookShapes = LookShapes.decode(str("lookShapes", "")),
                 outfitStyle = OutfitStyle.of(str("outfitStyle", "tshirt_cargo")),
                 flightStyle = FlightStyle.of(str("flightStyle", "all_hero")),
                 skinColor = int("skinColor", Color.rgb(0xC6, 0x8E, 0x68)),
-                hairColor = int("hairColor", Color.rgb(0x1C, 0x16, 0x14)).let { hc ->
-                    val lum = (Color.red(hc) * 3 + Color.green(hc) * 4 + Color.blue(hc)) / 8
-                    if (age != AgeGroup.SENIOR_ELDER && lum > 58) Color.rgb(0x22, 0x18, 0x15) else hc
-                },
+                hairColor = int("hairColor", Color.rgb(0x1C, 0x16, 0x14)),
                 outfitColor = int("outfitColor", Color.rgb(0xE6, 0xD2, 0x4A)),
                 accentColor = int("accentColor", Color.rgb(0xFF, 0xC1, 0x07)),
                 pantsColor = int("pantsColor", Color.rgb(0x26, 0x32, 0x38)),
@@ -1124,6 +1241,7 @@ data class CustomCompanionSpec(
                 hairBow = bool("hairBow", false),
                 jasmine = bool("jasmine", false),
                 glasses = bool("glasses", false),
+                darkLenses = bool("darkLenses", false),
                 wings = bool("wings", false),
                 cape = bool("cape", false),
                 selectedPowers = powers,
@@ -1147,7 +1265,7 @@ data class CustomCompanionSpec(
 
 object CustomCompanionPresets {
     fun adult35MidBody(base: CustomCompanionSpec = CustomCompanionSpec()): CustomCompanionSpec = base.copy(
-        name = "Manik",
+        name = "Buddy",
         relationship = RelationshipPreset.SELF_TWIN,
         ageGroup = AgeGroup.ADULT_REGULAR,
         bodyBuild = BodyBuild.MID_BODY,
@@ -1337,11 +1455,8 @@ object CustomCompanionRegistry {
     private val specs = LinkedHashMap<String, CustomCompanionSpec>()
     private val chars = LinkedHashMap<String, CustomCharacter>()
 
-    init {
-        val def = CustomCompanionPresets.adult35MidBody()
-        specs[def.id] = def
-        chars[def.id] = CustomCharacter(def)
-    }
+    // v10.91.2: no built-in sample body (it was a test look). The list holds only characters the user
+    // made or imported; CustomCompanionStore.init loads the saved ones.
 
     @Synchronized
     fun register(spec: CustomCompanionSpec): CustomCharacter {
@@ -1379,7 +1494,8 @@ object CustomCompanionRegistry {
     @Synchronized fun allSpecs(): List<CustomCompanionSpec> = specs.values.toList()
     @Synchronized fun byId(id: String?): CustomCharacter? = if (id == null) null else chars[id]
     @Synchronized fun specById(id: String?): CustomCompanionSpec? = if (id == null) null else specs[id]
-    @Synchronized fun primary(): CustomCharacter = chars.values.first()
+    /** The first custom character, or an unsaved starting look (not added to the list) when the user has none. */
+    @Synchronized fun primary(): CustomCharacter = chars.values.firstOrNull() ?: CustomCharacter(CustomCompanionPresets.adult35MidBody())
 }
 
 class CustomCharacter(spec: CustomCompanionSpec) : Character(spec.id) {
@@ -1451,14 +1567,14 @@ class CustomCharacter(spec: CustomCompanionSpec) : Character(spec.id) {
                     ),
                     Lines.TICKLE to listOf(
                         "Hehehe stop tickling me, $call! 😂💛",
-                        "Aiyo $call, that tickles so much! 🤣",
+                        "Haha $call, that tickles so much! 🤣",
                     ),
                     Lines.PAT to listOf(
                         "Aww, head pats from $call! My favourite! 🥰",
                         "Best $call in the whole world! 💛",
                     ),
                     Lines.DANCE to listOf(
-                        "Watch my dance step, $call! Kuthu beat on! 💃✨",
+                        "Watch my dance step, $call! Party beat on! 💃✨",
                         "One, two, three, jump! Dance with me, $call! 🎉",
                     ),
                     Lines.PEEKABOO to listOf(
@@ -1468,19 +1584,19 @@ class CustomCharacter(spec: CustomCompanionSpec) : Character(spec.id) {
                 else -> mapOf(
                     Lines.HELLO to listOf(
                         "Yo $call! $nm here — looking sharp in ${spec.outfitStyle.label.substringBefore(" (")}! 😎✨",
-                        "Vanakkam $call! Your look-alike twin is ready for action! 🚀",
-                        "Semma day ahead, $call! Need any superpower backup? ⚡",
+                        "Hey $call! Your look-alike twin is ready for action! 🚀",
+                        "Awesome day ahead, $call! Need any superpower backup? ⚡",
                     ),
                     Lines.TICKLE to listOf(
                         "Haha hey $call, watch the ribs! 😂",
-                        "Aiyo $call, don't poke the belly! 🤣",
+                        "Whoa $call, don't poke the belly! 🤣",
                     ),
                     Lines.PAT to listOf(
                         "Careful of the hairstyle, $call! Took me 5 minutes to set! 😎",
                         "Respect, $call! Fist bump! 👊",
                     ),
                     Lines.DANCE to listOf(
-                        "Mass entry dance step, $call! Whistle podu! 🕺🔥",
+                        "Grand entrance dance step, $call! Let's go! 🕺🔥",
                         "Look at this footwork, $call! Full energy! 🎶",
                     ),
                     Lines.PEEKABOO to listOf(
@@ -1496,7 +1612,7 @@ class CustomCharacter(spec: CustomCompanionSpec) : Character(spec.id) {
         // Adult look-alike characters keep their eyes open & expressive (don't turn into closed '^ ^' arcs on HAPPY_PAT)
         // Always keep eyes open & expressive on custom look-alikes so irises, pupils & lashes are visible (never '^ ^' squints)
         p.eyesHappy = 0f
-        if (spec.cape) {
+        if (w.has("cape")) {
             p.cape = max(p.cape, 1f)
             p.capeWind = max(p.capeWind, if (s == MonkeyState.WALK || s == MonkeyState.FALLING) 0.55f else 0.2f + 0.1f * sin(t * 2.8f))
         } else if (s != MonkeyState.POWER) {

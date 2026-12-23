@@ -244,7 +244,7 @@ object DailyUtilityEngine {
     fun copyBackpackItem(ctx: Context, index: Int): String? {
         init(ctx)
         val item = backpackItems.getOrNull(index) ?: return null
-        copyToSystemClipboard(ctx, "Set-Tai Backpack", item)
+        copyToSystemClipboard(ctx, "PopPal Backpack", item)
         return item
     }
 
@@ -309,9 +309,15 @@ object DailyUtilityEngine {
             pendingEdgeWakeAlert = null
             return alert
         }
-        if (currentPkg.isNotBlank()) {
-            lastWatchedAppLabel = appLabelForPkg(currentPkg)
+        // v10.90.4: honest only. Count time just while we really know a video / social app is in front (accessibility
+        // in the full build, or Usage Access if the user granted it). Unknown app = no counting, no "20m watching
+        // YouTube" guess - the Play build has no screen access, so it used to count any edge-tucked time.
+        val known = currentPkg.isNotBlank() && appLabelForPkg(currentPkg) != "Screen / Video"
+        if (!known) {
+            continuousWatchSeconds = 0f
+            return null
         }
+        lastWatchedAppLabel = appLabelForPkg(currentPkg)
         if (doomscrollGuardEnabled) {
             continuousWatchSeconds += dtSec
             if (System.currentTimeMillis() - watchSavedAt > 15_000L) { watchSavedAt = System.currentTimeMillis(); saveTimers() }
@@ -486,7 +492,7 @@ object DailyUtilityEngine {
             eyeBreakEndsAt = 0L
             saveTimers()
             onUtilityBadgeChanged?.invoke()
-            return "👀 Eye & neck stretch complete! Proud of you, machan ✨"
+            return "👀 Eye & neck stretch complete! Proud of you ✨"
         }
         if (activeDeliveryBadge != null && nowMs < activeDeliveryExpiresAt) {
             val msg = activeDeliveryBadge

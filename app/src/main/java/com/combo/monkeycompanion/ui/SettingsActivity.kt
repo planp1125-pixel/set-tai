@@ -1,34 +1,39 @@
 package com.combo.monkeycompanion.ui
 
 import android.annotation.SuppressLint
-import android.app.Activity
 import android.app.DownloadManager
 import android.content.Intent
-import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
-import android.text.InputType
-import android.view.Gravity
-import android.view.View
-import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.AdapterView
-import android.widget.ArrayAdapter
-import android.widget.Button
-import android.widget.Switch
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.ProgressBar
-import android.widget.RadioButton
-import android.widget.RadioGroup
-import android.widget.ScrollView
-import android.widget.Spinner
-import android.widget.TextView
+import android.provider.Settings
+import android.widget.Toast
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.combo.monkeycompanion.BuildConfig
+import com.combo.monkeycompanion.ai.ChatGptAuth
+import com.combo.monkeycompanion.ai.ChatHub.BrainChoice
+import com.combo.monkeycompanion.overlay.MonkeyOverlayService
+import com.combo.monkeycompanion.visits.ActionSettings
+import com.combo.monkeycompanion.visits.BlockedFriends
+import com.combo.monkeycompanion.visits.DiscoverySettings
+import com.combo.monkeycompanion.visits.FloatingVisitsControls
+import com.combo.monkeycompanion.visits.FriendSafety
+import com.combo.monkeycompanion.visits.SetChatName
+import com.combo.monkeycompanion.visits.VisitClient
+import com.combo.monkeycompanion.visits.VisitPeer
+import com.combo.monkeycompanion.visits.VisitProfile
+import com.combo.monkeycompanion.visits.VisitServerException
+import com.combo.monkeycompanion.visits.requestChatNotifications
+import com.combo.monkeycompanion.wallpaper.SettaiWallpaperService
+import com.combo.monkeycompanion.wallpaper.SpotsEditorActivity
+import com.combo.monkeycompanion.wallpaper.WallpaperPrefs
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -41,9 +46,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.lifecycle.setViewTreeLifecycleOwner
-import androidx.lifecycle.setViewTreeViewModelStoreOwner
-import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -72,14 +74,10 @@ import com.combo.monkeycompanion.ai.Provider
 import java.io.File
 import java.util.Locale
 
-/**
- * Brain & settings (v10.38.16: one Material 3 screen). Same settings and logic as before, grouped in cards.
- * Opened with "settai_settings_section" it shows just that topic (brain, touch, personality, buddy, habits,
- * superpowers, phone, appearance, character).
- */
+/** App settings, with optional shortcuts that expand a specific group on entry. */
 @SuppressLint("SetTextI18n")
 class SettingsActivity : androidx.activity.ComponentActivity() {
-    /** v10.38.24: texts use the main character's name instead of "Settai". */
+    /** v10.38.24: texts use the main character's name instead of "PopPal". */
     // v10.39.2: settings work for every character, so the screens say "your character", not one name
     private val nm: String get() = "your character"
     private val NM: String get() = "Your character"
@@ -102,6 +100,8 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
     private var powerBlurb by mutableStateOf("")
     private var modelChoices by mutableStateOf<Pair<Provider, List<String>>?>(null)
     private var showLog by mutableStateOf(false)
+    private var signingIn by mutableStateOf(false)
+    private var signInNote by mutableStateOf("")
 
     // own-key form
     private var shownProvider by mutableStateOf(Provider.OPENAI)
@@ -114,6 +114,7 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ChatHub.init(this)
+        ChatGptAuth.init(this)
         shownProvider = s.provider
         loadOnline()
         catalogPick = ModelStore.CATALOG.indexOfFirst { File(s.offlineModelPath).name == it.file }.coerceAtLeast(0)
@@ -124,48 +125,68 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
     override fun onResume() { super.onResume(); pollDownload(); energyWindow.clear(); refreshEnergy(); bump() }
     override fun onPause() { super.onPause(); ui.removeCallbacksAndMessages(null); saveOnline() }
 
-    private val titles = mapOf("brain" to "Brain & AI", "touch" to "Touch & motion", "personality" to "Personality & memory",
-        "buddy" to "Buddy & moments", "chat" to "Chat & voice", "habits" to "Daily habits", "superpowers" to "Superpowers", "phone" to "Phone powers",
-        "appearance" to "Appearance", "character" to "Character")
+    override fun onDestroy() {
+        if (signingIn) ChatGptAuth.cancelSignIn()
+        super.onDestroy()
+    }
 
-    private fun visible(target: String?, id: String) = when (target) {
-        null -> true
-        "brain" -> id in listOf("rustMind", "brainType", "picker", "brain", "offline", "background")
-        "chat" -> id in listOf("rustMind", "chat")
-        "touch" -> id == "rest"
-        "personality" -> id == "feel"
-        "habits" -> id in listOf("engagement", "fun")
-        else -> id == target
+    private enum class Group(val title: String, val summary: String) {
+        PROFILE("Profile & privacy", "Display name, username, discovery and blocked accounts"),
+        VISITS("Friends & visits", "Floating visits, actions and notifications"),
+        COMPANION("Companion", "Size, voice, behaviour and appearance"),
+        BRAIN("Brain", "PopPal Cloud, ChatGPT and offline models"),
+        STORAGE("Storage & data", "Chat history and AI memory"),
+        ABOUT("About", "Version and help"),
     }
 
     @Composable
-    private fun SettingsScreen(target: String?, @Suppress("UNUSED_PARAMETER") r: Int) {
-        SettaiScreen(title = titles[target] ?: "Settings", onBack = { finish() }, rev = r,
-            subtitle = "Changes apply right away") {
-            // v10.55.6: the ChatGPT sign-in lives on the "Give a brain" page; show a way there from Brain & AI too
-            // (Play build: only for a developer / signed-in tester until OpenAI approves, see ChatHub.chatGptOffered)
-            if (visible(target, "brainType") && com.combo.monkeycompanion.ai.ChatHub.chatGptOffered())
-                SCard("Your ChatGPT plan", if (com.combo.monkeycompanion.ai.ChatGptAuth.signedIn) "Signed in. Open to use it or sign out." else "Think with your own ChatGPT Plus / Pro plan.") {
-                    androidx.compose.material3.Button(onClick = { startActivity(Intent(this@SettingsActivity, BrainActivity::class.java)) }) {
-                        Text(if (com.combo.monkeycompanion.ai.ChatGptAuth.signedIn) "Open ChatGPT brain" else "Sign in with ChatGPT")
+    private fun SettingsScreen(target: String?, r: Int) {
+        var expanded by rememberSaveable {
+            mutableStateOf(when (target) {
+                "profile", "phone", "permissions" -> Group.PROFILE
+                "visits" -> Group.VISITS
+                "brain" -> Group.BRAIN
+                "about" -> Group.ABOUT
+                "storage" -> Group.STORAGE
+                null -> null
+                else -> Group.COMPANION
+            })
+        }
+        val client = remember { VisitClient(this) }
+        SettaiScreen(title = "Settings", onBack = { finish() }, rev = r) {
+            Group.entries.forEach { group ->
+                DestinationRow(group.title, group.summary, expanded = expanded == group) {
+                    expanded = if (expanded == group) null else group
+                }
+                if (expanded == group) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    when (group) {
+                        Group.PROFILE -> {
+                            VisitSettings(client, profile = true)
+                            var permissions by rememberSaveable { mutableStateOf(target == "phone" || target == "permissions") }
+                            DestinationRow("Phone permissions", expanded = permissions) { permissions = !permissions }
+                            if (permissions) {
+                                PermissionSettings()
+                                PhonePowersCard(r)
+                            }
+                        }
+                        Group.VISITS -> VisitSettings(client, profile = false)
+                        Group.COMPANION -> CompanionSettings(target, r)
+                        Group.BRAIN -> {
+                            BrainPickerCard(r)
+                            when (ChatHub.brainChoice()) {
+                                BrainChoice.CLOUD, BrainChoice.OWN_KEY -> OnlineCard(r)
+                                BrainChoice.OFFLINE -> OfflineCard(r)
+                                else -> Unit
+                            }
+                            BackgroundAiCard(r)
+                            SCard("Built-in offline replies") { OfflineBrainTester() }
+                        }
+                        Group.STORAGE -> HistorySettings(r)
+                        Group.ABOUT -> AboutSettings(r)
                     }
                 }
-            if (visible(target, "brainType")) BrainPickerCard(r)
-            if (visible(target, "character")) CharacterCard(r)
-            if (visible(target, "brain") && s.brainType == BrainType.ONLINE) OnlineCard(r)
-            if (visible(target, "offline") && s.brainType == BrainType.OFFLINE) OfflineCard(r)
-            if (visible(target, "feel")) PersonalityCard(r)
-            if (visible(target, "background")) BackgroundAiCard(r)
-            if (visible(target, "rustMind")) SCard("Offline brain (Rust)", "Always on: instant replies with no internet, and an instant reaction while ChatGPT thinks.") { OfflineBrainTester() }
-            if (visible(target, "chat")) ChatVoiceCard(r)
-            if (visible(target, "buddy")) BuddyCard(r)
-            if (visible(target, "appearance")) AppearanceCard()
-            if (visible(target, "rest")) RestCard(r)
-            if (visible(target, "superpowers")) SuperpowersCard(r)
-            if (visible(target, "phone")) PhonePowersCard(r)
-            if (visible(target, "fun")) Fun5Card(r)
-            if (visible(target, "engagement")) EngagementCard(r)
-            Spacer(Modifier.height(24.dp))
+                HorizontalDivider()
+            }
         }
         modelChoices?.let { (pr, ids) ->
             val best = com.combo.monkeycompanion.ai.ModelList.pickDefault(ids)
@@ -188,48 +209,285 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
         }
     }
 
+    @Composable
+    private fun VisitSettings(client: VisitClient, profile: Boolean) {
+        var name by remember { mutableStateOf(client.savedName) }
+        var registered by remember { mutableStateOf(client.registered) }
+        var peers by remember { mutableStateOf(emptyList<VisitPeer>()) }
+        var floating by remember { mutableStateOf(client.overlayEnabled) }
+        var busy by remember { mutableStateOf(false) }
+        var message by remember { mutableStateOf<String?>(null) }
+        var error by remember { mutableStateOf(false) }
+        var showBlocked by rememberSaveable { mutableStateOf(false) }
+        var blockedOptions by remember { mutableStateOf<VisitProfile?>(null) }
+        var google by remember { mutableStateOf(client.googleLinked) }
+        val scope = rememberCoroutineScope()
+        fun attempt(task: suspend () -> Unit) {
+            if (busy) return
+            busy = true
+            error = false
+            message = null
+            scope.launch {
+                try {
+                    task()
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: com.combo.monkeycompanion.visits.GoogleSignIn.Cancelled) {
+                    // the person closed Google's sheet: nothing to report
+                } catch (failure: Exception) {
+                    error = true
+                    message = if (failure is java.io.IOException && failure !is VisitServerException)
+                        "Couldn’t reach PopPal. Try again when you’re connected."
+                    else failure.message ?: "Try again."
+                } finally {
+                    busy = false
+                }
+            }
+        }
+        LaunchedEffect(registered, profile) {
+            if (registered && !profile) {
+                peers = client.cachedChats()?.peers.orEmpty()
+                try {
+                    peers = client.syncChats().peers
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    // Keep the cached list available while offline.
+                }
+            }
+        }
+        message?.let { Text(it, color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
+        if (profile) {
+            SetChatName(name, busy) { value ->
+                attempt {
+                    client.saveNameOnDevice(value)
+                    name = client.savedName
+                    client.syncName()
+                    val needsPermission = !registered && client.registered && android.os.Build.VERSION.SDK_INT >= 33 &&
+                        checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                    registered = client.registered
+                    message = if (client.nameNeedsSync) "Name saved on this phone" else "Display name saved"
+                    if (needsPermission) requestChatNotifications(this@SettingsActivity)
+                }
+            }
+            // v10.56 Sign in with Google: keeps your username and friends if you change or reset your phone
+            if (com.combo.monkeycompanion.visits.GoogleSignIn.available && client.configured) {
+                if (registered && google) {
+                    SNote("✓ Linked with Google. On a new phone, use “Restore with Google” to get your username and friends back.")
+                } else if (registered) {
+                    androidx.compose.material3.OutlinedButton(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
+                        attempt {
+                            client.linkGoogle(com.combo.monkeycompanion.visits.GoogleSignIn.idToken(this@SettingsActivity))
+                            google = client.googleLinked
+                            message = "Linked with Google"
+                        }
+                    }) { Text("Sign in with Google") }
+                    SNote("Keeps your username and friends safe if you change or reset your phone.")
+                } else {
+                    androidx.compose.material3.OutlinedButton(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
+                        attempt {
+                            val restored = client.restoreWithGoogle(com.combo.monkeycompanion.visits.GoogleSignIn.idToken(this@SettingsActivity))
+                            name = client.savedName
+                            registered = client.registered
+                            google = true
+                            message = "Welcome back, ${restored.displayName}"
+                        }
+                    }) { Text("Restore with Google") }
+                    SNote("Used PopPal on another phone? Restore your username and friends.")
+                }
+            }
+            if (registered) {
+                if (showBlocked) {
+                    DestinationRow("Blocked accounts", expanded = true) { showBlocked = false; blockedOptions = null }
+                    BlockedFriends(client, busy, ::attempt) { blockedOptions = it }
+                    blockedOptions?.let { person ->
+                        FriendSafety(person, alreadyBlocked = true, busy = busy, block = {}, report = { reason ->
+                            attempt {
+                                client.report(person.handle, reason)
+                                blockedOptions = null
+                                message = "Report sent"
+                            }
+                        })
+                    }
+                } else {
+                    DiscoverySettings(client, busy, ::attempt)
+                    DestinationRow("Blocked accounts", expanded = false) { if (!busy) showBlocked = true }
+                }
+            } else if (name != null) {
+                TextButton(enabled = !busy, onClick = {
+                    attempt { client.syncName(); registered = client.registered }
+                }) { Text("Retry Friends connection") }
+            }
+        } else {
+            FloatingVisitsControls(floating) { client.overlayEnabled = it; floating = it }
+            DestinationRow("Message notifications") { requestChatNotifications(this@SettingsActivity) }
+            if (registered) ActionSettings(client, peers, busy, ::attempt)
+            SNote("Visits wait while you’re on a call or using full-screen video or games.")
+        }
+    }
+
+    @Composable
+    private fun CompanionSettings(target: String?, r: Int) {
+        val sections = listOf(
+            "chat" to "Chat & voice", "touch" to "Touch, motion & battery", "buddy" to "Behaviour & quiet hours",
+            "personality" to "Personality", "habits" to "Daily habits", "appearance" to "Appearance",
+            "wallpaper" to "Live wallpaper", "superpowers" to "Superpowers",
+        )
+        var panel by rememberSaveable { mutableStateOf(target?.takeIf { id -> sections.any { it.first == id } }) }
+        if (target == "character") CharacterCard(r)
+        DestinationRow("Companion size") {
+            startActivity(Intent(this, SettaiDesignActivity::class.java).setAction(SettaiDesignActivity.ACTION_CHARACTER_SIZE))
+        }
+        sections.forEach { (id, label) ->
+            DestinationRow(label, expanded = panel == id) { panel = if (panel == id) null else id }
+            if (panel == id) when (id) {
+                "chat" -> ChatVoiceCard(r)
+                "touch" -> RestCard(r)
+                "buddy" -> BuddyCard(r)
+                "personality" -> PersonalityCard(r)
+                "habits" -> { EngagementCard(r); Fun5Card(r) }
+                "appearance" -> AppearanceCard()
+                "wallpaper" -> WallpaperSettings()
+                "superpowers" -> SuperpowersCard(r)
+            }
+        }
+    }
+
+    @Composable
+    private fun HistorySettings(@Suppress("UNUSED_PARAMETER") r: Int) {
+        SCard("Friend chats", "This phone keeps up to 90 days and 1,000 messages per friend.") {}
+        DestinationRow("Remembered facts") { startActivity(Intent(this, MemoryActivity::class.java)) }
+        DestinationRow("AI feedback") { startActivity(Intent(this, ReportsActivity::class.java)) }
+        DestinationRow("Recent actions log") { showLog = true }
+        SCard("AI chat memory") {
+            val turns = listOf(0, 4, 8, 15)
+            SChoice("Remember conversations", turns.map { if (it == 0) "Remember nothing" else "Last $it exchanges" },
+                turns.indexOf(s.memoryTurns).coerceAtLeast(2)) { s.memoryTurns = turns[it]; bump() }
+            var ask by rememberSaveable { mutableStateOf(false) }
+            SSecondary("Clear AI chat history") { ask = true }
+            if (ask) AlertDialog(onDismissRequest = { ask = false }, title = { Text("Clear AI chat history?") },
+                confirmButton = { TextButton(onClick = {
+                    ChatHub.clearMemory()
+                    clearedText = "AI chat history cleared."
+                    ask = false
+                }) { Text("Clear history") } },
+                dismissButton = { TextButton(onClick = { ask = false }) { Text("Cancel") } })
+            if (clearedText.isNotBlank()) SNote(clearedText)
+        }
+    }
+
+    @Composable
+    private fun AboutSettings(@Suppress("UNUSED_PARAMETER") r: Int) {
+        var taps by remember { mutableIntStateOf(0) }
+        DestinationRow("PopPal ${BuildConfig.VERSION_NAME}", "Build ${BuildConfig.VERSION_CODE} · ${BuildConfig.FLAVOR}") {
+            if (BuildConfig.FLAVOR != "play" && ++taps == 7) {   // v10.90.6: no hidden switch in the Play build
+                s.devChatGpt = !s.devChatGpt
+                Toast.makeText(this, if (s.devChatGpt) "ChatGPT developer sign-in shown" else "ChatGPT developer sign-in hidden",
+                    Toast.LENGTH_SHORT).show()
+                taps = 0
+                bump()
+            }
+        }
+        SNote("Offline brain: ${com.combo.monkeycompanion.mind.RustMind.version ?: "unavailable"}")
+        var help by rememberSaveable { mutableStateOf(false) }
+        DestinationRow("Help", expanded = help) { help = !help }
+        if (help) SNote("Invite people from Chats. To start a floating companion, open Characters, choose your main character, then tap Start companion.")
+    }
+
+    @Composable
+    private fun WallpaperSettings() {
+        DestinationRow("Set as live wallpaper") {
+            if (MonkeyOverlayService.running) MonkeyOverlayService.stop(this)
+            runCatching { startActivity(SettaiWallpaperService.chooserIntent(this)) }
+                .onFailure { startActivity(Intent(android.app.WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER)) }
+        }
+        DestinationRow("Edit climbing spots") { startActivity(Intent(this, SpotsEditorActivity::class.java)) }
+        var choose by remember { mutableStateOf(false) }
+        DestinationRow("Wallpaper background") { choose = true }
+        if (choose) AlertDialog(onDismissRequest = { choose = false }, title = { Text("Wallpaper background") },
+            text = {
+                Column {
+                    val colors = listOf(
+                        "Deep green" to 0xFF2E5E4E.toInt(), "Night blue" to 0xFF1E2A44.toInt(),
+                        "Warm sand" to 0xFFE9D8B4.toInt(), "Dusk purple" to 0xFF3A2A4A.toInt(),
+                    )
+                    DestinationRow("Soft jungle") { choose = false; WallpaperPrefs.setBackground(this@SettingsActivity, WallpaperPrefs.BG_JUNGLE) }
+                    for ((label, color) in colors) DestinationRow(label) {
+                        choose = false
+                        WallpaperPrefs.setBackground(this@SettingsActivity, WallpaperPrefs.BG_COLOR, color = color)
+                    }
+                    DestinationRow("My own image") {
+                        choose = false
+                        @Suppress("DEPRECATION")
+                        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                            .setType("image/*"), REQ_WALLPAPER)
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { choose = false }) { Text("Close") } })
+    }
+
+    @Composable
+    private fun PermissionSettings() {
+        val app = Uri.parse("package:$packageName")
+        DestinationRow("Display over other apps") { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, app)) }
+        DestinationRow("Notifications") { requestChatNotifications(this) }
+        DestinationRow("Notification summary access") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+        DestinationRow("Battery exemption") {
+            runCatching { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, app)) }
+                .onFailure { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+        }
+        DestinationRow("App battery settings") { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app)) }
+    }
+
     // ---------------- brain ----------------
 
-    private fun activate(bt: BrainType) {
-        s.brainType = bt
-        ChatHub.setBrainEnabled(true)
-        if (bt == BrainType.OFFLINE) ChatHub.preloadOffline()
+    private fun activate(choice: BrainChoice) {
+        if (choice == BrainChoice.NONE) ChatHub.setBrainEnabled(false)
+        ChatHub.chooseBrain(choice)
+        if (choice == BrainChoice.OFFLINE && s.offlineModelPath.isNotBlank()) ChatHub.preloadOffline()
         bump()
     }
 
-    /** v10.38.24: ONE brain list. Tapping a row switches everything together; the matching details show below. */
     @Composable
     private fun BrainPickerCard(@Suppress("UNUSED_PARAMETER") r: Int) {
-        val on = s.aiBrainEnabled && s.brainType != BrainType.NONE
-        val now = when {
-            !on -> "Off: canned lines only"
-            s.brainType == BrainType.OFFLINE -> "On-device: " + (File(s.offlineModelPath).name.ifBlank { "no model yet (download one below)" })
-            s.useOwnApiKey -> "${s.provider.label} with your own key (${s.modelFor(s.provider)})"
-            else -> "Set-Tai Cloud (built in, no key)"
-        }
-        SCard("Brain", "Pick one. Jokes, dance and phone commands always work on your phone, even with the brain off.") {
-            Text("Using: $now  ✓", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-            SRadio("☁️ Set-Tai Cloud (recommended)", on && s.brainType == BrainType.ONLINE && !s.useOwnApiKey,
-                "Ready now, no key or sign-in. 40 requests a day.") { s.useOwnApiKey = false; activate(BrainType.ONLINE) }
-            for (f in ModelStore.installed(this@SettingsActivity)) {
-                val title = ModelStore.CATALOG.firstOrNull { it.file == f.name }?.title?.substringBefore(" (") ?: f.name
-                SRadio("📱 $title (on this phone)", on && s.brainType == BrainType.OFFLINE && s.offlineModelPath == f.path,
-                    "${mb(f.length())} · private, works offline") { s.offlineModelPath = f.path; activate(BrainType.OFFLINE) }
-            }
-            for (pr in Provider.entries) {
-                val ok = if (pr == Provider.CUSTOM) s.customBaseUrl.isNotBlank() else s.apiKeyFor(pr).isNotBlank()
-                if (!ok) continue
-                SRadio("🔑 ${pr.label} (your key)", on && s.brainType == BrainType.ONLINE && s.useOwnApiKey && s.provider == pr, s.modelFor(pr)) {
-                    s.useOwnApiKey = true; s.provider = pr; shownProvider = pr; loadOnline(); activate(BrainType.ONLINE)
+        val choice = ChatHub.brainChoice()
+        SCard("AI provider") {
+            SRadio("PopPal Cloud", choice == BrainChoice.CLOUD,
+                "40 requests per day. No sign-in needed.") { activate(BrainChoice.CLOUD) }
+            if (ChatHub.chatGptOffered()) {
+                SRadio("ChatGPT", choice == BrainChoice.CHATGPT,
+                    if (ChatGptAuth.signedIn) "Signed in as ${ChatGptAuth.email.ifBlank { "your ChatGPT account" }}"
+                    else "Connect your ChatGPT Plus or Pro account.") {
+                    if (ChatGptAuth.signedIn) activate(BrainChoice.CHATGPT)
+                    else if (!signingIn) {
+                        signingIn = true
+                        signInNote = "Waiting for ChatGPT sign-in…"
+                        ChatGptAuth.signIn(this@SettingsActivity) { failure ->
+                            runOnUiThread {
+                                if (!isDestroyed) {
+                                    signingIn = false
+                                    signInNote = failure ?: "Connected to ChatGPT"
+                                    if (failure == null) activate(BrainChoice.CHATGPT) else bump()
+                                }
+                            }
+                        }
+                    }
                 }
+                if (ChatGptAuth.signedIn) TextButton(onClick = {
+                    ChatGptAuth.signOut()
+                    if (choice == BrainChoice.CHATGPT) activate(BrainChoice.CLOUD) else bump()
+                    signInNote = "Signed out of ChatGPT"
+                }) { Text("Sign out of ChatGPT") }
+                if (signInNote.isNotBlank()) SNote(signInNote)
             }
-            SRadio("🚫 Off", !on, "Canned lines only, no AI.") { s.brainType = BrainType.NONE; ChatHub.setBrainEnabled(false); bump() }
-            SSubhead("Add another brain")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                androidx.compose.material3.OutlinedButton(onClick = { s.brainType = BrainType.OFFLINE; ChatHub.setBrainEnabled(true); bump() },
-                    modifier = Modifier.weight(1f)) { Text("📱 On-device model") }
-                androidx.compose.material3.OutlinedButton(onClick = { s.useOwnApiKey = true; s.brainType = BrainType.ONLINE; ChatHub.setBrainEnabled(true); bump() },
-                    modifier = Modifier.weight(1f)) { Text("🔑 My own key") }
+            SRadio("On-device model", choice == BrainChoice.OFFLINE,
+                "Works offline after you install a model.") { activate(BrainChoice.OFFLINE) }
+            SRadio("My own API key", choice == BrainChoice.OWN_KEY, "Use a supported provider or server.") {
+                activate(BrainChoice.OWN_KEY)
+            }
+            SRadio("Off", choice == BrainChoice.NONE, "Built-in reactions and games stay available.") {
+                activate(BrainChoice.NONE)
             }
         }
     }
@@ -253,7 +511,7 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
     @Composable
     private fun OnlineCard(@Suppress("UNUSED_PARAMETER") r: Int) {
         if (!s.useOwnApiKey) {
-            SCard("Set-Tai Cloud", "Built in. No key or Gmail needed. 40 requests per phone per day (the count restarts at 5:30 AM India time). Local commands cost nothing. Your messages and character context go to Gemini; the gateway keeps only a daily count.") {
+            SCard("PopPal Cloud", "Built in. No key or Gmail needed. 40 requests per phone per day (the count restarts at 5:30 AM India time). Local commands cost nothing. Your messages and character context go to Gemini; the gateway keeps only a daily count.") {
                 ChatHub.cloudLeftToday()?.let { SNote("Left today: $it of 40") }
                 SSwitch("Cloud also writes the automatic lines", s.cloudAutoLines,
                     "Touch reactions, falls, idle thoughts and quips. Off = only your own chats use the 40, and ${nm} uses built-in lines for the rest. On = more surprising lines, but the 40 can run out in a few minutes of play.") { s.cloudAutoLines = it; bump() }
@@ -262,7 +520,7 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
             }
             return
         }
-        SCard("Your own API key", "Advanced. Your key is stored encrypted on this phone and used instead of Set-Tai Cloud.") {
+        SCard("Your own API key", "Advanced. Your key is stored encrypted on this phone and used instead of PopPal Cloud.") {
             val providers = Provider.entries
             SChoice("Provider", providers.map { it.label }, providers.indexOf(shownProvider).coerceAtLeast(0)) { pos ->
                 saveOnline(); shownProvider = providers[pos]; s.provider = shownProvider; loadOnline(); bump()
@@ -276,7 +534,7 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
             SSecondary("Pick model from my account") { saveOnline(); pickModel(auto = false) }
             SPrimary("Save & test") { saveOnline(); s.provider = shownProvider; pickModel(auto = true); bump() }
             if (onlineResult.isNotBlank()) Text(onlineResult)
-            androidx.compose.material3.TextButton(onClick = { saveOnline(); s.useOwnApiKey = false; bump() }) { Text("← Back to Set-Tai Cloud") }
+            androidx.compose.material3.TextButton(onClick = { saveOnline(); s.useOwnApiKey = false; bump() }) { Text("← Back to PopPal Cloud") }
         }
     }
 
@@ -471,8 +729,14 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQ_PICK || resultCode != RESULT_OK) return
+        if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
+        if (requestCode == REQ_WALLPAPER) {
+            runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            WallpaperPrefs.setBackground(this, WallpaperPrefs.BG_IMAGE, image = uri.toString())
+            return
+        }
+        if (requestCode != REQ_PICK) return
         var name = "imported.litertlm"; var size = -1L
         contentResolver.query(uri, null, null, null, null)?.use { c ->
             if (c.moveToFirst()) {
@@ -576,7 +840,7 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
         val c = reg.current
         SCard("Character", "Switching body keeps your chats, memory, routines and settings. Each character has its own personality, lines and superpowers.") {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (ch in reg.allWithCustom) {
+                for (ch in com.combo.monkeycompanion.character.CustomCompanionStore.pickable(this@SettingsActivity)) {
                     val picked = ch.id == c.id
                     Card(
                         onClick = { if (!picked) { s.characterId = ch.id; s.applyCharacter(); bump() } },
@@ -642,10 +906,6 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
             SSwitch("Random AI quips", s.quipsEnabled, "Only when a real brain is set up (uses a little data and battery).") { s.quipsEnabled = it; bump() }
             val mins = listOf(5, 10, 15, 30, 60)
             SChoice("How often", mins.map { "About every $it minutes" }, mins.indexOf(s.quipMinutes).coerceAtLeast(2)) { s.quipMinutes = mins[it]; bump() }
-            val turns = listOf(0, 4, 8, 15)
-            SChoice("Conversation memory", turns.map { if (it == 0) "Remember nothing" else "Remember last $it exchanges" }, turns.indexOf(s.memoryTurns).coerceAtLeast(2)) { s.memoryTurns = turns[it]; bump() }
-            SSecondary("Clear chat history") { ChatHub.clearMemory(); clearedText = "Forgotten! 🍌" }
-            if (clearedText.isNotBlank()) SNote(clearedText)
         }
     }
 
@@ -751,7 +1011,7 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
     @Composable
     private fun Fun5Card(@Suppress("UNUSED_PARAMETER") r: Int) {
         val S = com.combo.monkeycompanion.fun5.Fun5Store
-        SCard("Things ${nm} does by itself", "Games, clips, two phones and the friendship level are always there. These switches cover what ${nm} does on its own.") {
+        SCard("Things ${nm} does by itself", "Games, clips and the friendship level are always there. These switches cover what ${nm} does on its own.") {
             for (ft in com.combo.monkeycompanion.fun5.Fun5Store.Feature.entries.filter { !it.engagement }) SSwitch(ft.title, S.on(this@SettingsActivity, ft), ft.help) { S.set(this@SettingsActivity, ft, it); bump() }
             SNote("Weather uses your coarse location only if you already allowed location for ${nm}, and asks Open-Meteo at most every 3 hours. Cricket scores are fetched only when you ask.")
         }
@@ -773,295 +1033,8 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
         }
     }
 
-    companion object { private const val REQ_PICK = 31 }
-}
-
-/**
- * v9.5 / v10.29 Reusable "🧠 Give Brain" Quick-Setup Dialog & Highlighted Card Builder!
- * Exposed on Home, Character Creation (CompanionStudioActivity), and Settings. Set-Tai Cloud is ready
- * by default; the user can still turn Brain off or pick offline / own-key.
- */
-object GiveBrainDialog {
-    fun show(
-        act: Activity,
-        onChanged: (() -> Unit)? = null,
-        onRunAiPhotoModel: (() -> Unit)? = null,
-    ) {
-        ChatHub.init(act)
-        // v10.38.17: Material 3 version on Compose screens (Studio, Settings, new home); old style elsewhere.
-        if (act is androidx.activity.ComponentActivity) { showCompose(act, onChanged, onRunAiPhotoModel); return }
-        val s = ChatHub.settings
-        val d = act.resources.displayMetrics.density
-        fun dp(v: Int) = (v * d).toInt()
-        val brown = com.combo.monkeycompanion.theme.Th.rgb(0x1E, 0x22, 0x40)
-        val soft = com.combo.monkeycompanion.theme.Th.rgb(0x64, 0x6A, 0x8C)
-        val accent = com.combo.monkeycompanion.theme.Th.rgb(0x6C, 0x5C, 0xE7)
-        val purple = com.combo.monkeycompanion.theme.Th.rgb(0x09, 0x84, 0xE3)
-
-        val root = LinearLayout(act).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(14), dp(18), dp(10))
-        }
-
-        val statusTv = TextView(act).apply {
-            text = ChatHub.giveBrainStatusLine()
-            textSize = 13.2f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(if (ChatHub.isBrainEnabled()) com.combo.monkeycompanion.theme.Th.rgb(0x1B, 0x5E, 0x20) else brown)
-            setPadding(0, 0, 0, dp(8))
-        }
-        root.addView(statusTv)
-
-        val toggleRow = LinearLayout(act).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, 0, 0, dp(10))
-        }
-        lateinit var onBtn: Button
-        lateinit var offBtn: Button
-        fun styleToggle() {
-            val enabled = ChatHub.isBrainEnabled()
-            statusTv.text = ChatHub.giveBrainStatusLine()
-            statusTv.setTextColor(if (enabled) com.combo.monkeycompanion.theme.Th.rgb(0x1B, 0x5E, 0x20) else brown)
-            onBtn.setTextColor(if (enabled) Color.WHITE else brown)
-            onBtn.background = GradientDrawable().apply {
-                cornerRadius = dp(18).toFloat()
-                setColor(if (enabled) com.combo.monkeycompanion.theme.Th.rgb(0x2E, 0x7D, 0x32) else com.combo.monkeycompanion.theme.Th.rgb(0xF5, 0xE6, 0xD0))
-            }
-            offBtn.setTextColor(if (!enabled) Color.WHITE else brown)
-            offBtn.background = GradientDrawable().apply {
-                cornerRadius = dp(18).toFloat()
-                setColor(if (!enabled) com.combo.monkeycompanion.theme.Th.rgb(0xC6, 0x28, 0x28) else com.combo.monkeycompanion.theme.Th.rgb(0xF5, 0xE6, 0xD0))
-            }
-        }
-        onBtn = Button(act).apply {
-            text = "🧠 Enable Brain (ON)"; isAllCaps = false; textSize = 13f
-            setOnClickListener {
-                ChatHub.setBrainEnabled(true)
-                styleToggle()
-                onChanged?.invoke()
-            }
-        }
-        offBtn = Button(act).apply {
-            text = "🔒 Brain OFF (Local Only)"; isAllCaps = false; textSize = 13f
-            setOnClickListener {
-                ChatHub.setBrainEnabled(false)
-                styleToggle()
-                onChanged?.invoke()
-            }
-        }
-        toggleRow.addView(onBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { rightMargin = dp(6) })
-        toggleRow.addView(offBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        styleToggle()
-        root.addView(toggleRow)
-
-        root.addView(TextView(act).apply {
-            text = "Set-Tai Cloud is ready when you enable Brain. No key or Gmail sign-in. 40 requests per UTC day, including background AI. Chats and character context go to Gemini; only anonymous quota counts are stored by the gateway. Local jokes, dance and phone commands stay local."
-            textSize = 13f; setTextColor(soft)
-        })
-        val advanced = LinearLayout(act).apply {
-            orientation = LinearLayout.VERTICAL
-            visibility = if (s.useOwnApiKey) View.VISIBLE else View.GONE
-        }
-        root.addView(Switch(act).apply {
-            text = "Advanced: use my own API key / server"
-            isChecked = s.useOwnApiKey
-            setOnCheckedChangeListener { _, checked ->
-                s.useOwnApiKey = checked
-                advanced.visibility = if (checked) View.VISIBLE else View.GONE
-                styleToggle(); onChanged?.invoke()
-            }
-        })
-        root.addView(advanced)
-        val providers = Provider.entries
-        var curProvider = s.provider
-        advanced.addView(TextView(act).apply {
-            text = "AI Provider (Gemini / OpenRouter / Groq / OpenAI / xAI / Claude):"
-            textSize = 12.5f; setTypeface(typeface, Typeface.BOLD); setTextColor(soft)
-        })
-        val keyInput = EditText(act).apply {
-            textSize = 14f; setTextColor(brown); isSingleLine = true
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-        }
-        val modelInput = EditText(act).apply {
-            textSize = 14f; setTextColor(brown); isSingleLine = true
-        }
-        val hintTv = TextView(act).apply { textSize = 11.8f; setTextColor(soft); setPadding(0, dp(2), 0, dp(6)) }
-
-        fun syncProviderFields() {
-            val savedKey = s.apiKeyFor(curProvider)
-            keyInput.setText("")
-            keyInput.hint = if (savedKey.isNotEmpty()) "Saved key ••••${savedKey.takeLast(4)} (type to replace)" else "Paste ${curProvider.label} API Key"
-            modelInput.setText(s.modelFor(curProvider))
-            hintTv.text = "Key from: ${curProvider.keyHint}"
-        }
-        val sp = Spinner(act).apply {
-            adapter = ArrayAdapter(act, android.R.layout.simple_spinner_dropdown_item, providers.map { it.label })
-            setSelection(providers.indexOf(curProvider).coerceAtLeast(0))
-            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
-                    curProvider = providers[pos]
-                    s.provider = curProvider
-                    syncProviderFields()
-                }
-                override fun onNothingSelected(p: AdapterView<*>?) {}
-            }
-        }
-        syncProviderFields()
-        advanced.addView(sp)
-        advanced.addView(keyInput)
-        advanced.addView(hintTv)
-        advanced.addView(TextView(act).apply {
-            text = "Model Name:"
-            textSize = 12.5f; setTypeface(typeface, Typeface.BOLD); setTextColor(soft)
-        })
-        advanced.addView(modelInput)
-
-        val testResultTv = TextView(act).apply {
-            textSize = 12.5f; setTextColor(soft); setPadding(0, dp(6), 0, dp(4))
-        }
-        advanced.addView(Button(act).apply {
-            text = "⚡ Save Key, Enable Brain & Test Connection"
-            isAllCaps = false; textSize = 13.5f; setTextColor(Color.WHITE)
-            background = GradientDrawable().apply { cornerRadius = dp(20).toFloat(); setColor(purple) }
-            setOnClickListener {
-                val k = keyInput.text?.toString()?.trim().orEmpty()
-                if (k.isNotEmpty()) s.setApiKeyFor(curProvider, k)
-                val m = modelInput.text?.toString()?.trim().orEmpty().ifBlank { curProvider.defaultModel }
-                s.setModelFor(curProvider, m)
-                s.provider = curProvider
-                s.useOwnApiKey = true
-                s.brainType = BrainType.ONLINE
-                ChatHub.setBrainEnabled(true)
-                styleToggle()
-                onChanged?.invoke()
-                testResultTv.text = "Testing ${curProvider.label} ($m)…"
-                val b = ChatHub.brain()
-                ChatHub.test(b) { res ->
-                    res.onSuccess {
-                        testResultTv.text = "✅ Connected! ${b.label}: $it"
-                        testResultTv.setTextColor(com.combo.monkeycompanion.theme.Th.rgb(0x1B, 0x5E, 0x20))
-                    }.onFailure {
-                        testResultTv.text = "❌ ${it.message}"
-                        testResultTv.setTextColor(com.combo.monkeycompanion.theme.Th.rgb(0xC6, 0x28, 0x28))
-                    }
-                }
-            }
-        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(6) })
-        advanced.addView(testResultTv)
-
-        if (onRunAiPhotoModel != null) {
-            root.addView(Button(act).apply {
-                text = "🧠✨ AI-Model My Companion Now"
-                isAllCaps = false; textSize = 13.5f; setTextColor(Color.WHITE)
-                background = GradientDrawable().apply { cornerRadius = dp(20).toFloat(); setColor(accent) }
-                setOnClickListener {
-                    val k = keyInput.text?.toString()?.trim().orEmpty()
-                    if (k.isNotEmpty()) s.setApiKeyFor(curProvider, k)
-                    if (!ChatHub.isBrainEnabled()) {
-                        ChatHub.setBrainEnabled(true)
-                        styleToggle()
-                        onChanged?.invoke()
-                    }
-                    onRunAiPhotoModel.invoke()
-                }
-            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(6) })
-        }
-
-        android.app.AlertDialog.Builder(act)
-            .setTitle("🧠 Give Brain to your characters")
-            .setView(ScrollView(act).apply { addView(root) })
-            .setNeutralButton("Full Brain Settings") { _, _ ->
-                act.startActivity(Intent(act, SettingsActivity::class.java))
-            }
-            .setPositiveButton("Done") { _, _ ->
-                val k = keyInput.text?.toString()?.trim().orEmpty()
-                if (s.useOwnApiKey && k.isNotEmpty()) {
-                    s.setApiKeyFor(curProvider, k)
-                    s.provider = curProvider
-                    s.brainType = BrainType.ONLINE
-                    ChatHub.setBrainEnabled(true)
-                }
-                onChanged?.invoke()
-            }
-            .show()
-    }
-
-    private fun showCompose(act: androidx.activity.ComponentActivity, onChanged: (() -> Unit)?, onRunAiPhotoModel: (() -> Unit)?) {
-        val dlg = android.app.Dialog(act)
-        val cv = androidx.compose.ui.platform.ComposeView(act).apply {
-            setViewTreeLifecycleOwner(act)
-            setViewTreeSavedStateRegistryOwner(act)
-            setViewTreeViewModelStoreOwner(act)
-            setContent { SettaiTheme(act) { GiveBrainPanel(act, onChanged, onRunAiPhotoModel) { dlg.dismiss() } } }
-        }
-        dlg.setContentView(cv)
-        dlg.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
-        dlg.window?.decorView?.let {
-            it.setViewTreeLifecycleOwner(act); it.setViewTreeSavedStateRegistryOwner(act); it.setViewTreeViewModelStoreOwner(act)
-        }
-        runCatching { dlg.show() }
-    }
-
-    @androidx.compose.runtime.Composable
-    private fun GiveBrainPanel(act: Activity, onChanged: (() -> Unit)?, onRunAiPhotoModel: (() -> Unit)?, close: () -> Unit) {
-        val s = ChatHub.settings
-        var rev by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
-        @Suppress("UNUSED_VARIABLE") val r = rev
-        var provider by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(s.provider) }
-        var key by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
-        var model by androidx.compose.runtime.remember(provider) { androidx.compose.runtime.mutableStateOf(s.modelFor(provider)) }
-        var result by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
-        fun changed() { rev++; onChanged?.invoke() }
-        fun saveKey() { val k = key.trim(); if (k.isNotEmpty()) { s.setApiKeyFor(provider, k); key = "" } }
-        androidx.compose.material3.Card(androidx.compose.ui.Modifier.fillMaxWidth(),
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(SettaiDesignTokens.cornerCardDp.dp)) {
-            androidx.compose.runtime.key(rev) {
-            androidx.compose.foundation.layout.Column(
-                androidx.compose.ui.Modifier.heightIn(max = 620.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(20.dp),
-                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)
-            ) {
-                androidx.compose.material3.Text("Give Brain", style = androidx.compose.material3.MaterialTheme.typography.headlineSmall)
-                androidx.compose.material3.Text(ChatHub.giveBrainStatusLine(), style = androidx.compose.material3.MaterialTheme.typography.bodyMedium)
-                SSwitch("Brain on", ChatHub.isBrainEnabled(), "Off = local lines only. Jokes, dance and phone commands always stay on your phone.") {
-                    ChatHub.setBrainEnabled(it); changed()
-                }
-                SNote("Set-Tai Cloud is ready when Brain is on. No key or Gmail sign-in. 40 requests per UTC day, including background AI. Chats and character context go to Gemini; the gateway keeps only anonymous quota counts.")
-                SSwitch("Advanced: use my own API key / server", s.useOwnApiKey) { s.useOwnApiKey = it; changed() }
-                if (s.useOwnApiKey) {
-                    val providers = Provider.entries
-                    SChoice("Provider", providers.map { it.label }, providers.indexOf(provider).coerceAtLeast(0)) { provider = providers[it]; s.provider = provider; changed() }
-                    val saved = s.apiKeyFor(provider)
-                    SField(key, { key = it }, "API key", if (saved.isNotEmpty()) "Saved ••••${saved.takeLast(4)} (type to replace)" else "Paste ${provider.label} key", secret = true)
-                    SNote("Key from: ${provider.keyHint}")
-                    SField(model, { model = it }, "Model", provider.defaultModel)
-                    SPrimary("Save key, turn Brain on & test") {
-                        saveKey()
-                        val m = model.trim().ifBlank { provider.defaultModel }
-                        s.setModelFor(provider, m); s.provider = provider; s.useOwnApiKey = true; s.brainType = BrainType.ONLINE
-                        ChatHub.setBrainEnabled(true); changed()
-                        result = "Testing ${provider.label} ($m)…"
-                        val b = ChatHub.brain()
-                        ChatHub.test(b) { res -> res.onSuccess { result = "✅ Connected! ${b.label}: $it" }.onFailure { result = "❌ ${it.message}" } }
-                    }
-                    if (result.isNotBlank()) androidx.compose.material3.Text(result)
-                }
-                if (onRunAiPhotoModel != null) SSecondary("AI-model my companion now") {
-                    saveKey()
-                    if (!ChatHub.isBrainEnabled()) { ChatHub.setBrainEnabled(true); changed() }
-                    onRunAiPhotoModel()
-                }
-                androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End) {
-                    androidx.compose.material3.TextButton(onClick = { close(); act.startActivity(Intent(act, SettingsActivity::class.java).putExtra("settai_settings_section", "brain")) }) {
-                        androidx.compose.material3.Text("All brain settings")
-                    }
-                    androidx.compose.material3.TextButton(onClick = {
-                        if (s.useOwnApiKey && key.isNotBlank()) { saveKey(); s.provider = provider; s.brainType = BrainType.ONLINE; ChatHub.setBrainEnabled(true) }
-                        onChanged?.invoke(); close()
-                    }) { androidx.compose.material3.Text("Done") }
-                }
-            }
-            }
-        }
+    companion object {
+        private const val REQ_PICK = 31
+        private const val REQ_WALLPAPER = 52
     }
 }
-

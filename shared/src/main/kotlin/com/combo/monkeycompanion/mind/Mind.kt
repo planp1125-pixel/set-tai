@@ -357,7 +357,7 @@ class Mind(val characterId: String, var personality: Personality, val diary: Dia
         drives.clamp()
     }
 
-    /** "What's Settai thinking?" — its mood, explained in character. */
+    /** "What's PopPal thinking?" — its mood, explained in character. */
     fun thinking(now: Long): String {
         val d = drives; val fo = focus(now)
         val fav = personality.fav

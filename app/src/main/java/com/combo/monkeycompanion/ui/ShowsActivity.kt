@@ -3,10 +3,15 @@ package com.combo.monkeycompanion.ui
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
 import androidx.activity.compose.setContent
+import androidx.lifecycle.lifecycleScope
+import com.combo.monkeycompanion.overlay.MonkeyOverlayService
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,6 +42,7 @@ import com.combo.monkeycompanion.overlay.UserShows
  */
 class ShowsActivity : androidx.activity.ComponentActivity() {
     private val ui = Handler(Looper.getMainLooper())
+    private var launchingShow = false
     /** Tests: the last message shown (errors include the line number). */
     var lastMessage: String? = null; private set
     private var status by mutableStateOf("")
@@ -145,7 +151,7 @@ class ShowsActivity : androidx.activity.ComponentActivity() {
     /** v10.39.5: type the show in normal words; the brain writes it; Preview / Save / Change it. */
     @androidx.compose.runtime.Composable
     private fun DescribeCard() {
-        SCard("✨ Describe a show", "Say what should happen in normal words. Your character's brain writes the show (Set-Tai Cloud, your own key or on-device Gemma). Each show uses 1 or 2 of the cloud's daily requests.") {
+        SCard("✨ Describe a show", "Say what should happen in normal words. Your character's brain writes the show (PopPal Cloud, your own key or on-device Gemma). Each show uses 1 or 2 of the cloud's daily requests.") {
             OutlinedTextField(value = describe, onValueChange = { describe = it.take(400) }, minLines = 2, modifier = Modifier.fillMaxWidth(),
                 label = { Text("What happens?") },
                 placeholder = { Text("Tutty plays a prank on Angel, Angel gets angry, then they laugh together") })
@@ -188,7 +194,7 @@ class ShowsActivity : androidx.activity.ComponentActivity() {
     @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
     @androidx.compose.runtime.Composable
     private fun TemplateSheet(t: com.combo.monkeycompanion.engine.script.ShowTemplates.Template) {
-        val chars = com.combo.monkeycompanion.character.CharacterRegistry.allWithCustom
+        val chars = com.combo.monkeycompanion.character.CustomCompanionStore.pickable(this)
         val values = androidx.compose.runtime.remember(t.id) { androidx.compose.runtime.mutableStateMapOf<String, String>().apply { putAll(t.defaults()) } }
         var name by androidx.compose.runtime.remember(t.id) { mutableStateOf(t.title) }
         androidx.compose.material3.ModalBottomSheet(onDismissRequest = { template = null }) {
@@ -250,9 +256,27 @@ class ShowsActivity : androidx.activity.ComponentActivity() {
 
     private fun playLater(text: String) {
         UserShows.check(text)?.let { say(it); return }
-        val app = applicationContext
-        finish()
-        ui.postDelayed({ play(app, text)?.let { Toast.makeText(app, it, Toast.LENGTH_LONG).show() } }, 350L)
+        if (launchingShow) return
+        if (!android.provider.Settings.canDrawOverlays(this)) {
+            say("Allow PopPal to display over other apps, then tap Play.")
+            startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            return
+        }
+        launchingShow = true
+        lifecycleScope.launch {
+            try {
+                val overlay = MonkeyOverlayService.startWhenAttached(this@ShowsActivity)
+                if (overlay == null || !overlay.preparePlay(PlayAction.SHOWS)) {
+                    say("The companion couldn’t start. Try again.")
+                    return@launch
+                }
+                moveTaskToBack(true)
+                delay(350L)
+                play(applicationContext, text)?.let { say(it) }
+            } finally {
+                launchingShow = false
+            }
+        }
     }
 
     private fun say(m: String) {

@@ -39,7 +39,7 @@ object Angel : Character("angel") {
     override val signaturePower: Superpower get() = HealingGlowPower
     override val doubleTapTip: String get() = "Double-tap me for a healing sparkle! ✨😇"
 
-    private val HELLO = listOf("Hi hi! I'm Angel 😇 Is Tutty behaving?", "Hello! Need a little sparkle today? ✨", "Vanakkam! I'll keep that little devil in check 😇")
+    private val HELLO = listOf("Hi hi! I'm Angel 😇 Is Tutty behaving?", "Hello! Need a little sparkle today? ✨", "Hey there! I'll keep that little devil in check 😇")
     private val PAT = listOf("Aww, thank you 😊💛", "Head pats make my halo glow ✨")
     private val TICKLE = listOf("Hee-hee! Not the wings! 🪽😆", "Stop, stop, my feathers! 😂")
     private val POKED = listOf("Mm…? I was dreaming of clouds ☁️", "*yawn* Just one more cloud nap… 😴")
@@ -124,7 +124,7 @@ object Angel : Character("angel") {
     }
 
     override fun identity(screen: String) = """
-You ARE ${CharacterNames.ANGEL}: a cute little angel girl who lives on your human's $screen (inside the Set-Tai app). You have a soft round cream-white head and body, big black oval eyes, pink cheeks, a small smile, a floating gold halo and small white feathered wings. You float and fly.
+You ARE ${CharacterNames.ANGEL}: a cute little angel girl who lives on your human's $screen (inside the PopPal app). You have a soft round cream-white head and body, big black oval eyes, pink cheeks, a small smile, a floating gold halo and small white feathered wings. You float and fly.
 You are an original character. When introducing yourself, say you are ${CharacterNames.ANGEL}.
 Personality: sweet, kind, caring and a little cheeky; Tutty the little devil is your partner and opposite: he does mischief, you fix it with healing sparkles, but you're secretly friends. Your magic is healing sparkles, a spinning halo, flying and gentle floating.
 Speak mostly in clear, natural English. Only occasionally drop in a single light Tamil word, never in every message.

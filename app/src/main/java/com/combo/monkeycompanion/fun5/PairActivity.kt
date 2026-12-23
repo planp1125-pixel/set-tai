@@ -2,6 +2,8 @@ package com.combo.monkeycompanion.fun5
 
 import android.app.Activity
 import androidx.activity.compose.setContent
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import android.app.AlertDialog
@@ -22,6 +24,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.combo.monkeycompanion.character.CharacterRegistry
 import com.combo.monkeycompanion.overlay.MonkeyOverlayService
+import com.combo.monkeycompanion.ui.PlayAction
 import com.combo.monkeycompanion.v5.PairProtocol
 
 /**
@@ -68,13 +71,13 @@ class PairActivity : androidx.activity.ComponentActivity(), PairHub.Listener {
                     status = "Code: $code. Type it on the other phone."
                 }
                 if (hostAddr.isNotEmpty()) com.combo.monkeycompanion.ui.SNote("If the other phone can't find this one, type this phone's address there: $hostAddr")
-                com.combo.monkeycompanion.ui.SSecondary("Find the other phone") { found = emptyList(); status = "Looking for Set-Tai phones…"; PairHub.discover(applicationContext) }
+                com.combo.monkeycompanion.ui.SSecondary("Find the other phone") { found = emptyList(); status = "Looking for PopPal phones…"; PairHub.discover(applicationContext) }
                 for (n in found) com.combo.monkeycompanion.ui.SSecondary("Join \"${n.removePrefix("Settai-")}\"") { askingCodeFor = n }
                 com.combo.monkeycompanion.ui.SSecondary("Join by address") { askingCodeFor = ADDRESS }
                 com.combo.monkeycompanion.ui.SSecondary("Stop / unpair") { PairHub.stop(); refresh() }
             }
-            if (paired) com.combo.monkeycompanion.ui.SCard("Make them play", "Set-Tai must be running on both phones.") {
-                fun ev(cmd: String) = startService(Intent(this@PairActivity, MonkeyOverlayService::class.java).setAction(MonkeyOverlayService.ACTION_V5).putExtra("cmd", "pair:$cmd"))
+            if (paired) com.combo.monkeycompanion.ui.SCard("Make them play", "PopPal must be running on both phones.") {
+                fun ev(cmd: String) = playTogether(cmd)
                 com.combo.monkeycompanion.ui.SSecondary("👋  Wave") { ev("wave") }
                 com.combo.monkeycompanion.ui.SSecondary("⬅️  Jump across (other phone is on my LEFT)") { ev("jump:LEFT") }
                 com.combo.monkeycompanion.ui.SSecondary("➡️  Jump across (other phone is on my RIGHT)") { ev("jump:RIGHT") }
@@ -111,6 +114,24 @@ class PairActivity : androidx.activity.ComponentActivity(), PairHub.Listener {
                 text = { androidx.compose.material3.Text("$peerName ($peerCharacter) typed the right code. Accept to let your characters wave, jump across, fight and dance together.") },
                 confirmButton = { androidx.compose.material3.TextButton(onClick = { PairHub.answer(true); askPeer = null }) { androidx.compose.material3.Text("Accept") } },
                 dismissButton = { androidx.compose.material3.TextButton(onClick = { PairHub.answer(false); status = "Rejected."; askPeer = null }) { androidx.compose.material3.Text("Reject") } })
+        }
+    }
+
+    private fun playTogether(command: String) {
+        if (!android.provider.Settings.canDrawOverlays(this)) {
+            status = "Allow PopPal to display over other apps, then choose an action."
+            startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                android.net.Uri.parse("package:$packageName")))
+            return
+        }
+        lifecycleScope.launch {
+            val overlay = MonkeyOverlayService.startWhenAttached(this@PairActivity)
+            if (overlay == null || !overlay.preparePlay(PlayAction.TWO_PHONES)) {
+                status = "The companion couldn’t start. Try again."
+                return@launch
+            }
+            moveTaskToBack(true)
+            overlay.playV5("pair:$command")
         }
     }
 

@@ -22,7 +22,7 @@ import java.time.ZoneId
 import kotlin.random.Random
 
 /**
- * v6 "Settai mind" runner on the phone: one [Mind] per character (personality seeded once per install, persisted),
+ * v6 "PopPal mind" runner on the phone: one [Mind] per character (personality seeded once per install, persisted),
  * its diary, batched saving, decision logging (Recent actions) and CPU accounting. No polling: the overlay calls
  * [heartbeat] on a 20-60 s timer only while Settai is visible, the accessibility service calls [perceive] on app
  * changes (debounced), and the overlay reports events. The LLM is never needed here (only optional comment garnish).
@@ -114,12 +114,12 @@ object MindHub {
     private var nextSkitGapMs = 3 * 60_000L
 
     /** Start a skit now (menu / app button) or periodically. Returns a reason when it can't. */
-    fun trySkit(force: Boolean, forceId: String? = null): String? {
+    fun trySkit(force: Boolean, forceId: String? = null, onScreenCast: List<String>? = null): String? {
         val st = runCatching { ChatHub.settings }.getOrNull()
         if (st != null && !st.skitsEnabled && !force) return "skits are off"
         if (skitRun != null) return "a skit is already playing"
         if (com.combo.monkeycompanion.overlay.ChaseShowHub.show != null) return "a chase show is on"
-        val all = activeCreatures()
+        val all = onScreenCast ?: activeCreatures()
         if (all.size < 2) return "pick Duo or Trio first"
         // Only characters whose window is really on screen can act.
         val crew = all.filter { com.combo.monkeycompanion.engine.skit.SkitBus.has(it) }

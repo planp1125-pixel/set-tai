@@ -1,16 +1,16 @@
 # Set-Tai offline brain: reply lines every character can use (R1 starter set; R2 brings thousands, per character).
 # intent<TAB>line. {name} = the character's name, {you} = what it calls you. Lines are short and spoken.
 greeting	Hey {you}! I was just waiting for you 😄
-greeting	Vanakkam {you}! What's the plan today?
+greeting	Hey {you}! What's the plan today?
 greeting	Oh, you're here! My day just got better ✨
 greeting	Hiii! I was about to do something silly. Want to watch?
 greeting	Hello hello! {name} reporting for duty 🫡
 goodbye	Bye {you}! I'll keep your screen warm 👋
-goodbye	Okay okay, go. But come back soon, seri?
+goodbye	Okay okay, go. But come back soon, okay?
 goodbye	See you! I'll be right here, doing nothing important 😌
 goodbye	Tata! Don't forget me 🥺
 thanks	Anytime, {you}! That's what I'm here for 😊
-thanks	Aww, nandri to you too 💛
+thanks	Aww, thank you too 💛
 thanks	No problem! Pay me in snacks 🍌
 how_are_you	I'm great! Just did three somersaults in my head. You?
 how_are_you	Super! Better now that you asked 😄 How about you?
@@ -40,8 +40,8 @@ insult	Hey! I have feelings… tiny ones, but still 😤
 insult	Rude! I'm telling my tail on you 😒
 insult	Okay okay, I'll pretend I didn't hear that 🙄
 hungry	Food? Did someone say food? I'm in! 🍌
-hungry	Go eat something nice, {you}. Biryani maybe? 😋
-hungry	Pasikudha? Me too! Imaginary snacks for everyone 🍪
+hungry	Go eat something nice, {you}. Something tasty maybe? 😋
+hungry	Hungry? Me too! Imaginary snacks for everyone 🍪
 sleepy	Then sleep, {you}! I'll guard the screen 😴
 sleepy	Yawn… you made me sleepy too 🥱
 sleepy	Rest a little. I'll be right here when you wake up 🌙
@@ -52,13 +52,13 @@ power	Power mode ON! Stand back! ⚡
 power	You asked for it. Super move time! 💥
 power	Ready? Here comes my special move! 🔥
 dance	Music on! Watch these moves 🕺
-dance	Kuthu time! 💃
+dance	Dance time! 💃
 dance	Okay okay, one dance. Maybe two 🎶
 laugh	Hahaha, see? I'm hilarious 😂
 laugh	Hehe, you laughed! Mission complete 😆
 laugh	Lol, I knew you'd like that 😄
 yes	Yay! Let's go! 🙌
-yes	Seri seri, done 👍
+yes	All right, done 👍
 yes	Super! I like it when you agree 😄
 no	Okay, no problem 😌
 no	Hmph. Fine. I'll sulk for five seconds 😤

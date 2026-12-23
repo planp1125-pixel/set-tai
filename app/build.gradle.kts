@@ -1,3 +1,5 @@
+import java.net.URI
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -10,11 +12,22 @@ android {
         version = release(37) { minorApiLevel = 2 }
     }
     defaultConfig {
-        applicationId = "com.combo.monkeycompanion"
+        applicationId = "com.planplabs.poppal"
         minSdk = 26
         targetSdk = 35
-        versionCode = 151
-        versionName = "10.55.8"
+        versionCode = 271
+        versionName = "10.93.0"
+        val visitServer = providers.gradleProperty("settaiVisitServer").orElse("").get()
+        val serverLiteral = visitServer.replace("\\", "\\\\").replace("\"", "\\\"")
+        buildConfigField("String", "FRIEND_VISIT_SERVER", "\"$serverLiteral\"")
+        // v10.56 Sign in with Google: the OAuth *web* client ID (Google Cloud console); empty = button hidden
+        val googleClient = providers.gradleProperty("settaiGoogleClientId").orElse("").get().trim()
+        require(googleClient.isEmpty() || Regex("[A-Za-z0-9._-]+").matches(googleClient)) { "settaiGoogleClientId looks wrong" }
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleClient\"")
+        manifestPlaceholders["settaiVisitHost"] = runCatching {
+            URI.create(visitServer.trim()).takeIf { it.scheme == "https" }?.host
+        }.getOrNull() ?: "unconfigured.invalid"
+        manifestPlaceholders["settaiAppLabel"] = "@string/app_name"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     signingConfigs {
@@ -29,6 +42,12 @@ android {
         }
     }
     buildTypes {
+        if (providers.gradleProperty("settaiVisitPreview").isPresent) {
+            getByName("debug").apply {
+                applicationIdSuffix = ".visits"
+                manifestPlaceholders["settaiAppLabel"] = "PopPal Visits"
+            }
+        }
         getByName("release") {
             signingConfig = signingConfigs.findByName("ci") ?: signingConfigs.getByName("debug")
             isMinifyEnabled = false
@@ -71,8 +90,19 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.google.mlkit:face-detection:16.1.7")
+    // v10.61: hair / face-skin / clothes regions for the photo look-alike (model file downloaded by CI)
+    implementation("com.google.mediapipe:tasks-vision:0.10.21")
+    // v10.56 Sign in with Google (Credential Manager)
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+    // play-services-auth (pulled in above) brings an old androidx.fragment; ActivityResult APIs need >= 1.3
+    implementation("androidx.fragment:fragment-ktx:1.8.5")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.18.1")
+    // v10.86: Firebase Cloud Messaging for instant friend-visit wake-up pings
+    implementation("com.google.firebase:firebase-messaging:24.1.1")
 }
 
 android.testOptions.unitTests.isIncludeAndroidResources = true
@@ -82,4 +112,8 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.17")
     testImplementation("androidx.test:core:1.7.0")
+}
+
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
 }

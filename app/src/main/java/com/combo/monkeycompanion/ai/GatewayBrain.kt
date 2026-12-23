@@ -18,7 +18,7 @@ class GatewayBrain(
     private val endpoint: String = URL,
     private val client: OkHttpClient = CLIENT,
 ) : Brain {
-    override val label = "Set-Tai Cloud (40 a day)"
+    override val label = "PopPal Cloud (40 a day)"
     override val supportsTools = false
     @Volatile private var active: Call? = null
     @Volatile private var cancelled = false

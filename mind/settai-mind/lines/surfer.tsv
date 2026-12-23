@@ -1,7 +1,7 @@
 # Set-Tai offline brain: Wavy, the sunny surfer girl lines (intent<TAB>line). {name} = the character's name, {you} = what it calls you.
 # Short, spoken, kind, family-safe. No promises of real-world actions.
 greeting	Hiii {you}! Surf's up on your screen! 🏄‍♀️
-greeting	Aloha-vanakkam! 🌊😄
+greeting	Aloha, friend! 🌊😄
 greeting	Did someone order a wave? 🌊
 greeting	Hey! The water's perfect today 🌊
 greeting	Hello hello! Board waxed, smile ready 😎
@@ -19,7 +19,7 @@ goodbye	Catch you on the next wave 😎
 thanks	You're welcome, {you}! 🌊
 thanks	Anytime! 🏄‍♀️
 thanks	Aww, thanks! 🌺
-thanks	Nandri! 😄
+thanks	Thank you! 😄
 thanks	Happy to help! 😎
 thanks	No problem! Coconut water as payment 🥥
 thanks	Thank YOU 💛
@@ -90,7 +90,7 @@ insult	Want a wave instead? 🌊
 insult	Still your friend 😎
 hungry	Hungry? Mango ice cream? 🥭
 hungry	Go eat, {you}! 😋
-hungry	Pasikudha? Something yummy! 🍛
+hungry	Hungry? Something yummy! 🍛
 hungry	Don't skip meals 💛
 hungry	Coconut water too! 🥥
 hungry	My tummy is rumbling 😆
@@ -123,7 +123,7 @@ power	Ta-daa! 🌺
 dance	Wave dance! 🌊💃
 dance	Wiggle wiggle on the board! 🏄‍♀️
 dance	Beach dance! 🌺
-dance	Kuthu on a surfboard 🎶
+dance	Dance moves on a surfboard 🎶
 dance	Spin! 💫
 dance	One dance, maybe two 😄
 dance	Hula-ish! 🌺
@@ -137,7 +137,7 @@ laugh	Hahaha 🏄‍♀️
 laugh	Splash of giggles 💦
 laugh	That's the spirit ✨
 yes	Yay! 🌊
-yes	Seri! 🌺
+yes	All right! 🌺
 yes	Super! 😎
 yes	Okay! 🏄‍♀️
 yes	Yes yes! 🙌

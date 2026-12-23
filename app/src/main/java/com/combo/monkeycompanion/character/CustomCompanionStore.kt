@@ -100,6 +100,16 @@ object CustomCompanionStore {
         return save(ctx, newSpec)
     }
 
+    /** v10.90.8: characters to offer in pickers. A "custom" body only shows once the user has saved it
+     *  (v10.91.2: there is no built-in sample any more; this also hides a Studio draft that wasn't saved). */
+    fun pickable(ctx: Context): List<com.combo.monkeycompanion.character.Character> =
+        com.combo.monkeycompanion.character.CharacterRegistry.allWithCustom.filter {
+            !it.id.startsWith("custom") || isSaved(ctx, it.id) || it.id == com.combo.monkeycompanion.character.CharacterRegistry.current.id
+        }
+
+    fun isSaved(ctx: Context, id: String): Boolean =
+        ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).contains("spec_$id")
+
     fun activeSpec(ctx: Context): CustomCompanionSpec {
         init(ctx)
         val p = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

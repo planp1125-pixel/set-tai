@@ -161,7 +161,7 @@ class DiaryActivity : androidx.activity.ComponentActivity() {
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (c in CharacterRegistry.allWithCustom) {
+                    for (c in com.combo.monkeycompanion.character.CustomCompanionStore.pickable(this@DiaryActivity)) {
                         androidx.compose.material3.FilterChip(selected = c.id == who.id, onClick = { whoId = c.id },
                             label = { androidx.compose.material3.Text(c.name) })
                     }
@@ -204,7 +204,7 @@ class DiaryActivity : androidx.activity.ComponentActivity() {
             title = { androidx.compose.material3.Text("Pin a memory or rule for ${who.name}") },
             text = {
                 androidx.compose.material3.OutlinedTextField(value = note, onValueChange = { note = it },
-                    placeholder = { androidx.compose.material3.Text("E.g. Always call me Appa and cheer me on before meetings") }, minLines = 2)
+                    placeholder = { androidx.compose.material3.Text("E.g. Always call me Buddy and cheer me on before meetings") }, minLines = 2)
             },
             confirmButton = {
                 androidx.compose.material3.TextButton(onClick = {

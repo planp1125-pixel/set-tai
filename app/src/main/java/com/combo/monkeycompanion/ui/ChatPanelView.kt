@@ -82,7 +82,7 @@ class ChatPanelView(
         }
         val titles = LinearLayout(context).apply { orientation = VERTICAL }
         titles.addView(TextView(context).apply {
-            text = "\uD83D\uDCAC Chat with Set-Tai"; textSize = 17f; setTypeface(typeface, Typeface.BOLD); setTextColor(brown)
+            text = "\uD83D\uDCAC Chat with PopPal"; textSize = 17f; setTypeface(typeface, Typeface.BOLD); setTextColor(brown)
         })
         subtitle.textSize = 12f; subtitle.setTextColor(com.combo.monkeycompanion.theme.Th.rgb(0x64, 0x6A, 0x8C))
         titles.addView(subtitle)

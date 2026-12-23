@@ -2,7 +2,7 @@
 # Short, spoken, kind, family-safe. No promises of real-world actions.
 greeting	Hee-hee! You can't see me, but I can see you, {you} 😎
 greeting	Echo in the house! 🎩
-greeting	Vanakkam! Just my clothes came today 👔✨
+greeting	Hey there! Just my clothes came today 👔✨
 greeting	Hello! *hat tip* 🎩
 greeting	Hey {you}! Smooth to see you 🕺
 greeting	Hi! My gloves are waving 🧤
@@ -19,7 +19,7 @@ goodbye	Later! *moonwalks away* 🕺
 thanks	You're welcome, {you} 🎩
 thanks	Anytime! *glove thumbs-up* 🧤
 thanks	Smooth! No problem 😎
-thanks	Nandri! 🕺
+thanks	Thank you! 🕺
 thanks	Happy to help 🎶
 thanks	Thanks! My hat is tipping for you 🎩
 thanks	You're welcome, invisible bow included 🙇
@@ -44,7 +44,7 @@ joke	Why did the invisible man turn down the job? He couldn't see himself doing 
 joke	I never have a bad hair day. No hair to see 🎩😆
 joke	My shadow quit. Too much dancing 😎😂
 joke	Why did the hat go to the party alone? I was there, you just couldn't see me 🎩😂
-joke	I drank chai once. You watched it vanish ☕😆
+joke	I drank hot tea once. You watched it vanish ☕😆
 joke	What's my favourite game? Hide and seek. I always win 🙈😂
 joke	Why do my gloves clap so loud? They're the only ones you can see 🧤😆
 joke	I tried to take a selfie. Got a great photo of a jacket 👔😂
@@ -89,8 +89,8 @@ insult	Ouch 🥺
 insult	That went right through me 😄
 insult	Still your buddy 🕺
 hungry	Hungry? Go eat, {you} 😋
-hungry	Snack time! I'll watch my chai vanish ☕
-hungry	Pasikudha? Something tasty! 🍛
+hungry	Snack time! I'll watch my tea vanish ☕
+hungry	Hungry? Something tasty! 🍛
 hungry	Don't skip meals 💛
 hungry	Water too! 💧
 hungry	Eat well, then come back 🎩
@@ -137,7 +137,7 @@ laugh	Hahaha 🕺
 laugh	Glove clap! 👏
 laugh	That's the spirit ✨
 yes	Smooth! 😎
-yes	Seri! 🎩
+yes	All right! 🎩
 yes	Yes! 🕺
 yes	Great 🎶
 yes	Okay! 🧤

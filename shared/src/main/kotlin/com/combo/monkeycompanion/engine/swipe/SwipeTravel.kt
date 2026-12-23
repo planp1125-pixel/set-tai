@@ -49,7 +49,7 @@ object SwipeTravel {
         "devil" -> Style.MAGIC_HOPS
         "angel" -> Style.WINGS
         "armour", "superboy", "rocketgirl" -> null
-        else -> if (custom) Style.RUN else null
+        else -> if (custom && !com.combo.monkeycompanion.brain.Landings.canArc(id)) Style.RUN else null
     }
 
     /** Where a fling lands: along the swipe, inside the screen; floor styles end ON the floor (y = [ground]). */
