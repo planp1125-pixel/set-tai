@@ -23,6 +23,9 @@ private object LookStyle {
     const val BROW_THICKNESS = 1.15f
     const val LIP_FULLNESS = 1.15f
     const val CHIN_OPEN = 3.5f
+    /** v10.97.12: how much the face below the mouth line is shortened, the same for the outline and every shape in it
+     *  (0.08 up to v10.97.7, 0.02 for the outline since v10.97.8) */
+    const val LOWER_FACE_SQUASH = 0.02f
     const val STUBBLE_ALPHA = 84
     const val MEDIUM_STUBBLE_BASE_ALPHA = 68
     const val MEDIUM_BEARD_ALPHA = 165
@@ -63,7 +66,7 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
     fun outline(target: Path, points: List<Float>) {
         target.reset()
         // v10.97.8: the face outline keeps its full length (the lower-face squash made slim faces look round)
-        append(target, points, gap, eyeLine, squash = 0.02f) { u, v ->
+        append(target, points, gap, eyeLine) { u, v ->
             (u + mesh.templeShift(u, v)) to v
         }
     }
@@ -82,7 +85,7 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
         }
         fun sy(i: Int): Float {
             val v = points[i * 2 + 1]
-            return baseline + (v - (v - 0.9f).coerceAtLeast(0f) * 0.08f) * scale
+            return baseline + (v - (v - 0.9f).coerceAtLeast(0f) * LookStyle.LOWER_FACE_SQUASH) * scale
         }
         var minX = Float.POSITIVE_INFINITY
         var maxX = Float.NEGATIVE_INFINITY
@@ -104,7 +107,9 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
 
     private inline fun append(
         target: Path, points: List<Float>, scale: Float, baseline: Float, closed: Boolean = true, rounded: Boolean = false,
-        squash: Float = 0.08f,
+        // v10.97.12: one squash for the outline and everything inside it. v10.97.8 changed only the outline (0.08 to
+        // 0.02), so the traced beard, moustache and lips were drawn shorter than the face and sat above the chin.
+        squash: Float = LookStyle.LOWER_FACE_SQUASH,
         transform: (Float, Float) -> Pair<Float, Float>,
     ) {
         for (i in points.indices step 2) {
@@ -440,7 +445,7 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
         measure(upper)
         if (bounds.width() <= 0.01f) return null
         val drawnTopV = bounds.centerY() + (bounds.top - bounds.centerY()) * LookStyle.LIP_FULLNESS
-        fun y(v: Float) = eyeLine + (v - (v - 0.9f).coerceAtLeast(0f) * 0.08f) * gap
+        fun y(v: Float) = eyeLine + (v - (v - 0.9f).coerceAtLeast(0f) * LookStyle.LOWER_FACE_SQUASH) * gap
         val lipTop = y(drawnTopV) + mesh.mouthYOffset * 42f
         val noseBase = y(noseV) + mesh.noseYOffset * 42f
         return MoustacheBox(bounds.centerX() * gap, noseBase, lipTop, bounds.width() * 0.5f * gap * 1.04f)
