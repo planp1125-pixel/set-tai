@@ -213,7 +213,7 @@ private fun reducedPhoto(photo: Bitmap): Bitmap? {
     return if (scaled === photo) photo.copy(Bitmap.Config.ARGB_8888, false) else scaled
 }
 
-internal fun scorecardCharacter(spec: CustomCompanionSpec, size: Int): Bitmap {
+internal fun scorecardCharacter(spec: CustomCompanionSpec, size: Int, zoom: Float = 1f): Bitmap {
     val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     val canvas = android.graphics.Canvas(bitmap).apply { drawColor(android.graphics.Color.rgb(23, 21, 23)) }
     val renderer = ChibiHumanRenderer(CustomCharacter(spec))
@@ -221,9 +221,11 @@ internal fun scorecardCharacter(spec: CustomCompanionSpec, size: Int): Bitmap {
     val pose = Pose().apply { mouthSmile = 0f }
     // Match the eye distance and height used by the regular Studio comparison.
     val eyeGap = spec.faceMesh.eyeHalfSpacing() * 2f
-    val scale = size * 0.462f / (PhotoFaceShape.PORTRAIT_RADIUS * eyeGap)
+    // v10.97.4: zoom above 1 frames the face alone (the quick check's preview), keeping the same centre
+    val radius = size * 0.462f * zoom
+    val scale = radius / (PhotoFaceShape.PORTRAIT_RADIUS * eyeGap)
     val centre = size * 0.5f
-    val eyeY = centre - size * 0.462f * PhotoFaceShape.PORTRAIT_CENTER_Y / PhotoFaceShape.PORTRAIT_RADIUS
+    val eyeY = centre - radius * PhotoFaceShape.PORTRAIT_CENTER_Y / PhotoFaceShape.PORTRAIT_RADIUS
     val drawn = floatArrayOf(0f, PhotoFaceShape.EYE_Y + spec.faceMesh.eyeYOffset * 42f)
     rig.layout(pose, centre, centre, scale, 1f)
     rig.head.mapPoints(drawn)

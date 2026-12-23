@@ -15,6 +15,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -805,10 +807,67 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
 
     @androidx.compose.runtime.Composable
     private fun ConfirmPhotoPerson(result: PhotoCompanionAnalyzer.DetectionResult) {
+        PhotoQuickCheck(result.spec, result.suggestedGender, result.portraitBitmap, onCancel = ::closePhoto) { confirmed ->
+            pendingPhoto = null
+            evenBeardBackup = null
+            photoFitSpec = result.spec
+            basePhotoSpec = confirmed
+            lookVariantIndex = 0
+            updateDraft(confirmed)
+            ensureStage().uploadedPhotoThumb = result.portraitBitmap
+            showPhotoMatch()
+        }
+    }
+
+    /** v10.97.4: how far the quick check's preview zooms in, so only the face shows (photo and cartoon alike). */
+    private val FACE_ZOOM = 1.3f
+
+    /** v10.97.4: the photo fit before the quick check's choices, so a later reopen can bring back hair taken away by "Bald". */
+    private var photoFitSpec: CustomCompanionSpec? = null
+    private var quickCheckOpen by androidx.compose.runtime.mutableStateOf(false)
+
+    /** v10.97.4: the quick check again from the Face and Style tabs, on the current character, without a new photo. */
+    @androidx.compose.runtime.Composable
+    private fun ReopenedQuickCheck() {
+        val base = androidx.compose.runtime.remember { draft }
+        val portrait = androidx.compose.runtime.remember {
+            stageView?.uploadedPhotoThumb ?: runCatching { CustomCompanionStore.getOrDecodeBitmap(base.id, base.facePortraitBase64) }.getOrNull()
+        }
+        // hair that "Bald" took away comes back from the photo fit when Straight or Curly is picked again
+        val fitHair = photoFitSpec?.lookShapes?.hair?.takeIf { it.isNotEmpty() && base.lookShapes?.hair.isNullOrEmpty() }
+        PhotoQuickCheck(base, base.gender, portrait, onCancel = { quickCheckOpen = false }, restoreHair = fitHair) { confirmed ->
+            quickCheckOpen = false
+            updateDraft(confirmed)
+        }
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun PhotoQuickCheck(
+        baseSpec: CustomCompanionSpec,
+        startGender: CompanionGender,
+        portrait: Bitmap?,
+        onCancel: () -> Unit,
+        restoreHair: List<com.combo.monkeycompanion.character.ShapePath>? = null,
+        onDone: (CustomCompanionSpec) -> Unit,
+    ) {
         // v10.96: one quick check, filled in with the app's guess; most people just press Done
-        var gender by androidx.compose.runtime.remember(result) { androidx.compose.runtime.mutableStateOf(result.suggestedGender) }
-        val guess = androidx.compose.runtime.remember(result) { com.combo.monkeycompanion.character.PhotoChoices.guess(result.spec) }
-        var choices by androidx.compose.runtime.remember(result) { androidx.compose.runtime.mutableStateOf(guess) }
+        var gender by androidx.compose.runtime.remember(baseSpec) { androidx.compose.runtime.mutableStateOf(startGender) }
+        val guess = androidx.compose.runtime.remember(baseSpec) { com.combo.monkeycompanion.character.PhotoChoices.guess(baseSpec) }
+        var choices by androidx.compose.runtime.remember(baseSpec) { androidx.compose.runtime.mutableStateOf(guess) }
+        fun build(): CustomCompanionSpec {
+            var spec = choices.applyTo(applyConfirmedPhotoChoice(baseSpec, gender), guess)
+            val look = spec.lookShapes
+            if (restoreHair != null && !choices.bald && look != null && look.hair.isEmpty()) {
+                spec = spec.copy(lookShapes = look.copy(hair = restoreHair, curlyHair = choices.curly).let {
+                    if (it.curlyHair && it.version < 3) it.copy(version = 3) else it
+                })
+            }
+            return spec
+        }
+        // v10.97.4: the photo and the cartoon side by side, redrawn with every choice, so Done is pressed knowing the result
+        val preview = androidx.compose.runtime.remember(baseSpec, gender, choices) {
+            runCatching { scorecardCharacter(build(), 360, FACE_ZOOM).asImageBitmap() }.getOrNull()
+        }
         @androidx.compose.runtime.Composable
         fun <T> ChoiceRow(title: String, options: List<Pair<String, T>>, selected: T, pick: (T) -> Unit) {
             if (title.isNotEmpty()) androidx.compose.material3.Text(title, style = androidx.compose.material3.MaterialTheme.typography.labelMedium)
@@ -843,13 +902,41 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
             }
         }
         androidx.compose.material3.AlertDialog(
-            onDismissRequest = ::closePhoto,
+            onDismissRequest = onCancel,
             title = { androidx.compose.material3.Text("Who is this?") },
             text = {
                 androidx.compose.foundation.layout.Column(
                     verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
                     modifier = androidx.compose.ui.Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()),
                 ) {
+                    androidx.compose.foundation.layout.Row(
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                        modifier = androidx.compose.ui.Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                    ) {
+                        val tile = androidx.compose.ui.Modifier.weight(1f).aspectRatio(1f)
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                            .background(androidx.compose.ui.graphics.Color(0xFF171517))
+                        // the photo cropped to the same face-only framing as the cartoon
+                        val photo = androidx.compose.runtime.remember(portrait) {
+                            portrait?.let { p ->
+                                val w = (p.width / FACE_ZOOM).toInt().coerceAtLeast(1)
+                                val h = (p.height / FACE_ZOOM).toInt().coerceAtLeast(1)
+                                runCatching { Bitmap.createBitmap(p, (p.width - w) / 2, (p.height - h) / 2, w, h) }.getOrDefault(p).asImageBitmap()
+                            }
+                        }
+                        for ((image, label) in listOf(photo to "Photo", preview to "Cartoon")) {
+                            androidx.compose.foundation.layout.Box(tile, contentAlignment = androidx.compose.ui.Alignment.BottomCenter) {
+                                if (image != null) androidx.compose.foundation.Image(
+                                    image, contentDescription = label,
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                    modifier = androidx.compose.ui.Modifier.fillMaxSize(),
+                                )
+                                androidx.compose.material3.Text(label, color = androidx.compose.ui.graphics.Color.White,
+                                    style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                                    modifier = androidx.compose.ui.Modifier.padding(4.dp))
+                            }
+                        }
+                    }
                     ChoiceRow("Person", listOf(
                         "Man" to CompanionGender.MALE,
                         "Woman" to CompanionGender.FEMALE,
@@ -880,21 +967,12 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                 }
             },
             confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
-                    pendingPhoto = null
-                    evenBeardBackup = null
-                    val confirmed = choices.applyTo(applyConfirmedPhotoChoice(result.spec, gender), guess)
-                    basePhotoSpec = confirmed
-                    lookVariantIndex = 0
-                    updateDraft(confirmed)
-                    ensureStage().uploadedPhotoThumb = result.portraitBitmap
-                    showPhotoMatch()
-                }) {
+                androidx.compose.material3.TextButton(onClick = { onDone(build()) }) {
                     androidx.compose.material3.Text("Done")
                 }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(onClick = ::closePhoto) {
+                androidx.compose.material3.TextButton(onClick = onCancel) {
                     androidx.compose.material3.Text("Cancel")
                 }
             },
@@ -1280,6 +1358,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                 dismissButton = { androidx.compose.material3.TextButton(onClick = ::closePhoto) { androidx.compose.material3.Text("Cancel") } }
             )
             pendingPhoto?.let { ConfirmPhotoPerson(it) }
+            if (quickCheckOpen && pendingPhoto == null) ReopenedQuickCheck()
             if (scorecardPhotos.isNotEmpty()) {
                 StudioPhotoScorecard(scorecardPhotos, draft) { scorecardPhotos = emptyList() }
             }
@@ -1343,6 +1422,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                             }
                         }
                         3 -> Section("Hair, outfit & extras") {
+                            if (hasPhoto()) QuickCheckButton()
                             StudioAppearanceControls(
                                 draft.facialHair, draft.hairStyle, draft.outfitStyle,
                                 draft.glasses, draft.cape, draft.hasBindi, draft.hairBow, draft.jasmine, draft.wings,
@@ -1398,6 +1478,15 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                     androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.height(8.dp))
                 }
             }
+        }
+    }
+
+    /** v10.97.4: reopens the photo quick check (person, beard, moustache, glasses, hair) with its live preview. */
+    @androidx.compose.runtime.Composable
+    private fun QuickCheckButton() {
+        androidx.compose.material3.OutlinedButton(onClick = { quickCheckOpen = true },
+            modifier = androidx.compose.ui.Modifier.fillMaxWidth()) {
+            androidx.compose.material3.Text("Edit beard, glasses & hair (with preview)")
         }
     }
 
@@ -1566,6 +1655,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
             if (photo) {
                 androidx.compose.material3.OutlinedButton(onClick = { fullViewSplit = true; fullViewOpen = true },
                     modifier = androidx.compose.ui.Modifier.fillMaxWidth()) { androidx.compose.material3.Text("Compare photo and character (full screen)") }
+                QuickCheckButton()
                 val baseForVariants = basePhotoSpec ?: draft
                 val variants = buildPhotoLookVariants(baseForVariants)
                 if (variants.size > 1) {
