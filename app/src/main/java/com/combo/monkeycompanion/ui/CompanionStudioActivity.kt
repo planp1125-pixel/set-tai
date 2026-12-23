@@ -945,7 +945,10 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                     ), gender) { gender = it }
                     if (gender == CompanionGender.MALE) {
                         // v10.97: beard and moustache are separate choices, so any moustache goes with any beard
-                        val beards = com.combo.monkeycompanion.character.BeardStyle.entries.map { it.label to it }
+                        // v10.97.12: "Like my photo" (the traced beard) first, whenever the photo's beard was traced
+                        val styles: List<Pair<String, com.combo.monkeycompanion.character.BeardStyle?>> =
+                            com.combo.monkeycompanion.character.BeardStyle.entries.map { it.label to it }
+                        val beards = if (guess.beard == null) listOf<Pair<String, com.combo.monkeycompanion.character.BeardStyle?>>("Like my photo" to null) + styles else styles
                         ChoiceRow("Beard", beards, choices.beard) { choices = choices.copy(beard = it) }
                         ChoiceRow("Moustache", com.combo.monkeycompanion.character.MoustacheShape.entries.map { it.label to it },
                             choices.moustache) { choices = choices.copy(moustache = it) }

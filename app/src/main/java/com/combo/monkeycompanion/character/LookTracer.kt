@@ -71,6 +71,7 @@ internal object LookTracer {
             if (y <= eyeLineY) x to y else x to (eyeLineY + (y - eyeLineY) * 1.22f)
         }
         val stretchedBottom = stretched.maxOf { it.second }
+        val chinExtra = BooleanArray(colours.size)
         for (y in 0 until height) {
             val py = (y + 0.5f) / scale
             for (x in 0 until width) {
@@ -82,7 +83,7 @@ internal object LookTracer {
                 mouthMask[i] = mouth.contains(px, py)
                 if (label == FACE_SKIN && py > eyeLineY && py <= stretchedBottom &&
                     !(px in left..right && py in faceTop..faceBottom && contains(outline, px, py)) && contains(stretched, px, py)) {
-                    face[i] = true   // skin just outside the contour, below the eyes: the real jaw and chin
+                    chinExtra[i] = true   // skin just outside the contour, below the eyes: the real jaw and chin (v10.97.12: if skin-coloured)
                     continue
                 }
                 if (px !in left..right || py !in faceTop..faceBottom || !contains(outline, px, py)) continue
@@ -96,6 +97,38 @@ internal object LookTracer {
             }
         }
 
+        val cheeks = Array(2) { mutableListOf<Int>() }
+        val cheekChromas = Array(2) { mutableListOf<Int>() }
+        val cheekMask = BooleanArray(colours.size)
+        for (i in face.indices) {
+            if (!faceSkin[i] || !inside[i] || abs(faceU[i]) !in 0.28f..0.76f ||
+                faceV[i] !in 0.20f..minOf(noseWingLine - 0.045f, 0.55f)) continue
+            val side = if (faceU[i] < 0f) 0 else 1
+            cheeks[side] += colours[i]
+            cheekChromas[side] += chroma[i]
+            cheekMask[i] = true
+        }
+        val reference = cheeks.map { samples ->
+            samples.sort()
+            if (samples.size >= 8) samples[samples.size / 2] else 0
+        }
+        val refChroma = cheekChromas.map { samples ->
+            samples.sort()
+            if (samples.size >= 8) samples[samples.size / 2] else 0
+        }
+        val avgCheek = reference.filter { it > 0 }.let { if (it.isEmpty()) 0 else it.sum() / it.size }
+        val avgChroma = refChroma.filter { it > 0 }.let { if (it.isEmpty()) 0 else it.sum() / it.size }
+        // v10.97.12: the segmenter has no beard class and labels a beard as face skin, so on a bearded face the
+        // stretched contour reached down into the beard and the face grew a long V chin (Gokul's photo). Only
+        // pixels that look like skin (not much darker than the cheeks) extend the jaw and chin; with no cheek
+        // reading, the extension is kept as in v10.97.9.
+        var chinAdded = 0
+        var chinDark = 0
+        for (i in chinExtra.indices) {
+            if (!chinExtra[i]) continue
+            if (avgCheek <= 0 || colours[i] >= avgCheek * CHIN_SKIN_MIN) { face[i] = true; chinAdded++ } else chinDark++
+        }
+        chinDebug = "chin+ $chinAdded dark $chinDark"
         val insideCount = inside.count { it }
         val faceCount = face.count { it }
         val headInsideCount = inside.indices.count { inside[it] && (face[it] || hair[it]) }
@@ -118,27 +151,6 @@ internal object LookTracer {
             extendedFaceTop - 0.55f * eyeGap * scale,
             (units.centerY + 0.15f * eyeGap) * scale,
         )
-        val cheeks = Array(2) { mutableListOf<Int>() }
-        val cheekChromas = Array(2) { mutableListOf<Int>() }
-        val cheekMask = BooleanArray(colours.size)
-        for (i in face.indices) {
-            if (!faceSkin[i] || !inside[i] || abs(faceU[i]) !in 0.28f..0.76f ||
-                faceV[i] !in 0.20f..minOf(noseWingLine - 0.045f, 0.55f)) continue
-            val side = if (faceU[i] < 0f) 0 else 1
-            cheeks[side] += colours[i]
-            cheekChromas[side] += chroma[i]
-            cheekMask[i] = true
-        }
-        val reference = cheeks.map { samples ->
-            samples.sort()
-            if (samples.size >= 8) samples[samples.size / 2] else 0
-        }
-        val refChroma = cheekChromas.map { samples ->
-            samples.sort()
-            if (samples.size >= 8) samples[samples.size / 2] else 0
-        }
-        val avgCheek = reference.filter { it > 0 }.let { if (it.isEmpty()) 0 else it.sum() / it.size }
-        val avgChroma = refChroma.filter { it > 0 }.let { if (it.isEmpty()) 0 else it.sum() / it.size }
         val outerHairSamples = ArrayList<Int>()
         var greyHairCount = 0
         var midGreyHairCount = 0
@@ -237,7 +249,7 @@ internal object LookTracer {
         val faceOutline = paths(faceMask, width, height, minArea, tolerance, scale, units, 1)
             .firstOrNull() ?: return null
         val curly = hasCurls(hairOnHead, hairFront, colours, width, height, eyeGap * scale, faceWidth * scale) && !baldTop
-        lastDebug = "$curlDebug · crown %.2f of %d${if (baldTop) " BALD" else ""}".format(scalpShare, crownHair) + " · " +
+        lastDebug = "$curlDebug · crown %.2f of %d${if (baldTop) " BALD" else ""}".format(scalpShare, crownHair) + " · $chinDebug · " +
             faceLineDebug(outline, units, faceSkin, faceMask, faceOutline, width, height, scale)
         if (!curly) frontMask = open(frontMask, width, height, (eyeGap * scale * 0.032f).roundToInt().coerceIn(1, 3))
         val leveledOutline = outline.map { (x, y) -> units.project(x, y) }
@@ -863,6 +875,9 @@ internal object LookTracer {
     }
 
     private var curlDebug = ""
+    private var chinDebug = ""
+    /** v10.97.12: a pixel below the face contour joins the chin only when at least this bright against the cheeks. */
+    private const val CHIN_SKIN_MIN = 0.68f
     private const val BALD_SCALP = 0.5f
 
     /** Extend skin under the measured bangs when the landmark forehead starts too low. */

@@ -43,7 +43,10 @@ internal object PhotoBeard {
     }
 
     /** The final beard for a fitted character; women, girls and boys get none. */
-    fun decide(spec: CustomCompanionSpec, zones: BeardZones?, modelFacial: String? = null, modelSure: Float = 0f): CustomCompanionSpec {
+    fun decide(
+        spec: CustomCompanionSpec, zones: BeardZones?, modelFacial: String? = null, modelSure: Float = 0f,
+        keepTraced: Boolean = true,
+    ): CustomCompanionSpec {
         val man = !spec.gender.isFemale && !spec.gender.isChildDefault && spec.ageGroup != AgeGroup.CHILD_KUTTY
         if (!man) return spec.copy(beardStyle = BeardStyle.NONE, moustacheShape = MoustacheShape.NONE, cheekStubble = false)
         val look = spec.lookShapes
@@ -142,7 +145,14 @@ internal object PhotoBeard {
             else -> null
         }
         val lookOut = look?.let { l -> density?.let { d -> l.copy(beardDensity = d, version = maxOf(l.version, 4)) } ?: l }
-        return spec.copy(beardStyle = style, moustacheShape = moustache, cheekStubble = cheeks, beardTone = tone,
+        // v10.97.12: where the photo's own beard was traced and it is a real beard (on the chin or along the jaw), draw
+        // that traced shape, as up to v10.86 (the website's Gokul): a picked style is only the nearest of eight, and a
+        // wrong pick (Gokul's jaw beard as a chin ring) looked like someone else. The style stays the fallback for
+        // beards the trace missed, and every style is still one tap away in the quick check.
+        val photoBeard = keepTraced && traced && reading != null && !restore &&
+            style != BeardStyle.NONE && style != BeardStyle.STUBBLE && (reading.chin >= 0.4f || reading.jaw >= 0.5f)
+        if (photoBeard) lastReading = "photo ($style) $lastReading"
+        return spec.copy(beardStyle = if (photoBeard) null else style, moustacheShape = moustache, cheekStubble = cheeks, beardTone = tone,
             facialHair = style.legacy(moustache), lookShapes = lookOut)
     }
 
