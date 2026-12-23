@@ -9,6 +9,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import com.combo.monkeycompanion.brain.MonkeyState
 import com.combo.monkeycompanion.character.Character
+import com.combo.monkeycompanion.character.CustomCharacter
 import com.combo.monkeycompanion.character.Wear
 import com.combo.monkeycompanion.rig.AnimContext
 import com.combo.monkeycompanion.rig.MonkeyRenderer
@@ -31,6 +32,9 @@ internal class EdgePeek {
     private val clip = Path()
     private val pt = FloatArray(2)
     private val gapPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val fingerFill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val fingerLine = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.rgb(0x3A, 0x26, 0x18) }
+    private val fingerRect = RectF()
 
     /** Head box (face, hair, beard) in canvas space after the last [draw]. */
     val headBox = RectF()
@@ -57,6 +61,7 @@ internal class EdgePeek {
         gap: Boolean = true,
     ) {
         val k = out.coerceIn(0f, 1f)
+        val fingers = character.fingerColour
         character.fill(pose, MonkeyState.IDLE, t, t, anim, wear)
         pose.bodyX = 0f; pose.bodyY = 0f; pose.squashX = 1f; pose.squashY = 1f; pose.size = 1f
         pose.shadow = 0f; pose.fade = 1f; pose.backView = 0f; pose.zzz = 0f; pose.hangSwing = 0f
@@ -121,12 +126,34 @@ internal class EdgePeek {
         if (!bottom) {
             clip.reset()
             clip.addRect(-big, -big, big, chin, Path.Direction.CW)
-            if (showHand) clip.addCircle(handX, handY, 0.36f * r, Path.Direction.CW)
+            if (showHand && fingers == null) clip.addCircle(handX, handY, 0.36f * r, Path.Direction.CW)
             c.clipPath(clip)
         }
         renderer.anim = null
         renderer.draw(c, rig, pose, t)
         c.restore()
+        // People curl their fingers round the edge, like a hand holding a door open.
+        if (showHand && fingers != null) drawFingers(c, side, edge, if (bottom) headX - 1.78f * r else headY + 1.08f * r, r, fingers, k)
+    }
+
+    /** Skin colour for the fingers on the edge (people); null = the character's own rig hand shows instead. */
+    private val Character.fingerColour: Int? get() = (this as? CustomCharacter)?.spec?.skinColor
+
+    private fun drawFingers(c: Canvas, side: Int, edge: Float, at: Float, r: Float, colour: Int, k: Float) {
+        val len = 0.27f * r; val thick = 0.15f * r; val gap = 0.02f * r
+        fingerFill.color = colour; fingerFill.alpha = (255 * ((k - 0.25f) / 0.35f).coerceIn(0f, 1f)).toInt()
+        fingerLine.strokeWidth = 0.045f * r; fingerLine.alpha = fingerFill.alpha
+        for (i in 0 until 4) {
+            val o = at + i * (thick + gap)
+            val reach = len * (if (i == 0 || i == 3) 0.8f else 1f)
+            when (side) {
+                1 -> fingerRect.set(edge - reach, o, edge + thick, o + thick)
+                -1 -> fingerRect.set(edge - thick, o, edge + reach, o + thick)
+                else -> fingerRect.set(o, edge - reach, o + thick, edge + thick)
+            }
+            c.drawRoundRect(fingerRect, thick / 2, thick / 2, fingerFill)
+            c.drawRoundRect(fingerRect, thick / 2, thick / 2, fingerLine)
+        }
     }
 
     /** A soft shadow along the edge, as if a door had opened a crack: it shows where the body is hiding. */

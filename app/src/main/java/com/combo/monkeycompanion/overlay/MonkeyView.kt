@@ -7239,7 +7239,7 @@ class MonkeyView(
         val bino = if (tabPeekBino && peek > 0.3f) ((peek - 0.3f) / 0.7f).coerceIn(0f, 1f) else 0f
         val side = if (hideSide == 2) 2 else hideSide
         val edge = when (side) { 1 -> w; -1 -> 0f; else -> h }
-        val along = if (side == 2) w * 0.55f else tl * 0.38f
+        val along = if (side == 2) w * 0.64f else tl * 0.38f
         tabPeek.draw(c, character, pr, wear, side, edge, along, head = TAB_PEEK_HEAD * d, out = peek,
             t = if (tabPeekT >= 0f) tabPeekT else 0.35f, binoculars = bino, gap = false)
         // Unread notification badge on the edge tab (drawn in un-flipped coordinates so the count is never mirrored)

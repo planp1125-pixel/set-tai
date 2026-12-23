@@ -60,7 +60,7 @@ class EdgePeekPreviewTest {
                     1, -1 -> c.drawLine(edge, 0f, edge, cell.toFloat(), line)
                     else -> c.drawLine(0f, edge, cell.toFloat(), edge, line)
                 }
-                peek.draw(c, ch, renderer, wear, side, edge, cell * 0.45f, head = 120f, out = out, t = 0.4f)
+                peek.draw(c, ch, renderer, wear, side, edge, if (side == 2) cell * 0.6f else cell * 0.4f, head = 120f, out = out, t = 0.4f)
                 c.restore()
                 assertTrue("${ch.id} side $side out $out head inside the cell", peek.headY in 0f..cell.toFloat())
                 col++
