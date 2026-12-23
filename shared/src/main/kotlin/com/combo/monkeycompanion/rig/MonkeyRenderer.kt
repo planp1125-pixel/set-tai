@@ -810,11 +810,31 @@ open class MonkeyRenderer {
             maxOf(facePts[0], facePts[2], facePts[4], facePts[6]), maxOf(facePts[1], facePts[3], facePts[5], facePts[7]))
     }
 
+    /**
+     * v10.97.5: people (photo faces, Studio characters) keep their face and hair the true way round when the body
+     * faces left: the rig mirrors the whole body to walk left, which put the hair parting on the wrong side at rest.
+     */
+    protected open val trueFace: Boolean get() = false
+    private val headValues = FloatArray(9)
+
+    /** Undo the left-facing mirror inside head space for [trueFace] renderers; true when it did. */
+    protected fun unmirrorHead(c: Canvas, m: Matrix): Boolean {
+        if (!trueFace) return false
+        m.getValues(headValues)
+        if (headValues[Matrix.MSCALE_X] * headValues[Matrix.MSCALE_Y] - headValues[Matrix.MSKEW_X] * headValues[Matrix.MSKEW_Y] >= 0f) return false
+        c.scale(-1f, 1f)
+        return true
+    }
+
     /** Front-facing head drawn with an arbitrary matrix (head-local space, neck at origin). Used by the profile climber too. */
     fun drawHeadAt(c: Canvas, m: Matrix, p: Pose, t: Float) {
         c.save(); c.concat(m)
         if (headDrop != 0f || headShiftX != 0f) c.translate(headShiftX, headDrop)   // v10.9: a shorter neck (Skye); v10.10: + lean shift; 0 = everyone else
         if (headScale != 1f) c.scale(headScale, headScale)   // v10.9: slimmer head-to-body ratio (Skye); 1 = everyone else
+        // v10.97.5: true face when facing left; the gaze keeps pointing the same way on screen
+        val unmirrored = unmirrorHead(c, m)
+        val lookX = p.lookX
+        if (unmirrored) p.lookX = -lookX
         drawHeadBase(c, p, t)
         // Anger flush over the whole head
         if (p.anger > 0.01f) {
@@ -843,6 +863,7 @@ open class MonkeyRenderer {
         if (p.frost > 0.02f) drawFrostHead(c, p)
         if (p.steam > 0.05f) drawSteam(c, p, t)
         drawHeadExtras(c, p, t)
+        if (unmirrored) p.lookX = lookX
         c.restore()
     }
 

@@ -75,6 +75,8 @@ object ChibiFaceBridge {
 }
 
 class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRenderer() {
+    /** v10.97.5: the face and hair stay the true way round when the character faces left. */
+    override val trueFace: Boolean get() = true
     val spec: CustomCompanionSpec get() = customChar.spec
 
     // Observable metrics for unit tests
@@ -170,6 +172,7 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         if (!hasRealHeadPortrait() && p.backView <= 0.5f) {
             c.save()
             c.concat(rig.head)
+            unmirrorHead(c, rig.head)   // v10.97.5: back hair matches the true-way-round face
             drawBackHair(c, p, t)
             c.restore()
         }
