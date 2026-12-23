@@ -871,7 +871,17 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
     private fun beardColour(): Int = when (spec.beardTone) {
         BeardTone.GREY -> Color.rgb(150, 147, 142)
         BeardTone.WHITE -> Color.rgb(224, 220, 212)
-        BeardTone.MATCH -> if (spec.lookShapes?.silverBeard == true) Color.rgb(214, 210, 202) else darken(spec.hairColor, 0.92f)
+        // v10.97.5: "Dark" is always dark: the hair colour when that is dark, else near-black brown. The photo's
+        // silver-beard reading no longer overrides it (it already picks Grey or White as the default choice)
+        BeardTone.MATCH -> spec.hairColor.let { h ->
+            val lum = (Color.red(h) * 299 + Color.green(h) * 587 + Color.blue(h) * 114) / 1000
+            val tint = maxOf(Color.red(h), Color.green(h), Color.blue(h)) - minOf(Color.red(h), Color.green(h), Color.blue(h))
+            when {
+                lum < 110 -> darken(h, 0.92f)
+                tint >= 40 -> darken(h, 0.82f)       // blond, red or brown hair keeps its own beard colour
+                else -> Color.rgb(48, 36, 30)        // grey or white hair: a dark beard
+            }
+        }
     }
 
     private val beardShape = Path()
