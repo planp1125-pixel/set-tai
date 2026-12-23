@@ -452,15 +452,25 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
     }
 
     /** v10.96.2: the curled-up ends of a handlebar moustache, drawn just outside the moustache's own ends. */
-    fun handlebarTips(c: Canvas, x: Float, y: Float, half: Float, thickness: Float, colour: Int, alpha: Int = 255) {
+    /**
+     * v10.97.12: retro handlebar ends that grow out of the moustache instead of sitting on the face as separate
+     * blobs ("bugs"). Each tip starts inside the moustache end (at the end's own height, which [moustache] drops
+     * below the centre line), runs outward thick at the root, dips a little and turns up only gently to a thin point.
+     */
+    fun handlebarTips(c: Canvas, x: Float, y: Float, half: Float, thickness: Float, colour: Int, alpha: Int = 255,
+                      connected: Boolean = false) {
+        val t = thickness
+        // the same end drop as [moustache], so the root lands on the end, not above it
+        val drop = if (connected) minOf(t * 1.25f, half * 2f * 0.22f) else minOf(t * 0.36f, half * 2f * 0.095f)
         for (sign in listOf(-1f, 1f)) {
             val ex = x + sign * half
+            val ey = y + drop
             path.reset()
-            path.moveTo(ex - sign * thickness * 0.6f, y - thickness * 0.10f)
-            path.cubicTo(ex + sign * thickness * 0.9f, y + thickness * 0.15f, ex + sign * thickness * 1.6f, y - thickness * 0.5f,
-                ex + sign * thickness * 1.25f, y - thickness * 1.35f)
-            path.cubicTo(ex + sign * thickness * 1.05f, y - thickness * 0.75f, ex + sign * thickness * 0.55f, y - thickness * 0.35f,
-                ex - sign * thickness * 0.6f, y - thickness * 0.65f)
+            path.moveTo(ex - sign * t * 1.6f, ey - t * 0.10f)                      // root: a point well inside the end
+            path.cubicTo(ex - sign * t * 0.4f, ey - t * 0.42f, ex + sign * t * 1.25f, ey - t * 0.15f,
+                ex + sign * t * 1.85f, ey - t * 0.95f)                               // thin, gently upturned point
+            path.cubicTo(ex + sign * t * 1.55f, ey + t * 0.05f, ex + sign * t * 0.6f, ey + t * 0.34f,
+                ex - sign * t * 1.6f, ey - t * 0.10f)                                // lower edge back to the root
             path.close()
             fill(c, colour, alpha)
         }

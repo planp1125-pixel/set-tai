@@ -1093,11 +1093,11 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
             val x = box.x + p.lookX * 0.5f
             val y = box.lipTop - 0.1f - t * 0.33f
             tracedFace.moustache(c, x, y, half, half, t, colour, 255, connectLeft = joined, connectRight = joined)
-            if (shape == MoustacheShape.HANDLEBAR) tracedFace.handlebarTips(c, x, y, half, t, colour, 255)
+            if (shape == MoustacheShape.HANDLEBAR) tracedFace.handlebarTips(c, x, y, half, t, colour, 255, connected = joined)
             return
         }
         tracedFace.moustache(c, mx, my, w, w, thickness, colour, 255, connectLeft = joined, connectRight = joined)
-        if (shape == MoustacheShape.HANDLEBAR) tracedFace.handlebarTips(c, mx, my, w, thickness, colour, 255)
+        if (shape == MoustacheShape.HANDLEBAR) tracedFace.handlebarTips(c, mx, my, w, thickness, colour, 255, connected = joined)
     }
 
     private fun mouthCenterY(mesh: com.combo.monkeycompanion.character.FaceLandmarkMesh): Float =
