@@ -91,6 +91,10 @@ internal object PhotoBeard {
                     }
                     // v10.97.2: the face model is sure there is no beard and the trace is patchy: shading, not a beard
                     modelNone && r.chin < 0.75f && r.jaw < 0.75f -> if (r.stubble >= 0.5f) BeardStyle.STUBBLE else BeardStyle.NONE
+                    // v10.97.8: when the face model doesn't see a beard, hair traced partly along the jaw is a chin beard
+                    // with a moustache (or a goatee), not a beard over the whole jaw
+                    modelFacial != null && !modelBeard && r.jaw < 0.85f && r.chin >= 0.4f ->
+                        if (moustache != MoustacheShape.NONE) BeardStyle.CIRCLE else BeardStyle.GOATEE
                     r.below >= 0.5f -> BeardStyle.LONG
                     r.jaw >= 0.5f && r.cheeks >= 0.4f -> BeardStyle.FULL
                     r.jaw >= 0.5f -> BeardStyle.SHORT

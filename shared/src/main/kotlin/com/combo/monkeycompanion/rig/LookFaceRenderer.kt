@@ -62,7 +62,8 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
 
     fun outline(target: Path, points: List<Float>) {
         target.reset()
-        append(target, points, gap, eyeLine) { u, v ->
+        // v10.97.8: the face outline keeps its full length (the lower-face squash made slim faces look round)
+        append(target, points, gap, eyeLine, squash = 0.02f) { u, v ->
             (u + mesh.templeShift(u, v)) to v
         }
     }
@@ -103,13 +104,14 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
 
     private inline fun append(
         target: Path, points: List<Float>, scale: Float, baseline: Float, closed: Boolean = true, rounded: Boolean = false,
+        squash: Float = 0.08f,
         transform: (Float, Float) -> Pair<Float, Float>,
     ) {
         for (i in points.indices step 2) {
             val (u, v) = transform(points[i], points[i + 1])
             val cheek = 1f + 0.06f * (1f - abs(v - 0.5f) / 0.8f).coerceIn(0f, 1f)
             val x = u * scale * cheek
-            val y = baseline + (v - (v - 0.9f).coerceAtLeast(0f) * 0.08f) * scale
+            val y = baseline + (v - (v - 0.9f).coerceAtLeast(0f) * squash) * scale
             if (rounded) {
                 roundedVertices[i] = x
                 roundedVertices[i + 1] = y

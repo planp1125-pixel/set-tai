@@ -82,6 +82,24 @@ internal object LookTracer {
             }
         }
 
+        // v10.97.8: ML Kit's face contour often stops a little above the real chin, which made every traced face
+        // shorter and rounder than the photo. Let face skin continue below the contour's bottom, joined to the face
+        // above it and narrowing to the chin tip, for up to 0.15 eye gaps (the neck is body skin, so it never leaks).
+        val chinPoint = outline.maxBy { it.second }
+        val extend = 0.15f * eyeGap
+        val chinHalf = 0.35f * eyeGap
+        for (y in 0 until height) {
+            val py = (y + 0.5f) / scale
+            if (py <= faceBottom || py > faceBottom + extend || y == 0) continue
+            val half = chinHalf * (1f - (py - faceBottom) / extend)
+            for (x in 0 until width) {
+                val px = (x + 0.5f) / scale
+                val i = y * width + x
+                if (abs(px - chinPoint.first) > half || !faceSkin[i] || !face[i - width]) continue
+                face[i] = true
+            }
+        }
+
         val insideCount = inside.count { it }
         val faceCount = face.count { it }
         val headInsideCount = inside.indices.count { inside[it] && (face[it] || hair[it]) }
