@@ -43,6 +43,18 @@ class VisitDeliveryRulesTest {
     }
 
     @Test
+    fun countsQueuedVisitsTheWayTheyWillShow() {
+        fun visit(id: Long, sender: String, sent: Long, kind: VisitKind = VisitKind.TEXT) =
+            FloatingVisit(VisitMessage(id, sender, "monkey", "Message", kind, sent = sent), sender, true)
+        assertEquals(0, visitBatchCount(emptyList()))
+        // a quick burst from Maya is one bubble, Ravi is another, a dance stays on its own, a late line is separate
+        val queued = listOf(visit(1, "maya", 10_000), visit(2, "maya", 11_000), visit(3, "ravi", 10_500),
+            visit(4, "maya", 11_500, VisitKind.DANCE), visit(5, "maya", 20_000))
+        assertEquals(4, visitBatchCount(queued))
+        assertEquals(2, visitBatchCount(listOf(visit(7, "maya", 1_000), visit(8, "maya", 9_000))))
+    }
+
+    @Test
     fun aQueuedActionGetsOnlyTheEnvelopeDuringAnInterruption() {
         val action = FloatingVisit(VisitMessage(1, "friend", "monkey", "Party", VisitKind.PARTY), "Friend", true)
         val pending = nextVisitBatch(listOf(action), 2_000).isNotEmpty()

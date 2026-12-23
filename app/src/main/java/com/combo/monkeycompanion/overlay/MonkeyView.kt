@@ -4654,7 +4654,16 @@ class MonkeyView(
     private val btnPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val btnText = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = 17 * d }
     private val tabPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val peekState = com.combo.monkeycompanion.rig.PeekFace.State()
+    /** v10.98: the edge-tab peek draws the real character (own renderer, so the walking body's animation state is untouched). */
+    private val tabPeek = EdgePeek()
+    private var tabPeekRenderer: MonkeyRenderer? = null
+    private var tabPeekRendererFor: com.combo.monkeycompanion.character.Character? = null
+    private fun tabPeekRenderer(): MonkeyRenderer {
+        val ch = character
+        val existing = tabPeekRenderer
+        if (existing != null && tabPeekRendererFor === ch) { existing.wear = wear; return existing }
+        return ch.newRenderer().also { it.wear = wear; tabPeekRenderer = it; tabPeekRendererFor = ch }
+    }
     private val tabPath = Path()
     private fun chatBtnX() = ox + boxW - chatBtnR - 4 * d
     private fun chatBtnY() = oy + chatBtnR + 14 * d
@@ -7216,23 +7225,23 @@ class MonkeyView(
         tabPaint.style = Paint.Style.FILL
         tabPaint.color = com.combo.monkeycompanion.theme.Th.argb(150, 0x3A, 0x26, 0x18)
         tmpR.set(-tw, 0f, tw * 0.95f, tl); c.drawRoundRect(tmpR, tw * 0.6f, tw * 0.6f, tabPaint)
-        // peeking face: half a head with ear and two eyes (slides further out during a peek)
         val peek = tabPeekAmount()
-        c.translate(peek * tw * 0.95f, 0f)
-        // v4.5: each character draws its own peek (wardrobe included).
-        peekState.tw = tw; peekState.cy = tl * 0.36f; peekState.t = tabPeekT; peekState.density = d
-        peekState.blink = tabPeekT >= 0f && (tabPeekT % 1.6f) in 0.9f..1.0f
-        peekState.look = if (tabPeekT >= 0f) 0.07f * tw * sin(tabPeekT * 3.1f) else 0.02f * tw
-        peekState.bino = if (tabPeekBino && peek > 0.3f) ((peek - 0.3f) / 0.7f).coerceIn(0f, 1f) else 0f
-        character.peek.draw(c, wear, peekState)
-        c.translate(-peek * tw * 0.95f, 0f)
-        // arrow chevron pointing into the screen
+        // arrow chevron pointing into the screen (fades while the head peeks out over it)
         tabPaint.style = Paint.Style.STROKE; tabPaint.strokeWidth = 2.6f * d; tabPaint.strokeCap = Paint.Cap.ROUND
-        tabPaint.color = com.combo.monkeycompanion.theme.Th.argb(220, 255, 255, 255)
+        tabPaint.color = com.combo.monkeycompanion.theme.Th.argb((220 * (1f - peek * 1.6f).coerceIn(0f, 1f)).toInt(), 255, 255, 255)
         val ay = tl * 0.74f
         tabPath.reset(); tabPath.moveTo(tw * 0.28f, ay - tw * 0.3f); tabPath.lineTo(tw * 0.6f, ay); tabPath.lineTo(tw * 0.28f, ay + tw * 0.3f)
-        c.drawPath(tabPath, tabPaint)
+        if (peek < 0.6f) c.drawPath(tabPath, tabPaint)
         c.restore()
+        // v10.98: the character's own head (and, during a peek, one hand on the edge) instead of a stand-in face:
+        // at rest the top of the head and one eye show over the tab; a peek leans the head out like opening a door.
+        val pr = tabPeekRenderer()
+        val bino = if (tabPeekBino && peek > 0.3f) ((peek - 0.3f) / 0.7f).coerceIn(0f, 1f) else 0f
+        val side = if (hideSide == 2) 2 else hideSide
+        val edge = when (side) { 1 -> w; -1 -> 0f; else -> h }
+        val along = if (side == 2) w * 0.55f else tl * 0.38f
+        tabPeek.draw(c, character, pr, wear, side, edge, along, head = TAB_PEEK_HEAD * d, out = peek,
+            t = if (tabPeekT >= 0f) tabPeekT else 0.35f, binoculars = bino, gap = false)
         // Unread notification badge on the edge tab (drawn in un-flipped coordinates so the count is never mirrored)
         val unread = com.combo.monkeycompanion.agent.NotifStore.count
         debugTabBadgeCount = unread
@@ -9775,6 +9784,8 @@ class MonkeyView(
         private val HEADPHONE_TYPES = setOf(android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET, android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
             android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, android.media.AudioDeviceInfo.TYPE_USB_HEADSET, 26 /* BLE_HEADSET */)
         private const val TAB_PEEK_SECS = 3.2f
+        /** v10.98: head size (dp) of the character peeking over the edge tab. */
+        private const val TAB_PEEK_HEAD = 44f
         /** v10.24: a swipe faster than this (dp/s) sends a character on its own swipe trip. */
         const val SWIPE_TRIP_DP = 450f
         /** v10.9: a swipe faster than this (dp/s) launches Skye's rocket. */

@@ -71,6 +71,14 @@ internal class VisitOverlay(
     private var sendingHeart = false
     private var completedInitialPoll = false
     private var idleSince = 0L
+    /** v10.98: a poll that was already running when a visit ended must be followed by a fresh one at once. */
+    private var pollAgain = false
+    /** v10.98: a visit ended and no poll has started since, so the queue may be missing messages that came meanwhile. */
+    private var freshPollNeeded = false
+    /** v10.98: ids being claimed right now (kept out of a queue refresh that races the claim). */
+    private val claimingIds = hashSetOf<Long>()
+    /** v10.98: how many visits have shown in this run of back-to-back messages ("2 of 3"). */
+    private var shownInRun = 0
 
     init {
         scope.launch {
@@ -120,13 +128,15 @@ internal class VisitOverlay(
         val blocked = client.locallyBlocked()
         if (blocked.isNotEmpty()) {
             queue = queue.filterNot { it.message.sender in blocked }
+            updateBadge()
             val visitor = active?.firstOrNull()?.message?.sender
             if (visitor != null && visitor in blocked) dropActiveVisit()
         }
         val situation = screen.situation(checkForInterruption = active != null || queue.isNotEmpty())
         val inbox = situation.inboxOpen || popupOpen()
         val notifications = !situation.unlocked || (!inbox && !client.overlayEnabled)
-        pollIfDue(lookForVisitors = !notifications && !inbox && active == null, notify = notifications)
+        // v10.98: keep looking while a visit is on screen, so the next message waits in the queue ("1 of 2")
+        pollIfDue(lookForVisitors = !notifications && !inbox, notify = notifications)
         if (notifications || inbox) {
             suspendVisit()
             if (inbox) queue = emptyList()
@@ -145,8 +155,9 @@ internal class VisitOverlay(
                 else showNothing()
             }
         }
+        if (active == null && !claiming && queue.isEmpty() && !freshPollNeeded) shownInRun = 0
         if (visitOnly && completedInitialPoll) {
-            if (active == null && !claiming && !checking && queue.isEmpty()) {
+            if (active == null && !claiming && !checking && queue.isEmpty() && !freshPollNeeded) {
                 val now = SystemClock.uptimeMillis()
                 if (idleSince == 0L) idleSince = now
                 else if (now - idleSince >= 3_500L) onIdle?.invoke()
@@ -159,12 +170,13 @@ internal class VisitOverlay(
     private fun pollIfDue(lookForVisitors: Boolean, notify: Boolean) {
         if (checking || SystemClock.uptimeMillis() < nextPollAt) return
         checking = true
+        val afterVisit = freshPollNeeded
         scope.launch {
             try {
                 val home = client.syncChats()
                 refreshOutgoing()
                 val current = screen.situation(checkForInterruption = false)
-                if (lookForVisitors && active == null && current.unlocked && !current.inboxOpen && !popupOpen()) checkInbox()
+                if (lookForVisitors && current.unlocked && !current.inboxOpen && !popupOpen()) checkInbox()
                 if (!VisitChatPresence.browsing && !VisitChatPresence.mainBanner && !popupOpen() && LaunchGate.foregroundActivities > 0 &&
                     screen.situation(checkForInterruption = false).unlocked) {
                     client.presentInApp(home)?.let {
@@ -194,12 +206,14 @@ internal class VisitOverlay(
             } finally {
                 checking = false
                 completedInitialPoll = true
+                if (afterVisit) freshPollNeeded = false
                 val interactive = context.getSystemService(PowerManager::class.java).isInteractive
-                nextPollAt = SystemClock.uptimeMillis() + when {
+                nextPollAt = if (pollAgain) 0L else SystemClock.uptimeMillis() + when {
                     !interactive -> 180_000L
-                    outgoing.isNotEmpty() -> 2_500L
+                    outgoing.isNotEmpty() || active != null -> 2_500L
                     else -> 5_000L
                 }
+                pollAgain = false
             }
         }
     }
@@ -215,8 +229,11 @@ internal class VisitOverlay(
 
     private suspend fun checkInbox() {
         val incoming = runCatching { client.floatingVisits() }.getOrDefault(emptyList())
-        if (client.overlayEnabled && active == null) {
-            queue = client.pendingOverlay(incoming)
+        if (client.overlayEnabled) {
+            val pending = client.pendingOverlay(incoming)
+            val showing = active?.mapTo(hashSetOf()) { it.message.id }.orEmpty()
+            queue = pending.filterNot { it.message.id in showing || it.message.id in claimingIds }
+            updateBadge()
         }
     }
 
@@ -231,6 +248,7 @@ internal class VisitOverlay(
     private fun showVisitor(batch: List<FloatingVisit>) {
         if (!canDraw() || batch.first().message.sender in client.locallyBlocked()) return
         claiming = true
+        batch.mapTo(claimingIds) { it.message.id }
         scope.launch {
             var delivery = emptyList<FloatingVisit>()
             var attached = false
@@ -254,8 +272,17 @@ internal class VisitOverlay(
                     client.finishOverlay(delivery.map { it.message.id }, missed = false, attached = false)
                 }
                 claiming = false
+                claimingIds.clear()
             }
         }
+    }
+
+    /** v10.98: "1 of 2" on the visitor's bubble while more messages wait; nothing when it's the only one. */
+    private fun updateBadge() {
+        val visitor = actor ?: return
+        val waiting = visitBatchCount(queue)
+        val index = shownInRun.coerceAtLeast(1)
+        visitor.queueBadge = if (waiting > 0 || index > 1) "$index of ${index + waiting}" else null
     }
 
     private fun drawVisitor(delivery: List<FloatingVisit>): Boolean {
@@ -317,6 +344,8 @@ internal class VisitOverlay(
             actor = visitor
             val ids = delivery.mapTo(hashSetOf()) { it.message.id }
             queue = queue.filterNot { it.message.id in ids }
+            shownInRun++
+            updateBadge()
             return true
         }
         return false
@@ -427,7 +456,7 @@ internal class VisitOverlay(
         actor = null
         afterDeparture = null
         declinedActive = false
-        nextPollAt = 0
+        visitEnded()
         showNothing()
         after?.invoke()
     }
@@ -443,6 +472,14 @@ internal class VisitOverlay(
         active = null
         actor = null
         afterDeparture = null
+        visitEnded()
+    }
+
+    /** v10.98: look again straight away (even if a poll is running), so a message that came meanwhile shows next. */
+    private fun visitEnded() {
+        freshPollNeeded = true
+        idleSince = 0L
+        if (checking) pollAgain = true
         nextPollAt = 0
     }
 

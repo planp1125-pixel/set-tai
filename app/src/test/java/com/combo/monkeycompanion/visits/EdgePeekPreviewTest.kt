@@ -1,0 +1,105 @@
+package com.combo.monkeycompanion.visits
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.view.View
+import com.combo.monkeycompanion.TestPaths
+import com.combo.monkeycompanion.character.Character
+import com.combo.monkeycompanion.character.CharacterRegistry
+import com.combo.monkeycompanion.character.CustomCharacter
+import com.combo.monkeycompanion.character.CustomCompanionSpec
+import com.combo.monkeycompanion.character.FacialHairStyle
+import com.combo.monkeycompanion.character.Wear
+import com.combo.monkeycompanion.overlay.EdgePeek
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
+
+/**
+ * v10.98 previews -> build/test-out/peek/: the head-and-hand peek from each edge, and a friend's request and
+ * message as they peek in on the overlay (with the "1 of 2" badge).
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class EdgePeekPreviewTest {
+    private val beard = CustomCharacter(CustomCompanionSpec(id = "custom_peek", name = "Mani"))
+    private val glasses = CustomCharacter(CustomCompanionSpec(id = "custom_peek2", name = "Ravi",
+        facialHair = FacialHairStyle.MOUSTACHE_CLASSIC, glasses = true))
+
+    private fun save(b: Bitmap, name: String) {
+        TestPaths.out("peek/$name").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun edgePeeksFromEverySide() {
+        val chars: List<Character> = listOf(beard, glasses, CharacterRegistry.byId("monkey")!!, CharacterRegistry.byId("superboy")!!)
+        val cell = 220; val outs = listOf(0f, 0.5f, 1f)
+        val cols = outs.size * 3
+        val b = Bitmap.createBitmap(cell * cols, cell * chars.size, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b); c.drawColor(Color.rgb(0xEE, 0xF1, 0xF4))
+        val line = Paint().apply { color = Color.rgb(0x60, 0x70, 0x80); strokeWidth = 2f }
+        chars.forEachIndexed { row, ch ->
+            val renderer = ch.newRenderer()
+            val wear = Wear(ch)
+            renderer.wear = wear
+            var col = 0
+            for (side in listOf(1, -1, 2)) for (out in outs) {
+                val peek = EdgePeek()
+                val x0 = col * cell.toFloat(); val y0 = row * cell.toFloat()
+                c.save(); c.clipRect(x0, y0, x0 + cell, y0 + cell); c.translate(x0, y0)
+                val edge = when (side) { 1 -> cell - 30f; -1 -> 30f; else -> cell - 30f }
+                when (side) {
+                    1, -1 -> c.drawLine(edge, 0f, edge, cell.toFloat(), line)
+                    else -> c.drawLine(0f, edge, cell.toFloat(), edge, line)
+                }
+                peek.draw(c, ch, renderer, wear, side, edge, cell * 0.45f, head = 120f, out = out, t = 0.4f)
+                c.restore()
+                assertTrue("${ch.id} side $side out $out head inside the cell", peek.headY in 0f..cell.toFloat())
+                col++
+            }
+        }
+        save(b, "edge-peek.png")
+    }
+
+    @Test fun friendRequestAndMessagePeekIn() {
+        val ctx = RuntimeEnvironment.getApplication()
+        val d = ctx.resources.displayMetrics.density
+        val w = (304 * d).toInt(); val h = (316 * d).toInt()
+        val appearance = CustomCompanionSpec(id = "custom_peek", name = "Mani").toJson()
+        val ask = VisitMessage(1, "mani", "monkey", "", VisitKind.CAKE, appearance = appearance)
+        val text = VisitMessage(2, "mani", "monkey", "Hey! Are you coming for lunch today?", VisitKind.TEXT, appearance = appearance)
+        val frames = ArrayList<Bitmap>()
+        fun shot(v: View): Bitmap {
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val c = Canvas(bmp); c.drawColor(Color.rgb(0xEE, 0xF1, 0xF4))
+            v.draw(c)
+            return bmp
+        }
+        fun actor(m: VisitMessage): VisitActorView = VisitActorView(ctx, m, "Mani", onDeparted = {}).also {
+            it.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+            it.layout(0, 0, w, h)
+        }
+        val a = actor(ask)
+        a.queueBadge = "1 of 2"
+        shot(a)                                                   // starts the clock
+        for (ms in listOf(400L, 700L, 900L)) { ShadowSystemClock.advanceBy(Duration.ofMillis(ms)); frames += shot(a) }
+        a.acceptSurprise()
+        for (ms in listOf(300L, 500L, 1200L)) { ShadowSystemClock.advanceBy(Duration.ofMillis(ms)); frames += shot(a) }
+        val m = actor(text)
+        m.queueBadge = "2 of 2"
+        shot(m)
+        for (ms in listOf(500L, 900L, 5000L)) { ShadowSystemClock.advanceBy(Duration.ofMillis(ms)); frames += shot(m) }
+        val sheet = Bitmap.createBitmap(w * 3, h * 3, Bitmap.Config.ARGB_8888)
+        val c = Canvas(sheet)
+        frames.forEachIndexed { i, f -> c.drawBitmap(f, (i % 3) * w.toFloat(), (i / 3) * h.toFloat(), null) }
+        save(sheet, "visit-peek.png")
+    }
+}

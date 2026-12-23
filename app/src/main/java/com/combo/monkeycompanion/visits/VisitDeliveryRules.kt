@@ -30,6 +30,19 @@ internal fun nextVisitBatch(queued: List<FloatingVisit>, now: Long): List<Floati
     }.take(5).toList().ifEmpty { listOf(first) }
 }
 
+/** v10.98: how many visits [queued] will show as, one after another (a friend's quick burst counts once). */
+internal fun visitBatchCount(queued: List<FloatingVisit>): Int {
+    var rest = queued.sortedBy { it.message.id }
+    var count = 0
+    while (rest.isNotEmpty() && count < 100) {
+        val batch = nextVisitBatch(rest, Long.MAX_VALUE).ifEmpty { listOf(rest.first()) }
+        val ids = batch.mapTo(hashSetOf()) { it.message.id }
+        rest = rest.filterNot { it.message.id in ids }
+        count++
+    }
+    return count
+}
+
 internal enum class VisitPhase { ARRIVING, ASKING, REVEAL, DECLINED, MESSAGE, GOODBYE, LEAVING, GONE }
 
 internal enum class AskDecision { NONE, ACCEPTED, DECLINED }

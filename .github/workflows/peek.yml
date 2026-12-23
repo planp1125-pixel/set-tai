@@ -1,0 +1,110 @@
+name: Peek test build
+
+# v10.98: the head-and-hand peek from the screen edge and the message queue ("1 of 2").
+# Renders preview sheets (artifact peek-previews) and publishes a test pre-release APK, signed like the store build.
+on:
+  push:
+    branches: ['claude/project-thread-9swkv0']
+  workflow_dispatch:
+
+permissions:
+  contents: write   # publishes the test pre-release with the APK
+
+env:
+  ORG_GRADLE_PROJECT_settaiVisitServer: ${{ vars.SETTAI_VISIT_SERVER || 'https://settai-friend-visits.settai-companion.workers.dev' }}
+  ORG_GRADLE_PROJECT_settaiGoogleClientId: ${{ vars.SETTAI_GOOGLE_CLIENT_ID || secrets.SETTAI_GOOGLE_CLIENT_ID }}
+  SETTAI_MAVEN_CENTRAL_MIRROR: https://maven-central.storage-download.googleapis.com/maven2
+  TZ: Asia/Kolkata
+
+jobs:
+  previews:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Peek previews and queue tests
+        run: |
+          cat > "$RUNNER_TEMP/ci.init.gradle.kts" <<'GR'
+          allprojects {
+              tasks.withType<Test>().configureEach {
+                  systemProperty("java.awt.headless", "true")
+                  systemProperty("robolectric.dependency.repo.url", System.getenv("SETTAI_MAVEN_CENTRAL_MIRROR"))
+                  maxHeapSize = "3g"
+                  testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+              }
+          }
+          GR
+          ./gradlew --init-script "$RUNNER_TEMP/ci.init.gradle.kts" :app:testFullDebugUnitTest \
+            --tests '*EdgePeekPreviewTest*' --tests '*VisitDeliveryRulesTest*' --tests '*PeekFaceTest*' --tests '*NotifSummaryCardTest*'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: peek-previews
+          path: app/build/test-out/peek/
+          retention-days: 7
+
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: MediaPipe multi-class selfie model (Apache 2.0)
+        run: |
+          mkdir -p app/src/main/assets
+          curl -fsSL --retry 3 -o app/src/main/assets/selfie_multiclass_256x256.tflite \
+            https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite
+      - name: MediaPipe image embedder for the face model (Apache 2.0)
+        run: |
+          if [ -f app/src/main/assets/face_attributes.json ]; then
+            URL=$(python3 -c "import json;print(json.load(open('app/src/main/assets/face_attributes.json'))['embedder_url'])")
+            curl -fsSL --retry 3 -o app/src/main/assets/face_embedder.tflite "$URL"
+          fi
+      - name: Decode signing keystore
+        env:
+          KS_B64: ${{ secrets.SETTAI_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/settai.keystore"
+            echo "SETTAI_KEYSTORE_PATH=$RUNNER_TEMP/settai.keystore" >> "$GITHUB_ENV"
+          fi
+      - name: Decode Firebase google-services.json (for FCM push)
+        env:
+          GS_B64: ${{ secrets.SETTAI_GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -n "$GS_B64" ]; then echo "$GS_B64" | base64 -d > app/google-services.json; fi
+      - name: Offline brain (Rust) for the phone
+        timeout-minutes: 15
+        run: |
+          rustup target add aarch64-linux-android
+          cargo install cargo-ndk --locked
+          cd mind
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          cargo ndk -t arm64-v8a -o ../app/src/main/jniLibs build --release -p settai-mind
+      - name: Play APK for testing on a phone (signed like the store build, so it installs over it)
+        env:
+          SETTAI_KEYSTORE_PASSWORD: ${{ secrets.SETTAI_KEYSTORE_PASSWORD }}
+          SETTAI_KEY_ALIAS: ${{ secrets.SETTAI_KEY_ALIAS }}
+          SETTAI_KEY_PASSWORD: ${{ secrets.SETTAI_KEY_PASSWORD }}
+        run: ./gradlew :app:assemblePlayRelease --stacktrace
+      - name: Test pre-release with the APK (one-tap download on the phone)
+        run: |
+          mkdir -p out
+          cp "$(ls app/build/outputs/apk/play/release/*.apk | head -1)" out/poppal-peek-test.apk
+      - uses: softprops/action-gh-release@v3
+        with:
+          tag_name: peek-${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          name: Peek popup and message queue test ${{ github.run_number }} (test build, not for the Play Store)
+          prerelease: true
+          make_latest: "false"
+          files: out/poppal-peek-test.apk
