@@ -41,6 +41,15 @@ jobs:
           GR
           ./gradlew --init-script "$RUNNER_TEMP/ci.init.gradle.kts" :app:testFullDebugUnitTest \
             --tests '*EdgePeekPreviewTest*' --tests '*VisitDeliveryRulesTest*' --tests '*PeekFaceTest*' --tests '*NotifSummaryCardTest*'
+      - name: Preview sheets as text (for reviewers who can't download artifacts)
+        if: always()
+        run: |
+          for f in build/test-out/peek/*.png; do
+            python3 -c "import sys;from PIL import Image;im=Image.open(sys.argv[1]).convert('RGB');im.save(sys.argv[2],quality=80)" "$f" "$f.jpg" 2>/dev/null || (pip install -q pillow && python3 -c "import sys;from PIL import Image;im=Image.open(sys.argv[1]).convert('RGB');im.save(sys.argv[2],quality=80)" "$f" "$f.jpg")
+            echo "PREVIEW-BEGIN $(basename "$f")"
+            base64 -w 8000 "$f.jpg" | sed 's/^/PV:/'
+            echo "PREVIEW-END"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -100,6 +109,11 @@ jobs:
         run: |
           mkdir -p out
           cp "$(ls app/build/outputs/apk/play/release/*.apk | head -1)" out/poppal-peek-test.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: poppal-peek-apk
+          path: out/poppal-peek-test.apk
+          retention-days: 14
       - uses: softprops/action-gh-release@v3
         with:
           tag_name: peek-${{ github.run_number }}
