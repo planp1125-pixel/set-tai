@@ -134,6 +134,8 @@ jobs:
       - name: Test photos from Wikimedia Commons
         run: |
           python3 likeness/fetch_photos.py likeness-photos
+          # w001: the photo half of the website's Studio image, so the website character can be compared like for like
+          python3 -c "from PIL import Image; im=Image.open('website/media/studio.jpg').convert('RGB').crop((20,280,260,660)); im.resize((im.width*3,im.height*3),Image.LANCZOS).save('likeness-photos/w001.jpg', quality=95)" || pip install pillow && python3 -c "from PIL import Image; im=Image.open('website/media/studio.jpg').convert('RGB').crop((20,280,260,660)); im.resize((im.width*3,im.height*3),Image.LANCZOS).save('likeness-photos/w001.jpg', quality=95)"
           mkdir -p app/src/androidTest/assets/likeness
           cp likeness-photos/*.jpg app/src/androidTest/assets/likeness/
           cp likeness/labels.tsv app/src/androidTest/assets/likeness/
