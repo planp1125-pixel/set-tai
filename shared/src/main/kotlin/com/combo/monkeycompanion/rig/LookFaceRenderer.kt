@@ -406,6 +406,8 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
     fun moustache(
         c: Canvas, x: Float, y: Float, left: Float, right: Float, thickness: Float, colour: Int, alpha: Int = 255,
         connectLeft: Boolean = false, connectRight: Boolean = false,
+        /** v10.97.12: 1 handlebar (ends turn up), -1 retro (ends turn down), 0 plain; drawn as one outline, no seam */
+        ends: Int = 0,
     ) {
         val topH = thickness * 0.84f
         val botH = thickness * 0.46f
@@ -421,10 +423,23 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
         path.moveTo(x, y - topH * 0.10f)
         // Right upper arch curving smoothly to soft rounded/blended end
         path.cubicTo(x + right * 0.22f, y - topH * 1.24f, x + right * 0.72f, y - topH * 1.06f, rx, y + rightDrop - botH * 0.32f)
-        path.cubicTo(rx + thickness * 0.14f, y + rightDrop + botH * 0.30f, rx - right * 0.08f, y + rightDrop + botH * 0.94f, x + right * 0.70f, y + botH * 0.72f)
+        if (ends == 0) {
+            path.cubicTo(rx + thickness * 0.14f, y + rightDrop + botH * 0.30f, rx - right * 0.08f, y + rightDrop + botH * 0.94f, x + right * 0.70f, y + botH * 0.72f)
+        } else {
+            val e = styledEnd(x, y, 1f, right, rightDrop, thickness, botH, ends)
+            path.cubicTo(e[0], e[1], e[2], e[3], e[4], e[5])        // top edge out to the tip
+            path.cubicTo(e[6], e[7], e[8], e[9], e[10], e[11])      // lower edge back into the moustache bottom
+        }
         // Smooth arched bottom hugging the upper lip to left rounded/blended end
         path.cubicTo(x + right * 0.36f, y + botH * 0.32f, x - left * 0.36f, y + botH * 0.32f, x - left * 0.70f, y + botH * 0.72f)
-        path.cubicTo(lx + left * 0.08f, y + leftDrop + botH * 0.94f, lx - thickness * 0.14f, y + leftDrop + botH * 0.30f, lx, y + leftDrop - botH * 0.32f)
+        if (ends == 0) {
+            path.cubicTo(lx + left * 0.08f, y + leftDrop + botH * 0.94f, lx - thickness * 0.14f, y + leftDrop + botH * 0.30f, lx, y + leftDrop - botH * 0.32f)
+        } else {
+            // the same end mirrored, walked the other way: lower edge out to the tip, top edge back to the arch
+            val e = styledEnd(x, y, -1f, left, leftDrop, thickness, botH, ends)
+            path.cubicTo(e[8], e[9], e[6], e[7], e[4], e[5])
+            path.cubicTo(e[2], e[3], e[0], e[1], lx, y + leftDrop - botH * 0.32f)
+        }
         // Left upper arch returning to gentle top philtrum dip
         path.cubicTo(x - left * 0.72f, y - topH * 1.06f, x - left * 0.22f, y - topH * 1.24f, x, y - topH * 0.10f)
         path.close()
@@ -453,49 +468,23 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
 
     /** v10.96.2: the curled-up ends of a handlebar moustache, drawn just outside the moustache's own ends. */
     /**
-     * v10.97.12: retro handlebar ends that grow out of the moustache instead of sitting on the face as separate
-     * blobs ("bugs"). Each tip starts inside the moustache end (at the end's own height, which [moustache] drops
-     * below the centre line), runs outward thick at the root, dips a little and turns up only gently to a thin point.
+     * v10.97.12: the control points of one styled moustache end, as two cubics walked outward on the [sign] side:
+     * the top edge from the end out to a thin tip, then the lower edge back to the moustache's bottom curve, along
+     * its own direction so there is no step. Handlebar (1) turns up gently; retro (-1) runs down past the mouth
+     * corner to about halfway down the lips.
      */
-    fun handlebarTips(c: Canvas, x: Float, y: Float, half: Float, thickness: Float, colour: Int, alpha: Int = 255,
-                      connected: Boolean = false) {
-        val t = thickness
-        // the same end drop as [moustache], so the root lands on the end, not above it
-        val drop = if (connected) minOf(t * 1.25f, half * 2f * 0.22f) else minOf(t * 0.36f, half * 2f * 0.095f)
-        for (sign in listOf(-1f, 1f)) {
-            val ex = x + sign * half
-            val ey = y + drop
-            path.reset()
-            path.moveTo(ex - sign * t * 1.6f, ey - t * 0.10f)                      // root: a point well inside the end
-            path.cubicTo(ex - sign * t * 0.4f, ey - t * 0.42f, ex + sign * t * 1.25f, ey - t * 0.15f,
-                ex + sign * t * 1.85f, ey - t * 0.95f)                               // thin, gently upturned point
-            path.cubicTo(ex + sign * t * 1.55f, ey + t * 0.05f, ex + sign * t * 0.6f, ey + t * 0.34f,
-                ex - sign * t * 1.6f, ey - t * 0.10f)                                // lower edge back to the root
-            path.close()
-            fill(c, colour, alpha)
-        }
-    }
-
-    /**
-     * v10.97.12: retro droop ends: from inside each moustache end, round over it and run down past the mouth corner
-     * to a thin point about halfway down the lips (not hanging to the chin).
-     */
-    fun retroTips(c: Canvas, x: Float, y: Float, half: Float, thickness: Float, colour: Int, alpha: Int = 255,
-                  connected: Boolean = false) {
-        val t = thickness
-        val drop = if (connected) minOf(t * 1.25f, half * 2f * 0.22f) else minOf(t * 0.36f, half * 2f * 0.095f)
-        for (sign in listOf(-1f, 1f)) {
-            val ex = x + sign * half
-            val ey = y + drop
-            path.reset()
-            path.moveTo(ex - sign * t * 1.6f, ey - t * 0.05f)                      // root: a point well inside the end
-            path.cubicTo(ex - sign * t * 0.2f, ey - t * 0.55f, ex + sign * t * 1.0f, ey + t * 0.30f,
-                ex + sign * t * 0.80f, ey + t * 1.85f)                               // outer edge down to a thin point
-            path.cubicTo(ex + sign * t * 0.35f, ey + t * 0.85f, ex - sign * t * 0.4f, ey + t * 0.40f,
-                ex - sign * t * 1.6f, ey - t * 0.05f)                                // inner edge back to the root
-            path.close()
-            fill(c, colour, alpha)
-        }
+    private fun styledEnd(x: Float, y: Float, sign: Float, half: Float, drop: Float, t: Float, botH: Float, ends: Int): FloatArray {
+        val ex = x + sign * half
+        val ey = y + drop
+        val bx = x + sign * half * 0.70f
+        val by = y + botH * 0.72f
+        return if (ends > 0) floatArrayOf(
+            ex + sign * t * 0.70f, ey - t * 0.40f, ex + sign * t * 1.20f, ey - t * 0.75f, ex + sign * t * 1.55f, ey - t * 1.20f,
+            ex + sign * t * 1.30f, ey - t * 0.20f, x + sign * half * 0.88f, y + botH * 0.95f, bx, by,
+        ) else floatArrayOf(
+            ex + sign * t * 0.60f, ey + t * 0.10f, ex + sign * t * 0.85f, ey + t * 1.00f, ex + sign * t * 0.62f, ey + t * 1.95f,
+            ex + sign * t * 0.18f, ey + t * 1.05f, ex - sign * half * 0.12f, ey + botH * 1.10f, bx, by,
+        )
     }
 
     fun eye(c: Canvas, p: Pose, contour: ShapePath?, left: Boolean) {

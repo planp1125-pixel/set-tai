@@ -1095,14 +1095,17 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
             val half = (box.halfMouth * wide).coerceIn(5f, 16f)
             val x = box.x + p.lookX * 0.5f
             val y = box.lipTop - 0.1f - t * 0.33f
-            tracedFace.moustache(c, x, y, half, half, t, colour, 255, connectLeft = joined, connectRight = joined)
-            if (shape == MoustacheShape.HANDLEBAR) tracedFace.handlebarTips(c, x, y, half, t, colour, 255, connected = joined)
-            if (shape == MoustacheShape.RETRO) tracedFace.retroTips(c, x, y, half, t, colour, 255, connected = joined)
+            tracedFace.moustache(c, x, y, half, half, t, colour, 255, connectLeft = joined, connectRight = joined, ends = moustacheEnds(shape))
             return
         }
-        tracedFace.moustache(c, mx, my, w, w, thickness, colour, 255, connectLeft = joined, connectRight = joined)
-        if (shape == MoustacheShape.HANDLEBAR) tracedFace.handlebarTips(c, mx, my, w, thickness, colour, 255, connected = joined)
-        if (shape == MoustacheShape.RETRO) tracedFace.retroTips(c, mx, my, w, thickness, colour, 255, connected = joined)
+        tracedFace.moustache(c, mx, my, w, w, thickness, colour, 255, connectLeft = joined, connectRight = joined, ends = moustacheEnds(shape))
+    }
+
+    /** v10.97.12: handlebar ends turn up, retro ends turn down, both as part of the moustache's own outline. */
+    private fun moustacheEnds(shape: MoustacheShape): Int = when (shape) {
+        MoustacheShape.HANDLEBAR -> 1
+        MoustacheShape.RETRO -> -1
+        else -> 0
     }
 
     private fun mouthCenterY(mesh: com.combo.monkeycompanion.character.FaceLandmarkMesh): Float =
@@ -1559,13 +1562,8 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
             val alpha = if (spec.facialHair == FacialHairStyle.STUBBLE_3DAY) 77 else 255
             // v10.96.1: a grey or white beard keeps its own colour even when the hair is dark
             val moustacheColour = if (spec.lookShapes?.silverBeard == true) android.graphics.Color.rgb(214, 210, 202) else spec.hairColor
-            tracedFace.moustache(c, mx, my, w, w, thickness, moustacheColour, alpha)
-            if (shape == MoustacheShape.HANDLEBAR && spec.facialHair != FacialHairStyle.STUBBLE_3DAY) {
-                tracedFace.handlebarTips(c, mx, my, w, thickness, moustacheColour, alpha)
-            }
-            if (shape == MoustacheShape.RETRO && spec.facialHair != FacialHairStyle.STUBBLE_3DAY) {
-                tracedFace.retroTips(c, mx, my, w, thickness, moustacheColour, alpha)
-            }
+            tracedFace.moustache(c, mx, my, w, w, thickness, moustacheColour, alpha,
+                ends = if (spec.facialHair == FacialHairStyle.STUBBLE_3DAY) 0 else moustacheEnds(shape))
         }
         val traced = spec.lookShapes?.nose
         if (traced != null) {
