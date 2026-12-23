@@ -94,7 +94,7 @@ internal class VisitActorView(
     private val peekStyle = !onStage && (askFirst || effect == null)
     private val edgePeek = EdgePeek()
     private var peekDrawn = false
-    private val peekHead get() = 62f * density
+    private val peekHead get() = 70f * density
     /** v10.98: "1 of 2" while more friends' messages wait their turn (null = only this one). */
     var queueBadge: String? = null
         set(value) { field = value; invalidate() }

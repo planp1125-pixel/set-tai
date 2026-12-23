@@ -94,8 +94,11 @@ internal class EdgePeek {
         // The hand grips the edge just under the chin (sides) or beside the head (bottom).
         val showHand = k > 0.25f
         if (showHand) {
-            val hx = if (bottom) headX - 1.15f * r else if (side == 1) edge - 0.2f * r else edge + 0.2f * r
-            val hy = if (bottom) edge - 0.2f * r else headY + 1.02f * r
+            // Long arm on purpose: only the hand shows, and it has to reach the edge from a shoulder hidden behind it.
+            pose.armStretch = if (bottom) 1f else 1.7f
+            rig.layout(pose, ax, ay, scale, facing)
+            val hx = if (bottom) headX - 1.15f * r else if (side == 1) edge - 0.3f * r else edge + 0.3f * r
+            val hy = if (bottom) edge - 0.2f * r else headY + 0.98f * r
             rig.solveArm(pose, true, hx, hy)
             rig.layout(pose, ax, ay, scale, facing)
             rig.handPoint(true, pt); handX = pt[0]; handY = pt[1]
@@ -118,7 +121,7 @@ internal class EdgePeek {
         if (!bottom) {
             clip.reset()
             clip.addRect(-big, -big, big, chin, Path.Direction.CW)
-            if (showHand) clip.addCircle(handX, handY, 0.4f * r, Path.Direction.CW)
+            if (showHand) clip.addCircle(handX, handY, 0.36f * r, Path.Direction.CW)
             c.clipPath(clip)
         }
         renderer.anim = null
