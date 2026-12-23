@@ -43,19 +43,32 @@ internal object PhotoBeard {
     }
 
     /** The final beard for a fitted character; women, girls and boys get none. */
-    fun decide(spec: CustomCompanionSpec, zones: BeardZones?): CustomCompanionSpec {
+    fun decide(spec: CustomCompanionSpec, zones: BeardZones?, modelFacial: String? = null, modelSure: Float = 0f): CustomCompanionSpec {
         val man = !spec.gender.isFemale && !spec.gender.isChildDefault && spec.ageGroup != AgeGroup.CHILD_KUTTY
         if (!man) return spec.copy(beardStyle = BeardStyle.NONE, moustacheShape = MoustacheShape.NONE, cheekStubble = false)
         val look = spec.lookShapes
         val traced = look != null && look.beardTraced && (look.beard.isNotEmpty() || look.stubble.isNotEmpty())
-        val reading = look?.takeIf { traced }?.let(::read)
-        lastReading = reading?.toString() ?: "no traced beard"
+        val modelBeard = modelFacial == "beard"
+        val modelNone = modelFacial == "none" && modelSure >= 0.65f
+        // v10.97.2: a grey beard the moustache check took away (chin tone just inside the bare-chin range):
+        // bring it back when the trace covers the chin and the face model also says beard
+        val hidden = look?.takeIf { !traced && it.removedBeard.isNotEmpty() }?.let { read(it.copy(beard = it.removedBeard, stubble = emptyList())) }
+        val restore = hidden != null && modelBeard && spec.facialHair == FacialHairStyle.MOUSTACHE_CLASSIC && hidden.chin >= 0.75f
+        val reading = look?.takeIf { traced }?.let(::read) ?: hidden?.takeIf { restore }
+        lastReading = reading?.toString()?.let { if (restore) "restored $it" else it } ?: "no traced beard"
+        // v10.97.2: the stubble preset on a face whose trace covers the chin and jaw (a white beard reads light) is a beard
+        val facialHair = when {
+            restore -> FacialHairStyle.SHORT_BOXED_BEARD
+            spec.facialHair == FacialHairStyle.STUBBLE_3DAY && reading != null && reading.chin >= 0.5f && reading.jaw >= 0.5f &&
+                (modelFacial == null || modelBeard) -> FacialHairStyle.SHORT_BOXED_BEARD
+            else -> spec.facialHair
+        }
         val zoneMoustache = zones?.takeIf { it.darkLip }?.moustacheShape()
         val lipClean = zones?.let { it.upperLipTone in 0.8f..1.05f && it.upperLip < 0.3f } == true
         val stubbleOnCheeks = (reading?.stubble ?: 0f) >= 0.3f && zones?.cleanShaven != true
         var moustache: MoustacheShape
         var cheeks = false
-        val style = when (spec.facialHair) {
+        val style = when (facialHair) {
             FacialHairStyle.NONE -> { moustache = MoustacheShape.NONE; BeardStyle.NONE }
             FacialHairStyle.MOUSTACHE_CLASSIC -> {
                 moustache = if (spec.moustacheShape == MoustacheShape.NONE) MoustacheShape.CLASSIC else spec.moustacheShape
@@ -71,15 +84,20 @@ internal object PhotoBeard {
                 }
                 val r = reading
                 when {
-                    r == null -> when (spec.facialHair) {   // a preset beard (white beards, the model's beard)
+                    r == null -> when (facialHair) {   // a preset beard (white beards, the model's beard)
                         FacialHairStyle.GOATEE_SOUL -> if (moustache != MoustacheShape.NONE) BeardStyle.CIRCLE else BeardStyle.GOATEE
                         FacialHairStyle.FULL_BEARD_MADRAS -> BeardStyle.FULL
                         else -> if (look?.silverBeard == true) BeardStyle.FULL else BeardStyle.SHORT
                     }
+                    // v10.97.2: the face model is sure there is no beard and the trace is patchy: shading, not a beard
+                    modelNone && r.chin < 0.75f && r.jaw < 0.75f -> if (r.stubble >= 0.5f) BeardStyle.STUBBLE else BeardStyle.NONE
                     r.below >= 0.5f -> BeardStyle.LONG
                     r.jaw >= 0.5f && r.cheeks >= 0.4f -> BeardStyle.FULL
                     r.jaw >= 0.5f -> BeardStyle.SHORT
-                    else -> if (moustache != MoustacheShape.NONE) BeardStyle.CIRCLE else BeardStyle.GOATEE
+                    // v10.97.2: a goatee needs hair on the chin; with none traced there, it is stubble or nothing
+                    r.chin >= 0.4f -> if (moustache != MoustacheShape.NONE) BeardStyle.CIRCLE else BeardStyle.GOATEE
+                    r.stubble >= 0.4f -> BeardStyle.STUBBLE
+                    else -> BeardStyle.NONE
                 }.also { if (it == BeardStyle.GOATEE || it == BeardStyle.CIRCLE || it == BeardStyle.SHORT) cheeks = stubbleOnCheeks }
             }
         }

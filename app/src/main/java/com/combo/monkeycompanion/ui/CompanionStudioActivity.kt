@@ -14,6 +14,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.setValue
 import android.app.Activity
@@ -808,22 +812,34 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
         @androidx.compose.runtime.Composable
         fun <T> ChoiceRow(title: String, options: List<Pair<String, T>>, selected: T, pick: (T) -> Unit) {
             if (title.isNotEmpty()) androidx.compose.material3.Text(title, style = androidx.compose.material3.MaterialTheme.typography.labelMedium)
-            androidx.compose.foundation.layout.Row(
+            // v10.97.2: compact choices, at most 4 to a row (5 or more split into even rows), so names are never cut off
+            val rows = (options.size + 3) / 4
+            val perRow = (options.size + rows - 1) / rows
+            val scheme = androidx.compose.material3.MaterialTheme.colorScheme
+            for (row in options.chunked(perRow)) androidx.compose.foundation.layout.Row(
                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
             ) {
-                for ((label, value) in options) {
-                    androidx.compose.material3.FilterChip(
-                        selected = selected == value,
-                        onClick = { pick(value) },
-                        label = {
-                            androidx.compose.material3.Text(
-                                label, maxLines = 1, softWrap = false,
-                                style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                            )
-                        },
-                        modifier = androidx.compose.ui.Modifier.weight(1f),
-                    )
+                for ((label, value) in row) {
+                    val on = selected == value
+                    val shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
+                    androidx.compose.foundation.layout.Box(
+                        contentAlignment = androidx.compose.ui.Alignment.Center,
+                        modifier = androidx.compose.ui.Modifier.weight(1f).height(34.dp)
+                            .clip(shape)
+                            .background(if (on) scheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+                            .border(1.dp, if (on) scheme.secondary else scheme.outline, shape)
+                            .clickable { pick(value) }
+                            .padding(horizontal = 2.dp),
+                    ) {
+                        androidx.compose.material3.Text(
+                            label, maxLines = 1, softWrap = false,
+                            color = if (on) scheme.onSecondaryContainer else scheme.onSurface,
+                            style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+                        )
+                    }
                 }
+                // keep the last row's choices the same width as the rows above
+                repeat(perRow - row.size) { androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.weight(1f)) }
             }
         }
         androidx.compose.material3.AlertDialog(
@@ -843,8 +859,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                     if (gender == CompanionGender.MALE) {
                         // v10.97: beard and moustache are separate choices, so any moustache goes with any beard
                         val beards = com.combo.monkeycompanion.character.BeardStyle.entries.map { it.label to it }
-                        ChoiceRow("Beard", beards.take(4), choices.beard) { choices = choices.copy(beard = it) }
-                        ChoiceRow("", beards.drop(4), choices.beard) { choices = choices.copy(beard = it) }
+                        ChoiceRow("Beard", beards, choices.beard) { choices = choices.copy(beard = it) }
                         ChoiceRow("Moustache", com.combo.monkeycompanion.character.MoustacheShape.entries.map { it.label to it },
                             choices.moustache) { choices = choices.copy(moustache = it) }
                         ChoiceRow("Stubble on cheeks", listOf("No" to false, "Yes" to true), choices.cheekStubble) {

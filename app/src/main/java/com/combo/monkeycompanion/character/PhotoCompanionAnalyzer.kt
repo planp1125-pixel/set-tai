@@ -301,7 +301,7 @@ object PhotoCompanionAnalyzer {
         }
         val look = tracedLook?.let { traced ->
             when {
-                zones?.moustacheOnly == true -> traced.copy(beard = emptyList(), stubble = emptyList(), beardTraced = false, soulPatch = false,
+                zones?.moustacheOnly == true -> traced.copy(beard = emptyList(), stubble = emptyList(), beardTraced = false, soulPatch = false, removedBeard = traced.beard,
                     beardDensity = if (zones!!.thinMoustache) 1 else 3).let { if (zones.thinMoustache && it.version < 4) it.copy(version = 4) else it }
                 zones?.cleanShaven == true -> traced.copy(beard = emptyList(), stubble = emptyList(), soulPatch = false)
                 facialHair == FacialHairStyle.MOUSTACHE_CLASSIC && traced.beard.isEmpty() && traced.stubble.isEmpty() ->

@@ -114,7 +114,7 @@ class LikenessScoreTest {
         val attributes = if (args.getString("rules") == null && faceCrop != null)
             embedding?.let { FaceAttributes.fromFeatures(app, it, FaceAttributes.colourFeatures(faceCrop)) } else null
         val result0 = attributes?.let { withFaceAttributes(fitted, it, geometry.beard) } ?: fitted
-        val result = result0.copy(spec = com.combo.monkeycompanion.character.PhotoBeard.decide(result0.spec, geometry.beard))
+        val result = result0.copy(spec = com.combo.monkeycompanion.character.PhotoBeard.decide(result0.spec, geometry.beard, attributes?.facial, attributes?.facialSure ?: 0f))
         val spec = applyConfirmedPhotoChoice(result.spec, result.suggestedGender)
         val got = describe(spec)
         val out = StringBuilder("fitted\tsegmented=$segmented\tmodel=${attributes != null}\tshirt=#%06X".format(spec.outfitColor and 0xFFFFFF))
@@ -145,7 +145,7 @@ class LikenessScoreTest {
                 geometry.photoShape, geometry, com.combo.monkeycompanion.character.PhotoCaricature.TEST_STRENGTH))
             val fit2 = PhotoCompanionAnalyzer.analyze(photo, CustomCompanionSpec(), pushed)
             val res2a = attributes?.let { withFaceAttributes(fit2, it, pushed.beard) } ?: fit2
-            val res2 = res2a.copy(spec = com.combo.monkeycompanion.character.PhotoBeard.decide(res2a.spec, pushed.beard))
+            val res2 = res2a.copy(spec = com.combo.monkeycompanion.character.PhotoBeard.decide(res2a.spec, pushed.beard, attributes?.facial, attributes?.facialSure ?: 0f))
             val spec2 = applyConfirmedPhotoChoice(res2.spec, res2.suggestedGender)
             File(app.filesDir, "likeness/${id}_charc.png").outputStream().use { scorecardCharacter(spec2, 240).compress(Bitmap.CompressFormat.PNG, 100, it) }
         }

@@ -894,7 +894,11 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         // across the cheek to the moustache like a real beard line instead of straight across the face
         val sideY = noseY - 1.5f
         val openDrop = p.mouthOpen.coerceIn(0f, 1f) * 2.5f
-        val chin = botY + openDrop
+        // v10.97.2: the chin is the bottom of the face outline actually drawn (a photo face is often shorter than
+        // the stock head), so beards end on the jaw instead of hanging a patch over the neck
+        headShapePath.computeBounds(beardBounds, true)
+        val faceChin = if (beardBounds.height() > 10f) minOf(beardBounds.bottom, botY) else botY
+        val chin = faceChin + openDrop
         val lipBottom = my + 2.6f + openDrop
 
         // stubble over the cheeks and jaw: a soft shadow and fine dots, under any beard
@@ -910,11 +914,9 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         if (style == BeardStyle.NONE || style == BeardStyle.STUBBLE) return
 
         val below = when (style) {
-            BeardStyle.FULL -> 2.6f
-            BeardStyle.BOXED -> 3.4f
             BeardStyle.LONG -> 13f
-            BeardStyle.SHORT -> 0.8f
-            else -> 0.6f
+            BeardStyle.FULL, BeardStyle.BOXED -> 0.4f
+            else -> 0f
         }
         when (style) {
             BeardStyle.GOATEE -> goatee(beardShape, mx, lipBottom, chin, mw * 0.55f, below)
@@ -924,8 +926,8 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         }
         // the beard may hang a little below the chin: clip to the face plus that drop
         beardClip.set(headShapePath)
-        if (below > 0.6f) {
-            val w = if (style == BeardStyle.LONG) rx * 0.62f else rx * 0.55f
+        if (style == BeardStyle.LONG) {
+            val w = rx * 0.62f
             oval.set(mx - w, chin - 9f, mx + w, chin + below)
             beardClip.addOval(oval, Path.Direction.CW)
         }
@@ -1059,6 +1061,25 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         val joined = spec.beardStyle == BeardStyle.CIRCLE || spec.beardStyle == BeardStyle.FULL ||
             spec.beardStyle == BeardStyle.BOXED || spec.beardStyle == BeardStyle.LONG
         val colour = beardColour()
+        // v10.97.2: on a photo face, size and place the moustache from the traced nose and lips: as wide as the mouth
+        // or a little wider, filling the skin between the nose and the upper lip, its lower edge resting on the lip
+        val box = tracedFace.moustacheBox()
+        if (box != null) {
+            val space = (box.lipTop - box.noseBase).coerceIn(2.5f, 14f)
+            val (share, minT, maxT, wide) = when (shape) {
+                MoustacheShape.PENCIL -> listOf(0.34f, 1.1f, 2.2f, 1.04f)
+                MoustacheShape.THICK -> listOf(0.88f, 2.8f, 6.5f, 1.24f)
+                MoustacheShape.HANDLEBAR -> listOf(0.62f, 1.9f, 4.4f, 1.14f)
+                else -> listOf(0.66f, 2.1f, 5.0f, 1.14f)
+            }
+            val t = (space * share / 1.25f).coerceIn(minT, maxT)
+            val half = (box.halfMouth * wide).coerceIn(5f, 16f)
+            val x = box.x + p.lookX * 0.5f
+            val y = box.lipTop - 0.1f - t * 0.33f
+            tracedFace.moustache(c, x, y, half, half, t, colour, 255, connectLeft = joined, connectRight = joined)
+            if (shape == MoustacheShape.HANDLEBAR) tracedFace.handlebarTips(c, x, y, half, t, colour, 255)
+            return
+        }
         tracedFace.moustache(c, mx, my, w, w, thickness, colour, 255, connectLeft = joined, connectRight = joined)
         if (shape == MoustacheShape.HANDLEBAR) tracedFace.handlebarTips(c, mx, my, w, thickness, colour, 255)
     }

@@ -67,6 +67,11 @@ data class LookShapes(
     val soulPatch: Boolean = false,
     /** Facial hair is bright white/silver even if scalp hair is dark or bald. */
     val silverBeard: Boolean = false,
+    /**
+     * v10.97.2: beard shapes the moustache-only check took away, kept only while the photo is fitted (never saved),
+     * so a grey beard that the tone check missed can come back when the trace and the face model both say beard.
+     */
+    val removedBeard: List<ShapePath> = emptyList(),
 ) {
     fun encode(): String {
         require(version in 1..4)

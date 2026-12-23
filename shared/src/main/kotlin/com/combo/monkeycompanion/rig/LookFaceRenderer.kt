@@ -425,6 +425,25 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
         fill(c, colour, alpha)
     }
 
+    /** v10.97.2: where a moustache sits on a photo face, in canvas units: the mouth centre, the base of the nose,
+     *  the top of the upper lip as drawn, and half the drawn mouth width. Null when the lips or nose were not traced. */
+    data class MoustacheBox(val x: Float, val noseBase: Float, val lipTop: Float, val halfMouth: Float)
+
+    fun moustacheBox(): MoustacheBox? {
+        val look = spec.lookShapes ?: return null
+        val upper = look.upperLip ?: return null
+        val nose = look.nose ?: return null
+        measure(nose)
+        val noseV = bounds.bottom
+        measure(upper)
+        if (bounds.width() <= 0.01f) return null
+        val drawnTopV = bounds.centerY() + (bounds.top - bounds.centerY()) * LookStyle.LIP_FULLNESS
+        fun y(v: Float) = eyeLine + (v - (v - 0.9f).coerceAtLeast(0f) * 0.08f) * gap
+        val lipTop = y(drawnTopV) + mesh.mouthYOffset * 42f
+        val noseBase = y(noseV) + mesh.noseYOffset * 42f
+        return MoustacheBox(bounds.centerX() * gap, noseBase, lipTop, bounds.width() * 0.5f * gap * 1.04f)
+    }
+
     /** v10.96.2: the curled-up ends of a handlebar moustache, drawn just outside the moustache's own ends. */
     fun handlebarTips(c: Canvas, x: Float, y: Float, half: Float, thickness: Float, colour: Int, alpha: Int = 255) {
         for (sign in listOf(-1f, 1f)) {
