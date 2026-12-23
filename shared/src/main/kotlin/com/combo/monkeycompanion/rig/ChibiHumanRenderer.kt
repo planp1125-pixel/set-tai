@@ -948,15 +948,18 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         fill.shader = null
         // v10.97.1: a soft top edge that grows out of the skin: two fainter copies a little higher first, then the
         // beard itself (no outline, which made it look stuck on)
+        // v10.97.6: a medium (short, sparse) beard is drawn lighter with more visible hair texture, a light one lighter still
+        val strength = when (spec.lookShapes?.beardDensity) { 1 -> 0.55f; 2 -> 0.74f; else -> 1f }
         for ((dy, a) in listOf(2.0f to 55, 1.0f to 110)) {
             c.save(); c.translate(0f, -dy)
-            fill.color = Color.argb(a, Color.red(colour), Color.green(colour), Color.blue(colour))
+            fill.color = Color.argb((a * strength).toInt(), Color.red(colour), Color.green(colour), Color.blue(colour))
             c.drawPath(beardShape, fill)
-            stubbleDots(c, beardShape, colour, a)
+            stubbleDots(c, beardShape, colour, (a * strength).toInt())
             c.restore()
         }
-        fill.color = Color.argb(232, Color.red(colour), Color.green(colour), Color.blue(colour))
+        fill.color = Color.argb((232 * strength).toInt(), Color.red(colour), Color.green(colour), Color.blue(colour))
         c.drawPath(beardShape, fill)
+        if (strength < 1f) stubbleDots(c, beardShape, darken(colour, 0.7f), 150)
         stubbleDots(c, beardShape, lighten(colour, 26), 70)
         c.restore()
     }

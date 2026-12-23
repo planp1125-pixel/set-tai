@@ -96,6 +96,9 @@ internal object PhotoBeard {
                     r.jaw >= 0.5f -> BeardStyle.SHORT
                     // v10.97.2: a goatee needs hair on the chin; with none traced there, it is stubble or nothing
                     r.chin >= 0.4f -> if (moustache != MoustacheShape.NONE) BeardStyle.CIRCLE else BeardStyle.GOATEE
+                    // v10.97.6: the trace missed the chin, but the chin itself is clearly darker hair (a chin tuft)
+                    zones != null && zones.chin >= 0.5f && zones.chinTone < 0.72f ->
+                        if (moustache != MoustacheShape.NONE) BeardStyle.CIRCLE else BeardStyle.GOATEE
                     r.stubble >= 0.4f -> BeardStyle.STUBBLE
                     else -> BeardStyle.NONE
                 }.also { if (it == BeardStyle.GOATEE || it == BeardStyle.CIRCLE || it == BeardStyle.SHORT) cheeks = stubbleOnCheeks }
@@ -112,8 +115,18 @@ internal object PhotoBeard {
             lightBeard -> BeardTone.GREY
             else -> BeardTone.MATCH
         }
+        // v10.97.6: how thick the beard is drawn: a short, sparse beard is not a solid block. Dark chin hair or a
+        // sure "beard" from the face model is thick; a beard the model is unsure of, or calls stubble, is medium.
+        val density = when {
+            style == BeardStyle.NONE || style == BeardStyle.STUBBLE -> null
+            zones != null && zones.chinTone < 0.42f -> 3
+            modelBeard && modelSure >= 0.6f -> 3
+            modelFacial != null -> 2
+            else -> null
+        }
+        val lookOut = look?.let { l -> density?.let { d -> l.copy(beardDensity = d, version = maxOf(l.version, 4)) } ?: l }
         return spec.copy(beardStyle = style, moustacheShape = moustache, cheekStubble = cheeks, beardTone = tone,
-            facialHair = style.legacy(moustache))
+            facialHair = style.legacy(moustache), lookShapes = lookOut)
     }
 
     private fun contains(shape: ShapePath, x: Float, y: Float): Boolean {

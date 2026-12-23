@@ -73,6 +73,8 @@ internal data class PhotoChoices(
             // the beard is always drawn in its style from the face outline, so the photo's traced patch is not needed
             s = s.copy(beardStyle = beard, moustacheShape = moustache, cheekStubble = cheekStubble, beardTone = beardTone,
                 facialHair = beard.legacy(moustache))
+            // v10.97.6: a beard picked by hand is drawn at full thickness, not the photo's lighter reading
+            if (beard != guessed.beard && look != null && look.beardDensity != 3) look = look.copy(beardDensity = 3)
         }
         if (look != null && look.version < 3 && look.curlyHair) look = look.copy(version = 3)
         return s.copy(lookShapes = look)
