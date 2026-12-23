@@ -113,7 +113,17 @@ internal object PhotoBeard {
             look?.silverBeard == true -> BeardTone.GREY
             lightBeard && zones!!.chinTone >= 0.9f && zones.upperLipTone >= 0.9f -> BeardTone.WHITE
             lightBeard -> BeardTone.GREY
-            else -> BeardTone.MATCH
+            // v10.97.6: "Dark" now always draws dark, so a beard that followed grey or white hair is named Grey or White
+            else -> spec.hairColor.let { h ->
+                val r = android.graphics.Color.red(h); val g = android.graphics.Color.green(h); val b = android.graphics.Color.blue(h)
+                val lum = (r * 299 + g * 587 + b * 114) / 1000
+                val neutral = maxOf(r, g, b) - minOf(r, g, b) < 40
+                when {
+                    !neutral || lum < 110 -> BeardTone.MATCH
+                    lum >= 190 -> BeardTone.WHITE
+                    else -> BeardTone.GREY
+                }
+            }
         }
         // v10.97.6: how thick the beard is drawn: a short, sparse beard is not a solid block. Dark chin hair or a
         // sure "beard" from the face model is thick; a beard the model is unsure of, or calls stubble, is medium.
