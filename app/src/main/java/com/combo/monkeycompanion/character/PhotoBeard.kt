@@ -93,7 +93,10 @@ internal object PhotoBeard {
                     modelNone && r.chin < 0.75f && r.jaw < 0.75f -> if (r.stubble >= 0.5f) BeardStyle.STUBBLE else BeardStyle.NONE
                     // v10.97.8: when the face model doesn't see a beard, hair traced partly along the jaw is a chin beard
                     // with a moustache (or a goatee), not a beard over the whole jaw
-                    modelFacial != null && !modelBeard && r.jaw < 0.85f && r.chin >= 0.4f ->
+                    // v10.97.11: only when the model is at least half sure: a "none" under 0.5 is a coin flip (bearded
+                    // p001 and p005 read none 0.45 to 0.47, Gokul's phone photo none 0.41 and lost his jaw beard)
+                    modelFacial != null && !modelBeard && (modelFacial != "none" || modelSure >= 0.5f) &&
+                        r.jaw < 0.85f && r.chin >= 0.4f ->
                         if (moustache != MoustacheShape.NONE) BeardStyle.CIRCLE else BeardStyle.GOATEE
                     r.below >= 0.5f -> BeardStyle.LONG
                     r.jaw >= 0.5f && r.cheeks >= 0.4f -> BeardStyle.FULL

@@ -490,7 +490,10 @@ internal data class BeardZones(
     /** v10.96.2: thin covers under 0.8 of the lip; thick is very dark (under 0.3) or covers nearly all of it and is dark. */
     fun moustacheShape(): MoustacheShape = when {
         !darkLip -> MoustacheShape.CLASSIC
-        thinMoustache -> MoustacheShape.PENCIL
+        // v10.97.11: a lip this dark (under 0.45 of the cheeks) is a dense moustache even where it covers under 0.8 of
+        // the lip: Gokul's thick moustache read 0.39/0.70 on the phone and was drawn as a pencil line on the lip
+        thinMoustache && upperLipTone >= 0.45f -> MoustacheShape.PENCIL
+        thinMoustache -> MoustacheShape.CLASSIC
         upperLipTone < 0.3f || (upperLip >= 0.95f && upperLipTone < 0.45f) -> MoustacheShape.THICK
         else -> MoustacheShape.CLASSIC
     }

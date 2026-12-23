@@ -54,7 +54,7 @@ jobs:
           }
           GR
           ./gradlew --init-script "$RUNNER_TEMP/ci.init.gradle.kts" :app:testFullDebugUnitTest \
-            --tests '*LookTracerTest*' --tests '*PortraitAppearanceTest*' --tests '*CustomCompanionStudioTest*'
+            --tests '*LookTracerTest*' --tests '*PortraitAppearanceTest*' --tests '*CustomCompanionStudioTest*' --tests '*PhotoBeardTest*'
       - name: Decode signing keystore
         env:
           KS_B64: ${{ secrets.SETTAI_KEYSTORE_BASE64 }}
