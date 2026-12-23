@@ -237,7 +237,8 @@ internal object LookTracer {
         val faceOutline = paths(faceMask, width, height, minArea, tolerance, scale, units, 1)
             .firstOrNull() ?: return null
         val curly = hasCurls(hairOnHead, hairFront, colours, width, height, eyeGap * scale, faceWidth * scale) && !baldTop
-        lastDebug = "$curlDebug · crown %.2f of %d${if (baldTop) " BALD" else ""}".format(scalpShare, crownHair)
+        lastDebug = "$curlDebug · crown %.2f of %d${if (baldTop) " BALD" else ""}".format(scalpShare, crownHair) + " · " +
+            faceLineDebug(outline, units, faceSkin, faceMask, faceOutline, width, height, scale)
         if (!curly) frontMask = open(frontMask, width, height, (eyeGap * scale * 0.032f).roundToInt().coerceIn(1, 3))
         val leveledOutline = outline.map { (x, y) -> units.project(x, y) }
         val chinBottom = leveledOutline.maxOf { it.second }
@@ -884,6 +885,50 @@ internal object LookTracer {
             }
         }
     }
+
+    /**
+     * Analysis only (v10.97.10): where each source puts the face line, in eye gaps below the eye line, so the photo's
+     * own face, ML Kit's contour and the traced outline can be compared: chin depth, and widths at the cheeks
+     * (0.4), the mouth (1.0) and the jaw (1.4). "skin" is the segmenter's face skin, connected below the eyes.
+     */
+    private fun faceLineDebug(
+        outline: List<Pair<Float, Float>>, units: FaceUnits, faceSkin: BooleanArray, faceMask: BooleanArray,
+        traced: ShapePath, width: Int, height: Int, scale: Float,
+    ): String = runCatching {
+        val ml = outline.map { (x, y) -> units.project(x, y) }
+        val tr = (traced.points.indices step 2).map { traced.points[it] to traced.points[it + 1] }
+        fun polyWidth(poly: List<Pair<Float, Float>>, v: Float): Float {
+            val xs = ArrayList<Float>()
+            for (i in poly.indices) {
+                val (ax, ay) = poly[i]; val (bx, by) = poly[(i + 1) % poly.size]
+                if ((ay <= v) != (by <= v)) xs += ax + (bx - ax) * (v - ay) / (by - ay)
+            }
+            return if (xs.size >= 2) xs.max() - xs.min() else 0f
+        }
+        // the skin: per row, the widest run of face skin that touches the centre column, below the eyes
+        val cx = units.centerX * scale
+        val rows = HashMap<Int, Float>()
+        var skinBottom = 0f
+        for (y in 0 until height) {
+            val (_, v) = units.project(cx / scale, (y + 0.5f) / scale)
+            if (v < 0f || v > 2.6f) continue
+            val c = cx.toInt().coerceIn(0, width - 1)
+            if (!faceSkin[y * width + c]) continue
+            var l = c; var r = c
+            while (l > 0 && faceSkin[y * width + l - 1]) l--
+            while (r < width - 1 && faceSkin[y * width + r + 1]) r++
+            rows[(v * 10).roundToInt()] = (r - l + 1) / scale / units.eyeGap
+            skinBottom = v
+        }
+        val maskBottom = (0 until height).lastOrNull { y -> (0 until width).any { faceMask[y * width + it] } }
+            ?.let { units.project(cx / scale, (it + 0.5f) / scale).second } ?: 0f
+        fun skinW(v: Float) = rows[(v * 10).roundToInt()] ?: 0f
+        "line chin ml %.2f skin %.2f mask %.2f trace %.2f · w0.4 ml %.2f skin %.2f tr %.2f · w1.0 ml %.2f skin %.2f tr %.2f · w1.4 ml %.2f skin %.2f tr %.2f".format(
+            ml.maxOf { it.second }, skinBottom, maskBottom, tr.maxOf { it.second },
+            polyWidth(ml, 0.4f), skinW(0.4f), polyWidth(tr, 0.4f),
+            polyWidth(ml, 1.0f), skinW(1.0f), polyWidth(tr, 1.0f),
+            polyWidth(ml, 1.4f), skinW(1.4f), polyWidth(tr, 1.4f))
+    }.getOrDefault("line -")
 
     private fun paths(
         mask: BooleanArray, width: Int, height: Int, area: Float, tolerance: Float,
