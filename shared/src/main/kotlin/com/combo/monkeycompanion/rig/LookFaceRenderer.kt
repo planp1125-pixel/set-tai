@@ -476,6 +476,28 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
         }
     }
 
+    /**
+     * v10.97.12: retro droop ends: from inside each moustache end, round over it and run down past the mouth corner
+     * to a thin point about halfway down the lips (not hanging to the chin).
+     */
+    fun retroTips(c: Canvas, x: Float, y: Float, half: Float, thickness: Float, colour: Int, alpha: Int = 255,
+                  connected: Boolean = false) {
+        val t = thickness
+        val drop = if (connected) minOf(t * 1.25f, half * 2f * 0.22f) else minOf(t * 0.36f, half * 2f * 0.095f)
+        for (sign in listOf(-1f, 1f)) {
+            val ex = x + sign * half
+            val ey = y + drop
+            path.reset()
+            path.moveTo(ex - sign * t * 1.6f, ey - t * 0.05f)                      // root: a point well inside the end
+            path.cubicTo(ex - sign * t * 0.2f, ey - t * 0.55f, ex + sign * t * 1.0f, ey + t * 0.30f,
+                ex + sign * t * 0.80f, ey + t * 1.85f)                               // outer edge down to a thin point
+            path.cubicTo(ex + sign * t * 0.35f, ey + t * 0.85f, ex - sign * t * 0.4f, ey + t * 0.40f,
+                ex - sign * t * 1.6f, ey - t * 0.05f)                                // inner edge back to the root
+            path.close()
+            fill(c, colour, alpha)
+        }
+    }
+
     fun eye(c: Canvas, p: Pose, contour: ShapePath?, left: Boolean) {
         val fallback = if (left) fallbackLeft else fallbackRight
         var shape = contour ?: fallback

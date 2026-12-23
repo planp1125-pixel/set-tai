@@ -156,7 +156,9 @@ enum class MoustacheShape(val id: String, val label: String) {
     PENCIL("pencil", "Pencil"),
     CLASSIC("classic", "Classic"),
     THICK("thick", "Thick"),
-    HANDLEBAR("handlebar", "Handlebar");
+    HANDLEBAR("handlebar", "Handlebar"),
+    /** v10.97.12: retro droop: the ends grow down past the mouth corners, stopping about halfway down the lips */
+    RETRO("retro", "Retro");
 
     companion object {
         fun of(id: String?) = entries.firstOrNull { it.id.equals(id, ignoreCase = true) || it.name.equals(id, ignoreCase = true) } ?: CLASSIC

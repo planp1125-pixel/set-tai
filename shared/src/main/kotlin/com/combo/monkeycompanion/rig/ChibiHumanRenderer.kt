@@ -1065,12 +1065,14 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         val w = when (shape) {
             MoustacheShape.THICK -> baseW * 1.08f
             MoustacheShape.HANDLEBAR -> baseW * 1.12f
+            MoustacheShape.RETRO -> baseW * 1.04f
             else -> baseW
         }
         val thickness = when (shape) {
             MoustacheShape.PENCIL -> 1.5f
             MoustacheShape.THICK -> 3.8f
             MoustacheShape.HANDLEBAR -> 2.4f
+            MoustacheShape.RETRO -> 3.2f
             else -> 2.9f
         }
         // joined to a beard below: let the moustache ends run down into it
@@ -1086,6 +1088,7 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
                 MoustacheShape.PENCIL -> listOf(0.40f, 1.4f, 2.4f, 1.06f)
                 MoustacheShape.THICK -> listOf(1.10f, 3.8f, 7.0f, 1.24f)
                 MoustacheShape.HANDLEBAR -> listOf(0.80f, 2.6f, 5.0f, 1.14f)
+                MoustacheShape.RETRO -> listOf(0.95f, 3.0f, 5.8f, 1.06f)
                 else -> listOf(0.90f, 3.0f, 5.6f, 1.16f)
             }
             val t = (space * share / 1.25f).coerceIn(minT, maxT)
@@ -1094,10 +1097,12 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
             val y = box.lipTop - 0.1f - t * 0.33f
             tracedFace.moustache(c, x, y, half, half, t, colour, 255, connectLeft = joined, connectRight = joined)
             if (shape == MoustacheShape.HANDLEBAR) tracedFace.handlebarTips(c, x, y, half, t, colour, 255, connected = joined)
+            if (shape == MoustacheShape.RETRO) tracedFace.retroTips(c, x, y, half, t, colour, 255, connected = joined)
             return
         }
         tracedFace.moustache(c, mx, my, w, w, thickness, colour, 255, connectLeft = joined, connectRight = joined)
         if (shape == MoustacheShape.HANDLEBAR) tracedFace.handlebarTips(c, mx, my, w, thickness, colour, 255, connected = joined)
+        if (shape == MoustacheShape.RETRO) tracedFace.retroTips(c, mx, my, w, thickness, colour, 255, connected = joined)
     }
 
     private fun mouthCenterY(mesh: com.combo.monkeycompanion.character.FaceLandmarkMesh): Float =
@@ -1537,6 +1542,7 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
             val w = when (shape) {
                 MoustacheShape.THICK -> baseW * 1.08f
                 MoustacheShape.HANDLEBAR -> baseW * 1.12f
+                MoustacheShape.RETRO -> baseW * 1.04f
                 else -> baseW
             }
             val thickness = when (spec.facialHair) {
@@ -1546,6 +1552,7 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
                     MoustacheShape.PENCIL -> 1.5f
                     MoustacheShape.THICK -> 3.8f
                     MoustacheShape.HANDLEBAR -> 2.4f
+                    MoustacheShape.RETRO -> 3.2f
                     MoustacheShape.CLASSIC, MoustacheShape.NONE -> 2.9f
                 }
             }
@@ -1555,6 +1562,9 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
             tracedFace.moustache(c, mx, my, w, w, thickness, moustacheColour, alpha)
             if (shape == MoustacheShape.HANDLEBAR && spec.facialHair != FacialHairStyle.STUBBLE_3DAY) {
                 tracedFace.handlebarTips(c, mx, my, w, thickness, moustacheColour, alpha)
+            }
+            if (shape == MoustacheShape.RETRO && spec.facialHair != FacialHairStyle.STUBBLE_3DAY) {
+                tracedFace.retroTips(c, mx, my, w, thickness, moustacheColour, alpha)
             }
         }
         val traced = spec.lookShapes?.nose
