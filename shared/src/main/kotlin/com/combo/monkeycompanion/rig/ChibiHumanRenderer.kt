@@ -932,7 +932,7 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
             else -> 0f
         }
         when (style) {
-            BeardStyle.GOATEE -> goatee(beardShape, mx, lipBottom, chin, mw * 0.55f, below)
+            BeardStyle.GOATEE -> goatee(beardShape, mx, lipBottom, chin - 1.5f, mw * 0.72f, below)   // v10.97.9: wider and not a long strip
             BeardStyle.CIRCLE -> circle(beardShape, mx, my, lipBottom, chin, mw, below)
             BeardStyle.SHORT -> jawBand(beardShape, rx, sideY, cheekY, my, mw, mx, chin, lipBottom)
             else -> fullRegion(beardShape, rx, sideY, cheekY, my, mw, mx, chin, below, square = style == BeardStyle.BOXED, long = style == BeardStyle.LONG)

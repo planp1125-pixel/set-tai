@@ -62,6 +62,15 @@ internal object LookTracer {
         val mouth = RectF(lips.left - 0.07f * eyeGap, lips.top - 0.025f * eyeGap,
             lips.right + 0.07f * eyeGap, lips.bottom + 0.03f * eyeGap)
 
+        // v10.97.9: ML Kit's face contour is a smooth oval that stops well above a slim, pointed chin (on your
+        // cousin's photo the drawn chin was 0.26 eye gaps short, a third of the mouth-to-chin length), so every
+        // face came out shorter and rounder. Below the eyes the contour is stretched downward and the face
+        // skin itself decides where the jaw and chin end (the neck is body skin, so it never joins).
+        val eyeLineY = units.centerY
+        val stretched = outline.map { (x, y) ->
+            if (y <= eyeLineY) x to y else x to (eyeLineY + (y - eyeLineY) * 1.22f)
+        }
+        val stretchedBottom = stretched.maxOf { it.second }
         for (y in 0 until height) {
             val py = (y + 0.5f) / scale
             for (x in 0 until width) {
@@ -71,6 +80,11 @@ internal object LookTracer {
                 hair[i] = label == HAIR
                 faceSkin[i] = label == FACE_SKIN
                 mouthMask[i] = mouth.contains(px, py)
+                if (label == FACE_SKIN && py > eyeLineY && py <= stretchedBottom &&
+                    !(px in left..right && py in faceTop..faceBottom && contains(outline, px, py)) && contains(stretched, px, py)) {
+                    face[i] = true   // skin just outside the contour, below the eyes: the real jaw and chin
+                    continue
+                }
                 if (px !in left..right || py !in faceTop..faceBottom || !contains(outline, px, py)) continue
                 inside[i] = true
                 val (u, v) = units.project(px, py)
@@ -79,24 +93,6 @@ internal object LookTracer {
                 faceU[i] = u
                 faceV[i] = v
                 lower[i] = face[i] && v >= noseWingLine && !mouthMask[i]
-            }
-        }
-
-        // v10.97.8: ML Kit's face contour often stops a little above the real chin, which made every traced face
-        // shorter and rounder than the photo. Let face skin continue below the contour's bottom, joined to the face
-        // above it and narrowing to the chin tip, for up to 0.15 eye gaps (the neck is body skin, so it never leaks).
-        val chinPoint = outline.maxBy { it.second }
-        val extend = 0.15f * eyeGap
-        val chinHalf = 0.35f * eyeGap
-        for (y in 0 until height) {
-            val py = (y + 0.5f) / scale
-            if (py <= faceBottom || py > faceBottom + extend || y == 0) continue
-            val half = chinHalf * (1f - (py - faceBottom) / extend)
-            for (x in 0 until width) {
-                val px = (x + 0.5f) / scale
-                val i = y * width + x
-                if (abs(px - chinPoint.first) > half || !faceSkin[i] || !face[i - width]) continue
-                face[i] = true
             }
         }
 
