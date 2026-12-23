@@ -1067,10 +1067,10 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         if (box != null) {
             val space = (box.lipTop - box.noseBase).coerceIn(2.5f, 14f)
             val (share, minT, maxT, wide) = when (shape) {
-                MoustacheShape.PENCIL -> listOf(0.34f, 1.1f, 2.2f, 1.04f)
-                MoustacheShape.THICK -> listOf(0.88f, 2.8f, 6.5f, 1.24f)
-                MoustacheShape.HANDLEBAR -> listOf(0.62f, 1.9f, 4.4f, 1.14f)
-                else -> listOf(0.66f, 2.1f, 5.0f, 1.14f)
+                MoustacheShape.PENCIL -> listOf(0.40f, 1.4f, 2.4f, 1.06f)
+                MoustacheShape.THICK -> listOf(1.10f, 3.8f, 7.0f, 1.24f)
+                MoustacheShape.HANDLEBAR -> listOf(0.80f, 2.6f, 5.0f, 1.14f)
+                else -> listOf(0.90f, 3.0f, 5.6f, 1.16f)
             }
             val t = (space * share / 1.25f).coerceIn(minT, maxT)
             val half = (box.halfMouth * wide).coerceIn(5f, 16f)
