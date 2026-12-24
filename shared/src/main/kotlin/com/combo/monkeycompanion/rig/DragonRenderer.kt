@@ -37,7 +37,7 @@ class DragonRenderer : MonkeyRenderer() {
         val WING_SKIN_DARK = Color.rgb(0x6C, 0xD6, 0xB8)
         val SPIKE = Color.rgb(0xFF, 0x96, 0x52)
         val SPIKE_LIGHT = Color.rgb(0xFF, 0xC8, 0x86)
-        val CHEEK = Color.rgb(0xFF, 0x7A, 0x9C)
+        val CHEEK = Color.rgb(0xFF, 0xA0, 0xB8)
         val CLAW = Color.rgb(0xFF, 0xF3, 0xD6)
         val EYE_DARK = Color.rgb(0x2A, 0x16, 0x0E)
         val EYE_IRIS = Color.rgb(0xB8, 0x5A, 0x12)
@@ -255,7 +255,7 @@ class DragonRenderer : MonkeyRenderer() {
 
     /** Pink blush ovals under the eyes. */
     override fun drawCheeks(c: Canvas, p: Pose) {
-        fill.shader = null; fill.color = CHEEK; fill.alpha = 150
+        fill.shader = null; fill.color = CHEEK; fill.alpha = 215
         for (s in intArrayOf(-1, 1)) { oval.set(s * 30f - 8f, -31f, s * 30f + 8f, -24f); c.drawOval(oval, fill) }
         fill.alpha = 255
     }

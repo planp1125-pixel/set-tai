@@ -200,19 +200,20 @@ class EdgePeekPreviewTest {
         c.save(); c.translate(shots.size * cell + 60f, 0f); ch.peek.draw(c, Wear(ch), st); c.restore()
         save(b, "dragon.png")
 
-        // the full-screen moments, on a phone-sized screen: fire breath (k 0.6) and grow big (roar, k 0.55)
-        val w = 720; val h = 1440
-        val sheet = Bitmap.createBitmap(w * 2, h, Bitmap.Config.ARGB_8888)
+        // the full-screen moments on three phone-sized screens (each clipped to its own screen):
+        // fire breath (k 0.6), grow big looking around (k 0.3) and the roar (k 0.55)
+        val w = 540; val h = 1080
+        val sheet = Bitmap.createBitmap(w * 3, h, Bitmap.Config.ARGB_8888)
         val sc = Canvas(sheet); sc.drawColor(Color.rgb(0xDD, 0xE3, 0xEA))
         val fx = com.combo.monkeycompanion.rig.ScreenFx()
-        fx.powerId = "firebreath"
-        fx.draw(sc, w.toFloat(), h.toFloat(), com.combo.monkeycompanion.brain.PowerPhase.BREATH, 0.6f, 1.3f, false,
-            120f, 1300f, 120f, 1150f, 2f, 150f, 1150f, 1)
-        sc.save(); sc.translate(w.toFloat(), 0f)
-        fx.powerId = "dragon_giant"
-        fx.draw(sc, w.toFloat(), h.toFloat(), com.combo.monkeycompanion.brain.PowerPhase.PEEK, 0.55f, 1.3f, false,
-            120f, 1300f, 120f, 1150f, 2f)
-        sc.restore()
+        listOf(Triple("firebreath", com.combo.monkeycompanion.brain.PowerPhase.BREATH, 0.6f),
+            Triple("dragon_giant", com.combo.monkeycompanion.brain.PowerPhase.PEEK, 0.24f),
+            Triple("dragon_giant", com.combo.monkeycompanion.brain.PowerPhase.PEEK, 0.55f)).forEachIndexed { i, (id, ph, k) ->
+            sc.save(); sc.translate(i * w.toFloat(), 0f); sc.clipRect(0f, 0f, w.toFloat(), h.toFloat())
+            fx.powerId = id
+            fx.draw(sc, w.toFloat(), h.toFloat(), ph, k, 1.3f, false, 90f, 980f, 90f, 860f, 1.5f, 110f, 860f, 1)
+            sc.restore()
+        }
         save(sheet, "dragon-screen.png")
     }
 
