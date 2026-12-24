@@ -32,6 +32,7 @@ internal class EdgePeek {
     val pose = Pose()
     private val anim = AnimContext()
     private val clip = Path()
+    private val round = Path()
     private val pt = FloatArray(2)
     private val gapPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val fingerFill = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -100,7 +101,7 @@ internal class EdgePeek {
             val vis = lerp(0f, 0.34f + 0.62f * rise, k)
             tx = along; ty = edge - vis * r
         } else {
-            val vis = lerp(-0.1f, 0.30f + 0.25f * rise, k)
+            val vis = lerp(-0.1f, 0.12f + 0.30f * rise, k)
             tx = if (side == 1) edge - vis * r else edge + vis * r
             ty = along
         }
@@ -114,7 +115,8 @@ internal class EdgePeek {
             pose.armStretch = if (bottom) 1f else 1.7f
             rig.layout(pose, ax, ay, scale, facing)
             val hx = if (bottom) headX - 1.15f * r else if (side == 1) edge - 0.3f * r else edge + 0.3f * r
-            val hy = if (bottom) edge - 0.2f * r else headY - 1.25f * r
+            // people's fingers hold the edge above the head; a rig hand (animals) grips it under the chin
+            val hy = if (bottom) edge - 0.2f * r else if (fingers != null) headY - 1.25f * r else headY + 0.98f * r
             rig.solveArm(pose, true, hx, hy)
             rig.layout(pose, ax, ay, scale, facing)
             rig.handPoint(true, pt); handX = pt[0]; handY = pt[1]
@@ -135,6 +137,10 @@ internal class EdgePeek {
         if (!bottom) {
             clip.reset()
             clip.addRect(-big, -big, big, CHIN_Y, Path.Direction.CW)
+            // ... and no stray shoulder beside the chin: only what is round the head itself
+            round.reset()
+            round.addCircle(0f, MonkeyRig.HEAD_CY, MonkeyRig.HEAD_R * 1.5f, Path.Direction.CW)
+            clip.op(round, Path.Op.INTERSECT)
             clip.transform(rig.head)
             if (showHand && fingers == null) clip.addCircle(handX, handY, 0.36f * r, Path.Direction.CW)
             c.clipPath(clip)
