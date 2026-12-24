@@ -59,6 +59,7 @@ class ParrotRenderer : MonkeyRenderer() {
         close()
     }
     private val wing = Path()
+    private val neck = Path()
 
     /** Wing beat (degrees) on top of the rig's arm angle: calm flutter at rest, fast and wide while flying. */
     private fun flapDeg(): Float {
@@ -171,13 +172,36 @@ class ParrotRenderer : MonkeyRenderer() {
     }
 
     private fun drawHeadShape(c: Canvas) {
+        drawNeck(c)
         fill.shader = headShader; oval.set(-36f, -80f, 36f, -2f); c.drawOval(oval, fill); fill.shader = null
         c.drawOval(oval, outline)
-        // black-and-pink neck ring under the face
-        stroke.shader = null; stroke.color = RING; stroke.strokeWidth = 4f
-        tmp.reset(); tmp.moveTo(-31f, -16f); tmp.quadTo(0f, 4f, 31f, -16f); c.drawPath(tmp, stroke)
-        stroke.color = RING_PINK; stroke.strokeWidth = 2.4f
-        tmp.reset(); tmp.moveTo(-28f, -11f); tmp.quadTo(0f, 8f, 28f, -11f); c.drawPath(tmp, stroke)
+    }
+
+    /**
+     * v10.98.1 a real bird neck: a short, thick feathered neck that flows from under the head into the body (no
+     * "ball on a stick" gap), with the black-and-pink ring wrapped round it below the face. Bottom edge unlined so
+     * it melts into the chest.
+     */
+    private fun drawNeck(c: Canvas) {
+        neck.reset()
+        neck.moveTo(-25f, -30f)
+        neck.cubicTo(-28f, -10f, -29f, 8f, -24f, 24f)
+        neck.lineTo(24f, 24f)
+        neck.cubicTo(29f, 8f, 28f, -10f, 25f, -30f)
+        neck.close()
+        fill.shader = null; fill.color = GREEN; c.drawPath(neck, fill)
+        // light throat feathers running down into the belly
+        fill.color = BELLY; oval.set(-13f, -4f, 13f, 30f); c.drawOval(oval, fill)
+        stroke.shader = null; stroke.color = GREEN; stroke.strokeWidth = 1.4f
+        for (i in 0..1) { val y = 10f + i * 7f; tmp.reset(); tmp.moveTo(-6f, y); tmp.quadTo(0f, y + 3f, 6f, y); c.drawPath(tmp, stroke) }
+        // side outlines only
+        tmp.reset(); tmp.moveTo(-25f, -30f); tmp.cubicTo(-28f, -10f, -29f, 8f, -24f, 24f); c.drawPath(tmp, outline)
+        tmp.reset(); tmp.moveTo(25f, -30f); tmp.cubicTo(28f, -10f, 29f, 8f, 24f, 24f); c.drawPath(tmp, outline)
+        // the ring around the neck, curving with it
+        stroke.color = RING; stroke.strokeWidth = 4f
+        tmp.reset(); tmp.moveTo(-27f, -1f); tmp.quadTo(0f, 12f, 27f, -1f); c.drawPath(tmp, stroke)
+        stroke.color = RING_PINK; stroke.strokeWidth = 2.6f
+        tmp.reset(); tmp.moveTo(-27f, 4f); tmp.quadTo(0f, 17f, 27f, 4f); c.drawPath(tmp, stroke)
     }
 
     override fun drawCheeks(c: Canvas, p: Pose) {
