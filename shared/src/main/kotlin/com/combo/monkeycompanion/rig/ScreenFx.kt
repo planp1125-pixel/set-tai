@@ -26,6 +26,9 @@ class ScreenFx {
     private val r = RectF()
     private val banana = Path()
 
+    /** v10.99 the running power's id (the host sets it each frame): Pori's fire breath and giant face reuse BREATH / PEEK. */
+    var powerId: String? = null
+
     /** Where the Kovam crack starts (screen px); set when SLAM lands. */
     var crackX = 0f; var crackY = 0f
     private var crackSeed = 1
@@ -42,7 +45,8 @@ class ScreenFx {
              ex: Float = hx, ey: Float = hy, facing: Int = 1, count: Int = -1) {
         when (phase) {
             PowerPhase.LASER -> laser(c, w, h, k, t, ex, ey, facing, s)
-            PowerPhase.BREATH -> breath(c, w, h, k, t, ex, ey, facing, s)
+            PowerPhase.BREATH -> if (powerId == DragonFx.FIRE) DragonFx.fireBreath(c, w, h, k, t, ex, ey, facing, s, fill, stroke, path)
+                else breath(c, w, h, k, t, ex, ey, facing, s)
             PowerPhase.LIFT -> liftCard(c, w, k, cx, hy, count, s)
             PowerPhase.BLUR -> blur(c, w, k, t, cx, cy, s)
             PowerPhase.CHARGE -> { fill.color = Color.rgb(0x10, 0x18, 0x40); fill.alpha = (70 * k).toInt(); c.drawRect(0f, 0f, w, h, fill) }
@@ -51,7 +55,8 @@ class ScreenFx {
                 if (k in 0.3f..0.45f) { fill.color = Color.WHITE; fill.alpha = (120 * (1f - (k - 0.3f) / 0.15f)).toInt(); c.drawRect(0f, 0f, w, h, fill) } }
             PowerPhase.SHRINK -> crack(c, w, h, s, 1f, 1f - smooth((k - 0.7f) / 0.3f))
             PowerPhase.FROST -> frost(c, w, h, smooth(k / 0.3f) * (1f - smooth((k - 0.9f) / 0.1f) * 0.5f), t, s)
-            PowerPhase.PEEK -> eye(c, w, h, k, t, cx, s)
+            PowerPhase.PEEK -> if (powerId == DragonFx.GIANT) DragonFx.giantFace(c, w, h, k, t, cx, s, fill, stroke, path, r)
+                else eye(c, w, h, k, t, cx, s)
             PowerPhase.DODGE -> slowMo(c, w, h, k, t, crashed, cx, cy, s)
             else -> Unit
         }

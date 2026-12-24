@@ -82,6 +82,8 @@ object CharacterProfiles {
     val MERMAID = CharacterProfile("mermaid", airPatrolChance = 0.55f, airDanceChance = 0.15f, anim = AnimTuning.DEVIL)
     /** v10.98 Thapaal: a hovering bird who flutters about the screen and bobs his head. */
     val PARROT = CharacterProfile("parrot", airPatrolChance = 0.5f, airDanceChance = 0.2f, anim = AnimTuning.DEVIL)
+    /** v10.99 Pori: a hovering baby dragon who flaps around the screen. */
+    val DRAGON = CharacterProfile("dragon", airPatrolChance = 0.45f, airDanceChance = 0.2f, anim = AnimTuning.DEVIL)
     /** Custom photo look-alikes and anything new. */
     val DEFAULT = CharacterProfile("default", anim = AnimTuning.CHIBI)
 
@@ -102,6 +104,7 @@ object CharacterProfiles {
         "skater" -> SKATER
         "mermaid" -> MERMAID
         "parrot" -> PARROT
+        "dragon" -> DRAGON
         else -> DEFAULT
     }
 }

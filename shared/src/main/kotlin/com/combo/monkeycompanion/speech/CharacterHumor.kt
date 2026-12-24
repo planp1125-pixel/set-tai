@@ -20,6 +20,7 @@ object CharacterHumor {
         "hollowman" to listOf("I won hide-and-seek. Nobody noticed.", "My moonwalk left no footprints. Very on-brand.", "The spotlight keeps asking where I am. I call that stage presence."),
         "surfer" to listOf("I waved at the ocean. It waved back. Very polite.", "My board is bored. Time to catch a wave!", "I tried surfing the web. My board got stuck in a tab."),
         "skater" to listOf("My board and I had a falling-out. Mostly falling.", "I nailed that trick! The pavement would like a word.", "Four wheels, two feet, one wildly optimistic landing."),
+        "dragon" to listOf("I tried to blow out my birthday candles. I lit them instead.", "I'm not short, I'm fun-sized and fire-powered.", "My cave has Wi-Fi. The signal is hot."),
         "parrot" to listOf("I repeat everything twice. Everything twice.", "My job? Delivering letters. My hobby? Delivering gossip.", "I asked for a raise. They gave me a taller cap."),
         "mermaid" to listOf("I tried to walk once. It went swimmingly badly.", "Why don't fish play cards? They're scared of the net!", "My bubbles are tiny, but my drama is ocean-sized.")
     )
@@ -42,7 +43,7 @@ object CharacterHumor {
         "monkey" -> "banana break"; "devil" -> "secret prank-planning break"; "angel" -> "halo-polishing break"
         "billa" -> "catnap"; "chittu" -> "cheese break"; "gajju" -> "sugarcane break"
         "superboy" -> "quick patrol of the city"; "armour" -> "suit maintenance break"; "mask" -> "secret mission (it's a nap)"
-        "rocketgirl" -> "rocket refuelling break"; "hollowman" -> "invisible dance rehearsal"; "surfer" -> "wave-watching break"; "skater" -> "board-check break"; "mermaid" -> "shell-polishing break"; "parrot" -> "letter-sorting break"
+        "rocketgirl" -> "rocket refuelling break"; "hollowman" -> "invisible dance rehearsal"; "surfer" -> "wave-watching break"; "skater" -> "board-check break"; "mermaid" -> "shell-polishing break"; "parrot" -> "letter-sorting break"; "dragon" -> "cave nap"
         else -> "little rest"
     }
 }

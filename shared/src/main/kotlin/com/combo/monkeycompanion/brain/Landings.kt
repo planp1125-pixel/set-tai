@@ -85,7 +85,7 @@ object Landings {
             (if (com.combo.monkeycompanion.character.CharacterRegistry.byId("devil")?.let { d -> PowerPrefs.enabled(d) }.orEmpty().any { it.id == "jets" || it.id == "rocket" || it.id == "boost" || it.id == "swoop" })
                 listOf(Style.JETS to 2, Style.ROCKET_ARC to 3) else emptyList())
         // v10.23 Angel: soft winged landings, never jets
-        characterId == "angel" || characterId == "parrot" -> listOf(Style.SNORE_FLOAT to 3, Style.CAPE_FLOAT to 2, Style.NINJA_FLIP to 1)
+        characterId == "angel" || characterId == "parrot" || characterId == "dragon" -> listOf(Style.SNORE_FLOAT to 3, Style.CAPE_FLOAT to 2, Style.NINJA_FLIP to 1)
         // v10.24 Rollie: lands like a skater, never jets
         characterId == "skater" -> listOf(Style.NINJA_FLIP to 3, Style.CANNONBALL to 1, Style.PARACHUTE to 1)
         // v10.55 Meenu: drifts down like in water, or a splashy cannonball; never jets

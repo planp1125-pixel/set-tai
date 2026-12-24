@@ -170,7 +170,53 @@ class EdgePeekPreviewTest {
         save(sheet, "parrot-message.png")
     }
 
-    @Test fun friendRequestAndMessagePeekIn() {
+    /** v10.99 Pori the baby dragon: rest, flight, fire-breath pose, sky loop, peek; then his two full-screen moments. */
+    @Test fun poriTheDragon() {
+        val ch = com.combo.monkeycompanion.character.Pori
+        assertEquals(ch, CharacterRegistry.byId("dragon"))
+        assertEquals(ch, CharacterRegistry.byId("pori"))
+        val cell = 300
+        val fire = com.combo.monkeycompanion.brain.FireBreathPower
+        val shots = listOf<Pair<String, (Pose, AnimContext) -> Unit>>(
+            "rest" to { _, _ -> },
+            "fly" to { p, _ -> p.dvFire = 1f; p.shadow = 0f; p.armLRaise = 100f; p.armRRaise = 100f; p.bodyRot = 10f },
+            "inhale" to { _, a -> a.power = fire; a.powerPhase = com.combo.monkeycompanion.brain.PowerPhase.BREATH; a.powerK = 0.25f },
+            "blow" to { _, a -> a.power = fire; a.powerPhase = com.combo.monkeycompanion.brain.PowerPhase.BREATH; a.powerK = 0.6f },
+            "angry" to { _, _ -> },
+        )
+        val b = Bitmap.createBitmap(cell * (shots.size + 1), cell, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b); c.drawColor(Color.rgb(0xEE, 0xF1, 0xF4))
+        shots.forEachIndexed { i, (name, set) ->
+            val renderer = ch.newRenderer(); val wear = Wear(ch); renderer.wear = wear
+            val rig = MonkeyRig(); val pose = Pose(); val a = AnimContext()
+            val state = when (name) { "inhale", "blow" -> MonkeyState.POWER; "angry" -> MonkeyState.ANGRY; else -> MonkeyState.IDLE }
+            set(pose, a)
+            ch.fill(pose, state, 0.4f, 0.4f, a, wear)
+            if (name == "fly") set(pose, a)
+            rig.layout(pose, i * cell + cell / 2f, cell * 0.88f, cell * 0.72f / MonkeyRig.HEIGHT, 1f)
+            renderer.draw(c, rig, pose, 0.4f)
+        }
+        val st = com.combo.monkeycompanion.rig.PeekFace.State().apply { tw = 90f; cy = cell / 2f + 20f; t = 0.3f }
+        c.save(); c.translate(shots.size * cell + 60f, 0f); ch.peek.draw(c, Wear(ch), st); c.restore()
+        save(b, "dragon.png")
+
+        // the full-screen moments, on a phone-sized screen: fire breath (k 0.6) and grow big (roar, k 0.55)
+        val w = 720; val h = 1440
+        val sheet = Bitmap.createBitmap(w * 2, h, Bitmap.Config.ARGB_8888)
+        val sc = Canvas(sheet); sc.drawColor(Color.rgb(0xDD, 0xE3, 0xEA))
+        val fx = com.combo.monkeycompanion.rig.ScreenFx()
+        fx.powerId = "firebreath"
+        fx.draw(sc, w.toFloat(), h.toFloat(), com.combo.monkeycompanion.brain.PowerPhase.BREATH, 0.6f, 1.3f, false,
+            120f, 1300f, 120f, 1150f, 2f, 150f, 1150f, 1)
+        sc.save(); sc.translate(w.toFloat(), 0f)
+        fx.powerId = "dragon_giant"
+        fx.draw(sc, w.toFloat(), h.toFloat(), com.combo.monkeycompanion.brain.PowerPhase.PEEK, 0.55f, 1.3f, false,
+            120f, 1300f, 120f, 1150f, 2f)
+        sc.restore()
+        save(sheet, "dragon-screen.png")
+    }
+
+        @Test fun friendRequestAndMessagePeekIn() {
         val ctx = RuntimeEnvironment.getApplication()
         val d = ctx.resources.displayMetrics.density
         val w = (304 * d).toInt(); val h = (316 * d).toInt()

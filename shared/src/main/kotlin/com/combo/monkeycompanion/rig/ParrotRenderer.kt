@@ -37,6 +37,7 @@ class ParrotRenderer : MonkeyRenderer() {
         val BAG = Color.rgb(0x8D, 0x5A, 0x2B)
         val BAG_DARK = Color.rgb(0x5D, 0x3A, 0x1A)
         val LEGS = Color.rgb(0xB8, 0x9A, 0x9A)
+        val LEGS_DARK = Color.rgb(0x8A, 0x70, 0x70)
         val PAPER = Color.rgb(0xFF, 0xF8, 0xE7)
         val INK = Color.rgb(0x1E, 0x3A, 0x22)
         const val HEAD_SCALE = 1.14f
@@ -72,20 +73,27 @@ class ParrotRenderer : MonkeyRenderer() {
 
     override fun drawBehind(c: Canvas, rig: MonkeyRig, p: Pose, t: Float) { outline.color = INK; drawTailFeathers(c, rig, p) }
 
-    /** Two long tail feathers hanging from under the body, swaying gently (blue-tipped). */
+    /**
+     * A fan of three long tapered tail feathers from under the body (the middle one longest, a parakeet's tail),
+     * green fading to blue at the tips, each with a centre shaft; they sway gently and flutter in flight.
+     */
     private fun drawTailFeathers(c: Canvas, rig: MonkeyRig, p: Pose) {
         c.save(); c.concat(rig.hips)
         val sway = 5f * sin(now * 1.7f) + 10f * p.dvFire.coerceIn(0f, 1f) * sin(now * 9f)
-        for ((i, s) in floatArrayOf(-1f, 1f).withIndex()) {
-            val len = if (i == 0) 58f else 66f
+        for (i in intArrayOf(-1, 1, 0)) {
+            val len = if (i == 0) 74f else 60f
+            val spread = i * 9f
+            val sw = sway * (if (i == 0) 1f else 0.8f)
+            val w = if (i == 0) 8f else 7f
             tmp.reset()
-            tmp.moveTo(s * 4f, 6f)
-            tmp.cubicTo(s * 12f, 24f, s * 8f + sway, len - 14f, s * 3f + sway, len)
-            tmp.cubicTo(s * -2f + sway, len - 14f, s * -4f, 24f, s * -3f, 6f)
+            tmp.moveTo(spread * 0.3f - w * 0.6f, 4f)
+            tmp.cubicTo(spread - w, 26f, spread + sw - w * 0.7f, len - 18f, spread + sw, len)
+            tmp.cubicTo(spread + sw + w * 0.7f, len - 18f, spread + w, 26f, spread * 0.3f + w * 0.6f, 4f)
             tmp.close()
-            fill.shader = null; fill.color = GREEN_DARK; c.drawPath(tmp, fill)
-            fill.color = TIP
-            c.save(); c.clipRect(-40f, len - 18f, 40f, len + 4f); c.drawPath(tmp, fill); c.restore()
+            fill.shader = null; fill.color = if (i == 0) GREEN else GREEN_DARK; c.drawPath(tmp, fill)
+            c.save(); c.clipRect(-60f, len - 24f, 60f, len + 4f); fill.color = TIP; c.drawPath(tmp, fill); c.restore()
+            stroke.shader = null; stroke.color = INK; stroke.alpha = 90; stroke.strokeWidth = 1.2f
+            c.drawLine(spread * 0.3f, 8f, spread + sw, len - 4f, stroke); stroke.alpha = 255
             outline.strokeWidth = 2.2f; c.drawPath(tmp, outline); outline.strokeWidth = OW
         }
         c.restore()
@@ -100,18 +108,22 @@ class ParrotRenderer : MonkeyRenderer() {
         c.restore()
     }
 
-    /** Short thin legs, three toes each (two forward, one back). */
+    /** Short scaly legs and real parrot feet: two toes forward, two back, curled (zygodactyl), tiny dark claws. */
     override fun drawLegs(c: Canvas, rig: MonkeyRig) {
-        val legLen = LEG * 0.62f
-        bLimb(c, rig.legL, legLen, 6f, LEGS); bLimb(c, rig.legR, legLen, 6f, LEGS)
+        val legLen = LEG * 0.6f
+        bLimb(c, rig.legL, legLen, 6.5f, LEGS); bLimb(c, rig.legR, legLen, 6.5f, LEGS)
         for (leg in arrayOf(rig.legL, rig.legR)) {
             c.save(); c.concat(leg)
-            val fy = legLen + 1f
+            val fy = legLen
             stroke.shader = null
-            for ((dx, dy) in arrayOf(-9f to 5f, 9f to 5f, 0f to 8f)) {
-                stroke.color = INK; stroke.strokeWidth = 5f + 2 * OW; c.drawLine(0f, fy, dx, fy + dy, stroke)
-                stroke.color = LEGS; stroke.strokeWidth = 5f; c.drawLine(0f, fy, dx, fy + dy, stroke)
+            for ((dx, curl) in arrayOf(7f to 1f, 4f to 1f, -6f to -1f, -3f to -1f)) {
+                tmp.reset(); tmp.moveTo(0f, fy); tmp.quadTo(dx * 1.2f, fy + 3f, dx + curl * 2f, fy + 7f)
+                stroke.color = INK; stroke.strokeWidth = 4f + 2 * OW; c.drawPath(tmp, stroke)
+                stroke.color = LEGS; stroke.strokeWidth = 4f; c.drawPath(tmp, stroke)
+                fill.shader = null; fill.color = INK; c.drawCircle(dx + curl * 2f, fy + 8f, 1.4f, fill)
             }
+            stroke.color = LEGS_DARK; stroke.strokeWidth = 1f
+            for (i in 1..2) { val y = legLen * (0.3f * i); c.drawLine(-2.5f, y, 2.5f, y, stroke) }
             c.restore()
         }
     }
@@ -154,6 +166,12 @@ class ParrotRenderer : MonkeyRenderer() {
             wing.cubicTo(-13f, len * 0.5f, -11f, 3f, 0f, -5f)
             wing.close()
             fill.shader = null; fill.color = GREEN; c.drawPath(wing, fill)
+            // lighter shoulder feathers (coverts) with a scalloped lower edge
+            c.save(); c.clipPath(wing)
+            fill.color = GREEN_LIGHT; oval.set(-14f, -10f, 16f, len * 0.42f); c.drawOval(oval, fill)
+            fill.color = GREEN
+            for (i in -1..1) c.drawCircle(i * 6f + 1f, len * 0.42f + 2f, 5f, fill)
+            c.restore()
             fill.color = TIP
             c.save(); c.clipRect(-30f, len - 6f, 30f, len + 30f); c.drawPath(wing, fill); c.restore()
             stroke.shader = null; stroke.color = GREEN_DARK; stroke.strokeWidth = 1.8f
@@ -259,6 +277,7 @@ class ParrotRenderer : MonkeyRenderer() {
         fill.shader = null; fill.color = BEAK; c.drawPath(tmp, fill)
         outline.strokeWidth = 2f; c.drawPath(tmp, outline); outline.strokeWidth = OW
         fill.color = Color.WHITE; fill.alpha = 120; c.drawCircle(x - 4f, -33f, 2.2f, fill); fill.alpha = 255
+        fill.color = BEAK_DARK; c.drawCircle(x + 4f, -35.5f, 1.3f, fill)   // the nostril
     }
 
     /** The darker lower beak: tucked under at rest, drops open to talk and sing. */
@@ -309,6 +328,14 @@ class ParrotRenderer : MonkeyRenderer() {
 
     /** The letter (held up by the wing) and the falling feathers, in front of everything. */
     override fun drawFront(c: Canvas, rig: MonkeyRig, p: Pose, t: Float) {
+        if (has("bag") && p.backView < 0.5f) {   // the satchel strap crosses the chest, over the neck feathers
+            c.save(); c.concat(rig.hips)
+            stroke.shader = null; stroke.color = BAG_DARK; stroke.strokeWidth = 5f
+            c.drawLine(-21f, -46f, 14f, -12f, stroke)
+            stroke.color = BAG; stroke.strokeWidth = 2f; c.drawLine(-21f, -46f, 14f, -12f, stroke)
+            fill.shader = null; fill.color = BRASS; c.drawCircle(-12f, -37f, 2f, fill)
+            c.restore()
+        }
         val l = p.dvSpell.coerceIn(0f, 1f)
         if (l > 0.02f) drawLetter(c, rig, l)
         val f = p.surfSpray.coerceIn(0f, 1f)
@@ -369,26 +396,38 @@ class ParrotRenderer : MonkeyRenderer() {
     }
 }
 
-/** Thapaal peeking out of the edge tab: green head, postman cap, a big eye and the red hooked beak into the screen. */
+/** Thapaal peeking out of the edge tab: green head and neck ring, postman cap, a big ringed eye and the hooked beak. */
 object ParrotPeek : PeekFace("parrot") {
     override fun drawFace(c: Canvas, wear: Wear?, s: State) {
         val tw = s.tw; val cy = s.cy
         val bob = if (s.peeking) sin(s.t * 7f) * 0.07f * tw else 0f
-        fill(ParrotRenderer.GREEN); c.drawCircle(0f, cy + bob, tw * 0.6f, paint)
-        // beak pointing into the screen
+        val y0 = cy + bob
+        // green head with a lighter cheek, and the black-and-pink ring under it
+        fill(ParrotRenderer.GREEN); c.drawCircle(0f, y0, tw * 0.6f, paint)
+        fill(ParrotRenderer.GREEN_LIGHT); c.drawCircle(0.18f * tw, y0 + 0.16f * tw, 0.2f * tw, paint)
+        stroke(ParrotRenderer.RING, 0.07f * tw); r.set(-0.55f * tw, y0 - 0.1f * tw, 0.5f * tw, y0 + 0.62f * tw); c.drawArc(r, 20f, 120f, false, paint)
+        stroke(ParrotRenderer.RING_PINK, 0.04f * tw); r.set(-0.55f * tw, y0 - 0.02f * tw, 0.5f * tw, y0 + 0.7f * tw); c.drawArc(r, 25f, 110f, false, paint)
+        // hooked red beak into the screen, darker lower beak
+        fill(ParrotRenderer.BEAK_DARK)
+        path.reset(); path.moveTo(0.42f * tw, y0 + 0.1f * tw); path.quadTo(0.62f * tw, y0 + 0.2f * tw, 0.52f * tw, y0 + 0.32f * tw); path.lineTo(0.38f * tw, y0 + 0.22f * tw); path.close(); c.drawPath(path, paint)
         fill(ParrotRenderer.BEAK)
-        path.reset(); path.moveTo(0.4f * tw, cy - 0.12f * tw + bob); path.quadTo(0.95f * tw, cy + bob, 0.55f * tw, cy + 0.3f * tw + bob)
-        path.lineTo(0.38f * tw, cy + 0.16f * tw + bob); path.close(); c.drawPath(path, paint)
-        for (i in 0..1) {
-            val y = eyeY(s, i) + bob
-            fill(ParrotRenderer.EYE_RING); c.drawCircle(0.18f * tw + s.look * 0.5f, y, 0.12f * tw, paint)
-            if (s.blink) { fill(ParrotRenderer.INK); c.drawRect(0.1f * tw, y - 0.6f * s.density, 0.26f * tw, y + 0.6f * s.density, paint); continue }
-            fill(Color.WHITE); c.drawCircle(0.18f * tw + s.look * 0.5f, y, 0.09f * tw, paint)
-            fill(Color.rgb(0x15, 0x12, 0x10)); c.drawCircle(0.2f * tw + s.look * 0.5f, y, 0.055f * tw, paint)
+        path.reset(); path.moveTo(0.36f * tw, y0 - 0.14f * tw); path.quadTo(0.95f * tw, y0 - 0.12f * tw, 0.7f * tw, y0 + 0.3f * tw)
+        path.quadTo(0.66f * tw, y0 + 0.1f * tw, 0.4f * tw, y0 + 0.12f * tw); path.close(); c.drawPath(path, paint)
+        // one big eye with the orange ring
+        val ey = y0 - 0.18f * tw; val ex = 0.16f * tw + s.look * 0.5f
+        fill(ParrotRenderer.EYE_RING); c.drawCircle(ex, ey, 0.15f * tw, paint)
+        if (s.blink) { fill(ParrotRenderer.INK); c.drawRect(ex - 0.12f * tw, ey - 0.7f * s.density, ex + 0.12f * tw, ey + 0.7f * s.density, paint) }
+        else {
+            fill(Color.WHITE); c.drawCircle(ex, ey, 0.115f * tw, paint)
+            fill(Color.rgb(0x15, 0x12, 0x10)); c.drawCircle(ex + 0.02f * tw, ey, 0.07f * tw, paint)
+            fill(Color.WHITE); c.drawCircle(ex + 0.05f * tw, ey - 0.04f * tw, 0.025f * tw, paint)
         }
-        if (wear?.has("cap") != false) {
-            fill(ParrotRenderer.KHAKI); r.set(-0.6f * tw, cy - 0.72f * tw + bob, 0.45f * tw, cy - 0.28f * tw + bob); c.drawOval(r, paint)
-            fill(ParrotRenderer.BAND); c.drawRect(-0.55f * tw, cy - 0.42f * tw + bob, 0.42f * tw, cy - 0.32f * tw + bob, paint)
+        if (wear?.has("cap") != false) {   // khaki cap: crown, red band, the peak out over the beak and a brass badge
+            fill(ParrotRenderer.KHAKI); r.set(-0.62f * tw, y0 - 0.78f * tw, 0.42f * tw, y0 - 0.22f * tw); c.drawArc(r, 180f, 180f, true, paint)
+            fill(ParrotRenderer.BAND); c.drawRect(-0.6f * tw, y0 - 0.56f * tw, 0.42f * tw, y0 - 0.44f * tw, paint)
+            fill(ParrotRenderer.KHAKI_DARK)
+            path.reset(); path.moveTo(0.1f * tw, y0 - 0.48f * tw); path.quadTo(0.6f * tw, y0 - 0.5f * tw, 0.72f * tw, y0 - 0.36f * tw); path.lineTo(0.2f * tw, y0 - 0.4f * tw); path.close(); c.drawPath(path, paint)
+            fill(ParrotRenderer.BRASS); c.drawCircle(-0.1f * tw, y0 - 0.64f * tw, 0.06f * tw, paint)
         }
     }
     override val wardrobeShown = setOf("cap")
