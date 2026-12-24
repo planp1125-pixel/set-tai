@@ -45,6 +45,8 @@ class ParrotRenderer : MonkeyRenderer() {
 
     init { outline.color = INK }
 
+    override val angerFlush: Boolean get() = false
+
     override val faceBox: FloatArray = floatArrayOf(-44f * HEAD_SCALE, -100f * HEAD_SCALE, 44f * HEAD_SCALE, 6f * HEAD_SCALE)
 
     private val headShader = RadialGradient(-12f, -56f, 52f, intArrayOf(GREEN_LIGHT, GREEN, GREEN_DARK), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)

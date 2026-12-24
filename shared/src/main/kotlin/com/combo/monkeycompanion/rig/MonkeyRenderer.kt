@@ -815,6 +815,8 @@ open class MonkeyRenderer {
      * faces left: the rig mirrors the whole body to walk left, which put the hair parting on the wrong side at rest.
      */
     protected open val trueFace: Boolean get() = false
+    /** v10.99 false = no red anger circle over the head (it only fits the monkey-shaped head). */
+    protected open val angerFlush: Boolean get() = true
     private val headValues = FloatArray(9)
 
     /** Undo the left-facing mirror inside head space for [trueFace] renderers; true when it did. */
@@ -836,8 +838,8 @@ open class MonkeyRenderer {
         val lookX = p.lookX
         if (unmirrored) p.lookX = -lookX
         drawHeadBase(c, p, t)
-        // Anger flush over the whole head
-        if (p.anger > 0.01f) {
+        // Anger flush over the whole head (v10.99: bodies whose head isn't the monkey circle switch it off)
+        if (p.anger > 0.01f && angerFlush) {
             fill.color = ANGER_RED; fill.alpha = (110 * p.anger.coerceIn(0f, 1f)).toInt()
             c.drawCircle(0f, HEAD_CY, HEAD_R - 1f, fill)
             fill.alpha = 255

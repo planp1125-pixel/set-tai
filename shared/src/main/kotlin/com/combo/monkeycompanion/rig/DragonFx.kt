@@ -105,9 +105,9 @@ object DragonFx {
         for (side in intArrayOf(-1, 1)) {
             path.reset()
             val hx = fx + side * R * 0.42f
-            path.moveTo(hx - R * 0.14f, fy - R * 0.72f)
+            path.moveTo(hx - side * R * 0.14f, fy - R * 0.72f)
             path.quadTo(hx + side * R * 0.05f, fy - R * 1.35f, hx + side * R * 0.32f, fy - R * 1.32f)
-            path.quadTo(hx + side * R * 0.08f, fy - R * 1.05f, hx + R * 0.14f, fy - R * 0.76f)
+            path.quadTo(hx + side * R * 0.08f, fy - R * 1.05f, hx + side * R * 0.14f, fy - R * 0.76f)
             path.close()
             fill.color = DragonRenderer.HORN; fill.alpha = 255; c.drawPath(path, fill); c.drawPath(path, stroke)
         }
@@ -155,7 +155,7 @@ object DragonFx {
         val ex = fx + dir * R * 0.08f; val ey = fy - R * 0.28f
         val er = R * 0.3f
         val blink = 1f - bump((k - 0.3f) / 0.08f)
-        val open = blink * (1f - 0.65f * roar)
+        val open = blink * (1f + 0.1f * roar)   // eyes wide on the roar
         c.save()
         r.set(ex - er, ey - er * open, ex + er, ey + er * open); c.clipRect(r)
         fill.color = Color.rgb(0xFF, 0xE0, 0x4A); c.drawCircle(ex, ey, er, fill)
@@ -165,10 +165,10 @@ object DragonFx {
         fill.color = Color.WHITE; c.drawCircle(ex + lx - er * 0.3f, ey - er * 0.35f, er * 0.13f, fill)
         c.restore()
         c.drawCircle(ex, ey, er, stroke)
-        // brow ridge
+        // brow ridge (frowns down into a fierce V on the roar)
         stroke.strokeWidth = 10f * s; stroke.color = DragonRenderer.SCALE_DARK
-        r.set(ex - er * 1.2f, ey - er * 1.5f, ex + er * 1.2f, ey - er * 0.5f)
-        c.drawArc(r, 200f, 140f, false, stroke)
+        r.set(ex - er * 1.2f, ey - er * (1.5f - 0.35f * roar), ex + er * 1.2f, ey - er * (0.5f - 0.35f * roar))
+        c.drawArc(r, 200f + 12f * roar * dir, 140f, false, stroke)
         stroke.strokeWidth = 6f * s
         // golden scale dots (a little kolam) on the cheek
         fill.color = DragonRenderer.GOLD

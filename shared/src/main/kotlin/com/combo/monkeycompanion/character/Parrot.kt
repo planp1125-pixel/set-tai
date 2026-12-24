@@ -62,6 +62,7 @@ object Thapaal : Character("parrot") {
     override fun adapt(p: Pose, s: MonkeyState, t: Float, st: Float, c: AnimContext, w: Wear) {
         p.backView = 0f; p.earWiggle = 0f; p.tailRot = 0f; p.tailSway = 0f; p.visor = 0f; p.wand = 0f; p.hat = 0f
         p.dvPortal = 0f; p.dvSmoke = 0f; p.dvSpell = 0f; p.dvAura = 0f; p.dvClone = 0f; p.surfSpray = 0f; p.bananas = 0f
+        if (p.anger > 0f) { p.browAngle = maxOf(p.browAngle, 14f * p.anger); p.anger = 0f }   // no monkey-head red tint on a bird
         val floaty = s != MonkeyState.SLEEP && s != MonkeyState.HIDDEN
         if (floaty) {
             p.bodyY += -10f + bob(t); p.shadow = 0.3f

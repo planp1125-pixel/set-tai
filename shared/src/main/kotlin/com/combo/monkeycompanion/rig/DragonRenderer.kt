@@ -30,12 +30,14 @@ class DragonRenderer : MonkeyRenderer() {
         val WING = Color.rgb(0x5C, 0xC9, 0xB0)
         val WING_SKIN = Color.rgb(0xA8, 0xEE, 0xD8)
         val SPIKE = Color.rgb(0xFF, 0x8A, 0x4C)
-        val CHEEK = Color.rgb(0xFF, 0x9E, 0x9E)
+        val CHEEK = Color.rgb(0xFF, 0x8F, 0xA3)
         val INK = Color.rgb(0x14, 0x3A, 0x34)
         const val HEAD_SCALE = 1.12f
     }
 
     init { outline.color = INK }
+
+    override val angerFlush: Boolean get() = false
 
     override val faceBox: FloatArray = floatArrayOf(-48f * HEAD_SCALE, -100f * HEAD_SCALE, 48f * HEAD_SCALE, 6f * HEAD_SCALE)
 
@@ -186,7 +188,7 @@ class DragonRenderer : MonkeyRenderer() {
     }
 
     override fun drawCheeks(c: Canvas, p: Pose) {
-        fill.shader = null; fill.color = CHEEK; fill.alpha = 150
+        fill.shader = null; fill.color = CHEEK; fill.alpha = 215
         c.drawCircle(-27f, -34f, 6.5f, fill); c.drawCircle(27f, -34f, 6.5f, fill); fill.alpha = 255
     }
 

@@ -57,6 +57,8 @@ object Pori : Character("dragon") {
     override fun adapt(p: Pose, s: MonkeyState, t: Float, st: Float, c: AnimContext, w: Wear) {
         p.backView = 0f; p.earWiggle = 0f; p.visor = 0f; p.wand = 0f; p.hat = 0f; p.cape = 0f; p.jets = 0f
         p.dvPortal = 0f; p.dvSmoke = 0f; p.dvSpell = 0f; p.dvAura = 0f; p.dvClone = 0f; p.bananas = 0f
+        // no monkey-head red tint (it doesn't fit his head): an angry dragon frowns and smokes from the nose instead
+        if (p.anger > 0f) { p.browAngle = maxOf(p.browAngle, 14f * p.anger); p.dvSmoke = maxOf(p.dvSmoke, p.anger); p.anger = 0f }
         val floaty = s != MonkeyState.SLEEP && s != MonkeyState.HIDDEN
         if (floaty) {
             p.bodyY += -8f + bob(t); p.shadow = 0.3f
