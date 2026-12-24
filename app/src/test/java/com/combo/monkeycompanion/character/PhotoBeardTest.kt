@@ -75,6 +75,18 @@ class PhotoBeardTest {
     }
 
     @Test
+    fun aClearMoustacheIsKeptWhenTheFirstFitSaidClean() {
+        // the man on the phone: dark upper lip, bare chin, the face model says moustache
+        val lip = BeardZones(upperLip = 0.68f, chin = 0.45f, jawSides = 0.3f, cheeks = 0.1f, upperLipTone = 0.56f, chinTone = 1.00f)
+        val spec = CustomCompanionSpec(facialHair = FacialHairStyle.NONE)
+        val fit = PhotoBeard.decide(spec, lip, modelFacial = "moustache", modelSure = 0.35f)
+        assertEquals(BeardStyle.NONE, fit.beardStyle)
+        assertEquals(true, fit.moustacheShape != MoustacheShape.NONE)
+        // a shadow under the nose with the model sure of a clean face stays clean
+        assertEquals(MoustacheShape.NONE, PhotoBeard.decide(spec, lip, modelFacial = "none", modelSure = 0.85f).moustacheShape)
+    }
+
+    @Test
     fun moustacheEndsReadFromThePhoto() {
         val dark = BeardZones(upperLip = 0.97f, chin = 0.2f, jawSides = 0.3f, cheeks = 0.1f, upperLipTone = 0.42f, chinTone = 0.88f)
         // tips curling up onto bare cheek: handlebar

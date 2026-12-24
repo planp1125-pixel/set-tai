@@ -72,7 +72,13 @@ internal object PhotoBeard {
         var moustache: MoustacheShape
         var cheeks = false
         val style = when (facialHair) {
-            FacialHairStyle.NONE -> { moustache = MoustacheShape.NONE; BeardStyle.NONE }
+            // v10.97.19: the first fit said clean, but the upper lip is clearly dark on a bare chin and the face model
+            // sees facial hair too (the man on the phone: lip 0.68/0.56, model "moustache"): draw the moustache
+            FacialHairStyle.NONE -> {
+                moustache = if (zones != null && zones.moustacheOnly && (modelFacial == "moustache" || modelBeard))
+                    zones.moustacheShape() else MoustacheShape.NONE
+                BeardStyle.NONE
+            }
             FacialHairStyle.MOUSTACHE_CLASSIC -> {
                 moustache = if (spec.moustacheShape == MoustacheShape.NONE) MoustacheShape.CLASSIC else spec.moustacheShape
                 cheeks = stubbleOnCheeks

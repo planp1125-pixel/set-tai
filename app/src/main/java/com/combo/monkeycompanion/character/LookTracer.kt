@@ -117,72 +117,91 @@ internal object LookTracer {
         val avgCheek = reference.filter { it > 0 }.let { if (it.isEmpty()) 0 else it.sum() / it.size }
         val avgChroma = refChroma.filter { it > 0 }.let { if (it.isEmpty()) 0 else it.sum() / it.size }
         // v10.97.15: the v10.97.8 chin-tip extension is gone (a white beard passed its skin check and pointed the chin).
-        // v10.97.18: the extra skin is no longer added pixel by pixel (that left bumps and steps on the cheeks
-        // wherever lighting or stubble broke the skin colour). Instead it is measured: on each row below the eyes,
-        // how far cheek-coloured skin runs on unbroken outward from the contour on the left and on the right (the
-        // smaller of the two, so both sides match), and under the chin how far it runs downward. The medians of
-        // those runs grow the whole contour smoothly (wider jaw, lower chin), and that smooth shape is the face.
-        var jawGrow = 0f
-        var chinGrow = 0f
+        // v10.97.19: the extra skin is measured, not added pixel by pixel (that left bumps and steps on the cheeks).
+        // On each row below the eyes: how far cheek-coloured skin runs outward from the contour on the left and on
+        // the right (a thin shaded line at the contour edge may be skipped), the smaller of the two so both cheeks
+        // match. Those runs are smoothed along the jaw (median, then average), and each row of the face is widened by
+        // its smoothed run; under the chin the same is done downward per column. The grown outline is smooth and
+        // even, and follows the real jaw (v10.97.18 used one median for the whole face and it was always zero).
+        var jawMax = 0f
+        var chinMax = 0f
         if (avgCheek > 0) {
             val lo = avgCheek * 0.78f
             val hi = avgCheek * 1.30f
             val minChroma = avgChroma * 0.55f
             fun skin(i: Int) = jawExtra[i] && colours[i] >= lo && colours[i] <= hi && chroma[i] >= minChroma
             val maxRun = (0.25f * eyeGap * scale).toInt().coerceAtLeast(1)
-            val rows = ArrayList<Int>()
+            val skip = (0.04f * eyeGap * scale).toInt().coerceAtLeast(1)
+            /** Unbroken skin from [start] stepping by [step] (pixel index), allowing [skip] misses before the first hit. */
+            fun run(start: Int, step: Int, limit: Int): Int {
+                var n = 0; var last = 0; var miss = 0
+                var i = start
+                while (n < minOf(maxRun, limit)) {
+                    if (skin(i)) { last = n + 1; miss = 0 } else if (last == 0 && miss < skip) miss++ else break
+                    n++; i += step
+                }
+                return last
+            }
+            fun smooth(raw: IntArray, w: Int): FloatArray {
+                val med = IntArray(raw.size) { i ->
+                    val win = (maxOf(0, i - w)..minOf(raw.size - 1, i + w)).map { raw[it] }.sorted()
+                    win[win.size / 2]
+                }
+                return FloatArray(raw.size) { i ->
+                    val r = maxOf(0, i - w)..minOf(raw.size - 1, i + w)
+                    r.sumOf { med[it] }.toFloat() / (r.last - r.first + 1)
+                }
+            }
+            val window = (0.10f * eyeGap * scale).toInt().coerceAtLeast(2)
             val y0 = (eyeLineY * scale).toInt().coerceIn(0, height - 1)
             val y1 = (faceBottom * scale).toInt().coerceIn(0, height - 1)
-            for (y in y0..y1) {
-                var l = -1; var r = -1
-                for (x in 0 until width) if (inside[y * width + x]) { if (l < 0) l = x; r = x }
-                if (l < 0) continue
-                var runL = 0
-                while (runL < maxRun && l - runL - 1 >= 0 && skin(y * width + l - runL - 1)) runL++
-                var runR = 0
-                while (runR < maxRun && r + runR + 1 < width && skin(y * width + r + runR + 1)) runR++
-                rows += minOf(runL, runR)
-            }
-            if (rows.size >= 5) jawGrow = rows.sorted()[rows.size / 2] / scale
-            val chinX = outline.maxBy { it.second }.first
-            val cols = ArrayList<Int>()
-            val half = (0.22f * eyeGap * scale).toInt()
-            val cx = (chinX * scale).toInt()
-            for (x in (cx - half).coerceAtLeast(0)..(cx + half).coerceAtMost(width - 1)) {
-                var bottomY = -1
-                for (y in height - 1 downTo 0) if (inside[y * width + x]) { bottomY = y; break }
-                if (bottomY < 0) continue
-                var down = 0
-                while (down < maxRun && bottomY + down + 1 < height && skin((bottomY + down + 1) * width + x)) down++
-                cols += down
-            }
-            if (cols.size >= 3) chinGrow = cols.sorted()[cols.size / 2] / scale
-        }
-        if (jawGrow > 0f || chinGrow > 0f) {
-            val cx = (left + right) / 2f
-            val halfW = (faceWidth / 2f).coerceAtLeast(1f)
-            val span = (faceBottom - eyeLineY).coerceAtLeast(1f)
-            val grown = outline.map { (x, y) ->
-                if (y <= eyeLineY) x to y else {
-                    val t = ((y - eyeLineY) / span).coerceIn(0f, 1f)
-                    val wide = 1f + jawGrow / halfW * minOf(1f, t * 3f)
-                    (cx + (x - cx) * wide) to (y + chinGrow * t * t)
+            if (y1 > y0) {
+                val ls = IntArray(y1 - y0 + 1) { -1 }; val rs = IntArray(y1 - y0 + 1) { -1 }
+                val runs = IntArray(y1 - y0 + 1)
+                for (y in y0..y1) {
+                    var l = -1; var r = -1
+                    for (x in 0 until width) if (inside[y * width + x]) { if (l < 0) l = x; r = x }
+                    if (l < 0) continue
+                    ls[y - y0] = l; rs[y - y0] = r
+                    runs[y - y0] = minOf(run(y * width + l - 1, -1, l), run(y * width + r + 1, 1, width - 1 - r))
+                }
+                val grow = smooth(runs, window)
+                for (y in y0..y1) {
+                    val g = grow[y - y0].toInt()
+                    val l = ls[y - y0]; val r = rs[y - y0]
+                    if (g <= 0 || l < 0) continue
+                    for (x in (l - g).coerceAtLeast(0) until l) if (!hair[y * width + x]) face[y * width + x] = true
+                    for (x in r + 1..(r + g).coerceAtMost(width - 1)) if (!hair[y * width + x]) face[y * width + x] = true
+                    jawMax = maxOf(jawMax, g / scale)
                 }
             }
-            val gl = grown.minOf { it.first }; val gr = grown.maxOf { it.first }
-            val gb = grown.maxOf { it.second }
-            for (y in (eyeLineY * scale).toInt().coerceAtLeast(0) until height) {
-                val py = (y + 0.5f) / scale
-                if (py > gb) break
-                for (x in 0 until width) {
-                    val i = y * width + x
-                    if (inside[i] || face[i] || hair[i]) continue
-                    val px = (x + 0.5f) / scale
-                    if (px in gl..gr && contains(grown, px, py)) face[i] = true
+            // under the chin: downward runs per column near the chin, smoothed across the columns
+            val chinX = (outline.maxBy { it.second }.first * scale).toInt()
+            val half = (0.30f * eyeGap * scale).toInt()
+            val x0 = (chinX - half).coerceAtLeast(0); val x1 = (chinX + half).coerceAtMost(width - 1)
+            if (x1 > x0) {
+                val bottoms = IntArray(x1 - x0 + 1) { -1 }
+                val runs = IntArray(x1 - x0 + 1)
+                for (x in x0..x1) {
+                    var b = -1
+                    for (y in height - 1 downTo 0) if (inside[y * width + x]) { b = y; break }
+                    if (b < 0) continue
+                    bottoms[x - x0] = b
+                    runs[x - x0] = run((b + 1) * width + x, width, height - 1 - b)
+                }
+                val grow = smooth(runs, window)
+                for (x in x0..x1) {
+                    val b = bottoms[x - x0]
+                    // taper to nothing at the ends of the chin span so it joins the jaw without a step
+                    val taper = 1f - abs((x - chinX).toFloat() / (half + 1))
+                    val g = (grow[x - x0] * taper.coerceIn(0f, 1f)).toInt()
+                    if (b < 0 || g <= 0) continue
+                    for (y in b + 1..(b + g).coerceAtMost(height - 1)) if (!hair[y * width + x]) face[y * width + x] = true
+                    chinMax = maxOf(chinMax, g / scale)
                 }
             }
         }
-        chinDebug = "jaw+ %.2f chin+ %.2f".format(jawGrow / eyeGap, chinGrow / eyeGap)
+        chinDebug = "jaw+ %.2f chin+ %.2f".format(jawMax / eyeGap, chinMax / eyeGap)
         val insideCount = inside.count { it }
         val faceCount = face.count { it }
         val headInsideCount = inside.indices.count { inside[it] && (face[it] || hair[it]) }
