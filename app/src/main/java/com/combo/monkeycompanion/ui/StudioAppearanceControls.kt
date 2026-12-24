@@ -7,27 +7,18 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.combo.monkeycompanion.character.FacialHairStyle
-import com.combo.monkeycompanion.character.HairStyle
 import com.combo.monkeycompanion.character.OutfitStyle
 
 @Composable
 internal fun StudioAppearanceControls(
-    facialHair: FacialHairStyle, hair: HairStyle, outfit: OutfitStyle,
+    outfit: OutfitStyle,
     glasses: Boolean, cape: Boolean, bindi: Boolean, bow: Boolean, jasmine: Boolean, wings: Boolean,
-    onFacialHair: (FacialHairStyle) -> Unit, onHairStyle: (HairStyle) -> Unit, onOutfit: (OutfitStyle) -> Unit,
+    onOutfit: (OutfitStyle) -> Unit,
     onGlasses: (Boolean) -> Unit, onCape: (Boolean) -> Unit, onBindi: (Boolean) -> Unit,
     onBow: (Boolean) -> Unit, onJasmine: (Boolean) -> Unit, onWings: (Boolean) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Facial hair", style = MaterialTheme.typography.titleSmall)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FacialHairStyle.entries.forEach { FilterChip(selected = facialHair == it, onClick = { onFacialHair(it) }, label = { Text(it.label) }) }
-        }
-        Text("Hair style", style = MaterialTheme.typography.titleSmall)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            HairStyle.entries.forEach { FilterChip(selected = hair == it, onClick = { onHairStyle(it) }, label = { Text(it.label) }) }
-        }
+        // v10.97.22: no facial hair or hair style pickers: the photo already gives the real ones
         Text("Outfit", style = MaterialTheme.typography.titleSmall)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutfitStyle.entries.forEach { FilterChip(selected = outfit == it, onClick = { onOutfit(it) }, label = { Text(it.label) }) }

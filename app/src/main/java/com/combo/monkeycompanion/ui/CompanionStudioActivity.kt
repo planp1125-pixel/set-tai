@@ -1413,43 +1413,21 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                                         else draft.applyGenderAndAge(newGender = draft.gender, newAge = ag)
                                     updateDraft(next)
                                 })
-                            androidx.compose.material3.Text("Hero presets", style = androidx.compose.material3.MaterialTheme.typography.titleSmall)
-                            androidx.compose.foundation.layout.Row(
-                                androidx.compose.ui.Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-                                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
-                            ) {
-                                listOf("superboy_body" to "Zoom", "bolt_body" to "Bolt", "ninja_body" to "Ninja").forEach { (id, label) ->
-                                    androidx.compose.material3.AssistChip(onClick = { updateDraft(draft.applyBodyTemplate(id)) },
-                                        label = { androidx.compose.material3.Text(label) })
-                                }
-                            }
+                            // v10.97.22: hero presets removed: Zoom and Bolt are in Style > Outfit
                         }
-                        3 -> Section("Hair, outfit & extras") {
+                        3 -> Section("Outfit & accessories") {
                             if (hasPhoto()) QuickCheckButton()
-                            // v10.97.20: costumes first and easy to find: your own face in Zoom's suit or Bolt's armour
-                            androidx.compose.material3.Text("Costume", style = androidx.compose.material3.MaterialTheme.typography.titleSmall)
-                            androidx.compose.foundation.layout.Row(
-                                androidx.compose.ui.Modifier.fillMaxWidth(),
-                                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
-                            ) {
-                                listOf("everyday" to "👕 Everyday", "zoom" to "🦸 Zoom suit", "bolt" to "🤖 Bolt armour").forEach { (id, label) ->
-                                    androidx.compose.material3.FilterChip(selected = draft.costume == id,
-                                        onClick = { updateDraft(draft.wearCostume(id)) },
-                                        label = { androidx.compose.material3.Text(label) })
-                                }
-                            }
                             StudioAppearanceControls(
-                                draft.facialHair, draft.hairStyle, draft.outfitStyle,
+                                draft.outfitStyle,
                                 draft.glasses, draft.cape, draft.hasBindi, draft.hairBow, draft.jasmine, draft.wings,
-                                onFacialHair = {
-                                    updateDraft(draft.copy(facialHair = it, beardStyle = null,
-                                        lookShapes = draft.lookShapes?.copy(beard = emptyList(), stubble = emptyList(), beardTraced = false, soulPatch = false)))
+                                // v10.97.22: Zoom and Bolt come with their own colours and cape; other outfits keep yours
+                                onOutfit = {
+                                    updateDraft(when (it) {
+                                        com.combo.monkeycompanion.character.OutfitStyle.SUPER_SUIT -> draft.wearCostume("zoom")
+                                        com.combo.monkeycompanion.character.OutfitStyle.IRON_ARMOUR_SUIT -> draft.wearCostume("bolt")
+                                        else -> if (draft.costume != "everyday") draft.wearCostume("everyday").copy(outfitStyle = it) else draft.copy(outfitStyle = it)
+                                    })
                                 },
-                                onHairStyle = {
-                                    updateDraft(draft.copy(hairStyle = it,
-                                        lookShapes = draft.lookShapes?.copy(hair = emptyList(), hairBack = emptyList(), curlyHair = false)))
-                                },
-                                onOutfit = { updateDraft(draft.copy(outfitStyle = it)) },
                                 onGlasses = { updateDraft(draft.copy(glasses = it)) },
                                 onCape = { updateDraft(draft.copy(cape = it)) },
                                 onBindi = { updateDraft(draft.copy(hasBindi = it)) },
