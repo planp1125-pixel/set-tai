@@ -216,6 +216,22 @@ class EdgePeekPreviewTest {
         save(sheet, "dragon-screen.png")
     }
 
+        /** v10.99 every built-in character side by side at rest, to keep a new one at the same polish as the rest. */
+    @Test fun lineupOfEveryCharacter() {
+        val all = CharacterRegistry.all
+        val cell = 240; val cols = 8; val rows = (all.size + cols - 1) / cols
+        val b = Bitmap.createBitmap(cell * cols, cell * rows, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b); c.drawColor(Color.rgb(0xEE, 0xF1, 0xF4))
+        all.forEachIndexed { i, ch ->
+            val renderer = ch.newRenderer(); val wear = CharacterRegistry.wear(ch); renderer.wear = wear
+            val rig = MonkeyRig(); val pose = Pose()
+            ch.fill(pose, MonkeyState.IDLE, 0.4f, 0.4f, AnimContext(), wear)
+            rig.layout(pose, (i % cols) * cell + cell / 2f, (i / cols) * cell + cell * 0.9f, cell * 0.72f / MonkeyRig.HEIGHT, 1f)
+            renderer.draw(c, rig, pose, 0.4f)
+        }
+        save(b, "lineup.png")
+    }
+
         @Test fun friendRequestAndMessagePeekIn() {
         val ctx = RuntimeEnvironment.getApplication()
         val d = ctx.resources.displayMetrics.density

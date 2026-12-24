@@ -115,7 +115,11 @@ object DragonFx {
         fill.color = DragonRenderer.SCALE; c.drawCircle(fx, fy, R, fill); c.drawCircle(fx, fy, R, stroke)
         val sx = fx + dir * R * 0.62f; val sy = fy + R * 0.32f
         r.set(sx - R * 0.55f, sy - R * 0.36f, sx + R * 0.55f, sy + R * 0.36f + R * 0.3f * roar)
-        fill.color = DragonRenderer.SCALE_LIGHT; c.drawOval(r, fill); c.drawOval(r, stroke)
+        fill.color = DragonRenderer.MUZZLE; c.drawOval(r, fill)
+        // blush under the eye
+        fill.color = DragonRenderer.CHEEK; fill.alpha = 140
+        r.set(fx - dir * R * 0.2f - R * 0.16f, fy + R * 0.02f, fx - dir * R * 0.2f + R * 0.16f, fy + R * 0.16f); c.drawOval(r, fill); fill.alpha = 255
+        r.set(sx - R * 0.55f, sy - R * 0.36f, sx + R * 0.55f, sy + R * 0.36f + R * 0.3f * roar)
         // mouth: a smile, wide open (with little fangs) for the roar
         if (roar > 0.05f) {
             r.set(sx - R * 0.36f, sy + R * 0.02f, sx + R * 0.4f, sy + R * 0.1f + R * 0.42f * roar)
@@ -151,28 +155,28 @@ object DragonFx {
             fill.color = FLAME_CORE; c.drawCircle(sx + dir * R * 0.62f, sy + R * 0.16f, R * 0.05f * hic, fill)
             fill.alpha = 255
         }
-        // the big eye: yellow with a slit pupil that looks around; blinks once; squints on the roar
-        val ex = fx + dir * R * 0.08f; val ey = fy - R * 0.28f
+        // the big glossy baby eye (same as his small self): dark, amber glow below, sparkles; blinks once
+        val ex = fx + dir * R * 0.06f; val ey = fy - R * 0.3f
         val er = R * 0.3f
         val blink = 1f - bump((k - 0.3f) / 0.08f)
-        val open = blink * (1f + 0.1f * roar)   // eyes wide on the roar
-        c.save()
-        r.set(ex - er, ey - er * open, ex + er, ey + er * open); c.clipRect(r)
-        fill.color = Color.rgb(0xFF, 0xE0, 0x4A); c.drawCircle(ex, ey, er, fill)
-        val lx = sin(t * 1.4f) * er * 0.35f + dir * er * 0.2f
-        r.set(ex + lx - er * 0.14f, ey - er * 0.72f, ex + lx + er * 0.14f, ey + er * 0.72f)
-        fill.color = Color.rgb(0x1A, 0x12, 0x10); c.drawOval(r, fill)
-        fill.color = Color.WHITE; c.drawCircle(ex + lx - er * 0.3f, ey - er * 0.35f, er * 0.13f, fill)
-        c.restore()
-        c.drawCircle(ex, ey, er, stroke)
-        // brow ridge (frowns down into a fierce V on the roar)
-        stroke.strokeWidth = 10f * s; stroke.color = DragonRenderer.SCALE_DARK
-        r.set(ex - er * 1.2f, ey - er * (1.5f - 0.35f * roar), ex + er * 1.2f, ey - er * (0.5f - 0.35f * roar))
-        c.drawArc(r, 200f + 12f * roar * dir, 140f, false, stroke)
+        val ry = er * 1.12f * blink; val rx = er * 0.95f
+        if (ry < er * 0.12f) {
+            stroke.strokeWidth = 8f * s; path.reset(); path.moveTo(ex - rx, ey); path.quadTo(ex, ey + er * 0.3f, ex + rx, ey); c.drawPath(path, stroke); stroke.strokeWidth = 6f * s
+        } else {
+            val lx = sin(t * 1.4f) * er * 0.12f + dir * er * 0.08f
+            fill.color = DragonRenderer.EYE_DARK; r.set(ex - rx + lx, ey - ry, ex + rx + lx, ey + ry); c.drawOval(r, fill)
+            fill.color = DragonRenderer.EYE_IRIS; r.set(ex - rx * 0.78f + lx, ey + ry * 0.02f, ex + rx * 0.78f + lx, ey + ry * 0.94f); c.drawOval(r, fill)
+            fill.color = DragonRenderer.EYE_GLOW; r.set(ex - rx * 0.5f + lx, ey + ry * 0.45f, ex + rx * 0.5f + lx, ey + ry * 0.9f); c.drawOval(r, fill)
+            fill.color = Color.WHITE
+            c.drawCircle(ex + rx * 0.3f + lx, ey - ry * 0.36f, er * 0.2f, fill)
+            c.drawCircle(ex - rx * 0.42f + lx, ey + ry * 0.36f, er * 0.1f, fill)
+            r.set(ex - rx + lx, ey - ry, ex + rx + lx, ey + ry); c.drawOval(r, stroke)
+        }
+        // a small soft brow high above the eye (it tilts a little fiercer on the roar)
+        stroke.strokeWidth = 7f * s; stroke.color = DragonRenderer.INK
+        path.reset(); path.moveTo(ex - er * 0.55f, ey - er * 1.55f + dir * er * 0.2f * roar); path.quadTo(ex, ey - er * 1.8f, ex + er * 0.55f, ey - er * 1.55f - dir * er * 0.2f * roar)
+        c.drawPath(path, stroke)
         stroke.strokeWidth = 6f * s
-        // golden scale dots (a little kolam) on the cheek
-        fill.color = DragonRenderer.GOLD
-        for (i in 0 until 5) c.drawCircle(fx - dir * R * 0.38f + (i % 2) * R * 0.1f, fy + R * (0.05f + 0.1f * i), R * 0.03f, fill)
         fill.alpha = 255; stroke.alpha = 255
     }
 }
