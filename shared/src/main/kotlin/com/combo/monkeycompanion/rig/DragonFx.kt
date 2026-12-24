@@ -46,7 +46,7 @@ object DragonFx {
                     val f = i / (n - 1f)
                     if (layer == 2 && f > 0.75f) continue
                     val along = reach * f
-                    val spread = 10f * s + reach * 0.13f * f
+                    val spread = 14f * s + reach * 0.27f * f
                     val wob = sin(t * 11f + i * 1.3f) * spread * 0.35f
                     val rad = spread * (when (layer) { 0 -> 1f; 1 -> 0.68f; else -> 0.38f }) * (0.85f + 0.15f * sin(t * 23f + i * 2.1f))
                     val x = mx + facing * along; val y = my + wob - reach * 0.04f * f * f
@@ -58,7 +58,7 @@ object DragonFx {
             for (i in 0 until 7) {
                 val f = (t * 1.6f + i / 7f) % 1f
                 val base = 0.15f + 0.75f * (i / 7f)
-                val x = mx + facing * reach * base; val spread = 10f * s + reach * 0.13f * base
+                val x = mx + facing * reach * base; val spread = 14f * s + reach * 0.27f * base
                 val y = my - spread * (0.7f + 0.9f * f)
                 fill.color = FLAME_MID; fill.alpha = (230 * blow * (1f - f)).toInt()
                 c.drawCircle(x + facing * 10f * s * f, y, spread * 0.28f * (1f - 0.6f * f), fill)
@@ -131,7 +131,7 @@ object DragonFx {
         fill.color = DragonRenderer.SCALE_LIGHT; fill.alpha = 90; c.drawCircle(fx - R * 0.25f, fy - R * 0.35f, R * 0.55f, fill); fill.alpha = 255
         c.drawCircle(fx, fy, R, stroke)
         // blush
-        fill.color = DragonRenderer.CHEEK; fill.alpha = 150
+        fill.color = DragonRenderer.CHEEK; fill.alpha = 225
         for (side in intArrayOf(-1, 1)) { r.set(fx + side * R * 0.62f - R * 0.17f, fy + R * 0.12f, fx + side * R * 0.62f + R * 0.17f, fy + R * 0.27f); c.drawOval(r, fill) }
         fill.alpha = 255
         // two huge glossy eyes (they squint shut on the blink, widen on the roar)
@@ -191,7 +191,7 @@ object DragonFx {
             for (side in intArrayOf(-1, 1)) for (i in 0 until 4) {
                 val f = (t * 0.9f + i / 4f) % 1f
                 fill.alpha = (150 * min(1f, puff) * (1f - f)).toInt()
-                c.drawCircle(fx + side * R * (0.16f + 0.4f * f), my - R * (0.1f + 0.55f * f), R * (0.05f + 0.1f * f), fill)
+                c.drawCircle(fx + side * R * (0.2f + 0.75f * f), my - R * (0.06f + 0.2f * f), R * (0.05f + 0.1f * f), fill)
             }
             fill.alpha = 255
         }
