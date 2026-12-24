@@ -16,3 +16,4 @@ app/src/main/jniLibs/
 mind/target/
 app/src/main/assets/selfie_multiclass_256x256.tflite
 app/google-services.json
+__pycache__/
