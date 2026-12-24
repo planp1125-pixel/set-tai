@@ -62,6 +62,14 @@ internal object LookTracer {
         val mouth = RectF(lips.left - 0.07f * eyeGap, lips.top - 0.025f * eyeGap,
             lips.right + 0.07f * eyeGap, lips.bottom + 0.03f * eyeGap)
 
+        // v10.97.16: ML Kit's contour is a smooth oval that cuts off full cheeks, jowls and a round chin (MGR's photo
+        // came out as a small egg). Below the eyes, face skin just outside the contour (up to a contour stretched 22%
+        // downward, as in v10.97.9) may join the face, but only where it matches the cheeks in brightness and colour,
+        // so a dark beard (too dark), a white or grey beard (too bright, too grey) never widens the jaw or points the chin.
+        val eyeLineY = units.centerY
+        val stretched = outline.map { (x, y) -> if (y <= eyeLineY) x to y else x to (eyeLineY + (y - eyeLineY) * 1.22f) }
+        val stretchedBottom = stretched.maxOf { it.second }
+        val jawExtra = BooleanArray(colours.size)
         for (y in 0 until height) {
             val py = (y + 0.5f) / scale
             for (x in 0 until width) {
@@ -71,6 +79,11 @@ internal object LookTracer {
                 hair[i] = label == HAIR
                 faceSkin[i] = label == FACE_SKIN
                 mouthMask[i] = mouth.contains(px, py)
+                if (label == FACE_SKIN && py > eyeLineY && py <= stretchedBottom &&
+                    !(px in left..right && py in faceTop..faceBottom && contains(outline, px, py)) && contains(stretched, px, py)) {
+                    jawExtra[i] = true
+                    continue
+                }
                 if (px !in left..right || py !in faceTop..faceBottom || !contains(outline, px, py)) continue
                 inside[i] = true
                 val (u, v) = units.project(px, py)
@@ -103,10 +116,19 @@ internal object LookTracer {
         }
         val avgCheek = reference.filter { it > 0 }.let { if (it.isEmpty()) 0 else it.sum() / it.size }
         val avgChroma = refChroma.filter { it > 0 }.let { if (it.isEmpty()) 0 else it.sum() / it.size }
-        // v10.97.15: the face is the ML Kit contour itself, exactly as in v10.86. The v10.97.8 chin-tip extension
-        // (face skin up to 0.15 eye gaps below the contour) is gone: a white or grey beard passed its skin check and
-        // pulled the chin into a V point. A beard hanging below the chin is still drawn by the beard tracing.
-        chinDebug = "chin+ off"
+        // v10.97.15: the v10.97.8 chin-tip extension is gone (a white beard passed its skin check and pointed the chin).
+        var jawAdded = 0
+        var jawOff = 0
+        if (avgCheek > 0) {
+            val lo = avgCheek * 0.78f
+            val hi = avgCheek * 1.30f
+            val minChroma = avgChroma * 0.55f
+            for (i in jawExtra.indices) {
+                if (!jawExtra[i]) continue
+                if (colours[i] >= lo && colours[i] <= hi && chroma[i] >= minChroma) { face[i] = true; jawAdded++ } else jawOff++
+            }
+        }
+        chinDebug = "chin+ $jawAdded off $jawOff"
         val insideCount = inside.count { it }
         val faceCount = face.count { it }
         val headInsideCount = inside.indices.count { inside[it] && (face[it] || hair[it]) }
