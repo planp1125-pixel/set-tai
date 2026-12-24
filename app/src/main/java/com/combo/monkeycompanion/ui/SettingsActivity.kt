@@ -154,7 +154,8 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
         }
         val client = remember { VisitClient(this) }
         SettaiScreen(title = "Settings", onBack = { finish() }, rev = r) {
-            Group.entries.forEach { group ->
+            // v10.97.20: no brain settings in the Play build (the AI assistant comes in a later release)
+            Group.entries.filter { it != Group.BRAIN || com.combo.monkeycompanion.brain.Distribution.aiFeatures }.forEach { group ->
                 DestinationRow(group.title, group.summary, expanded = expanded == group) {
                     expanded = if (expanded == group) null else group
                 }
@@ -166,7 +167,7 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
                             DestinationRow("Phone permissions", expanded = permissions) { permissions = !permissions }
                             if (permissions) {
                                 PermissionSettings()
-                                PhonePowersCard(r)
+                                if (com.combo.monkeycompanion.brain.Distribution.aiFeatures) PhonePowersCard(r)
                             }
                         }
                         Group.VISITS -> VisitSettings(client, profile = false)
@@ -356,8 +357,10 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
     @Composable
     private fun HistorySettings(@Suppress("UNUSED_PARAMETER") r: Int) {
         SCard("Friend chats", "This phone keeps up to 90 days and 1,000 messages per friend.") {}
-        DestinationRow("Remembered facts") { startActivity(Intent(this, MemoryActivity::class.java)) }
-        DestinationRow("AI feedback") { startActivity(Intent(this, ReportsActivity::class.java)) }
+        if (com.combo.monkeycompanion.brain.Distribution.aiFeatures) {
+            DestinationRow("Remembered facts") { startActivity(Intent(this, MemoryActivity::class.java)) }
+            DestinationRow("AI feedback") { startActivity(Intent(this, ReportsActivity::class.java)) }
+        }
         DestinationRow("Recent actions log") { showLog = true }
         SCard("AI chat memory") {
             val turns = listOf(0, 4, 8, 15)

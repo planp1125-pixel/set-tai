@@ -205,6 +205,10 @@ object ChatHub {
         // v10.39.3: the Play build has no screen agent; hide it everywhere
         com.combo.monkeycompanion.brain.Distribution.screenAgent = com.combo.monkeycompanion.BuildConfig.FLAVOR != "play"
         com.combo.monkeycompanion.brain.Distribution.screenCapture = com.combo.monkeycompanion.BuildConfig.FLAVOR != "play"
+        com.combo.monkeycompanion.brain.Distribution.aiFeatures = com.combo.monkeycompanion.BuildConfig.FLAVOR != "play"
+        com.combo.monkeycompanion.brain.Distribution.usageAccess = com.combo.monkeycompanion.BuildConfig.FLAVOR != "play"
+        com.combo.monkeycompanion.brain.Distribution.offGroups =
+            if (com.combo.monkeycompanion.BuildConfig.FLAVOR == "play") setOf("SOUND", "DISPLAY", "VOICE", "DOCTOR", "PIM") else emptySet()
         com.combo.monkeycompanion.mind.MindHub.init(app)
         AgentPromptMore.init(app)
         settings.cloudUserId() // persist once on first app initialisation, without enabling AI

@@ -74,6 +74,21 @@ enum class Perm(val label: String, val runtime: String? = null) {
     CONTACTS("Read contacts", android.Manifest.permission.READ_CONTACTS),
     MIC("Microphone (push-to-talk)", android.Manifest.permission.RECORD_AUDIO);
 
+    /** v10.97.20: false when this build's manifest leaves the permission out (the Play build), so nothing offers it. */
+    fun inBuild(ctx: Context): Boolean {
+        val needs = when (this) {
+            WRITE_SETTINGS -> android.Manifest.permission.WRITE_SETTINGS
+            NOTIF_POLICY -> android.Manifest.permission.ACCESS_NOTIFICATION_POLICY
+            USAGE_STATS -> android.Manifest.permission.PACKAGE_USAGE_STATS
+            ACCESSIBILITY -> return com.combo.monkeycompanion.brain.Distribution.screenAgent
+            else -> runtime ?: return true
+        }
+        return runCatching {
+            @Suppress("DEPRECATION")
+            ctx.packageManager.getPackageInfo(ctx.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions?.contains(needs) == true
+        }.getOrDefault(true)
+    }
+
     fun granted(ctx: Context): Boolean = when (this) {
         NONE -> true
         WRITE_SETTINGS -> Settings.System.canWrite(ctx)

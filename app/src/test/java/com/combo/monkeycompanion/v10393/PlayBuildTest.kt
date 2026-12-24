@@ -19,7 +19,21 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35])
 class PlayBuildTest {
     private val ctx = ApplicationProvider.getApplicationContext<android.app.Application>()
-    @After fun after() { Distribution.screenAgent = true }
+    @After fun after() { Distribution.screenAgent = true; Distribution.aiFeatures = true; Distribution.offGroups = emptySet() }
+
+    /** v10.97.20: the first Play release has no AI phone powers whose permissions it leaves out, and no push-to-talk. */
+    @Test fun playBuildHidesTheAiPowersItHasNoPermissionFor() {
+        ChatHub.init(ctx)
+        for (g in listOf(CapGroup.SOUND, CapGroup.DISPLAY, CapGroup.VOICE, CapGroup.DOCTOR, CapGroup.PIM)) ChatHub.settings.setGroupEnabled(g, true)
+        Distribution.aiFeatures = false
+        Distribution.offGroups = setOf("SOUND", "DISPLAY", "VOICE", "DOCTOR", "PIM")
+        for (g in listOf(CapGroup.SOUND, CapGroup.DISPLAY, CapGroup.VOICE, CapGroup.DOCTOR, CapGroup.PIM))
+            assertFalse("$g is never offered", ChatHub.settings.groupEnabled(g))
+        assertFalse("talk" in LongPressMenu.groupItems("g_access"))
+        assertTrue("missed" in LongPressMenu.groupItems("g_access"))
+        val ring = LongPressMenu.layout(LongPressMenu.defaults(), emptyList(), emptyList(), false)
+        assertFalse("talk" in ring.main + ring.more)
+    }
 
     @Test fun fullBuildOffersTheScreenAgent() {
         Distribution.screenAgent = true

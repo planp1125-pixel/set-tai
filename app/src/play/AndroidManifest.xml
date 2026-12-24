@@ -7,8 +7,24 @@
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" tools:node="remove" />
     <!-- v10.52: no screen recording in the Play build (Screen Smash and the selfie snap are full-build only), so no media-projection declaration -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" tools:node="remove" />
+    <!-- v10.97.20: the first Play release is about the character, friends and messages, not the AI phone
+         assistant, so the AI-only permissions are left out (they come back with the AI powers later):
+         push-to-talk, contacts, calendar, phone doctor (usage access), brightness / screen timeout, Do Not Disturb.
+         Notification access (the "What you missed" reader) and notifications are kept. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" tools:node="remove" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" tools:node="remove" />
+    <uses-permission android:name="android.permission.READ_CALENDAR" tools:node="remove" />
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:node="remove" />
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" tools:node="remove" />
 
     <application>
+        <!-- v10.97.20: no microphone in the Play build, so the overlay is a special-use service only -->
+        <service
+            android:name=".overlay.MonkeyOverlayService"
+            android:foregroundServiceType="specialUse"
+            tools:replace="android:foregroundServiceType" />
         <service
             android:name=".agent.SettaiAccessibilityService"
             tools:node="remove" />

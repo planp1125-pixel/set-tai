@@ -56,7 +56,7 @@ jobs:
           GR
           ./gradlew --init-script "$RUNNER_TEMP/ci.init.gradle.kts" :app:testFullDebugUnitTest \
             --tests '*LookTracerTest*' --tests '*PortraitAppearanceTest*' --tests '*CustomCompanionStudioTest*' --tests '*PhotoBeardTest*' \
-            --tests '*EdgePeekPreviewTest*'
+            --tests '*EdgePeekPreviewTest*' --tests '*PlayBuildTest*' --tests '*TiltAndPlayTest*'
       - name: Peek preview sheets as text
         if: always()
         run: |

@@ -131,7 +131,7 @@ internal fun FloatingVisitsControls(enabled: Boolean, onChange: (Boolean) -> Uni
             Text("Allow Display over other apps")
         }
     }
-    if (enabled && !usageGranted) {
+    if (enabled && !usageGranted && com.combo.monkeycompanion.brain.Distribution.usageAccess) {
         TextButton(onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }) {
             Text("Allow Usage Access to detect games (optional)")
         }

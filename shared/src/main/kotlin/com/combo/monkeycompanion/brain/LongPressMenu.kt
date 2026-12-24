@@ -101,7 +101,7 @@ object LongPressMenu {
         val on = order.filter { id ->
             if (isPower(id)) powerId(id) in pins && powerId(id) in powerIds
             else id !in c.off && (id != Item.CONTEXT.id || context) && (Distribution.screenAgent || id !in Distribution.SCREEN_ITEMS) &&
-                (Distribution.screenCapture || id !in Distribution.CAPTURE_ITEMS)
+                (Distribution.screenCapture || id !in Distribution.CAPTURE_ITEMS) && (Distribution.aiFeatures || id != "talk")
         }
         val forced = if (Item.QUIT.id in on) emptyList() else listOf(Item.QUIT.id)
         return when {
@@ -169,7 +169,8 @@ object LongPressMenu {
         "g_show" -> listOf("show", "story", "clip", "selfie")
         "g_modes" -> listOf("sleep", "focus", "breathe", "comfort_hug", "comfort_sign", "comfort_coffee")
         "g_tools" -> CareTools.Tool.entries.map { it.id }
-        "g_access" -> listOf("chat", "talk", "screen", "missed").filter { Distribution.screenAgent || it !in Distribution.SCREEN_ITEMS }
+        // v10.97.20: no push-to-talk in the Play build (no microphone permission there)
+        "g_access" -> listOf("chat", "talk", "screen", "missed").filter { (Distribution.screenAgent || it !in Distribution.SCREEN_ITEMS) && (Distribution.aiFeatures || it != "talk") }
         else -> emptyList()
     }
     private val SUB = mapOf(

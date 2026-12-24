@@ -309,6 +309,8 @@ class AppSettings(private val ctx: Context) {
     fun groupEnabled(g: com.combo.monkeycompanion.powers.CapGroup) =
         // v10.39.3: no screen agent in the Play build, so its tools are never offered to any brain
         if (g == com.combo.monkeycompanion.powers.CapGroup.SCREEN && !com.combo.monkeycompanion.brain.Distribution.screenAgent) false
+        // v10.97.20: nor the powers whose permissions the Play build leaves out
+        else if (g.name in com.combo.monkeycompanion.brain.Distribution.offGroups) false
         else p.getBoolean("capgroup_${g.name}", !g.optIn)
 
     // ---- v4 agent settings ----

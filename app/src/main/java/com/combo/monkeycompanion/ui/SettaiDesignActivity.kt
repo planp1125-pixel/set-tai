@@ -599,7 +599,7 @@ class SettaiDesignActivity : ComponentActivity() {
                                                 DestinationRow("Coffee break") { v5("comfort_coffee") }
                                             }
                                             "powers" -> {
-                                                DestinationRow("Skills") { open(SkillsActivity::class.java) }
+                                                if (com.combo.monkeycompanion.brain.Distribution.aiFeatures) DestinationRow("Skills") { open(SkillsActivity::class.java) }
                                                 DestinationRow("Power settings") { settings("superpowers") }
                                                 DestinationRow("Use superpower") { pickPlay(PlayAction.POWER) }
                                             }
@@ -634,8 +634,8 @@ class SettaiDesignActivity : ComponentActivity() {
                             }
                             if (visits.googleLinked) Text("✓ Linked with Google", color = muted, fontSize = 13.sp)
                             Spacer(Modifier.height(8.dp))
-                            // v10.57: the brain, visible on its own card (it was hidden inside Settings)
-                            Card(onClick = { settings("brain") }, modifier = Modifier.fillMaxWidth(),
+                            // v10.57: the brain, visible on its own card (it was hidden inside Settings); v10.97.20: not in the Play build
+                            if (com.combo.monkeycompanion.brain.Distribution.aiFeatures) Card(onClick = { settings("brain") }, modifier = Modifier.fillMaxWidth(),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
                                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {

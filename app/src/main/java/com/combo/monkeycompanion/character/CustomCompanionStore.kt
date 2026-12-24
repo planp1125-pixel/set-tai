@@ -90,6 +90,20 @@ object CustomCompanionStore {
         return ch
     }
 
+    /** v10.97.20: save a change (e.g. a costume from Outfits) without making this the active character. */
+    fun update(ctx: Context, spec: CustomCompanionSpec): CustomCharacter {
+        installBridge()
+        val ch = CustomCompanionRegistry.register(spec)
+        val app = ctx.applicationContext
+        val json = spec.toJson()
+        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("spec_${spec.id}", json).apply()
+        runCatching {
+            val dir = File(app.filesDir, "companions").apply { mkdirs() }
+            File(dir, "${spec.id}.settai.json").writeText(json)
+        }
+        return ch
+    }
+
     fun saveAsNewCompanion(ctx: Context, baseSpec: CustomCompanionSpec): CustomCharacter {
         init(ctx)
         val p = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

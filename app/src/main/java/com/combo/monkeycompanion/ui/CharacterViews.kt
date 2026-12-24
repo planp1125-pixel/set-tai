@@ -156,6 +156,20 @@ class WardrobeActivity : androidx.activity.ComponentActivity() {
                     }
                 }
             }
+            // v10.97.20: your own characters can wear Zoom's suit or Bolt's armour (more costumes later)
+            if (who is com.combo.monkeycompanion.character.CustomCharacter) SCard("Costume") {
+                SNote("Only the clothes change. The face, hair, beard and body stay the same.")
+                androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                    for ((id, label) in listOf("everyday" to "👕 Everyday", "zoom" to "🦸 Zoom", "bolt" to "🤖 Bolt")) {
+                        androidx.compose.material3.FilterChip(selected = who.spec.costume == id, onClick = {
+                            com.combo.monkeycompanion.character.CustomCompanionStore.update(this@WardrobeActivity, who.spec.wearCostume(id))
+                            save()
+                            if (s.characterId == who.id) s.applyCharacter()
+                            preview?.who = who
+                        }, label = { androidx.compose.material3.Text(label) })
+                    }
+                }
+            }
             SCard("Items") {
                 for (item in who.wardrobe) {
                     SSwitch(item.title, wear.has(item.id), item.note.ifBlank { null }) { wear.set(item.id, it); save(); preview?.invalidate() }
