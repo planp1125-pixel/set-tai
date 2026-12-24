@@ -139,7 +139,7 @@ internal class EdgePeek {
             clip.addRect(-big, -big, big, CHIN_Y, Path.Direction.CW)
             // ... and no stray shoulder beside the chin: only what is round the head itself
             round.reset()
-            round.addCircle(0f, MonkeyRig.HEAD_CY, MonkeyRig.HEAD_R * 1.5f, Path.Direction.CW)
+            round.addCircle(0f, MonkeyRig.HEAD_CY, MonkeyRig.HEAD_R * 1.3f, Path.Direction.CW)
             clip.op(round, Path.Op.INTERSECT)
             clip.transform(rig.head)
             if (showHand && fingers == null) clip.addCircle(handX, handY, 0.36f * r, Path.Direction.CW)
