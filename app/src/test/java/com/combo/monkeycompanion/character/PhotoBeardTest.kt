@@ -66,4 +66,34 @@ class PhotoBeardTest {
         val fitted = PhotoBeard.decide(spec, gokulZones, modelFacial = "beard", modelSure = 0.8f)
         assertEquals(BeardStyle.CIRCLE, fitted.beardStyle)
     }
+
+    @Test
+    fun moustacheEndsReadFromThePhoto() {
+        val dark = BeardZones(upperLip = 0.97f, chin = 0.2f, jawSides = 0.3f, cheeks = 0.1f, upperLipTone = 0.42f, chinTone = 0.88f)
+        // tips curling up onto bare cheek: handlebar
+        assertEquals(MoustacheShape.HANDLEBAR, dark.copy(upTips = 0.5f, aboveTips = 0.95f).moustacheShape())
+        // a beard high on the cheeks darkens the same spot, but there is no bare cheek above it: not a handlebar
+        assertEquals(MoustacheShape.THICK, dark.copy(upTips = 0.5f, aboveTips = 0.55f).moustacheShape())
+        // ends hanging beside the lips over a bare chin: retro
+        assertEquals(MoustacheShape.RETRO, dark.copy(droopTips = 0.5f).moustacheShape())
+        // the same dark sides with a bearded chin are the beard, not a droop
+        assertEquals(MoustacheShape.THICK, dark.copy(droopTips = 0.5f, chinTone = 0.4f).moustacheShape())
+        // one shadowed corner is not enough: both ends must be dark (the lighter one counts)
+        assertEquals(MoustacheShape.THICK, dark.copy(droopTips = 0.9f).moustacheShape())
+    }
+
+    @Test
+    fun fullAndGreyBeardsKeepTheirStyle() {
+        val full = LookShapes(
+            version = 4,
+            beard = listOf(ShapePath(listOf(-0.95f, 0.70f, 0.95f, 0.70f, 0.95f, 1.8f, -0.95f, 1.8f))),
+            beardTraced = true,
+        )
+        val spec = CustomCompanionSpec(facialHair = FacialHairStyle.FULL_BEARD_MADRAS, lookShapes = full)
+        assertEquals(BeardStyle.FULL, PhotoBeard.decide(spec, gokulZones, modelFacial = "beard", modelSure = 0.9f).beardStyle)
+        // a grey short beard keeps its style too
+        val grey = PhotoBeard.decide(CustomCompanionSpec(facialHair = FacialHairStyle.SHORT_BOXED_BEARD, lookShapes = jawBeard.copy(silverBeard = true)),
+            gokulZones, modelFacial = "beard", modelSure = 0.9f)
+        assertEquals(BeardStyle.SHORT, grey.beardStyle)
+    }
 }

@@ -298,6 +298,23 @@ internal object StudioFaceDetector {
                 cover(mouthR + side, mouthR + side * 2.4f, noseY, lipTop + side)) / 2f,
             upperLipTone = tone(mouthL, mouthR, noseY + 1f, lipTop),
             chinTone = tone(cx - eyeDist * 0.3f, cx + eyeDist * 0.3f, lipBottom + 1f, chinY - 1f),
+            // v10.97.12: the moustache ends. Up: just above and outside each mouth corner, where handlebar tips curl;
+            // down: beside each mouth corner, from the top of the upper lip to the middle of the lips, where a retro
+            // moustache hangs. The lighter side counts, so both ends must be dark (one shadowed corner is not enough).
+            upTips = maxOf(
+                tone(mouthL - eyeDist * 0.24f, mouthL - eyeDist * 0.07f, lipTop - eyeDist * 0.20f, lipTop - eyeDist * 0.05f),
+                tone(mouthR + eyeDist * 0.07f, mouthR + eyeDist * 0.24f, lipTop - eyeDist * 0.20f, lipTop - eyeDist * 0.05f),
+            ),
+            // the cheek just above each tip, lighter side not counted: handlebar tips have bare cheek above them, a full
+            // beard that grows high on the cheeks does not
+            aboveTips = minOf(
+                tone(mouthL - eyeDist * 0.24f, mouthL - eyeDist * 0.07f, lipTop - eyeDist * 0.42f, lipTop - eyeDist * 0.26f),
+                tone(mouthR + eyeDist * 0.07f, mouthR + eyeDist * 0.24f, lipTop - eyeDist * 0.42f, lipTop - eyeDist * 0.26f),
+            ),
+            droopTips = maxOf(
+                tone(mouthL - eyeDist * 0.10f, mouthL + eyeDist * 0.01f, lipTop, (lipTop + lipBottom) / 2f),
+                tone(mouthR - eyeDist * 0.01f, mouthR + eyeDist * 0.10f, lipTop, (lipTop + lipBottom) / 2f),
+            ),
         )
     }
 
@@ -478,6 +495,8 @@ internal data class StudioFaceGeometry(
 internal data class BeardZones(
     val upperLip: Float, val chin: Float, val jawSides: Float, val cheeks: Float,
     val upperLipTone: Float = Float.NaN, val chinTone: Float = Float.NaN,
+    /** v10.97.12: tone of the darker-looking moustache ends against the cheeks: above-outside (up) and beside (down) the mouth corners */
+    val upTips: Float = Float.NaN, val droopTips: Float = Float.NaN, val aboveTips: Float = Float.NaN,
 ) {
     /** v10.95.3: the upper lip is clearly darker than the cheeks while the chin is plain skin: a moustache, nothing else. */
     // v10.96: no jaw-side condition: on the phone, hair and shadow beside the jaw read 0.7 to 0.96 on moustache-only faces
@@ -490,12 +509,20 @@ internal data class BeardZones(
     /** v10.96.2: thin covers under 0.8 of the lip; thick is very dark (under 0.3) or covers nearly all of it and is dark. */
     fun moustacheShape(): MoustacheShape = when {
         !darkLip -> MoustacheShape.CLASSIC
+        // v10.97.12: ends turned up (Kamal) or hanging down beside the lips on a bare chin (a retro moustache)
+        upTips < TIP_DARK && aboveTips > 0.8f -> MoustacheShape.HANDLEBAR
+        droopTips < TIP_DARK && chinTone > 0.7f -> MoustacheShape.RETRO
         // v10.97.11: a lip this dark (under 0.45 of the cheeks) is a dense moustache even where it covers under 0.8 of
         // the lip: Gokul's thick moustache read 0.39/0.70 on the phone and was drawn as a pencil line on the lip
         thinMoustache && upperLipTone >= 0.45f -> MoustacheShape.PENCIL
         thinMoustache -> MoustacheShape.CLASSIC
         upperLipTone < 0.3f || (upperLip >= 0.95f && upperLipTone < 0.45f) -> MoustacheShape.THICK
         else -> MoustacheShape.CLASSIC
+    }
+
+    private companion object {
+        /** v10.97.12: a moustache end reads as hair when its zone is under this share of the cheek brightness */
+        const val TIP_DARK = 0.62f
     }
 
     /** v10.96.1: white or grey beard: lip and chin both clearly lighter than the cheeks (1.66 and 1.75 on your photo). */

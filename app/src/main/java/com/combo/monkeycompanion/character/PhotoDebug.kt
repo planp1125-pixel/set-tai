@@ -12,7 +12,7 @@ internal object PhotoDebug {
         val z = geometry.beard
         val zones = if (z == null) "zones none" else
             "lip ${f(z.upperLipTone)}/${f(z.upperLip)} chin ${f(z.chinTone)}/${f(z.chin)} jaw ${f(z.jawSides)}" +
-                (if (z.moustacheOnly) " MOUSTACHE" else "") + (if (z.cleanShaven) " CLEAN" else "")
+                " tips ${f(z.upTips)}/${f(z.aboveTips)}/${f(z.droopTips)}" + (if (z.moustacheOnly) " MOUSTACHE" else "") + (if (z.cleanShaven) " CLEAN" else "")
         val model = if (attributes == null) "model off" else with(attributes) {
             "model gl $glasses ${f(glassesSure)} fh $facial ${f(facialSure)} old ${if (senior) "y" else "n"} ${f(seniorSure)} f ${if (female) "y" else "n"} ${f(femaleSure)}"
         }

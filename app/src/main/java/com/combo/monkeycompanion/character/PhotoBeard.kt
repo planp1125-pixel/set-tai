@@ -149,8 +149,12 @@ internal object PhotoBeard {
         // that traced shape, as up to v10.86 (the website's Gokul): a picked style is only the nearest of eight, and a
         // wrong pick (Gokul's jaw beard as a chin ring) looked like someone else. The style stays the fallback for
         // beards the trace missed, and every style is still one tap away in the quick check.
+        // Only for short, dark beards (goatee, joined, short): there the trace is the person's own shape. Full, boxed
+        // and long beards and grey or white ones keep their style, which hangs a little below the chin like a real
+        // beard (the traced grey or white beard stopped flat at the jaw, or hung under the face as a separate bib).
         val photoBeard = keepTraced && traced && reading != null && !restore &&
-            style != BeardStyle.NONE && style != BeardStyle.STUBBLE && (reading.chin >= 0.4f || reading.jaw >= 0.5f)
+            (style == BeardStyle.GOATEE || style == BeardStyle.CIRCLE || style == BeardStyle.SHORT) &&
+            tone == BeardTone.MATCH && look?.silverBeard != true && (reading.chin >= 0.4f || reading.jaw >= 0.5f)
         if (photoBeard) lastReading = "photo ($style) $lastReading"
         return spec.copy(beardStyle = if (photoBeard) null else style, moustacheShape = moustache, cheekStubble = cheeks, beardTone = tone,
             facialHair = style.legacy(moustache), lookShapes = lookOut)

@@ -62,16 +62,6 @@ internal object LookTracer {
         val mouth = RectF(lips.left - 0.07f * eyeGap, lips.top - 0.025f * eyeGap,
             lips.right + 0.07f * eyeGap, lips.bottom + 0.03f * eyeGap)
 
-        // v10.97.9: ML Kit's face contour is a smooth oval that stops well above a slim, pointed chin (on your
-        // cousin's photo the drawn chin was 0.26 eye gaps short, a third of the mouth-to-chin length), so every
-        // face came out shorter and rounder. Below the eyes the contour is stretched downward and the face
-        // skin itself decides where the jaw and chin end (the neck is body skin, so it never joins).
-        val eyeLineY = units.centerY
-        val stretched = outline.map { (x, y) ->
-            if (y <= eyeLineY) x to y else x to (eyeLineY + (y - eyeLineY) * 1.22f)
-        }
-        val stretchedBottom = stretched.maxOf { it.second }
-        val chinExtra = BooleanArray(colours.size)
         for (y in 0 until height) {
             val py = (y + 0.5f) / scale
             for (x in 0 until width) {
@@ -81,11 +71,6 @@ internal object LookTracer {
                 hair[i] = label == HAIR
                 faceSkin[i] = label == FACE_SKIN
                 mouthMask[i] = mouth.contains(px, py)
-                if (label == FACE_SKIN && py > eyeLineY && py <= stretchedBottom &&
-                    !(px in left..right && py in faceTop..faceBottom && contains(outline, px, py)) && contains(stretched, px, py)) {
-                    chinExtra[i] = true   // skin just outside the contour, below the eyes: the real jaw and chin (v10.97.12: if skin-coloured)
-                    continue
-                }
                 if (px !in left..right || py !in faceTop..faceBottom || !contains(outline, px, py)) continue
                 inside[i] = true
                 val (u, v) = units.project(px, py)
@@ -118,15 +103,26 @@ internal object LookTracer {
         }
         val avgCheek = reference.filter { it > 0 }.let { if (it.isEmpty()) 0 else it.sum() / it.size }
         val avgChroma = refChroma.filter { it > 0 }.let { if (it.isEmpty()) 0 else it.sum() / it.size }
-        // v10.97.12: the segmenter has no beard class and labels a beard as face skin, so on a bearded face the
-        // stretched contour reached down into the beard and the face grew a long V chin (Gokul's photo). Only
-        // pixels that look like skin (not much darker than the cheeks) extend the jaw and chin; with no cheek
-        // reading, the extension is kept as in v10.97.9.
+        // v10.97.12: back to the face contour (v10.97.9 counted face skin in a contour stretched 22% below the eyes,
+        // which widened the cheeks and jaw and gave a flat, boxy chin; a white beard still passed as skin). Only the
+        // small chin-tip extension of v10.97.8 is kept: face skin may continue up to 0.15 eye gaps below the contour,
+        // joined to the face above and narrowing to the chin tip, and only where it looks like skin (a beard is
+        // labelled face skin by the segmenter, and is darker than the cheeks).
+        val chinPoint = outline.maxBy { it.second }
+        val extend = 0.15f * eyeGap
+        val chinHalf = 0.35f * eyeGap
         var chinAdded = 0
         var chinDark = 0
-        for (i in chinExtra.indices) {
-            if (!chinExtra[i]) continue
-            if (avgCheek <= 0 || colours[i] >= avgCheek * CHIN_SKIN_MIN) { face[i] = true; chinAdded++ } else chinDark++
+        for (y in 1 until height) {
+            val py = (y + 0.5f) / scale
+            if (py <= faceBottom || py > faceBottom + extend) continue
+            val half = chinHalf * (1f - (py - faceBottom) / extend)
+            for (x in 0 until width) {
+                val px = (x + 0.5f) / scale
+                val i = y * width + x
+                if (abs(px - chinPoint.first) > half || !faceSkin[i] || !face[i - width]) continue
+                if (avgCheek <= 0 || colours[i] >= avgCheek * CHIN_SKIN_MIN) { face[i] = true; chinAdded++ } else chinDark++
+            }
         }
         chinDebug = "chin+ $chinAdded dark $chinDark"
         val insideCount = inside.count { it }
