@@ -202,6 +202,13 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
         path.close()
     }
 
+    /** v10.97.15: colour of the traced beard as last drawn, for a hand-picked moustache over it */
+    var lastBeardColour: Int? = null
+        private set
+
+    /** v10.97.15: the photo's moustache runs into the traced beard at a mouth corner */
+    fun tracedMoustacheJoins(): Boolean = tracedMoustache?.let { it.connectsLeft || it.connectsRight } == true
+
     fun beard(c: Canvas, p: Pose, head: Path) {
         if (spec.gender.isFemale || spec.gender.isChildDefault || spec.ageGroup == AgeGroup.CHILD_KUTTY) return
         val look = spec.lookShapes?.takeIf { it.beardTraced } ?: return
@@ -277,7 +284,9 @@ internal class LookFaceRenderer(private val currentSpec: () -> CustomCompanionSp
         if (look.soulPatch) {
             drawSoulPatch(c, look, scale, baseline, chinDrop, colour)
         }
-        if (fit != null) {
+        lastBeardColour = colour
+        // v10.97.15: a moustache picked by hand over the photo's beard is drawn by the character instead
+        if (fit != null && !spec.ownMoustache) {
             val centre = fit.centre * scale + p.lookX * 0.5f
             val middle = baseline + (fit.top * 0.38f + fit.bottom * 0.62f) * scale
             val stacheAlpha = when {

@@ -77,15 +77,17 @@ internal data class PhotoChoices(
             if (look != null) look = look.copy(hair = emptyList(), curlyHair = false) else s = s.copy(hairStyle = HairStyle.BALD_OR_BUZZ)
         }
         if (man) {
-            val untouched = moustache == guessed.moustache && cheekStubble == guessed.cheekStubble && beardTone == guessed.beardTone
+            val untouched = cheekStubble == guessed.cheekStubble && beardTone == guessed.beardTone
             if (beard == null && untouched && hasPhotoBeard(spec)) {
-                // v10.97.12: "Like my photo" as guessed: the traced beard and moustache stay exactly as fitted
-                s = s.copy(beardStyle = null)
+                // v10.97.12: "Like my photo": the traced beard stays exactly as fitted.
+                // v10.97.15: a different moustache replaces only the moustache, drawn over the photo's own beard
+                s = if (moustache == guessed.moustache) s.copy(beardStyle = null)
+                else s.copy(beardStyle = null, moustacheShape = moustache, ownMoustache = true)
             } else {
                 // a style (or a moustache, stubble or colour change on the photo beard): drawn from the face outline;
                 // "Like my photo" with a change falls back to the style the photo reads as
                 val style = beard ?: styleFor(spec.facialHair)
-                s = s.copy(beardStyle = style, moustacheShape = moustache, cheekStubble = cheekStubble, beardTone = beardTone,
+                s = s.copy(beardStyle = style, moustacheShape = moustache, cheekStubble = cheekStubble, beardTone = beardTone, ownMoustache = false,
                     facialHair = style.legacy(moustache))
                 // v10.97.6: a beard picked by hand is drawn at full thickness, not the photo's lighter reading
                 if (beard != guessed.beard && look != null && look.beardDensity != 3) look = look.copy(beardDensity = 3)

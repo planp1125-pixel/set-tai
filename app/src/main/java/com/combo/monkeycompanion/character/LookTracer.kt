@@ -103,28 +103,10 @@ internal object LookTracer {
         }
         val avgCheek = reference.filter { it > 0 }.let { if (it.isEmpty()) 0 else it.sum() / it.size }
         val avgChroma = refChroma.filter { it > 0 }.let { if (it.isEmpty()) 0 else it.sum() / it.size }
-        // v10.97.12: back to the face contour (v10.97.9 counted face skin in a contour stretched 22% below the eyes,
-        // which widened the cheeks and jaw and gave a flat, boxy chin; a white beard still passed as skin). Only the
-        // small chin-tip extension of v10.97.8 is kept: face skin may continue up to 0.15 eye gaps below the contour,
-        // joined to the face above and narrowing to the chin tip, and only where it looks like skin (a beard is
-        // labelled face skin by the segmenter, and is darker than the cheeks).
-        val chinPoint = outline.maxBy { it.second }
-        val extend = 0.15f * eyeGap
-        val chinHalf = 0.35f * eyeGap
-        var chinAdded = 0
-        var chinDark = 0
-        for (y in 1 until height) {
-            val py = (y + 0.5f) / scale
-            if (py <= faceBottom || py > faceBottom + extend) continue
-            val half = chinHalf * (1f - (py - faceBottom) / extend)
-            for (x in 0 until width) {
-                val px = (x + 0.5f) / scale
-                val i = y * width + x
-                if (abs(px - chinPoint.first) > half || !faceSkin[i] || !face[i - width]) continue
-                if (avgCheek <= 0 || colours[i] >= avgCheek * CHIN_SKIN_MIN) { face[i] = true; chinAdded++ } else chinDark++
-            }
-        }
-        chinDebug = "chin+ $chinAdded dark $chinDark"
+        // v10.97.15: the face is the ML Kit contour itself, exactly as in v10.86. The v10.97.8 chin-tip extension
+        // (face skin up to 0.15 eye gaps below the contour) is gone: a white or grey beard passed its skin check and
+        // pulled the chin into a V point. A beard hanging below the chin is still drawn by the beard tracing.
+        chinDebug = "chin+ off"
         val insideCount = inside.count { it }
         val faceCount = face.count { it }
         val headInsideCount = inside.indices.count { inside[it] && (face[it] || hair[it]) }
@@ -873,7 +855,6 @@ internal object LookTracer {
     private var curlDebug = ""
     private var chinDebug = ""
     /** v10.97.12: a pixel below the face contour joins the chin only when at least this bright against the cheeks. */
-    private const val CHIN_SKIN_MIN = 0.68f
     private const val BALD_SCALP = 0.5f
 
     /** Extend skin under the measured bangs when the landmark forehead starts too low. */

@@ -920,6 +920,8 @@ data class CustomCompanionSpec(
     val beardStyle: BeardStyle? = null,
     val cheekStubble: Boolean = false,
     val beardTone: BeardTone = BeardTone.MATCH,
+    /** v10.97.15: on the photo's own traced beard ([beardStyle] null), draw [moustacheShape] instead of the traced moustache */
+    val ownMoustache: Boolean = false,
     val eyeStyle: EyeStyle = EyeStyle.BOLD_MASCULINE,
     val faceMode: FaceMode = FaceMode.CHIBI_TWIN,
     val hairStyle: HairStyle = HairStyle.CURLY_WAVY_CROP,
@@ -1180,6 +1182,7 @@ data class CustomCompanionSpec(
             append("\"beardStyle\":\"${beardStyle?.id.orEmpty()}\",")
             append("\"cheekStubble\":$cheekStubble,")
             append("\"beardTone\":\"${beardTone.id}\",")
+            append("\"ownMoustache\":$ownMoustache,")
             append("\"eyeStyle\":\"${eyeStyle.id}\",")
             append("\"faceMode\":\"${faceMode.id}\",")
             append("\"hairStyle\":\"${hairStyle.id}\",")
@@ -1289,6 +1292,7 @@ data class CustomCompanionSpec(
                 beardStyle = BeardStyle.of(str("beardStyle", "")),
                 cheekStubble = bool("cheekStubble", false),
                 beardTone = BeardTone.of(str("beardTone", "match")),
+                ownMoustache = bool("ownMoustache", false),
                 eyeStyle = EyeStyle.of(str("eyeStyle", "bold")),
                 faceMode = FaceMode.of(str("faceMode", "chibi")),
                 hairStyle = HairStyle.of(str("hairStyle", "wavy_crop")),

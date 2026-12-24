@@ -54,10 +54,17 @@ class PhotoBeardTest {
         assertEquals(null, guess.applyTo(fitted, guess).beardStyle)
         // picking a style draws that style
         assertEquals(BeardStyle.FULL, guess.copy(beard = BeardStyle.FULL).applyTo(fitted, guess).beardStyle)
-        // changing only the moustache on the photo beard falls back to the style the photo reads as
+        // changing only the moustache keeps the photo's own beard and swaps just the moustache
         val thick = guess.copy(moustache = MoustacheShape.THICK).applyTo(fitted, guess)
-        assertEquals(BeardStyle.SHORT, thick.beardStyle)
+        assertEquals(null, thick.beardStyle)
         assertEquals(MoustacheShape.THICK, thick.moustacheShape)
+        assertEquals(true, thick.ownMoustache)
+        // and it survives saving
+        assertEquals(true, CustomCompanionSpec.fromJson(thick.toJson())?.ownMoustache)
+        // picking a style afterwards draws the style with its own moustache again
+        assertEquals(false, guess.copy(beard = BeardStyle.FULL, moustache = MoustacheShape.THICK).applyTo(fitted, guess).ownMoustache)
+        // a colour change on the photo beard still falls back to the style the photo reads as
+        assertEquals(BeardStyle.SHORT, guess.copy(beardTone = BeardTone.WHITE).applyTo(fitted, guess).beardStyle)
     }
 
     @Test

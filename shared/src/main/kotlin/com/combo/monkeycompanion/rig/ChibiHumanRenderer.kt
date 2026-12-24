@@ -1056,7 +1056,7 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
     }
 
     /** v10.97: the moustache for photo characters with a beard style: any shape over any beard, in the beard colour. */
-    private fun drawStyledMoustache(c: Canvas, p: Pose) {
+    private fun drawStyledMoustache(c: Canvas, p: Pose, colour: Int = beardColour(), joinedBeard: Boolean? = null) {
         val shape = spec.moustacheShape
         if (shape == MoustacheShape.NONE) return
         val mx = p.lookX * 0.5f + spec.faceMesh.mouthXOffset * 28f
@@ -1076,9 +1076,8 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
             else -> 2.9f
         }
         // joined to a beard below: let the moustache ends run down into it
-        val joined = spec.beardStyle == BeardStyle.CIRCLE || spec.beardStyle == BeardStyle.FULL ||
-            spec.beardStyle == BeardStyle.BOXED || spec.beardStyle == BeardStyle.LONG
-        val colour = beardColour()
+        val joined = joinedBeard ?: (spec.beardStyle == BeardStyle.CIRCLE || spec.beardStyle == BeardStyle.FULL ||
+            spec.beardStyle == BeardStyle.BOXED || spec.beardStyle == BeardStyle.LONG)
         // v10.97.2: on a photo face, size and place the moustache from the traced nose and lips: as wide as the mouth
         // or a little wider, filling the skin between the nose and the upper lip, its lower edge resting on the lip
         val box = tracedFace.moustacheBox()
@@ -1530,6 +1529,10 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         val isFem = spec.gender.isFemale
         if (spec.beardStyle != null) {
             if (!isFem && !isChild && !spec.hairStyle.isFemaleStyle) drawStyledMoustache(c, p)
+        } else if (spec.ownMoustache && spec.lookShapes?.beardTraced == true) {
+            // v10.97.15: the photo's own beard with a moustache picked by hand, in the beard's colour
+            if (!isFem && !isChild && !spec.hairStyle.isFemaleStyle)
+                drawStyledMoustache(c, p, tracedFace.lastBeardColour ?: beardColour(), tracedFace.tracedMoustacheJoins())
         } else
         // Draw the selected Studio preset moustache before drawMouth so lips and teeth always sit on top.
         if (spec.lookShapes?.beardTraced != true &&
