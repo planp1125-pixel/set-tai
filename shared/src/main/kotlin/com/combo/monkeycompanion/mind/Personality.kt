@@ -90,6 +90,7 @@ class Personality(val characterId: String, val seed: Long, val traits: Traits, v
                 "devil" -> Traits(playfulness = 0.95f, boldness = 0.8f, laziness = 0.3f, curiosity = 0.9f, chattiness = 0.75f, drama = 0.8f)
                 "surfer" -> Traits(playfulness = 0.95f, boldness = 0.9f, laziness = 0.15f, curiosity = 0.85f, chattiness = 0.75f, drama = 0.65f)
                 "mermaid" -> Traits(playfulness = 0.95f, boldness = 0.6f, laziness = 0.3f, curiosity = 0.95f, chattiness = 0.8f, drama = 0.85f)
+                "parrot" -> Traits(playfulness = 0.9f, boldness = 0.65f, laziness = 0.2f, curiosity = 0.9f, chattiness = 0.95f, drama = 0.7f)
                 "chittu" -> Traits(playfulness = 0.95f, boldness = 0.8f, laziness = 0.2f, curiosity = 0.9f, chattiness = 0.75f, drama = 0.75f)
                 else -> Traits(playfulness = 0.85f, boldness = 0.55f, laziness = 0.55f, curiosity = 0.85f, chattiness = 0.6f, drama = 0.6f)
             }
@@ -124,6 +125,7 @@ class Personality(val characterId: String, val seed: Long, val traits: Traits, v
             "devil" to listOf("red chilli bajji", "rose milk", "chocolate cake"),
             "surfer" to listOf("tender coconut", "mango ice cream", "banana chips"),
             "mermaid" to listOf("tender coconut", "rose milk", "seaweed chips"),
+            "parrot" to listOf("guava", "green chilli", "pomegranate seeds"),
             "custom_1" to listOf("gulab jamun", "filter coffee", "chocolate ice cream"),
         )
 

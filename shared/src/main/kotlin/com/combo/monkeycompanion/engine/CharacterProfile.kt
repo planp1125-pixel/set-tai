@@ -80,6 +80,8 @@ object CharacterProfiles {
     val SKATER = CharacterProfile("skater", anim = AnimTuning.SURF)
     /** v10.55 Meenu: swims all around her pool (the screen) and twirls in the water now and then. */
     val MERMAID = CharacterProfile("mermaid", airPatrolChance = 0.55f, airDanceChance = 0.15f, anim = AnimTuning.DEVIL)
+    /** v10.98 Thapaal: a hovering bird who flutters about the screen and bobs his head. */
+    val PARROT = CharacterProfile("parrot", airPatrolChance = 0.5f, airDanceChance = 0.2f, anim = AnimTuning.DEVIL)
     /** Custom photo look-alikes and anything new. */
     val DEFAULT = CharacterProfile("default", anim = AnimTuning.CHIBI)
 
@@ -99,6 +101,7 @@ object CharacterProfiles {
         "angel" -> ANGEL
         "skater" -> SKATER
         "mermaid" -> MERMAID
+        "parrot" -> PARROT
         else -> DEFAULT
     }
 }

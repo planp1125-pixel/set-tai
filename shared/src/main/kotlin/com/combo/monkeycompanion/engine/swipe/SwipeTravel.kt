@@ -48,6 +48,7 @@ object SwipeTravel {
         "skater" -> Style.SKATE
         "devil" -> Style.MAGIC_HOPS
         "angel" -> Style.WINGS
+        "parrot" -> Style.WINGS   // v10.98 Thapaal flies there on fast-beating wings
         "armour", "superboy", "rocketgirl" -> null
         else -> if (custom && !com.combo.monkeycompanion.brain.Landings.canArc(id)) Style.RUN else null
     }

@@ -124,6 +124,52 @@ class EdgePeekPreviewTest {
         save(b, "costumes.png")
     }
 
+    /** v10.98 Thapaal the postman parrot: rest, wing flight, his three powers, his edge peek and a friend message he brings. */
+    @Test fun thapaalTheParrot() {
+        val ch = com.combo.monkeycompanion.character.Thapaal
+        assertEquals(ch, CharacterRegistry.byId("parrot"))
+        assertEquals(com.combo.monkeycompanion.engine.swipe.SwipeTravel.Style.WINGS,
+            com.combo.monkeycompanion.engine.swipe.SwipeTravel.styleFor("parrot", false))
+        val cell = 300
+        val shots = listOf<Pair<String, (Pose, AnimContext) -> Unit>>(
+            "rest" to { _, _ -> },
+            "fly" to { p, _ -> p.dvFire = 1f; p.shadow = 0f; p.armLRaise = 100f; p.armRRaise = 100f; p.bodyRot = 10f },
+            "letter" to { _, a -> a.power = com.combo.monkeycompanion.brain.LetterDeliveryPower; a.powerK = 0.72f },
+            "song" to { _, a -> a.power = com.combo.monkeycompanion.brain.KeeKeeSongPower; a.powerK = 0.5f },
+            "spin" to { _, a -> a.power = com.combo.monkeycompanion.brain.FeatherSpinPower; a.powerK = 0.86f },
+        )
+        val b = Bitmap.createBitmap(cell * (shots.size + 1), cell, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b); c.drawColor(Color.rgb(0xEE, 0xF1, 0xF4))
+        shots.forEachIndexed { i, (name, set) ->
+            val renderer = ch.newRenderer(); val wear = Wear(ch); renderer.wear = wear
+            val rig = MonkeyRig(); val pose = Pose(); val a = AnimContext()
+            val state = if (name in setOf("letter", "song", "spin")) MonkeyState.POWER else MonkeyState.IDLE
+            set(pose, a)
+            ch.fill(pose, state, 0.4f, 0.4f, a, wear)
+            set(pose, a)
+            rig.layout(pose, i * cell + cell / 2f, cell * 0.88f, cell * 0.74f / MonkeyRig.HEIGHT, 1f)
+            renderer.draw(c, rig, pose, 0.4f)
+        }
+        // the edge peek face, big
+        val st = com.combo.monkeycompanion.rig.PeekFace.State().apply { tw = 90f; cy = cell / 2f; t = 0.3f }
+        c.save(); c.translate(shots.size * cell + 60f, 0f); ch.peek.draw(c, Wear(ch), st); c.restore()
+        save(b, "parrot.png")
+
+        // a friend whose companion is Thapaal sends a message: it pops in with him (and his kee-kee)
+        val ctx = RuntimeEnvironment.getApplication()
+        val d = ctx.resources.displayMetrics.density
+        val w = (276 * d).toInt(); val h = (265 * d).toInt()
+        val v = VisitActorView(ctx, VisitMessage(9, "kavi", "parrot", "Kee-kee! Coming to the match tonight? ⚽", VisitKind.TEXT), "Kavi", onDeparted = {})
+        v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        v.layout(0, 0, w, h)
+        val sheet = Bitmap.createBitmap(w * 3, h, Bitmap.Config.ARGB_8888)
+        val sc = Canvas(sheet)
+        fun shot(): Bitmap { val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); Canvas(bmp).apply { drawColor(Color.rgb(0xEE, 0xF1, 0xF4)); v.draw(this) }; return bmp }
+        shot()
+        listOf(500L, 900L, 3000L).forEachIndexed { i, ms -> ShadowSystemClock.advanceBy(Duration.ofMillis(ms)); sc.drawBitmap(shot(), i * w.toFloat(), 0f, null) }
+        save(sheet, "parrot-message.png")
+    }
+
     @Test fun friendRequestAndMessagePeekIn() {
         val ctx = RuntimeEnvironment.getApplication()
         val d = ctx.resources.displayMetrics.density

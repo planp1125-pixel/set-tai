@@ -38,6 +38,8 @@ object CharacterNames {
     const val SKATER = "Rollie"
     /** v10.55 the little mermaid (from "meen", fish in Tamil). */
     const val MERMAID = "Meenu"
+    /** v10.98 the postman parrot (from "thapaal", post in Tamil). */
+    const val PARROT = "Thapaal"
 }
 
 /** One toggleable part. [options] = styles to pick from (first = default). */
@@ -158,7 +160,7 @@ abstract class Character(val id: String) {
 }
 
 object CharacterRegistry {
-    val all: List<Character> by lazy { listOf(KuttiSatan, Angel, MonkeyCharacter, Superboy, ArmourAnna, MaskMan, Billa, Chittu, Gajju, RocketGirl, HollowMan, SurferGirl, SkaterGirl, Mermaid) }
+    val all: List<Character> by lazy { listOf(KuttiSatan, Angel, MonkeyCharacter, Superboy, ArmourAnna, MaskMan, Billa, Chittu, Gajju, RocketGirl, HollowMan, SurferGirl, SkaterGirl, Mermaid, Thapaal) }
     val allWithCustom: List<Character> get() = all + CustomCompanionRegistry.allCharacters()
     @Volatile var current: Character = MonkeyCharacter; private set   // engine fallback; the app picks AppSettings.characterId (v10.16: Tutty on new installs)
     private val wears = HashMap<String, Wear>()
@@ -178,6 +180,7 @@ object CharacterRegistry {
             "skater", "rollie", "skater girl", "skate", "skategirl", "skateboard girl" -> "skater"
             "surfer", "wavy", "surf", "surfing girl", "surfgirl", "surfer girl" -> "surfer"
             "mermaid", "meenu", "little mermaid", "kadal kanni", "jalakanya", "jal pari", "jalpari" -> "mermaid"
+            "parrot", "thapaal", "thapal", "kili", "postman", "postman parrot" -> "parrot"
             else -> id
         }
         return all.firstOrNull { it.id.equals(norm, ignoreCase = true) } ?: CustomCompanionRegistry.byId(norm)

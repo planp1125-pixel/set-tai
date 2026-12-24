@@ -346,6 +346,9 @@ internal class VisitOverlay(
             queue = queue.filterNot { it.message.id in ids }
             shownInRun++
             updateBadge()
+            // v10.98: a friend whose companion is Thapaal the postman parrot: the message arrives with his "kee-kee!"
+            if (message.character == "parrot" && message.appearance == null && !visitAudioBusy(context))
+                runCatching { Sfx.play(context, Sfx.S.KEEKEE, vol = 0.8f) }
             return true
         }
         return false
