@@ -83,7 +83,7 @@ class ParrotRenderer : MonkeyRenderer() {
         c.save(); c.concat(rig.hips)
         val sway = 5f * sin(now * 1.7f) + 10f * p.dvFire.coerceIn(0f, 1f) * sin(now * 9f)
         for (i in intArrayOf(-1, 1, 0)) {
-            val len = if (i == 0) 74f else 60f
+            val len = if (i == 0) 46f else 38f   // v10.99.6: shorter, so the tail never pokes out of the window bottom
             val spread = i * 9f
             val sw = sway * (if (i == 0) 1f else 0.8f)
             val w = if (i == 0) 8f else 7f

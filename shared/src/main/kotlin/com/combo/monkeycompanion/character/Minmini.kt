@@ -64,7 +64,7 @@ object Minmini : Character("firefly") {
         p.dvSpell = 0f; p.dvSmoke = 0f; p.dvPortal = 0f; p.dvClone = 0f; p.surfSpray = 0f
         p.size *= 0.84f   // she's tiny
         val floaty = s != MonkeyState.HIDDEN
-        if (floaty) { p.bodyY += -16f + hover(t); p.shadow = 0.25f }
+        if (floaty) { p.bodyY += -6f + hover(t); p.shadow = 0.25f }   // a little hover: her antennae stay inside the window
         p.dvAura = 0.45f + 0.3f * MinminiRenderer.breathe(t)    // the lamp breathes
         p.dvFire = when (s) { MonkeyState.WALK, MonkeyState.FALLING, MonkeyState.DRAGGED -> 1f; MonkeyState.DANCE -> 0.7f; else -> 0.35f }
         val shut = DevilBlink.closed(t + 2.3f)

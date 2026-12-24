@@ -55,7 +55,7 @@ class DragonRenderer : MonkeyRenderer() {
     private val headShader = RadialGradient(-14f, -60f, 60f, intArrayOf(SCALE_LIGHT, SCALE, SCALE_DARK), floatArrayOf(0f, 0.58f, 1f), Shader.TileMode.CLAMP)
     private val bodyShader = RadialGradient(-12f, -38f, 56f, intArrayOf(SCALE_LIGHT, SCALE, SCALE_DARK), floatArrayOf(0f, 0.58f, 1f), Shader.TileMode.CLAMP)
     private val bellyShader = LinearGradient(0f, -44f, 0f, 12f, BELLY_LIGHT, BELLY, Shader.TileMode.CLAMP)
-    private val hornShader = LinearGradient(0f, -78f, 0f, -104f, HORN, HORN_TIP, Shader.TileMode.CLAMP)
+    private val hornShader = LinearGradient(0f, -78f, 0f, -98f, HORN, HORN_TIP, Shader.TileMode.CLAMP)
     private val spikeShader = LinearGradient(0f, -80f, 0f, -96f, SPIKE, SPIKE_LIGHT, Shader.TileMode.CLAMP)
     private val wingShader = LinearGradient(0f, 0f, 52f, -26f, WING_SKIN, WING_SKIN_DARK, Shader.TileMode.CLAMP)
     private val wingShaderL = LinearGradient(0f, 0f, -52f, -26f, WING_SKIN, WING_SKIN_DARK, Shader.TileMode.CLAMP)
@@ -363,12 +363,12 @@ class DragonRenderer : MonkeyRenderer() {
             val x = s.toFloat()
             tmp.reset()
             tmp.moveTo(x * 12f, -80f)
-            tmp.cubicTo(x * 13f, -94f, x * 20f, -103f, x * 31f, -106f)
-            tmp.cubicTo(x * 26f, -98f, x * 25f, -88f, x * 27f, -78f)
+            tmp.cubicTo(x * 13f, -91f, x * 20f, -97f, x * 30f, -99f)
+            tmp.cubicTo(x * 25f, -93f, x * 25f, -86f, x * 27f, -78f)
             tmp.close()
             fill.shader = hornShader; c.drawPath(tmp, fill); fill.shader = null
             stroke.shader = null; stroke.color = Color.rgb(0xD8, 0x6E, 0x22); stroke.strokeWidth = 1.4f
-            c.drawLine(x * 14f, -88f, x * 25f, -87f, stroke); c.drawLine(x * 17f, -95f, x * 26f, -95f, stroke)
+            c.drawLine(x * 14f, -86f, x * 25f, -85f, stroke); c.drawLine(x * 16f, -91f, x * 25f, -91f, stroke)
             outline.strokeWidth = 2.2f; c.drawPath(tmp, outline); outline.strokeWidth = OW
         }
         for ((i, sx) in floatArrayOf(-7f, 0f, 7f).withIndex()) {

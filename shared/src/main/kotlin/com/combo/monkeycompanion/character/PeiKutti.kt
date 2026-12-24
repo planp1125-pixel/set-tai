@@ -69,7 +69,7 @@ object PeiKutti : Character("ghost") {
         p.cape = 0f; p.jets = 0f; p.staffGlow = 0f; p.frizz = 0f; p.visor = 0f; p.wand = 0f; p.rabbit = 0f; p.hat = 0f
         p.dvSpell = 0f; p.dvAura = 0f; p.dvSmoke = 0f; p.dvPortal = 0f; p.dvClone = 0f; p.dvFire = 0f; p.surfSpray = 0f
         val floaty = s != MonkeyState.HIDDEN
-        if (floaty) { p.bodyY += -14f + bob(t); p.shadow = 0.3f }
+        if (floaty) { p.bodyY += -5f + bob(t); p.shadow = 0.3f }   // floats a little: her head and twist must stay inside the window
         val shut = DevilBlink.closed(t + 2.9f)
         if (shut > 0f) p.eyeOpen = minOf(p.eyeOpen, 1f - shut)
         when (s) {

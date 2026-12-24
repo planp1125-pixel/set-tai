@@ -233,6 +233,46 @@ class EdgePeekPreviewTest {
         save(b, "lineup.png")
     }
 
+        /**
+     * v10.99.6 every built-in character fits its overlay window, drawn exactly as the app sizes it (box 96 x 118 dp,
+     * feet 7 dp above its bottom, rig 0.66 dp per unit x the character's drawScale), at rest and through its hover bob.
+     * The window grows with the Size setting by the same factor as the body, so fitting at Normal = fitting at every
+     * size. Prints each character's free margins; the new ones must not touch any edge. fit.png shows every box.
+     */
+    @Test fun everyCharacterFitsItsWindow() {
+        val px = 3f   // px per dp
+        val bw = (96 * px).toInt(); val bh = (118 * px).toInt(); val ground = bh - 7 * px
+        val all = CharacterRegistry.all
+        val sheet = Bitmap.createBitmap(bw * all.size, bh, Bitmap.Config.ARGB_8888)
+        val sc = Canvas(sheet); sc.drawColor(Color.rgb(0xEE, 0xF1, 0xF4))
+        val border = Paint().apply { style = Paint.Style.STROKE; color = Color.RED; strokeWidth = 2f }
+        val cut = ArrayList<String>()
+        all.forEachIndexed { i, ch ->
+            val scale = 0.66f * px * com.combo.monkeycompanion.engine.CharacterProfiles.of(ch).drawScale
+            var top = bh; var bottom = bh; var left = bw; var right = bw
+            for (tt in floatArrayOf(0.1f, 0.5f, 0.9f, 1.3f, 1.7f, 2.1f, 2.5f)) {
+                val b = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+                val renderer = ch.newRenderer(); val wear = Wear(ch); renderer.wear = wear
+                val rig = MonkeyRig(); val pose = Pose()
+                ch.fill(pose, MonkeyState.IDLE, tt, tt, AnimContext(), wear)
+                rig.layout(pose, bw / 2f, ground, scale, 1f)
+                renderer.draw(Canvas(b), rig, pose, tt)
+                val row = IntArray(bw)
+                var minY = bh; var maxY = -1; var minX = bw; var maxX = -1
+                for (y in 0 until bh) { b.getPixels(row, 0, bw, 0, y, bw, 1)
+                    for (x in 0 until bw) if ((row[x] ushr 24) > 40) { if (y < minY) minY = y; if (y > maxY) maxY = y; if (x < minX) minX = x; if (x > maxX) maxX = x } }
+                top = minOf(top, minY); bottom = minOf(bottom, bh - 1 - maxY); left = minOf(left, minX); right = minOf(right, bw - 1 - maxX)
+                if (tt == 0.1f) sc.drawBitmap(b, i * bw.toFloat(), 0f, null)
+            }
+            sc.drawRect(i * bw + 1f, 1f, (i + 1) * bw - 1f, bh - 1f, border)
+            println("FIT ${ch.id}: free top ${top / px}dp bottom ${bottom / px}dp left ${left / px}dp right ${right / px}dp")
+            if (minOf(top, bottom, left, right) <= 0) cut += ch.id
+        }
+        save(sheet, "fit.png")
+        println("FIT touching an edge: $cut")
+        assertTrue("Thapaal and Pori fit their windows (touching: $cut)", "parrot" !in cut && "dragon" !in cut)
+    }
+
         @Test fun friendRequestAndMessagePeekIn() {
         val ctx = RuntimeEnvironment.getApplication()
         val d = ctx.resources.displayMetrics.density

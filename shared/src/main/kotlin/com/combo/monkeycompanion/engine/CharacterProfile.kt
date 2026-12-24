@@ -52,6 +52,10 @@ data class CharacterProfile(
 
 /** Gajju: big ears + spread bird wings are ~1.6x wider than the shared rig, so it is drawn smaller to fit the window. */
 const val GAJJU_DRAW_SCALE = 0.58f
+/** v10.99.6 Thapaal (cap on a big hovering head) and Pori (horns, head spikes, wing tips) are taller than the shared
+ *  rig, so like Gajju they are drawn a little smaller to fit the window: nothing is cut off at any size setting. */
+const val PARROT_DRAW_SCALE = 0.8f
+const val DRAGON_DRAW_SCALE = 0.76f
 
 object CharacterProfiles {
     val MONKEY = CharacterProfile("monkey", climbsWithIK = true, anim = AnimTuning.MONKEY, body = BodyFeatures(tail = true, ears = true))
@@ -81,11 +85,11 @@ object CharacterProfiles {
     /** v10.55 Meenu: swims all around her pool (the screen) and twirls in the water now and then. */
     val MERMAID = CharacterProfile("mermaid", airPatrolChance = 0.55f, airDanceChance = 0.15f, anim = AnimTuning.DEVIL)
     /** v10.98 Thapaal: a hovering bird who flutters about the screen and bobs his head. */
-    val PARROT = CharacterProfile("parrot", airPatrolChance = 0.5f, airDanceChance = 0.2f, anim = AnimTuning.DEVIL)
+    val PARROT = CharacterProfile("parrot", airPatrolChance = 0.5f, airDanceChance = 0.2f, drawScale = PARROT_DRAW_SCALE, anim = AnimTuning.DEVIL)
     /** v10.99 Pori: a hovering baby dragon who flaps around the screen. */
-    val DRAGON = CharacterProfile("dragon", airPatrolChance = 0.45f, airDanceChance = 0.2f, anim = AnimTuning.DEVIL)
+    val DRAGON = CharacterProfile("dragon", airPatrolChance = 0.45f, airDanceChance = 0.2f, drawScale = DRAGON_DRAW_SCALE, anim = AnimTuning.DEVIL)
     /** v10.100 Pei Kutti: floats around the screen a lot (she drifts through the edges), a little spooky twirl now and then. */
-    val GHOST = CharacterProfile("ghost", airPatrolChance = 0.55f, airDanceChance = 0.12f, anim = AnimTuning.DEVIL)
+    val GHOST = CharacterProfile("ghost", airPatrolChance = 0.55f, airDanceChance = 0.12f, drawScale = 0.9f, anim = AnimTuning.DEVIL)
     /** v10.100 Minmini: a busy little bug, flits around the screen most of the time. */
     val FIREFLY = CharacterProfile("firefly", airPatrolChance = 0.65f, airDanceChance = 0.18f, anim = AnimTuning.DEVIL)
     /** Custom photo look-alikes and anything new. */
