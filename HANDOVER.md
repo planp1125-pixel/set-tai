@@ -11,6 +11,14 @@ Updated for **v10.55 (versionCode 143)**, 26 Nov 2026. Owner: Manikandan Gopalak
 - v10.51.2: `ChatVoiceCard` (section "chat") holds the chat & voice switches; the Settings tab lists "Chat & Voice" and "Buddy & Moments".
 - Tests that check the whole reply at once set `ChatHub.settings.humanPace = false` in `view()`.
 
+## v10.100 New characters: Pei Kutti the friendly ghost and Minmini the firefly
+
+- `character/PeiKutti.kt` (id `ghost`, aliases pei kutti / little ghost / boo), `rig/PeiKuttiRenderer.kt` (+ `PeiKuttiPeek`), `brain/PeiKuttiPowers.kt`: `GhostBooPower` "peiboo" signature (CHARGE: the screen's lights flicker and go dark, then POSE: BOO! + giggle), `EdgeDriftPower` "edgedrift" (FLY to one edge fading, TELEPORT to the other, FLY back in; the leg is told apart by state time), `SeeThroughPower`. Big round head (outline open at the neck), narrow neck, sheet torso flaring to a five-scallop wavy hem (no legs), flap arms drawn behind the sheet, blush, pink bow (wardrobe `bow`). Idle: goes see-through on her own now and then (`PeiKutti.seeThrough(t)`). Slots: dvSpell = BOO pop, dvAura = shimmer.
+- `character/Minmini.kt` (id `firefly`, aliases minmini / firefly / glow bug), `rig/MinminiRenderer.kt` (+ `MinminiPeek`), `brain/MinminiPowers.kt`: `NightSwarmPower` "nightswarm" signature (CHARGE: night-light dim + firefly swarm all over the screen, deeper/bigger in dark mode), `GlowHeartPower` "glowheart" (lights gather into a heart that floats away; a friend sees it via the Superpower visit), `LampFlashPower`. `p.size *= 0.84` (tiny). `MinminiRenderer.night` = dark mode, set by MonkeyView and VisitPowerShow: brighter lamp + 3 firefly friends (wardrobe `friends`). Her lamp and glow are red. Slots: dvAura = lamp, dvFire = wing speed, dvSpell = heart, dvClone = flash.
+- `ScreenFx.draw(..., powerId, dark)`: CHARGE with "peiboo" = `flicker()`, with "nightswarm" = `swarm()`. MonkeyView passes `flight.power?.id` + `darkMode()`; VisitPowerShow draws these two behind the body. Particles skips CHARGE sparks / TELEPORT smoke for them.
+- Registered in CharacterRegistry, CharacterNames, PairProtocol, Population, TouchFeel, CharacterProfiles, CharacterHumor, ThinkingWords, Personality, Landings, sling game; Rust `lines/ghost.tsv`, `lines/firefly.tsv`.
+- Desktop `d5/GhostFireflyPreviewTest` writes `power-ghost-preview.png` and `power-firefly-preview.png`.
+
 ## v10.55 New character: Meenu the mermaid
 
 - `character/Mermaid.kt` (id `mermaid`, aliases meenu / kadal kanni / jalpari), `rig/MermaidRenderer.kt` (+ `MermaidPeek`), `brain/MermaidPowers.kt` (`BubbleShowPower` signature, `TailSplashPower`, `PearlGlowPower`; POSE plans, no cooldowns).

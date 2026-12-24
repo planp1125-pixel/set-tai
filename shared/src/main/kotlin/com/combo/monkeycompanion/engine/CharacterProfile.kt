@@ -84,6 +84,10 @@ object CharacterProfiles {
     val PARROT = CharacterProfile("parrot", airPatrolChance = 0.5f, airDanceChance = 0.2f, anim = AnimTuning.DEVIL)
     /** v10.99 Pori: a hovering baby dragon who flaps around the screen. */
     val DRAGON = CharacterProfile("dragon", airPatrolChance = 0.45f, airDanceChance = 0.2f, anim = AnimTuning.DEVIL)
+    /** v10.100 Pei Kutti: floats around the screen a lot (she drifts through the edges), a little spooky twirl now and then. */
+    val GHOST = CharacterProfile("ghost", airPatrolChance = 0.55f, airDanceChance = 0.12f, anim = AnimTuning.DEVIL)
+    /** v10.100 Minmini: a busy little bug, flits around the screen most of the time. */
+    val FIREFLY = CharacterProfile("firefly", airPatrolChance = 0.65f, airDanceChance = 0.18f, anim = AnimTuning.DEVIL)
     /** Custom photo look-alikes and anything new. */
     val DEFAULT = CharacterProfile("default", anim = AnimTuning.CHIBI)
 
@@ -105,6 +109,8 @@ object CharacterProfiles {
         "mermaid" -> MERMAID
         "parrot" -> PARROT
         "dragon" -> DRAGON
+        "ghost" -> GHOST
+        "firefly" -> FIREFLY
         else -> DEFAULT
     }
 }

@@ -3370,6 +3370,7 @@ class MonkeyView(
             animEngine.step(drawPose, dt, fp[0], fp[1], d, controller.facing, falling || hoverOn || powerOn || dragging)
             renderer.anim = animEngine; rig.squashPivot = animEngine.squashPivot
         } else { renderer.anim = null; rig.squashPivot = 0f }
+        (renderer as? com.combo.monkeycompanion.rig.MinminiRenderer)?.night = darkMode()   // v10.100
         stepLiving(dt)
         stepChatFab(dt)
         stepFriendHeart(dt)   // v10.19
@@ -6057,8 +6058,13 @@ class MonkeyView(
         val handY = if (flight.phase == PowerPhase.LIFT) { rig.headTop(tmpPt); tmpPt[1] } else tmpA[1]   // the card rests on the raised gloves
         screenFx.powerId = flight.power?.id
         screenFx.draw(c, h.screenWidth().toFloat(), h.screenHeight().toFloat(), flight.phase, flight.k, t, flight.crashed,
-            feetX, feetY, tmpA[0] + winX, handY + winY, d, tmpB[0] + winX, tmpB[1] + winY, if (renderFacing() < 0f) -1 else 1, liftCount)
+            feetX, feetY, tmpA[0] + winX, handY + winY, d, tmpB[0] + winX, tmpB[1] + winY, if (renderFacing() < 0f) -1 else 1, liftCount,
+            dark = darkMode())
     }
+
+    /** v10.100: the phone is in dark mode (Minmini glows brighter, her night-light swarm is deeper). */
+    private fun darkMode(): Boolean =
+        (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
 
     /** v4.1: Settings switched the body: new renderer, off any wall (heroes don't climb). Memory and settings stay. */
     private fun syncCharacter(greet: Boolean = true) {

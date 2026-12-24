@@ -32,8 +32,8 @@ object SlingGameHub {
 
     /** v10.41 each character's own escape (Studio characters hop). */
     fun trickFor(c: com.combo.monkeycompanion.character.Character): SlingGame.Trick = when (c.id) {
-        "devil", "angel", "hollowman", "mask" -> SlingGame.Trick.VANISH
-        "superboy", "armour", "rocketgirl", "parrot", "dragon" -> SlingGame.Trick.FLY_UP
+        "devil", "angel", "hollowman", "mask", "ghost" -> SlingGame.Trick.VANISH
+        "superboy", "armour", "rocketgirl", "parrot", "dragon", "firefly" -> SlingGame.Trick.FLY_UP
         "chittu", "billa", "skater", "surfer", "mermaid" -> SlingGame.Trick.DASH
         "gajju" -> SlingGame.Trick.NONE
         else -> SlingGame.Trick.HOP

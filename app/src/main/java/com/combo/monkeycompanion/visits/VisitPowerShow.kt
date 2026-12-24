@@ -78,6 +78,18 @@ internal class VisitPowerShow private constructor(
     private val particles = Particles()
     private val emitter = PowerEmitter(particles)
     private val screenFx = ScreenFx()
+
+    private fun drawFx(canvas: Canvas, w: Float, h: Float, nx: Float, ny: Float, t: Float, density: Float) {
+        rig.handPoint(false, hand)
+        eye[0] = 0f; eye[1] = -41f; rig.head.mapPoints(eye)
+        screenFx.powerId = power.id
+        screenFx.draw(canvas, w, h, flight.phase, flight.k, t, flight.crashed, nx, ny, hand[0], hand[1], density,
+            eye[0], eye[1], if (facing < 0f) -1 else 1, dark = darkMode())
+    }
+
+    /** v10.100: the friend's phone is in dark mode. */
+    private fun darkMode(): Boolean = (android.content.res.Resources.getSystem().configuration.uiMode and
+        android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
     private val hand = FloatArray(2)
     private val eye = FloatArray(2)
     private var lastMs = -1L
@@ -137,15 +149,14 @@ internal class VisitPowerShow private constructor(
             character.fill(pose, MonkeyState.IDLE, t, t, anim, wear)
         }
         rig.layout(pose, nx, ny, scale, facing)
+        // v10.100: Pei Kutti's lights-out and Minmini's night-light dim the screen BEHIND the body (she glows on top)
+        val fxBehind = power.id == "peiboo" || power.id == "nightswarm"
+        if (flying && fxBehind && screenFx.wants(flight.phase)) drawFx(canvas, w, h, nx, ny, t, density)
+        (renderer as? com.combo.monkeycompanion.rig.MinminiRenderer)?.night = darkMode()
         renderer.draw(canvas, rig, pose, t)
         if (flying) {
             emitter.frame(rig, pose, power, flight.phase, flight.index, flight.k, vx, vy, facing, scale, frameDt)
-            if (screenFx.wants(flight.phase)) {
-                rig.handPoint(false, hand)
-                eye[0] = 0f; eye[1] = -41f; rig.head.mapPoints(eye)
-                screenFx.draw(canvas, w, h, flight.phase, flight.k, t, flight.crashed, nx, ny, hand[0], hand[1], density,
-                    eye[0], eye[1], if (facing < 0f) -1 else 1)
-            }
+            if (!fxBehind && screenFx.wants(flight.phase)) drawFx(canvas, w, h, nx, ny, t, density)
         } else if (particles.active) particles.update(frameDt)
         particles.draw(canvas)
     }

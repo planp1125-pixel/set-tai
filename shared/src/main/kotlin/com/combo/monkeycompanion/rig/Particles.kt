@@ -268,7 +268,7 @@ class PowerEmitter(val parts: Particles) {
         }
         // ---- v4 show-off powers ----
         when (phase) {
-            PowerPhase.CHARGE -> {   // sparks flying off the raised hand (staff tip)
+            PowerPhase.CHARGE -> if (power.id != "peiboo" && power.id != "nightswarm") {   // sparks flying off the raised hand (staff tip); v10.100 not Pei Kutti's lights-out or Minmini's swarm
                 speedAcc += dt * 22f * (0.3f + k)
                 while (speedAcc >= 1f) {
                     speedAcc -= 1f; hand(rig, false, a)
@@ -279,7 +279,7 @@ class PowerEmitter(val parts: Particles) {
             PowerPhase.STRIKE -> if (!dusted && k > 0.05f) { dusted = true; hand(rig, false, a)
                 for (i in 0 until 10) { val ang = rnd.nextFloat() * 6.283f; val sp = (200f + rnd.nextFloat() * 200f) * s
                     parts.spawn(Particles.SPARK, a[0], a[1], kotlin.math.cos(ang) * sp, kotlin.math.sin(ang) * sp, 0.35f, 7f * s) } }
-            PowerPhase.TELEPORT -> if (power.id != "vanish" && power.id != "devilhop") {   // v10.16: the devil draws his own red smoke
+            PowerPhase.TELEPORT -> if (power.id != "vanish" && power.id != "devilhop" && power.id != "edgedrift") {   // v10.100: Pei Kutti just floats through the edge   // v10.16: the devil draws his own red smoke
                 // Smoke bombs: one burst as he vanishes, one as he reappears.
                 val burst = if (!dusted && k >= 0.3f) 0 else if (dusted && k >= 0.5f && ringAcc > 0f) 1 else -1
                 if (burst >= 0) {
