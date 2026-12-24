@@ -13,6 +13,12 @@ import com.combo.monkeycompanion.character.CustomCompanionSpec
 import com.combo.monkeycompanion.character.FacialHairStyle
 import com.combo.monkeycompanion.character.Wear
 import com.combo.monkeycompanion.overlay.EdgePeek
+import com.combo.monkeycompanion.brain.MonkeyState
+import com.combo.monkeycompanion.character.OutfitStyle
+import com.combo.monkeycompanion.rig.AnimContext
+import com.combo.monkeycompanion.rig.MonkeyRig
+import com.combo.monkeycompanion.rig.Pose
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -67,6 +73,30 @@ class EdgePeekPreviewTest {
             }
         }
         save(b, "edge-peek.png")
+    }
+
+    /** v10.97.20: a custom character in everyday clothes, Zoom's suit and Bolt's armour -> peek/costumes.png */
+    @Test fun costumesForCustomCharacters() {
+        val base = CustomCompanionSpec(id = "custom_costume", name = "Mani")
+        val ids = listOf("everyday", "zoom", "bolt")
+        val specs = ids.map { base.wearCostume(it) }
+        assertEquals(listOf(OutfitStyle.TSHIRT_CARGO, OutfitStyle.SUPER_SUIT, OutfitStyle.IRON_ARMOUR_SUIT), specs.map { it.outfitStyle })
+        assertEquals(ids, specs.map { it.costume })
+        // the face, hair and body are untouched, and the costume is saved
+        specs.forEach { assertEquals(base.faceMesh, it.faceMesh); assertEquals(base.bodyBuild, it.bodyBuild) }
+        assertEquals("bolt", CustomCompanionSpec.fromJson(specs[2].toJson())?.costume)
+        val cell = 300
+        val b = Bitmap.createBitmap(cell * ids.size, cell, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b); c.drawColor(Color.rgb(0xEE, 0xF1, 0xF4))
+        specs.forEachIndexed { i, spec ->
+            val ch = CustomCharacter(spec)
+            val renderer = ch.newRenderer(); val wear = Wear(ch); renderer.wear = wear
+            val rig = MonkeyRig(); val pose = Pose()
+            ch.fill(pose, MonkeyState.IDLE, 0.4f, 0.4f, AnimContext(), wear)
+            rig.layout(pose, i * cell + cell / 2f, cell * 0.92f, cell * 0.80f / MonkeyRig.HEIGHT, 1f)
+            renderer.draw(c, rig, pose, 0.4f)
+        }
+        save(b, "costumes.png")
     }
 
     @Test fun friendRequestAndMessagePeekIn() {

@@ -213,9 +213,10 @@ enum class OutfitStyle(val id: String, val label: String) {
     KURTA_SET("kurta", "Festive Kurta Set ✨"),
     PATTU_PAVADAI("pattu_pavadai", "Silk Pattu Pavadai & Gold Zari 👧"),
     FROCK_DRESS("frock", "Cute Flared Frock & Bow 👗"),
-    SUPER_SUIT("super_suit", "🦸 Zoom Hero Body (Cape + Lightning Emblem)"),
-    IRON_ARMOUR_SUIT("iron_armour", "🤖 Ironboy Armour Body (Chest Reactor + Jet Boots)"),
-    NINJA_SHINOBI_SUIT("ninja_suit", "🥷 Shadow Ninja Body (Shinobi Gi + Katana)");
+    SUPER_SUIT("super_suit", "🦸 Zoom hero suit"),
+    /** v10.97.20: Bolt's own armour (gunmetal and saffron plates, teal core); the id is kept for saved characters */
+    IRON_ARMOUR_SUIT("iron_armour", "🤖 Bolt armour"),
+    NINJA_SHINOBI_SUIT("ninja_suit", "🥷 Ninja suit");
 
     companion object {
         fun of(id: String?) = entries.firstOrNull { it.id.equals(id, ignoreCase = true) || it.name.equals(id, ignoreCase = true) } ?: TSHIRT_CARGO
@@ -1096,6 +1097,30 @@ data class CustomCompanionSpec(
         }
     }
 
+    /**
+     * v10.97.20: put on a costume and keep everything else (face, hair, body shape): "zoom" (Zoom's teal and orange
+     * hero suit with cape), "bolt" (Bolt's gunmetal and saffron armour), or "everyday" clothes again.
+     */
+    fun wearCostume(id: String): CustomCompanionSpec = when (id) {
+        "zoom" -> copy(outfitStyle = OutfitStyle.SUPER_SUIT, outfitColor = Color.rgb(0x14, 0x9C, 0x96),
+            accentColor = Color.rgb(0xF2, 0x7A, 0x1C), pantsColor = Color.rgb(0x0B, 0x5F, 0x5C), cape = true,
+            flightStyle = FlightStyle.ALL_HERO_MOVES)
+        "bolt" -> copy(outfitStyle = OutfitStyle.IRON_ARMOUR_SUIT, outfitColor = BOLT_GUNMETAL, accentColor = BOLT_SAFFRON,
+            pantsColor = BOLT_GUNMETAL_DARK, cape = false, flightStyle = FlightStyle.ALL_HERO_MOVES)
+        else -> {
+            val plain = CustomCompanionSpec()
+            copy(outfitStyle = if (gender.isFemale && gender.isChildDefault) OutfitStyle.FROCK_DRESS else OutfitStyle.TSHIRT_CARGO,
+                outfitColor = plain.outfitColor, accentColor = plain.accentColor, pantsColor = plain.pantsColor, cape = false)
+        }
+    }
+
+    /** v10.97.20: which costume the character wears now: "zoom", "bolt" or "everyday". */
+    val costume: String get() = when (outfitStyle) {
+        OutfitStyle.SUPER_SUIT -> "zoom"
+        OutfitStyle.IRON_ARMOUR_SUIT -> "bolt"
+        else -> "everyday"
+    }
+
     fun applyBodyTemplate(templateId: String): CustomCompanionSpec = when (templateId) {
         "superboy_body" -> copy(
             bodyBuild = BodyBuild.ATHLETIC_BROAD,
@@ -1108,14 +1133,14 @@ data class CustomCompanionSpec(
             cape = true,
             flightStyle = FlightStyle.ALL_HERO_MOVES,
         )
-        "ironboy_body" -> copy(
+        "bolt_body", "ironboy_body" -> copy(
             bodyBuild = BodyBuild.ATHLETIC_BROAD,
             bodyWidthScale = 1.08f,
             shoulderScale = 1.32f,
             outfitStyle = OutfitStyle.IRON_ARMOUR_SUIT,
-            outfitColor = Color.rgb(0xC6, 0x28, 0x28),
-            accentColor = Color.rgb(0xFF, 0xC1, 0x07),
-            pantsColor = Color.rgb(0x45, 0x5A, 0x64),
+            outfitColor = BOLT_GUNMETAL,
+            accentColor = BOLT_SAFFRON,
+            pantsColor = BOLT_GUNMETAL_DARK,
             cape = false,
             flightStyle = FlightStyle.ALL_HERO_MOVES,
         )
@@ -1221,6 +1246,11 @@ data class CustomCompanionSpec(
     }
 
     companion object {
+        /** v10.97.20: Bolt's armour colours (as the built-in Bolt) */
+        val BOLT_GUNMETAL = Color.rgb(0x4A, 0x52, 0x5C)
+        val BOLT_GUNMETAL_DARK = Color.rgb(0x2C, 0x32, 0x3A)
+        val BOLT_SAFFRON = Color.rgb(0xFF, 0x99, 0x33)
+
         fun fromJson(json: String?): CustomCompanionSpec? {
             if (json.isNullOrBlank() || !json.contains("\"name\"")) return null
             fun str(key: String, def: String): String {

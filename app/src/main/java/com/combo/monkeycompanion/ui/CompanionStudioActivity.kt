@@ -1418,7 +1418,7 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                                 androidx.compose.ui.Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
                                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
                             ) {
-                                listOf("superboy_body" to "Superhero", "ironboy_body" to "Ironboy", "ninja_body" to "Ninja").forEach { (id, label) ->
+                                listOf("superboy_body" to "Zoom", "bolt_body" to "Bolt", "ninja_body" to "Ninja").forEach { (id, label) ->
                                     androidx.compose.material3.AssistChip(onClick = { updateDraft(draft.applyBodyTemplate(id)) },
                                         label = { androidx.compose.material3.Text(label) })
                                 }
@@ -1426,6 +1426,18 @@ class CompanionStudioActivity : androidx.activity.ComponentActivity() {
                         }
                         3 -> Section("Hair, outfit & extras") {
                             if (hasPhoto()) QuickCheckButton()
+                            // v10.97.20: costumes first and easy to find: your own face in Zoom's suit or Bolt's armour
+                            androidx.compose.material3.Text("Costume", style = androidx.compose.material3.MaterialTheme.typography.titleSmall)
+                            androidx.compose.foundation.layout.Row(
+                                androidx.compose.ui.Modifier.fillMaxWidth(),
+                                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf("everyday" to "👕 Everyday", "zoom" to "🦸 Zoom suit", "bolt" to "🤖 Bolt armour").forEach { (id, label) ->
+                                    androidx.compose.material3.FilterChip(selected = draft.costume == id,
+                                        onClick = { updateDraft(draft.wearCostume(id)) },
+                                        label = { androidx.compose.material3.Text(label) })
+                                }
+                            }
                             StudioAppearanceControls(
                                 draft.facialHair, draft.hairStyle, draft.outfitStyle,
                                 draft.glasses, draft.cape, draft.hasBindi, draft.hairBow, draft.jasmine, draft.wings,

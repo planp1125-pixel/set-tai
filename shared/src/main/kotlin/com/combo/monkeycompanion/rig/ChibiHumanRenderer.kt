@@ -115,11 +115,13 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
     private val hairPath = Path()
     private val wingPath = Path()
     private val tracedFace = LookFaceRenderer { spec }
+    /** v10.97.20: the teal core of Bolt's armour */
+    private val BOLT_CORE = Color.rgb(0x3D, 0xF5, 0xC8)
 
     override val capeFill: Int
         get() = when (spec.outfitStyle) {
             OutfitStyle.SUPER_SUIT -> spec.accentColor
-            OutfitStyle.IRON_ARMOUR_SUIT -> Color.rgb(0xC6, 0x28, 0x28)
+            OutfitStyle.IRON_ARMOUR_SUIT -> spec.accentColor
             else -> Color.rgb(0xE5, 0x39, 0x35)
         }
     override val capeShade: Int
@@ -413,11 +415,11 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
                 oval.set(4f, -52f, shW * 0.78f, -36f); c.drawRoundRect(oval, 4f, 4f, fill)
                 oval.set(-wW * 0.65f, -20f, wW * 0.65f, -6f); c.drawRoundRect(oval, 4f, 4f, fill)
                 c.drawPath(torsoPath, outline)
-                // Chest Arc-Reactor Unibeam Core (blazes with thrust plume & star flare when flying/hovering!)
+                // v10.97.20: Bolt's glowing teal chest core (blazes with a thrust plume when flying or hovering)
                 val flyBoost = maxOf(pose.jets, pose.palmGlow).coerceIn(0f, 1f)
                 if (flyBoost > 0.05f) {
                     val pulse = 1f + 0.22f * sin(now * 32f)
-                    fill.color = Color.rgb(0x00, 0xE5, 0xFF); fill.alpha = (105 * flyBoost).toInt()
+                    fill.color = BOLT_CORE; fill.alpha = (105 * flyBoost).toInt()
                     c.drawCircle(0f, -36f, 20f * pulse, fill)
                     tmp.reset()
                     tmp.moveTo(-6.5f, -34f); tmp.quadTo(-4f, -8f, 0f, 12f * pulse); tmp.quadTo(4f, -8f, 6.5f, -34f); tmp.close()
@@ -428,7 +430,7 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
                     c.drawLine(0f, -52f * pulse, 0f, -20f * pulse, stroke)
                     stroke.alpha = 255
                 }
-                fill.color = Color.rgb(0x00, 0xE5, 0xFF); fill.alpha = 255
+                fill.color = BOLT_CORE; fill.alpha = 255
                 c.drawCircle(0f, -36f, 9.5f, fill); c.drawCircle(0f, -36f, 9.5f, outline)
                 fill.color = Color.WHITE
                 c.drawCircle(0f, -36f, 5.5f, fill)
