@@ -770,6 +770,9 @@ class MonkeyView(
     /** Tab peek (just the eyes, maybe binoculars) time in s; -1 = none. */
     private var tabPeekT = -1f
     private var tabPeekBino = false
+    /** v10.97.24: a little move while resting behind the edge (-1 = none): 0 blink, 1 look around, 2 duck and pop up. */
+    private var tabIdleT = -1f
+    private var tabIdleKind = 0
     /** Double-tapped the tab: open the bubble chat when the entrance finishes. */
     private var chatAfterEntrance = false
     private var screenOffAt = 0L
@@ -2143,7 +2146,26 @@ class MonkeyView(
         if (!hiddenTab || !live || wp) return
         val base = if (saver) 240_000L else 100_000L
         ui.postDelayed(peekRunnable, base + Random.nextLong(base * 3 / 2))
+        scheduleIdleMove()
     }
+
+    // v10.97.24: between peeks the resting head blinks, looks round or ducks and pops back up (about a second each,
+    // then the tab is static again: 0 fps)
+    private val idleMoveRunnable = Runnable {
+        if (hiddenTab && live && !paused && !wp && tabPeekT < 0f) {
+            tabIdleKind = when (Random.nextInt(10)) { in 0..4 -> 0; in 5..7 -> 1; else -> 2 }
+            tabIdleT = 0f
+            start()
+        }
+        scheduleIdleMove()
+    }
+    private fun scheduleIdleMove() {
+        ui.removeCallbacks(idleMoveRunnable)
+        if (!hiddenTab || !live || wp) return
+        val base = if (saver) 60_000L else 20_000L
+        ui.postDelayed(idleMoveRunnable, base + Random.nextLong(base * 5 / 4))
+    }
+    private fun tabIdleSecs() = when (tabIdleKind) { 0 -> 0.32f; 1 -> 1.7f; else -> 1.25f }
     var wasTuckedBeforeUtilityAlert: Boolean = false; private set
     private var preAlertHideSide: Int = 1
     var autoReTuckTimer: Float = 0f; private set
@@ -2208,9 +2230,10 @@ class MonkeyView(
     }
     private fun cancelRestTimers() {
         ui.removeCallbacks(peekRunnable)
+        ui.removeCallbacks(idleMoveRunnable)
         ui.removeCallbacks(heatRunnable)
         ui.removeCallbacks(edgeWatchdogRunnable)
-        tabPeekT = -1f
+        tabPeekT = -1f; tabIdleT = -1f
     }
 
     /** Auto-rest: after [restSecs] with no interaction, say a line, then dash behind the nearest side (or nap, on the wallpaper). */
@@ -2261,7 +2284,7 @@ class MonkeyView(
      * - 24fps (41L): when calmly standing/hovering in `IDLE` with no bubble or active gesture
      */
     fun adaptiveFrameDelayMs(calm: Boolean = false): Long {
-        if (!live || !running || paused || (hiddenTab && tabPeekT < 0f && !tabTracking)) return -1L
+        if (!live || !running || paused || (hiddenTab && tabPeekT < 0f && tabIdleT < 0f && !tabTracking)) return -1L
         if (powerOn) return if (saver) 33L else 0L
         if (fireworks.active || skyActive || reactionLayer.busy || living.anticipating) return 0L   // v10.8: smooth reactions / fireworks
         if (dragging || tracking || falling || impact != null || marbleOn || pinchOn || pinchSpring || tiltSlideSide != 0 || swipeTrip != null || coyoteScareTimer > 0f || isEdgeCrashLanding || abs(notifFlingVy) > 5f ||
@@ -3175,15 +3198,16 @@ class MonkeyView(
 
         // Resting behind the edge: a static tab, no frame loop (only a short peek now and then).
         if (hiddenTab && !wp && hideAnim < 0f) {
-            if (tabPeekT >= 0f) { tabPeekT += dt; if (tabPeekT > TAB_PEEK_SECS) tabPeekT = -1f }
+            if (tabPeekT >= 0f) { tabPeekT += dt; tabIdleT = -1f; if (tabPeekT > TAB_PEEK_SECS) tabPeekT = -1f }
+            if (tabIdleT >= 0f) { tabIdleT += dt; if (tabIdleT > tabIdleSecs()) tabIdleT = -1f }
             updateGeometry()
             invalidate()
             // v10.4: balls flung away before ducking out keep bouncing until they settle (then the loop stops again).
             if (balls.looseActive) { balls.stepLoose(dt, 0f, topY(), sw(), ballFloor(), ballR(), d); syncFx(); postNext(wall0, 0L); return }
             syncFx()
             EnergyMeter.addFrame(Debug.threadCpuTimeNanos() - cpu0)
-            if (tabPeekT < 0f) { running = false; EnergyMeter.mode = "stopped: resting behind the edge (static tab, 0 fps)"; return }
-            EnergyMeter.mode = "tab peek"
+            if (tabPeekT < 0f && tabIdleT < 0f) { running = false; EnergyMeter.mode = "stopped: resting behind the edge (static tab, 0 fps)"; return }
+            EnergyMeter.mode = if (tabPeekT >= 0f) "tab peek" else "tab idle move"
             if (running) postNext(wall0, 1000L / (if (saver) 15 else 24))
             return
         }
@@ -3989,7 +4013,7 @@ class MonkeyView(
         tweenT = -1f; tweenDone = null; falling = false; dragging = false; tracking = false; afterLand = null
         ui.removeCallbacks(longPress)
         endEntrance(); hideAnim = -1f
-        beats.clear(); restGoIn = -1f; tabPeekT = -1f
+        beats.clear(); restGoIn = -1f; tabPeekT = -1f; tabIdleT = -1f
         screenOffAt = System.currentTimeMillis()
         if (v5On) { stage.setVisible(false); stage.screenOff(); stage.endGames(false) }
         if (host != null && !wp) {
@@ -6264,6 +6288,8 @@ class MonkeyView(
 
     /** Opens the compact Motorola-style "What You Missed" dark summary card right above Settai. */
     fun openNotifSummaryCard(useDemoIfEmpty: Boolean = false): Boolean {
+        // v10.97.24: no notification reader in the Play build
+        if (!com.combo.monkeycompanion.brain.Distribution.notifReader) { sayInfo(com.combo.monkeycompanion.brain.Distribution.NOT_IN_THIS_VERSION, 3200L); return false }
         com.combo.monkeycompanion.agent.NotifPromptGate.opened(newestNotif())
         if (hiddenTab && host != null && !wp) unhide()
         com.combo.monkeycompanion.powers.SettaiNotificationListener.instance?.current()
@@ -7240,8 +7266,13 @@ class MonkeyView(
         val side = if (hideSide == 2) 2 else hideSide
         val edge = when (side) { 1 -> w; -1 -> 0f; else -> h }
         val along = if (side == 2) w * 0.64f else tl * 0.38f
+        // v10.97.24: the little resting moves (a blink, a look left and right, a duck and pop back up)
+        val idleT = tabIdleT; val itK = if (idleT >= 0f) (idleT / tabIdleSecs()).coerceIn(0f, 1f) else -1f
+        val blink = if (itK >= 0f && tabIdleKind == 0) sin(itK * Math.PI.toFloat()) else 0f
+        val look = if (itK >= 0f && tabIdleKind == 1) sin(itK * 2f * Math.PI.toFloat()) * sin(itK * Math.PI.toFloat()) else 0f
+        val duck = if (itK >= 0f && tabIdleKind == 2) (if (itK < 0.35f) ease(itK / 0.35f) else if (itK < 0.6f) 1f else 1f - ease((itK - 0.6f) / 0.4f)) else 0f
         tabPeek.draw(c, character, pr, wear, side, edge, along, head = TAB_PEEK_HEAD * d, out = peek,
-            t = if (tabPeekT >= 0f) tabPeekT else 0.35f, binoculars = bino, gap = false)
+            t = if (tabPeekT >= 0f) tabPeekT else 0.35f, binoculars = bino, gap = false, blink = blink, look = look, duck = duck)
         // Unread notification badge on the edge tab (drawn in un-flipped coordinates so the count is never mirrored)
         val unread = com.combo.monkeycompanion.agent.NotifStore.count
         debugTabBadgeCount = unread

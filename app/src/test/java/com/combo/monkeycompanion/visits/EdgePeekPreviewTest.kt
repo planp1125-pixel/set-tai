@@ -75,6 +75,31 @@ class EdgePeekPreviewTest {
         save(b, "edge-peek.png")
     }
 
+    /** v10.97.24: resting behind the edge: still, blink, look aside, ducked -> peek/rest-moves.png */
+    @Test fun restingMovesBehindTheEdge() {
+        val chars: List<Character> = listOf(beard, CharacterRegistry.byId("monkey")!!)
+        val moves = listOf(Triple(0f, 0f, 0f), Triple(1f, 0f, 0f), Triple(0f, 1f, 0f), Triple(0f, 0f, 0.6f))
+        val cell = 220
+        val b = Bitmap.createBitmap(cell * moves.size * 3, cell * chars.size, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b); c.drawColor(Color.rgb(0xEE, 0xF1, 0xF4))
+        val line = Paint().apply { color = Color.rgb(0x60, 0x70, 0x80); strokeWidth = 2f }
+        chars.forEachIndexed { row, ch ->
+            val renderer = ch.newRenderer(); val wear = Wear(ch); renderer.wear = wear
+            var col = 0
+            for (side in listOf(1, -1, 2)) for ((blink, look, duck) in moves) {
+                val peek = EdgePeek()
+                val x0 = col * cell.toFloat(); val y0 = row * cell.toFloat()
+                c.save(); c.clipRect(x0, y0, x0 + cell, y0 + cell); c.translate(x0, y0)
+                val edge = when (side) { 1 -> cell - 30f; -1 -> 30f; else -> cell - 30f }
+                if (side == 2) c.drawLine(0f, edge, cell.toFloat(), edge, line) else c.drawLine(edge, 0f, edge, cell.toFloat(), line)
+                peek.draw(c, ch, renderer, wear, side, edge, if (side == 2) cell * 0.6f else cell * 0.4f, head = 120f, out = 0f, t = 0.35f,
+                    gap = false, blink = blink, look = look, duck = duck)
+                c.restore(); col++
+            }
+        }
+        save(b, "rest-moves.png")
+    }
+
     /** v10.97.20: a custom character in everyday clothes, Zoom's suit and Bolt's armour -> peek/costumes.png */
     @Test fun costumesForCustomCharacters() {
         val base = CustomCompanionSpec(id = "custom_costume", name = "Mani")

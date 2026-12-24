@@ -208,10 +208,16 @@ object ChatHub {
         com.combo.monkeycompanion.brain.Distribution.aiFeatures = com.combo.monkeycompanion.BuildConfig.FLAVOR != "play"
         com.combo.monkeycompanion.brain.Distribution.usageAccess = com.combo.monkeycompanion.BuildConfig.FLAVOR != "play"
         com.combo.monkeycompanion.brain.Distribution.offGroups =
-            if (com.combo.monkeycompanion.BuildConfig.FLAVOR == "play") setOf("VOICE", "DOCTOR", "PIM") else emptySet()
+            if (com.combo.monkeycompanion.BuildConfig.FLAVOR == "play") setOf("VOICE", "DOCTOR", "PIM", "NOTIFS") else emptySet()
+        com.combo.monkeycompanion.brain.Distribution.notifReader = com.combo.monkeycompanion.BuildConfig.FLAVOR != "play"
+        com.combo.monkeycompanion.brain.Distribution.cloudBrain = com.combo.monkeycompanion.BuildConfig.FLAVOR != "play"
+        // v10.97.24: a Play phone that was on PopPal Cloud (the old default) goes to the built-in replies until
+        // an on-device model is picked
+        if (!com.combo.monkeycompanion.brain.Distribution.cloudBrain && settings.brainType == BrainType.ONLINE)
+            runCatching { settings.aiBrainEnabled = false }
         // v10.97.21: one by one in the other groups: media/alarm volume, torch, timers... stay; ringer, DND, brightness go
         com.combo.monkeycompanion.brain.Distribution.offPerms = if (com.combo.monkeycompanion.BuildConfig.FLAVOR == "play")
-            setOf("WRITE_SETTINGS", "NOTIF_POLICY", "USAGE_STATS", "CALENDAR", "CONTACTS", "MIC") else emptySet()
+            setOf("WRITE_SETTINGS", "NOTIF_POLICY", "USAGE_STATS", "CALENDAR", "CONTACTS", "MIC", "NOTIF_LISTENER") else emptySet()
         com.combo.monkeycompanion.mind.MindHub.init(app)
         AgentPromptMore.init(app)
         settings.cloudUserId() // persist once on first app initialisation, without enabling AI
@@ -245,6 +251,8 @@ object ChatHub {
     private fun build(): Brain {
         val s = settings
         if (!s.aiBrainEnabled) return CannedBrain()
+        // v10.97.24: no online brain in the Play build, whatever the saved settings say
+        if (!com.combo.monkeycompanion.brain.Distribution.cloudBrain && s.brainType != BrainType.OFFLINE) return CannedBrain()
         // v10.46: the user's own ChatGPT plan
         if (onChatGpt()) return if (ChatGptAuth.signedIn) ChatGptBrain(ChatGptAuth, s.chatGptModel)
             else CannedBrain("Sign in to ChatGPT first (Home › Give me a brain).")
@@ -279,7 +287,7 @@ object ChatHub {
     fun hasRealBrain(): Boolean = runCatching { settings.aiBrainEnabled && brain().isReal }.getOrDefault(false)
     fun isBrainEnabled(): Boolean = runCatching { settings.aiBrainEnabled && settings.brainType != BrainType.NONE }.getOrDefault(false)
     /** v10.39.2: the brain in use is the free PopPal Cloud (40 requests per phone per UTC day). */
-    fun onCloud(): Boolean = runCatching { settings.aiBrainEnabled && settings.brainType == BrainType.ONLINE && !settings.useOwnApiKey && !settings.useChatGpt }.getOrDefault(false)
+    fun onCloud(): Boolean = com.combo.monkeycompanion.brain.Distribution.cloudBrain && runCatching { settings.aiBrainEnabled && settings.brainType == BrainType.ONLINE && !settings.useOwnApiKey && !settings.useChatGpt }.getOrDefault(false)
     /** v10.46: the brain is the user's own ChatGPT plan (it has limits too, so automatic lines stay local like on the cloud). */
     /**
      * v10.54: "Sign in with ChatGPT" (plan usage) is documented for open-source and locally hosted apps; a closed
@@ -289,7 +297,8 @@ object ChatHub {
     const val CHATGPT_APPROVED = false
     // v10.90.6: fully off in the Play release (no 7-tap developer switch, no "already signed in" exception);
     // someone who was signed in simply uses the normal online brain instead.
-    fun chatGptOffered(): Boolean = CHATGPT_APPROVED || com.combo.monkeycompanion.BuildConfig.FLAVOR != "play"
+    fun chatGptOffered(): Boolean = com.combo.monkeycompanion.brain.Distribution.cloudBrain &&
+        (CHATGPT_APPROVED || com.combo.monkeycompanion.BuildConfig.FLAVOR != "play")
 
     fun onChatGpt(): Boolean = chatGptOffered() &&
         runCatching { settings.aiBrainEnabled && settings.brainType == BrainType.ONLINE && settings.useChatGpt }.getOrDefault(false)
@@ -298,6 +307,7 @@ object ChatHub {
     enum class BrainChoice { CHATGPT, CLOUD, OWN_KEY, OFFLINE, NONE }
     fun brainChoice(): BrainChoice = when {
         !isBrainEnabled() -> BrainChoice.NONE
+        !com.combo.monkeycompanion.brain.Distribution.cloudBrain && settings.brainType != BrainType.OFFLINE -> BrainChoice.NONE
         onChatGpt() -> BrainChoice.CHATGPT
         settings.brainType == BrainType.OFFLINE -> BrainChoice.OFFLINE
         settings.useOwnApiKey -> BrainChoice.OWN_KEY
@@ -306,7 +316,8 @@ object ChatHub {
     /** v10.46: pick a brain from the brain screen. */
     fun chooseBrain(c: BrainChoice) {
         val s = settings
-        when (c) {
+        val online = c == BrainChoice.CHATGPT || c == BrainChoice.CLOUD || c == BrainChoice.OWN_KEY
+        when (if (online && !com.combo.monkeycompanion.brain.Distribution.cloudBrain) BrainChoice.NONE else c) {
             BrainChoice.CHATGPT -> { s.useChatGpt = true; s.brainType = BrainType.ONLINE; s.aiBrainEnabled = true }
             BrainChoice.CLOUD -> { s.useChatGpt = false; s.useOwnApiKey = false; s.brainType = BrainType.ONLINE; s.aiBrainEnabled = true }
             BrainChoice.OWN_KEY -> { s.useChatGpt = false; s.useOwnApiKey = true; s.brainType = BrainType.ONLINE; s.aiBrainEnabled = true }

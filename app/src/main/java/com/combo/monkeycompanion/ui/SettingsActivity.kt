@@ -154,9 +154,11 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
         }
         val client = remember { VisitClient(this) }
         SettaiScreen(title = "Settings", onBack = { finish() }, rev = r) {
-            // v10.97.20: no brain settings in the Play build (the AI assistant comes in a later release)
-            Group.entries.filter { it != Group.BRAIN || com.combo.monkeycompanion.brain.Distribution.aiFeatures }.forEach { group ->
-                DestinationRow(group.title, group.summary, expanded = expanded == group) {
+            // v10.97.24: the Play build keeps Brain, with only the on-device model (no cloud)
+            Group.entries.forEach { group ->
+                val summary = if (group == Group.BRAIN && !com.combo.monkeycompanion.brain.Distribution.cloudBrain)
+                    "On-device model and built-in replies" else group.summary
+                DestinationRow(group.title, summary, expanded = expanded == group) {
                     expanded = if (expanded == group) null else group
                 }
                 if (expanded == group) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -438,7 +440,8 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
         val app = Uri.parse("package:$packageName")
         DestinationRow("Display over other apps") { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, app)) }
         DestinationRow("Notifications") { requestChatNotifications(this) }
-        DestinationRow("Notification summary access") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+        if (com.combo.monkeycompanion.brain.Distribution.notifReader)
+            DestinationRow("Notification summary access") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
         DestinationRow("Battery exemption") {
             runCatching { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, app)) }
                 .onFailure { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
@@ -459,7 +462,8 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
     private fun BrainPickerCard(@Suppress("UNUSED_PARAMETER") r: Int) {
         val choice = ChatHub.brainChoice()
         SCard("AI provider") {
-            SRadio("PopPal Cloud", choice == BrainChoice.CLOUD,
+            val cloud = com.combo.monkeycompanion.brain.Distribution.cloudBrain
+            if (cloud) SRadio("PopPal Cloud", choice == BrainChoice.CLOUD,
                 "40 requests per day. No sign-in needed.") { activate(BrainChoice.CLOUD) }
             if (ChatHub.chatGptOffered()) {
                 SRadio("ChatGPT", choice == BrainChoice.CHATGPT,
@@ -489,10 +493,11 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
             }
             SRadio("On-device model", choice == BrainChoice.OFFLINE,
                 "Works offline after you install a model.") { activate(BrainChoice.OFFLINE) }
-            SRadio("My own API key", choice == BrainChoice.OWN_KEY, "Use a supported provider or server.") {
+            if (cloud) SRadio("My own API key", choice == BrainChoice.OWN_KEY, "Use a supported provider or server.") {
                 activate(BrainChoice.OWN_KEY)
             }
-            SRadio("Off", choice == BrainChoice.NONE, "Built-in reactions and games stay available.") {
+            if (!cloud) SNote("Everything stays on this phone: the on-device model answers without the internet.")
+            SRadio(if (cloud) "Off" else "Built-in replies", choice == BrainChoice.NONE, "Built-in reactions and games stay available.") {
                 activate(BrainChoice.NONE)
             }
         }

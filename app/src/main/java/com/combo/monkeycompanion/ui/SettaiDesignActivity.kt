@@ -149,7 +149,7 @@ class SettaiDesignActivity : ComponentActivity() {
             com.combo.monkeycompanion.ai.ChatHub.BrainChoice.CLOUD -> "PopPal Cloud"
             com.combo.monkeycompanion.ai.ChatHub.BrainChoice.OWN_KEY -> "Your own API key"
             com.combo.monkeycompanion.ai.ChatHub.BrainChoice.OFFLINE -> "Offline on this phone"
-            com.combo.monkeycompanion.ai.ChatHub.BrainChoice.NONE -> "Off: tap to give a brain"
+            com.combo.monkeycompanion.ai.ChatHub.BrainChoice.NONE -> if (com.combo.monkeycompanion.brain.Distribution.cloudBrain) "Off: tap to give a brain" else "Built-in replies: tap to add the on-device model"
         }
     }.getOrDefault("Tap to choose")
 
@@ -635,7 +635,7 @@ class SettaiDesignActivity : ComponentActivity() {
                             if (visits.googleLinked) Text("✓ Linked with Google", color = muted, fontSize = 13.sp)
                             Spacer(Modifier.height(8.dp))
                             // v10.57: the brain, visible on its own card (it was hidden inside Settings); v10.97.20: not in the Play build
-                            if (com.combo.monkeycompanion.brain.Distribution.aiFeatures) Card(onClick = { settings("brain") }, modifier = Modifier.fillMaxWidth(),
+                            Card(onClick = { settings("brain") }, modifier = Modifier.fillMaxWidth(),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
                                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {

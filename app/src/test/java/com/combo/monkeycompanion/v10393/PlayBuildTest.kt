@@ -19,7 +19,23 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35])
 class PlayBuildTest {
     private val ctx = ApplicationProvider.getApplicationContext<android.app.Application>()
-    @After fun after() { Distribution.screenAgent = true; Distribution.aiFeatures = true; Distribution.offGroups = emptySet(); Distribution.offPerms = emptySet() }
+    @After fun after() { Distribution.screenAgent = true; Distribution.aiFeatures = true; Distribution.offGroups = emptySet(); Distribution.offPerms = emptySet()
+        Distribution.cloudBrain = true; Distribution.notifReader = true }
+
+    /** v10.97.24: Play build: no cloud brain whatever is picked or saved, no notification reader in the menu. */
+    @Test fun playBuildHasOnlyTheOnDeviceBrainAndNoNotificationReader() {
+        ChatHub.init(ctx)
+        Distribution.cloudBrain = false; Distribution.notifReader = false
+        ChatHub.chooseBrain(ChatHub.BrainChoice.CLOUD)
+        org.junit.Assert.assertEquals(ChatHub.BrainChoice.NONE, ChatHub.brainChoice())
+        assertFalse(ChatHub.onCloud()); assertFalse(ChatHub.chatGptOffered())
+        ChatHub.chooseBrain(ChatHub.BrainChoice.OFFLINE)
+        org.junit.Assert.assertEquals(ChatHub.BrainChoice.OFFLINE, ChatHub.brainChoice())
+        assertFalse("missed" in LongPressMenu.groupItems("g_access"))
+        val ring = LongPressMenu.layout(LongPressMenu.defaults(), emptyList(), emptyList(), false)
+        assertFalse("missed" in ring.main + ring.more)
+        ChatHub.chooseBrain(ChatHub.BrainChoice.NONE)
+    }
 
     /** v10.97.21: Play build: silent / brightness are refused honestly; media volume and the torch still work. */
     @Test fun playBuildSaysWhatItCannotDoAndKeepsTheTorch() {

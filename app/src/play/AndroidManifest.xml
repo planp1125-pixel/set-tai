@@ -10,7 +10,8 @@
     <!-- v10.97.20: the first Play release is about the character, friends and messages, not the AI phone
          assistant, so the AI-only permissions are left out (they come back with the AI powers later):
          push-to-talk, contacts, calendar, phone doctor (usage access), brightness / screen timeout, Do Not Disturb.
-         Notification access (the "What you missed" reader) and notifications are kept. -->
+         Notifications are kept (friend messages and requests only need those).
+         v10.97.24: notification access (the "What you missed" reader of other apps' notifications) is left out too. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" tools:node="remove" />
     <uses-permission android:name="android.permission.READ_CONTACTS" tools:node="remove" />
@@ -20,6 +21,8 @@
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" tools:node="remove" />
 
     <application>
+        <!-- v10.97.24: no notification reader in the Play build -->
+        <service android:name=".powers.SettaiNotificationListener" tools:node="remove" />
         <!-- v10.97.20: no microphone in the Play build, so the overlay is a special-use service only -->
         <service
             android:name=".overlay.MonkeyOverlayService"

@@ -63,7 +63,12 @@ internal class EdgePeek {
         /** v10.97.18: a friend's request or message: the character stands behind the edge like someone holding a
          *  door half open, half of them showing (sides only). Otherwise a side peek is the eye-level peek turned 90°. */
         door: Boolean = false,
+        /** v10.97.24: little moves while resting behind the edge: 1 = eyes shut, -1..1 = eyes look aside, 1 = ducked down */
+        blink: Float = 0f,
+        look: Float = 0f,
+        duck: Float = 0f,
     ) {
+        this.blink = blink; this.look = look; this.duck = duck
         if (side == 2 || door) {
             drawPeek(c, character, renderer, wear, side, edge, along, head, out, t, talk, binoculars, gap, door)
             return
@@ -83,6 +88,9 @@ internal class EdgePeek {
     }
 
     private val frame = Matrix()
+    private var blink = 0f
+    private var look = 0f
+    private var duck = 0f
 
     private fun drawPeek(
         c: Canvas, character: Character, renderer: MonkeyRenderer, wear: Wear, side: Int, edge: Float, along: Float,
@@ -104,7 +112,8 @@ internal class EdgePeek {
         pose.headRot = if (bottom) 0f else 4f * k
         pose.headY = 0f
         // At eye level the eyes look round (left, right) while the head waits.
-        pose.lookX = if (bottom) 2.6f * sin(t * 1.3f) * (1f - rise) else 3f * k
+        pose.lookX = if (bottom) 2.6f * sin(t * 1.3f) * (1f - rise) + 3.4f * look else 3f * k
+        if (blink > 0f) pose.eyeOpen = (1f - blink).coerceIn(0f, 1f)
         pose.lookY = if (bottom) -1.5f else 0f
         if (talk > 0f) pose.mouthOpen = talk
         pose.armRRaise = 8f; pose.armRElbow = -6f
@@ -119,7 +128,8 @@ internal class EdgePeek {
         val tx: Float; val ty: Float
         if (bottom) {
             // Eye level: the edge runs across the nose (talking: across the neck, so the mouth and chin show).
-            val vis = lerp(0f, 0.34f + 0.62f * rise, k)
+            // v10.97.24: at rest a duck pulls the head down behind the edge, then it pops back up
+            val vis = lerp(0f, 0.34f + 0.62f * rise, k) - 0.62f * duck.coerceIn(0f, 1f)
             tx = along; ty = edge - vis * r
         } else {
             // Door half open: about two thirds of the head and the near half of the body come out.
@@ -130,7 +140,9 @@ internal class EdgePeek {
         val ax = tx - hx0; val ay = ty - hy0
         rig.layout(pose, ax, ay, scale, facing)
         headCentre(pt); headX = pt[0]; headY = pt[1]
-        val showHand = k > 0.25f
+        // v10.97.24: the hands hold the edge at rest too (bottom and side peeks), so the cut-off head reads as
+        // someone peeking over a wall rather than a head sliced in half
+        val showHand = k > 0.25f || bottom
         if (showHand) {
             rig.layout(pose, ax, ay, scale, facing)
             // bottom: a hand beside the head; door: the hand holds the door's edge at chest height (people's own
@@ -146,6 +158,8 @@ internal class EdgePeek {
 
         c.save()
         if (gap && k > 0.02f && !bottom) drawGap(c, side, edge, headY - 1.5f * r, headY + 6f * r, r, k)
+        // v10.97.24: eye-level peeks (bottom and the sides): a soft shadow along the edge behind the head
+        if (bottom) drawEdgeShade(c, edge, headX, r)
         // Only what is on the screen side of the edge shows.
         val big = 100_000f
         when (side) {
@@ -159,8 +173,8 @@ internal class EdgePeek {
         // People curl their fingers round the edge (bottom: both hands, either side of the head; door: one hand).
         if (showHand && fingers != null) {
             if (bottom) {
-                drawFingers(c, side, edge, headX - 1.50f * r, r, fingers, k)
-                drawFingers(c, side, edge, headX + 0.86f * r, r, fingers, k)
+                drawFingers(c, side, edge, headX - 1.50f * r, r, fingers, 1f)
+                drawFingers(c, side, edge, headX + 0.86f * r, r, fingers, 1f)
             } else {
                 drawFingers(c, side, edge, headY + 1.25f * r, r, fingers, k)
             }
@@ -189,6 +203,14 @@ internal class EdgePeek {
             c.drawRoundRect(fingerRect, thick / 2, thick / 2, fingerFill)
             c.drawRoundRect(fingerRect, thick / 2, thick / 2, fingerLine)
         }
+    }
+
+    /** v10.97.24: a soft shadow along the bottom edge (in the peek's frame), darkest at the edge, under the head. */
+    private fun drawEdgeShade(c: Canvas, edge: Float, x: Float, r: Float) {
+        val h = 0.55f * r; val half = 2.3f * r
+        gapPaint.shader = LinearGradient(0f, edge, 0f, edge - h, Color.argb(64, 0x20, 0x14, 0x0C), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+        c.drawRoundRect(RectF(x - half, edge - h, x + half, edge + h), h, h, gapPaint)
+        gapPaint.shader = null
     }
 
     /** A soft shadow along the edge, as if a door had opened a crack: it shows where the body is hiding. */

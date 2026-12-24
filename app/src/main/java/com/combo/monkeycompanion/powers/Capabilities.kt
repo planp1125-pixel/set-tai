@@ -81,6 +81,7 @@ enum class Perm(val label: String, val runtime: String? = null) {
             NOTIF_POLICY -> android.Manifest.permission.ACCESS_NOTIFICATION_POLICY
             USAGE_STATS -> android.Manifest.permission.PACKAGE_USAGE_STATS
             ACCESSIBILITY -> return com.combo.monkeycompanion.brain.Distribution.screenAgent
+            NOTIF_LISTENER -> return com.combo.monkeycompanion.brain.Distribution.notifReader
             else -> runtime ?: return true
         }
         return runCatching {

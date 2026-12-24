@@ -16,6 +16,13 @@ object Distribution {
     @Volatile var offGroups: Set<String> = emptySet()
     /** v10.97.21: permissions (Perm names) this build leaves out; a power that needs one is hidden, one by one. */
     @Volatile var offPerms: Set<String> = emptySet()
+    /**
+     * v10.97.24: online brains (PopPal Cloud, ChatGPT, your own API key) are in this build. The Play build has only
+     * the on-device model and the built-in replies, so nothing you say leaves the phone for an AI.
+     */
+    @Volatile var cloudBrain: Boolean = true
+    /** v10.97.24: the "What you missed" notification reader is in this build (not in the Play build). */
+    @Volatile var notifReader: Boolean = true
     const val NOT_IN_THIS_VERSION = "I can't do that in this version of PopPal yet. It's coming in a later update! 🙈"
     /** v10.97.20: Usage Access is declared (not in the Play build: visits then spot games by full screen only). */
     @Volatile var usageAccess: Boolean = true
