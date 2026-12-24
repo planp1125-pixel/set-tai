@@ -1029,7 +1029,7 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
             SSecondary("${NM}'s skills (errands, senses & daily habits)") { startActivity(Intent(this@SettingsActivity, SkillsActivity::class.java)) }
             SSecondary("What can ${nm} do? (powers & permissions)") { startActivity(Intent(this@SettingsActivity, CapabilitiesActivity::class.java)) }
             for (g in CapGroup.entries.filter { it != CapGroup.SCREEN || com.combo.monkeycompanion.brain.Distribution.screenAgent }) {
-                val n = Capabilities.all.count { it.group == g }
+                val n = Capabilities.all.count { it.group == g && it.inBuild }
                 SSwitch("${g.label} ($n)", s.groupEnabled(g)) { s.setGroupEnabled(g, it); bump() }
             }
             val modes = listOf("auto", "clock", "settai")

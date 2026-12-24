@@ -208,7 +208,10 @@ object ChatHub {
         com.combo.monkeycompanion.brain.Distribution.aiFeatures = com.combo.monkeycompanion.BuildConfig.FLAVOR != "play"
         com.combo.monkeycompanion.brain.Distribution.usageAccess = com.combo.monkeycompanion.BuildConfig.FLAVOR != "play"
         com.combo.monkeycompanion.brain.Distribution.offGroups =
-            if (com.combo.monkeycompanion.BuildConfig.FLAVOR == "play") setOf("SOUND", "DISPLAY", "VOICE", "DOCTOR", "PIM") else emptySet()
+            if (com.combo.monkeycompanion.BuildConfig.FLAVOR == "play") setOf("VOICE", "DOCTOR", "PIM") else emptySet()
+        // v10.97.21: one by one in the other groups: media/alarm volume, torch, timers... stay; ringer, DND, brightness go
+        com.combo.monkeycompanion.brain.Distribution.offPerms = if (com.combo.monkeycompanion.BuildConfig.FLAVOR == "play")
+            setOf("WRITE_SETTINGS", "NOTIF_POLICY", "USAGE_STATS", "CALENDAR", "CONTACTS", "MIC") else emptySet()
         com.combo.monkeycompanion.mind.MindHub.init(app)
         AgentPromptMore.init(app)
         settings.cloudUserId() // persist once on first app initialisation, without enabling AI

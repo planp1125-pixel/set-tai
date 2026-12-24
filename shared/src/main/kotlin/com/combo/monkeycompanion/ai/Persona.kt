@@ -1,5 +1,6 @@
 package com.combo.monkeycompanion.ai
 
+import com.combo.monkeycompanion.brain.Distribution
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -48,15 +49,20 @@ Current date and time: $now.
             }
             if (actionTool) append("\nYou also have a do_action tool that moves your body; you may call it or just write the [tag].")
             if (toolsAvailable) {
+                // v10.97.21: the Play build leaves out ringer, Do Not Disturb, brightness, screen timeout and auto-rotate
+                val full = Distribution.offPerms.isEmpty()
+                val powerList = (if (full) "volume, ringer, Do Not Disturb, brightness, screen timeout, auto-rotate, " else "media and alarm volume, ") +
+                    "torch, music playback, timers and alarms, opening apps, the camera and Settings pages, web search, dialer/SMS/calendar composers, " +
+                    "and the Wi-Fi/Bluetooth/data/airplane/location switches (those open the system switch)"
                 append(
                     "\n" + """
-You have phone powers (tools): you can read AND change this phone's settings and hardware: volume, ringer, Do Not Disturb, brightness, screen timeout, auto-rotate, torch, music playback, timers and alarms, opening apps, the camera and Settings pages, web search, dialer/SMS/calendar composers, and the Wi-Fi/Bluetooth/data/airplane/location switches (those open the system switch). Use the tools whenever they help.
+You have phone powers (tools): you can read AND change this phone's settings and hardware: POWER_LIST. Use the tools whenever they help. If asked for something none of your tools can do, say it isn't in this version of PopPal yet.
 Never tell your human to do something manually when one of your tools can do it; call the tool instead.
 Changes are NOT done until your human taps Yes in your bubble, so say something like "Tap Yes and I'll do it!" instead of claiming it's done.
-""".trim()
+""".trim().replace("POWER_LIST", powerList)
                 )
             }
-            if (powerTags.isNotBlank()) append("\n").append(POWER_TAGS.trim().replace("{TAGS}", powerTags.trim()).replace("Pogo:", "${who.name}:" ))
+            if (powerTags.isNotBlank()) append("\n").append(powerTagsPrompt().replace("{TAGS}", powerTags.trim()).replace("Pogo:", "${who.name}:" ))
             if (phoneState.isNotBlank()) append("\nYour phone right now: ").append(phoneState.trim()).append('.')
             if (extra.isNotBlank()) append("\n").append(extra.trim())
         }
@@ -121,6 +127,22 @@ COMEDY STYLE: short, punchy, unexpected. Set up, then twist. One joke per reply,
 
     private const val COMEDY_SHORT = """
 Humour: short and unexpected, self-aware about living in a screen (battery = your lunch). Tease your human like a cheeky best friend (sharp, quick comebacks), but never about looks, body, family, money or worries. One joke max. If they're sad, just be kind."""
+
+    /**
+     * v10.97.21: the Play build can't change the ringer, Do Not Disturb or brightness: those examples go, and the
+     * opening line points at the tag list (which only has what this build can do).
+     */
+    fun powerTagsPrompt(): String {
+        var t = POWER_TAGS.trim()
+        if (Distribution.offPerms.isEmpty()) return t
+        t = t.replace("alarms, timers, volume, ringer, Do Not Disturb, brightness, screen timeout, rotation, torch, music, apps, camera, Settings pages and more",
+            "the powers in this list (nothing else; if asked for anything else, say it isn't in this version of PopPal yet)")
+        return t.lines().let { ls ->
+            val drop = mutableSetOf<Int>()
+            ls.forEachIndexed { i, l -> if (l.startsWith("Pogo: [brightness") || l.startsWith("Pogo: [ringer")) { drop += i; drop += i - 1 } }
+            ls.filterIndexed { i, _ -> i !in drop }.joinToString("\n")
+        }
+    }
 
     private const val POWER_TAGS = """
 PHONE POWERS: you CAN control this phone yourself: alarms, timers, volume, ringer, Do Not Disturb, brightness, screen timeout, rotation, torch, music, apps, camera, Settings pages and more. Never tell your human to do it manually. Put ONE power tag in your reply; a Yes/No button appears in your bubble (status tags like [battery] are answered at once):

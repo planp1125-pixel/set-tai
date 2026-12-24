@@ -64,11 +64,11 @@ class CapabilitiesActivity : androidx.activity.ComponentActivity() {
             SSecondary("Reported replies") { startActivity(android.content.Intent(this@CapabilitiesActivity, ReportsActivity::class.java)) }
             SSubhead("Everyday powers")
             for (g in CapGroup.entries.filter { !it.optIn && (it != CapGroup.SCREEN || com.combo.monkeycompanion.brain.Distribution.screenAgent) && it.name !in com.combo.monkeycompanion.brain.Distribution.offGroups }) {
-                val caps = Capabilities.all.filter { it.group == g }
+                val caps = Capabilities.all.filter { it.group == g && it.inBuild }
                 SCard(g.label) {
                     SSwitch("Allowed", s.groupEnabled(g)) { s.setGroupEnabled(g, it); rev++ }
                     for (c in caps) {
-                        val needs = c.needs.filter { it != Perm.NONE }
+                        val needs = c.needs.filter { it != Perm.NONE && it.inBuild(this@CapabilitiesActivity) }
                         val missing = needs.filter { !it.granted(this@CapabilitiesActivity) }
                         val line = "• ${c.title}" + (if (c.change) "  (asks first)" else "  (reads)") +
                             if (needs.isNotEmpty()) "\n   needs: " + needs.joinToString { it.label + if (it.granted(this@CapabilitiesActivity)) " ✓" else " ✗" } else ""
@@ -152,7 +152,7 @@ class CapabilitiesActivity : androidx.activity.ComponentActivity() {
                 }
                 if (!ok) SNote("Without exact alarms, timed routines may run a few minutes late.")
             }
-            val caps = Capabilities.all.filter { it.group == g }
+            val caps = Capabilities.all.filter { it.group == g && it.inBuild }
             if (caps.isNotEmpty()) androidx.compose.material3.Text(caps.joinToString("\n") { "• " + it.title + if (it.change) "  (asks first)" else "" })
             AgentExtrasPanel(this@CapabilitiesActivity, g)
         }

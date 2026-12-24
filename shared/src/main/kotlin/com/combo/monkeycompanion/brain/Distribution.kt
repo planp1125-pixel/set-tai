@@ -14,6 +14,9 @@ object Distribution {
     @Volatile var aiFeatures: Boolean = true
     /** v10.97.20: power groups whose permissions this build leaves out (CapGroup names); never offered to any brain. */
     @Volatile var offGroups: Set<String> = emptySet()
+    /** v10.97.21: permissions (Perm names) this build leaves out; a power that needs one is hidden, one by one. */
+    @Volatile var offPerms: Set<String> = emptySet()
+    const val NOT_IN_THIS_VERSION = "I can't do that in this version of PopPal yet. It's coming in a later update! 🙈"
     /** v10.97.20: Usage Access is declared (not in the Play build: visits then spot games by full screen only). */
     @Volatile var usageAccess: Boolean = true
     /** v10.52: screen pictures (Screen Smash, the selfie snap) need screen recording, which the Play build leaves out. */

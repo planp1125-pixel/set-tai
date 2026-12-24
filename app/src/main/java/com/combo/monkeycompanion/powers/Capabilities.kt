@@ -159,7 +159,14 @@ class Capability(
     /** v4: prop shown when a reading is answered (goggles, magnifier...). */
     val answerProp: Prop = Prop.NONE,
     val plan: (Context, AppSettings, Map<String, Any?>) -> Plan,
-)
+) {
+    /**
+     * v10.97.21: false when this build can't do it: its group is left out, or the permission it needs by default
+     * isn't in the manifest (the Play build). Then no brain is told about it and the screens don't list it.
+     */
+    val inBuild: Boolean get() = group.name !in com.combo.monkeycompanion.brain.Distribution.offGroups &&
+        runCatching { perm(emptyMap()).name }.getOrDefault("NONE") !in com.combo.monkeycompanion.brain.Distribution.offPerms
+}
 
 /** Everything Settai can do on the phone, data-driven: tools, tags, Settings and the capability screen all come from [all]. */
 object Capabilities {
@@ -574,7 +581,7 @@ object Capabilities {
     }.getOrDefault("")
 
     /** Enabled capabilities (by group switch in Settings). */
-    fun enabled(s: AppSettings) = all.filter { s.groupEnabled(it.group) }
+    fun enabled(s: AppSettings) = all.filter { it.inBuild && s.groupEnabled(it.group) }
 
     /** Tag list for brains without tool calling. */
     fun tagHelp(s: AppSettings): String = enabled(s).mapNotNull { it.tagHelp }.joinToString(" ")
