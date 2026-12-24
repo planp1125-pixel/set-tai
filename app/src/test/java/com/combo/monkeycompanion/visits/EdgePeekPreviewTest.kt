@@ -224,7 +224,7 @@ class EdgePeekPreviewTest {
         val b = Bitmap.createBitmap(cell * cols, cell * rows, Bitmap.Config.ARGB_8888)
         val c = Canvas(b); c.drawColor(Color.rgb(0xEE, 0xF1, 0xF4))
         all.forEachIndexed { i, ch ->
-            val renderer = ch.newRenderer(); val wear = CharacterRegistry.wear(ch); renderer.wear = wear
+            val renderer = ch.newRenderer(); val wear = Wear(ch); renderer.wear = wear   // its own Wear: never touch the shared cache
             val rig = MonkeyRig(); val pose = Pose()
             ch.fill(pose, MonkeyState.IDLE, 0.4f, 0.4f, AnimContext(), wear)
             rig.layout(pose, (i % cols) * cell + cell / 2f, (i / cols) * cell + cell * 0.9f, cell * 0.72f / MonkeyRig.HEIGHT, 1f)
