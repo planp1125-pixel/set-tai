@@ -6,7 +6,7 @@ on:
   push:
     # v10.98: the peek / message-queue test branch builds with peek.yml instead (no face scoring there)
     branches: ['claude/**', '!claude/project-thread-9swkv0']
-    paths: ['likeness/**', '.github/workflows/likeness.yml', 'app/src/main/java/com/combo/monkeycompanion/character/**', 'app/src/main/java/com/combo/monkeycompanion/ui/StudioPhotoScorecard.kt', 'shared/src/main/kotlin/com/combo/monkeycompanion/**', 'app/src/androidTest/**', 'app/build.gradle.kts', 'app/src/main/java/com/combo/monkeycompanion/overlay/EdgePeek.kt']
+    paths: ['likeness/**', '.github/workflows/likeness.yml', 'app/src/main/java/com/combo/monkeycompanion/character/**', 'app/src/main/java/com/combo/monkeycompanion/ui/StudioPhotoScorecard.kt', 'shared/src/main/kotlin/com/combo/monkeycompanion/**', 'app/src/androidTest/**', 'app/build.gradle.kts', 'app/src/main/java/com/combo/monkeycompanion/overlay/EdgePeek.kt', 'app/src/main/java/com/combo/monkeycompanion/visits/**']
   workflow_dispatch:
 
 permissions:

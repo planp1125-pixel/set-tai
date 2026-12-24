@@ -94,7 +94,8 @@ internal class VisitActorView(
     private val peekStyle = !onStage && (askFirst || effect == null)
     private val edgePeek = EdgePeek()
     private var peekDrawn = false
-    private val peekHead get() = 70f * density
+    /** v10.97.19: the peeking friend is their real size, the same as when they walk on (was a fixed 70dp, about 1.6x). */
+    private val peekHead get() = 2f * MonkeyRig.HEAD_R * 0.64f * density * profile.drawScale
     /** v10.98: "1 of 2" while more friends' messages wait their turn (null = only this one). */
     var queueBadge: String? = null
         set(value) { field = value; invalidate() }
