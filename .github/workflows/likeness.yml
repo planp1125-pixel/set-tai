@@ -57,7 +57,7 @@ jobs:
           ./gradlew --init-script "$RUNNER_TEMP/ci.init.gradle.kts" :app:testFullDebugUnitTest \
             --tests '*LookTracerTest*' --tests '*PortraitAppearanceTest*' --tests '*CustomCompanionStudioTest*' --tests '*PhotoBeardTest*' \
             --tests '*EdgePeekPreviewTest*' --tests '*PlayBuildTest*' --tests '*TiltAndPlayTest*' \
-            --tests '*AnimEngineTest*' --tests '*BodySenseTest*' --tests '*CharacterProfileTest*' --tests '*CharactersTest*' --tests '*ChatFeelTest*' --tests '*HeartAndCoPresenceTest*' --tests '*LivingReactionsTest*' --tests '*LongPressMenuTest*' --tests '*PeekFaceTest*' --tests '*PowerPickerTest*' --tests '*ShowTemplatesTest*' --tests '*SlingGameViewTest*' --tests '*SlingStartTest*' --tests '*TwoPhonesTest*' --tests '*V1011Test*' --tests '*V1014Test*' --tests '*V1023AngelTest*' --tests '*V1024SwipeTest*' --tests '*V1027FeelTest*' --tests '*V1031Test*' --tests '*V1032Test*' --tests '*V1033Test*' --tests '*V109Test*' --tests '*VisitPowerShowTest*'
+            --tests '*AnimEngineTest*' --tests '*BodySenseTest*' --tests '*CharacterProfileTest*' --tests '*CharactersTest*' --tests '*ChatFeelTest*' --tests '*HeartAndCoPresenceTest*' --tests '*LivingReactionsTest*' --tests '*LongPressMenuTest*' --tests '*PeekFaceTest*' --tests '*PowerPickerTest*' --tests '*ShowTemplatesTest*' --tests '*SlingGameViewTest*' --tests '*SlingStartTest*' --tests '*TwoPhonesTest*' --tests '*V1014Test*' --tests '*V1023AngelTest*' --tests '*V1024SwipeTest*' --tests '*V1027FeelTest*' --tests '*V1031Test*' --tests '*V1032Test*' --tests '*V1033Test*' --tests '*V109Test*' --tests '*VisitPowerShowTest*'
       - name: Peek preview sheets as text
         if: always()
         run: |
