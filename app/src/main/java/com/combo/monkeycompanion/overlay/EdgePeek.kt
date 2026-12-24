@@ -3,8 +3,8 @@ package com.combo.monkeycompanion.overlay
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import com.combo.monkeycompanion.brain.MonkeyState
@@ -31,8 +31,6 @@ internal class EdgePeek {
     val rig = MonkeyRig()
     val pose = Pose()
     private val anim = AnimContext()
-    private val clip = Path()
-    private val round = Path()
     private val pt = FloatArray(2)
     private val gapPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val fingerFill = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -62,6 +60,33 @@ internal class EdgePeek {
         talk: Float = 0f,
         binoculars: Float = 0f,
         gap: Boolean = true,
+        /** v10.97.18: a friend's request or message: the character stands behind the edge like someone holding a
+         *  door half open, half of them showing (sides only). Otherwise a side peek is the eye-level peek turned 90°. */
+        door: Boolean = false,
+    ) {
+        if (side == 2 || door) {
+            drawPeek(c, character, renderer, wear, side, edge, along, head, out, t, talk, binoculars, gap, door)
+            return
+        }
+        // v10.97.18: from a side the head comes out exactly like the bottom peek, turned 90 degrees: the top of the
+        // head points into the screen and only the hair and eyes come out past the edge (talking: the mouth too).
+        frame.reset()
+        frame.setRotate(if (side == 1) -90f else 90f)
+        frame.postTranslate(edge, along)
+        c.save()
+        c.concat(frame)
+        drawPeek(c, character, renderer, wear, 2, 0f, 0f, head, out, t, talk, binoculars, false, false)
+        c.restore()
+        pt[0] = headX; pt[1] = headY; frame.mapPoints(pt); headX = pt[0]; headY = pt[1]
+        pt[0] = handX; pt[1] = handY; frame.mapPoints(pt); handX = pt[0]; handY = pt[1]
+        frame.mapRect(headBox)
+    }
+
+    private val frame = Matrix()
+
+    private fun drawPeek(
+        c: Canvas, character: Character, renderer: MonkeyRenderer, wear: Wear, side: Int, edge: Float, along: Float,
+        head: Float, out: Float, t: Float, talk: Float, binoculars: Float, gap: Boolean, door: Boolean,
     ) {
         val k = out.coerceIn(0f, 1f)
         val fingers = character.fingerColour
@@ -70,22 +95,18 @@ internal class EdgePeek {
         pose.shadow = 0f; pose.fade = 1f; pose.backView = 0f; pose.zzz = 0f; pose.hangSwing = 0f
         pose.armStretch = 1f; pose.binoculars = binoculars
         val bottom = side == 2
-        // v10.97.17: talking lifts the head a little more so the mouth shows; it settles back to eye level after.
+        // Talking lifts the eye-level head a little so the mouth shows; it settles back to eye level after.
         val target = if (talk > 0f) 1f else 0f
         rise = if (lastT < 0f || t < lastT) target else rise + (target - rise) * (1f - exp(-(t - lastT) * 6f))
         lastT = t
-        // v10.97.17: from the sides the whole head leans out round the edge like someone looking out from behind a
-        // door (about 45 degrees), so the edge itself hides the chin and mouth and only the hair, forehead and the
-        // nearer eye come round it; nothing is cut off in mid-air. Talking straightens it up a little.
-        val lean = 1f - 0.45f * rise
-        pose.bodyRot = if (bottom) 0f else 32f * k * lean
-        pose.headRot = if (bottom) 0f else 14f * k * lean
+        // Door: a small lean out from behind the edge, as if holding it open.
+        pose.bodyRot = if (bottom) 0f else 6f * k
+        pose.headRot = if (bottom) 0f else 4f * k
         pose.headY = 0f
-        // From the bottom the eyes look round (left, right) while the head waits at eye level.
+        // At eye level the eyes look round (left, right) while the head waits.
         pose.lookX = if (bottom) 2.6f * sin(t * 1.3f) * (1f - rise) else 3f * k
         pose.lookY = if (bottom) -1.5f else 0f
         if (talk > 0f) pose.mouthOpen = talk
-        // The arm nearest the edge reaches for it; the other one hangs behind the edge.
         pose.armRRaise = 8f; pose.armRElbow = -6f
 
         val facing = when (side) { 1 -> -1f; -1 -> 1f; else -> 1f }
@@ -101,22 +122,22 @@ internal class EdgePeek {
             val vis = lerp(0f, 0.34f + 0.62f * rise, k)
             tx = along; ty = edge - vis * r
         } else {
-            val vis = lerp(-0.1f, 0.12f + 0.30f * rise, k)
+            // Door half open: about two thirds of the head and the near half of the body come out.
+            val vis = lerp(-1.3f, 0.36f, k)
             tx = if (side == 1) edge - vis * r else edge + vis * r
             ty = along
         }
         val ax = tx - hx0; val ay = ty - hy0
         rig.layout(pose, ax, ay, scale, facing)
         headCentre(pt); headX = pt[0]; headY = pt[1]
-        // The hand holds the edge above the leaning head (sides), or both hands beside it (bottom).
         val showHand = k > 0.25f
         if (showHand) {
-            // Long arm on purpose: only the hand shows, and it has to reach the edge from a shoulder hidden behind it.
-            pose.armStretch = if (bottom) 1f else 1.7f
             rig.layout(pose, ax, ay, scale, facing)
-            val hx = if (bottom) headX - 1.15f * r else if (side == 1) edge - 0.3f * r else edge + 0.3f * r
-            // people's fingers hold the edge above the head; a rig hand (animals) grips it under the chin
-            val hy = if (bottom) edge - 0.2f * r else if (fingers != null) headY - 1.25f * r else headY + 0.98f * r
+            // bottom: a hand beside the head; door: the hand holds the door's edge at chest height (people's own
+            // fingers curl round it, so their arm reaches just behind the edge)
+            val behind = if (fingers != null) 0.25f * r else -0.3f * r
+            val hx = if (bottom) headX - 1.15f * r else if (side == 1) edge + behind else edge - behind
+            val hy = if (bottom) edge - 0.2f * r else headY + 1.45f * r
             rig.solveArm(pose, true, hx, hy)
             rig.layout(pose, ax, ay, scale, facing)
             rig.handPoint(true, pt); handX = pt[0]; handY = pt[1]
@@ -124,37 +145,24 @@ internal class EdgePeek {
         renderer.faceRect(rig, headBox)
 
         c.save()
-        if (gap && k > 0.02f && !bottom) drawGap(c, side, edge, headY - 1.7f * r, headY + 1.3f * r, r, k)
-        // Only what is on the screen side of the edge shows ...
+        if (gap && k > 0.02f && !bottom) drawGap(c, side, edge, headY - 1.5f * r, headY + 6f * r, r, k)
+        // Only what is on the screen side of the edge shows.
         val big = 100_000f
         when (side) {
             1 -> c.clipRect(-big, -big, edge, big)
             -1 -> c.clipRect(edge, -big, big, big)
             else -> c.clipRect(-big, -big, big, edge)
         }
-        // ... and of the body, only the head and the gripping hand. The cut runs under the chin in the head's own
-        // tilt (sides), so a leaning head is never sliced flat across the face; on the bottom edge the edge does it.
-        if (!bottom) {
-            clip.reset()
-            clip.addRect(-big, -big, big, CHIN_Y, Path.Direction.CW)
-            // ... and no stray shoulder beside the chin: only what is round the head itself
-            round.reset()
-            round.addCircle(0f, MonkeyRig.HEAD_CY, MonkeyRig.HEAD_R * 1.3f, Path.Direction.CW)
-            clip.op(round, Path.Op.INTERSECT)
-            clip.transform(rig.head)
-            if (showHand && fingers == null) clip.addCircle(handX, handY, 0.36f * r, Path.Direction.CW)
-            c.clipPath(clip)
-        }
         renderer.anim = null
         renderer.draw(c, rig, pose, t)
         c.restore()
-        // People curl their fingers round the edge, like a hand holding a door open (bottom: both hands, either side).
+        // People curl their fingers round the edge (bottom: both hands, either side of the head; door: one hand).
         if (showHand && fingers != null) {
             if (bottom) {
                 drawFingers(c, side, edge, headX - 1.50f * r, r, fingers, k)
                 drawFingers(c, side, edge, headX + 0.86f * r, r, fingers, k)
             } else {
-                drawFingers(c, side, edge, headY - 1.62f * r, r, fingers, k)
+                drawFingers(c, side, edge, headY + 1.25f * r, r, fingers, k)
             }
         }
     }
@@ -200,9 +208,4 @@ internal class EdgePeek {
     }
 
     private fun lerp(a: Float, b: Float, k: Float) = a + (b - a) * k
-
-    private companion object {
-        /** Head-space y just under the chin (the head centre is at -34, radius 34); a beard may hang a little lower. */
-        const val CHIN_Y = 7f
-    }
 }

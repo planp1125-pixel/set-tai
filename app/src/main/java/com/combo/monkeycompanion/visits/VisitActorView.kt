@@ -245,9 +245,11 @@ internal class VisitActorView(
                 else -> 1f
             }
             val talk = if (talkingNow) 0.2f + 0.37f * (1f + sin(t * 32f)) else 0f
-            val headY = (height * 0.6f).coerceAtLeast(peekHead * 0.6f)
+            // v10.97.18: the friend stands behind the right edge like someone holding a door half open (head, the
+            // near half of the body and a hand on the edge), with the question beside them, inside the screen
+            val headY = (height * 0.36f).coerceAtLeast(peekHead * 0.6f)
             edgePeek.draw(canvas, character, renderer, wear, side = 1, edge = width.toFloat(), along = headY,
-                head = peekHead, out = out, t = t, talk = talk)
+                head = peekHead, out = out, t = t, talk = talk, door = true)
             drawBubbles(canvas, phase, elapsed, t, goodbyeAt, revealProgress = 0f, x = 0f, y = 0f, flyingAway = false)
             if (!spoken && phase == VisitPhase.MESSAGE && (askFirst || elapsed >= script.spokenAt)) {
                 spoken = true
