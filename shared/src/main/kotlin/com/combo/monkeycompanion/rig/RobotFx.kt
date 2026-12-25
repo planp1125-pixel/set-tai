@@ -28,6 +28,7 @@ object RobotFx {
         // grid
         val gA = ss(0f, 0.15f, k) * fade
         val step = min(w, h) / 7f
+        if (step < 4f) return   // a zero-size screen (tests, a rotation in progress) would make the grid loops endless
         stroke.strokeWidth = 1.2f * s
         stroke.color = if (ok > 0.05f) Color.rgb(0x4C, 0xE0, 0x6A) else Color.rgb(0x4C, 0xF0, 0xFF)
         stroke.alpha = (55 * gA + 90 * ok).toInt()
