@@ -32,6 +32,12 @@ Updated for **v10.55 (versionCode 143)**, 26 Nov 2026. Owner: Manikandan Gopalak
 - v10.106.1: EdgePeek `peekSize` scales the edge-hidden head to the standard size (Puff 0.6, Gajju 0.5, Skye 1.3; others 1). The start-up drop (fallback when the signature intro can't play) now ends in Natya's guru vanakkam (finishArc -> helloBowNow); in 10.105.4 start-up never called it, so she arrived with the plain drop.
 - v10.106.2: GajjuRenderer.drawTail now concats rig.hips (the tail was drawn in raw canvas space, a stray curve at the top-left of his window / the Characters card).
 
+## v10.107 (local, not pushed yet) Friend rituals: streak reminders + good-morning visit
+- The server already counts streaks (pair_days: both send a TEXT message the same UTC day; streak_ends_at while today isn't done). No server change.
+- `visits/FriendRitualRules.kt` (pure, tested in FriendRitualRulesTest): StreakRules (evening reminder once per ending, 2+ day streaks, 9 AM-11 PM, 6 PM on unless < 4 h left; milestones 7/30/100/365) and GoodMorningRules (6:00-8:00 AM choices, once a day, skipped if > 3 h late, stable text + UUID nonce per day).
+- `visits/FriendRituals.kt`: onHome() after every VisitClient.syncChats (notifications, channel "Friend streaks"); good-morning plans in prefs "friend_rituals", sent by `GoodMorningJob` (JobScheduler 41905, persisted, network). Forgotten on unfriend / block.
+- UI: chat screen 🌅 button next to 🎁 Surprises opens GoodMorningDialog (`visits/GoodMorningSetup.kt`).
+
 ## v10.100 New characters: Pei Kutti the friendly ghost and Minmini the firefly
 
 - `character/PeiKutti.kt` (id `ghost`, aliases pei kutti / little ghost / boo), `rig/PeiKuttiRenderer.kt` (+ `PeiKuttiPeek`), `brain/PeiKuttiPowers.kt`: `GhostBooPower` "peiboo" signature (CHARGE: the screen's lights flicker and go dark, then POSE: BOO! + giggle), `EdgeDriftPower` "edgedrift" (FLY to one edge fading, TELEPORT to the other, FLY back in; the leg is told apart by state time), `SeeThroughPower`. Big round head (outline open at the neck), narrow neck, sheet torso flaring to a five-scallop wavy hem (no legs), flap arms drawn behind the sheet, blush, pink bow (wardrobe `bow`). Idle: goes see-through on her own now and then (`PeiKutti.seeThrough(t)`). Slots: dvSpell = BOO pop, dvAura = shimmer.

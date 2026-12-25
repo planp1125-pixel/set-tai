@@ -464,6 +464,8 @@ private fun ChatThread(
     var replay by remember { mutableStateOf<VisitMessage?>(null) }
     var replayProgress by remember { mutableFloatStateOf(0f) }
     var surpriseSheetOpen by remember { mutableStateOf(false) }
+    var goodMorningOpen by remember { mutableStateOf(false) }
+    var goodMorningRev by remember { mutableIntStateOf(0) }
     val messageList = rememberLazyListState()
     var missedAction by remember(peer.handle) { mutableStateOf<VisitMessage?>(null) }
     LaunchedEffect(revision) {
@@ -689,6 +691,11 @@ private fun ChatThread(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
                     Text("🎁 Surprises")
                 }
+                // v10.107 the daily good-morning visit to this friend
+                FilledTonalButton(onClick = { goodMorningOpen = true }, enabled = !busy,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
+                    Text(goodMorningLabel(peer.handle, goodMorningRev), maxLines = 1)
+                }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (LocalActivityResultRegistryOwner.current != null) SpeechToText(enabled = !busy) { heard ->
@@ -712,6 +719,10 @@ private fun ChatThread(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
+        }
+        if (goodMorningOpen) GoodMorningDialog(peer.handle, peer.displayName) { changed ->
+            goodMorningOpen = false
+            if (changed) goodMorningRev++
         }
         if (surpriseSheetOpen) {
             SendSurpriseSheet(

@@ -492,7 +492,10 @@ internal class VisitClient(
         flushDeliveryReceipts()
         flushReadReceipts()
         tryFlushReturns()
-        checkNotNull(cachedChats())
+        checkNotNull(cachedChats()).also { home ->
+            // v10.107 streak reminders and milestones; the good-morning job booked again (in case the phone restarted)
+            runCatching { FriendRituals.onHome(app, home); FriendRituals.schedule(app) }
+        }
     }
 
     suspend fun cachedThread(handle: String): List<VisitMessage> = withContext(Dispatchers.IO) { archive.thread(handle) }
@@ -684,7 +687,7 @@ internal class VisitClient(
     }
     suspend fun inviteLink(): String = "$endpoint/invite#${api.invite()}"
     suspend fun redeem(code: String) = api.redeem(code)
-    suspend fun disconnect(handle: String) = api.disconnect(handle)
+    suspend fun disconnect(handle: String) = api.disconnect(handle).also { FriendRituals.forget(app, handle) }
     suspend fun discovery(draft: VisitDiscovery? = null, collegeCode: String? = null) = api.discovery(draft, collegeCode)
     suspend fun findUser(username: String) = api.findUser(username)
     suspend fun college() = api.college()
@@ -712,6 +715,7 @@ internal class VisitClient(
         val peers = locallyBlocked()
         preferences.edit().putStringSet("blocks:$endpoint", if (blocked) peers + handle else peers - handle).apply()
         if (blocked) {
+            FriendRituals.forget(app, handle)   // v10.107 no more good-morning visits to someone you blocked
             withContext(Dispatchers.IO) { archive.hidePeer(handle) }
             VisitNotifications.clear(app, handle)
             chatsChanged.update { it + 1 }
