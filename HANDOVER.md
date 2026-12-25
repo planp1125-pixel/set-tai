@@ -464,3 +464,9 @@ If the unit-test step times out, just re-run the job. It is usually load, not a 
 - CI (likeness.yml): the face / photo unit tests (LookTracer, PortraitAppearance, CustomCompanionStudio, PhotoBeard)
   are OFF for normal pushes. Turn them on with [face] in the commit message or by running the workflow by hand.
   A new "Slowest test classes" step prints the 15 slowest test classes from the JUnit XML.
+
+## v10.108.1 merge
+- Merges feature/friend-visits up to 9ebef47 (Agy's v10.108.0: pattern-based effect names on the server, "update to
+  see" fallbacks for unknown characters / powers / effects, Zorp's neck and UFO fix) with this branch's v10.108.0.
+- CI: SlingGameViewTest (~870 s), VisitPowerShowTest (~260 s) and V1027FeelTest (~225 s) join the face tests in the
+  [full] / [face] / run-by-hand group, so normal builds skip them.
