@@ -118,15 +118,17 @@ object Zorp : Character("alien") {
         when (c.power?.id) {
             "tractor_beam" -> if (c.powerPhase == PowerPhase.CHARGE) {
                 val on = plateauA(0.05f, 0.90f, k, 0.1f)
-                p.bodyY += -22f * on + 3f * sin(t * 5f)
+                p.bodyY += -4f * on + 3f * sin(t * 5f)
                 p.bodyRot = 4f * sin(t * 4f)
                 p.dvAura = 1f
-                p.dvSpell = on
+                p.dvSpell = on * 0.55f
                 p.armLRaise = 42f + 18f * sin(t * 6f)
                 p.armRRaise = 42f - 18f * sin(t * 6f)
                 p.eyesHappy = if (k > 0.72f) 1f else 0f
                 p.mouthOpen = 0.45f * on
                 p.mouthSmile = 1f
+            } else if (c.powerPhase == PowerPhase.FLY) {
+                p.dvAura = 1f; p.bodyRot = 10f * sin(t * 6f); p.mouthSmile = 0.9f
             } else {
                 p.dvAura = 0.9f; p.eyesHappy = 1f; p.mouthSmile = 1f; p.armRRaise = 150f
             }
