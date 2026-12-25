@@ -42,13 +42,14 @@ jobs:
             curl -fsSL --retry 3 -o app/src/main/assets/face_embedder.tflite "$URL"
             ls -l app/src/main/assets/face_embedder.tflite
           fi
-      # v10.108: the slow face / photo tests (Character Studio: LookTracer, PortraitAppearance, CustomCompanionStudio,
-      # PhotoBeard) are OFF for normal pushes to keep the build quick; the Studio is on hold. To run them again, put
-      # [face] in the commit message, start the workflow by hand (Actions > Likeness score > Run workflow), or change
-      # FACE_TESTS below to 'on'.
+      # v10.108: the slow tests are OFF for normal pushes to keep the build quick. "Slowest test classes" below showed
+      # SlingGameViewTest ~870 s, VisitPowerShowTest ~260 s and V1027FeelTest ~225 s (each plays every character
+      # through whole shots / shows under Robolectric), plus the face / photo tests (the Studio is on hold).
+      # To run them all again, put [full] (or [face]) in the commit message, start the workflow by hand
+      # (Actions > Likeness score > Run workflow), or change FACE_TESTS below to 'on'.
       - name: Character Studio unit tests
         env:
-          FACE_TESTS: ${{ (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[face]')) && 'on' || 'off' }}
+          FACE_TESTS: ${{ (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[face]') || contains(github.event.head_commit.message, '[full]')) && 'on' || 'off' }}
         run: |
           cat > "$RUNNER_TEMP/ci.init.gradle.kts" <<'GR'
           allprojects {
@@ -62,13 +63,14 @@ jobs:
           GR
           FACE=()
           if [ "$FACE_TESTS" = on ]; then
-            FACE=(--tests '*LookTracerTest*' --tests '*PortraitAppearanceTest*' --tests '*CustomCompanionStudioTest*' --tests '*PhotoBeardTest*')
+            FACE=(--tests '*LookTracerTest*' --tests '*PortraitAppearanceTest*' --tests '*CustomCompanionStudioTest*' --tests '*PhotoBeardTest*'
+                  --tests '*SlingGameViewTest*' --tests '*VisitPowerShowTest*' --tests '*V1027FeelTest*')
           fi
-          echo "Face / photo tests: $FACE_TESTS"
+          echo "Slow and face / photo tests: $FACE_TESTS"
           ./gradlew --init-script "$RUNNER_TEMP/ci.init.gradle.kts" :app:testFullDebugUnitTest \
             "${FACE[@]}" \
             --tests '*EdgePeekPreviewTest*' --tests '*PlayBuildTest*' --tests '*TiltAndPlayTest*' \
-            --tests '*AnimEngineTest*' --tests '*BodySenseTest*' --tests '*CharacterProfileTest*' --tests '*CharactersTest*' --tests '*ChatFeelTest*' --tests '*HeartAndCoPresenceTest*' --tests '*LivingReactionsTest*' --tests '*LongPressMenuTest*' --tests '*PeekFaceTest*' --tests '*PowerPickerTest*' --tests '*ShowTemplatesTest*' --tests '*SlingGameViewTest*' --tests '*SlingStartTest*' --tests '*TwoPhonesTest*' --tests '*V1014Test*' --tests '*V1023AngelTest*' --tests '*V1024SwipeTest*' --tests '*V1027FeelTest*' --tests '*V1031Test*' --tests '*V1032Test*' --tests '*V1033Test*' --tests '*V109Test*' --tests '*VisitPowerShowTest*'
+            --tests '*AnimEngineTest*' --tests '*BodySenseTest*' --tests '*CharacterProfileTest*' --tests '*CharactersTest*' --tests '*ChatFeelTest*' --tests '*HeartAndCoPresenceTest*' --tests '*LivingReactionsTest*' --tests '*LongPressMenuTest*' --tests '*PeekFaceTest*' --tests '*PowerPickerTest*' --tests '*ShowTemplatesTest*' --tests '*SlingStartTest*' --tests '*TwoPhonesTest*' --tests '*V1014Test*' --tests '*V1023AngelTest*' --tests '*V1024SwipeTest*' --tests '*V1031Test*' --tests '*V1032Test*' --tests '*V1033Test*' --tests '*V109Test*' 
       - name: Slowest test classes
         if: always()
         run: |
