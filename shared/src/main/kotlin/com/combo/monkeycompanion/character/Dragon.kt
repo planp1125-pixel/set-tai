@@ -34,7 +34,7 @@ object Pori : Character("dragon") {
     override val signaturePower: Superpower get() = FireBreathPower
     override val doubleTapTip: String get() = "Double-tap me: dragon fire across the whole screen! 🔥🐉"
 
-    private val HELLO = listOf("Rawr! I'm Pori, your baby dragon 🐉", "Hi! Want to see some fire? 🔥", "Rawr! (That means hello) 🐉")
+    private val HELLO = listOf("Rawr! I'm Puff, your baby dragon 🐉", "Hi! Want to see some fire? 🔥", "Rawr! (That means hello) 🐉")
     private val PAT = listOf("Purr… dragons like head pats too 🐉💚", "*happy little smoke puff* 💨")
     private val TICKLE = listOf("Hee-hee! Not the belly scales! 😂🐉", "Stop, I'll sneeze fire! 🤧🔥")
     private val POKED = listOf("*smoke snore* …huh? 😴💨", "Five more minutes in my cave… 😴")

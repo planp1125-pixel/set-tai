@@ -41,7 +41,7 @@ object CharacterNames {
     /** v10.98 the postman parrot (from "thapaal", post in Tamil). */
     const val PARROT = "Parry"   // v10.103 renamed from Thapaal
     /** v10.99 the baby dragon ("pori", a little spark). */
-    const val DRAGON = "Pori"
+    const val DRAGON = "Puff"   // v10.104 renamed from Pori
     /** v10.100 the friendly ghost ("little ghost" in Tamil). */
     const val GHOST = "Pei Kutti"
     /** v10.100 the little firefly ("firefly" in Tamil). */
@@ -191,7 +191,7 @@ object CharacterRegistry {
             "surfer", "wavy", "surf", "surfing girl", "surfgirl", "surfer girl" -> "surfer"
             "mermaid", "meenu", "little mermaid", "kadal kanni", "jalakanya", "jal pari", "jalpari" -> "mermaid"
             "parrot", "parry", "thapaal", "thapal", "kili", "postman", "postman parrot" -> "parrot"
-            "dragon", "pori", "baby dragon", "little dragon" -> "dragon"
+            "dragon", "puff", "pori", "baby dragon", "little dragon" -> "dragon"
             "ghost", "pei kutti", "peikutti", "pei", "peikkutti", "pei kutty", "little ghost", "friendly ghost", "boo", "bhoot" -> "ghost"
             "firefly", "minmini", "min mini", "minmini poochi", "little firefly", "glow bug", "glowbug", "jugnu" -> "firefly"
             "rangoli", "rangu", "rangoli girl", "kolam girl", "kolam" -> "rangoli"
