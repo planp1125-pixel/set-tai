@@ -10,7 +10,6 @@ import com.combo.monkeycompanion.brain.UfoDiscoPower
 import com.combo.monkeycompanion.rig.AlienPeek
 import com.combo.monkeycompanion.rig.AlienRenderer
 import com.combo.monkeycompanion.rig.AnimContext
-import com.combo.monkeycompanion.rig.DevilBlink
 import com.combo.monkeycompanion.rig.PeekFace
 import com.combo.monkeycompanion.rig.Pose
 import com.combo.monkeycompanion.speech.Lines
