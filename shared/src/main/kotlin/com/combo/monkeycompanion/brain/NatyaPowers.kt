@@ -5,7 +5,22 @@ import kotlin.random.Random
 // v10.105 Natya's fixed powers (the classical dancer girl). Pure data plans; the poses are in Natya.adapt(), the
 // spotlight, notes, syllables, jingles and sparkles in NatyaRenderer. No cooldowns.
 
-/** Her signature: a little stage show. A spotlight comes on, music notes float up and she dances her whole routine. */
+/**
+ * Her signature, the filmi star switch: a spin in a burst of light and her silk costume turns into a sparkly western
+ * party outfit (an original design), coloured stage lights sweep the whole screen, she does a crazy high-energy dance,
+ * then another flash and she is back in her classical costume with a little bow.
+ */
+object FilmiStarPower : Superpower("filmistar", "Filmi star switch", "A flash, her costume turns into a sparkly western outfit, a crazy dance under stage lights, then back to classical", emptySet()) {
+    override val startLines get() = listOf("Costume change… NOW! ✨💃", "Lights, camera, action! 🎬✨", "Watch this, star mode! 🌟")
+    override val landLines get() = listOf("…and back to classical 🙏😄", "Did you see my costume?! 😍✨", "Phew! Filmi star for a minute 🌟")
+    override val crashChance get() = 0f
+    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(
+        PowerStep(PowerPhase.CHARGE, 6.4f),   // flash + spin into the western outfit, the crazy dance, flash + spin back
+        PowerStep(PowerPhase.POSE, 0.9f),     // a little bow in her silk again
+    )
+}
+
+/** A little stage show. A spotlight comes on, music notes float up and she dances her whole routine. */
 object NatyaShowPower : Superpower("natyashow", "Stage show", "A spotlight comes on, music notes float up and she dances her little classical routine", emptySet()) {
     override val startLines get() = listOf("Lights, music… Natya time! 💃🎶", "Ready? Here comes my dance! ✨", "Ta-dum! Watch my steps 💃")
     override val landLines get() = listOf("*tiny bow* Thank you, thank you! 🙏", "Did you like it? 🥰💃", "Phew! Clap for me? 👏✨")
