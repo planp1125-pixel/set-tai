@@ -46,6 +46,7 @@ object SwipeTravel {
         "billa" -> Style.POUNCE
         "chittu" -> Style.MOUSE_HOLE
         "skater" -> Style.SKATE
+        "natya" -> Style.RUN     // v10.105 Natya runs there on her toes
         "devil" -> Style.MAGIC_HOPS
         "angel" -> Style.WINGS
         "parrot" -> Style.WINGS   // v10.98 Thapaal flies there on fast-beating wings

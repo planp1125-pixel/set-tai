@@ -1,0 +1,261 @@
+package com.combo.monkeycompanion.character
+
+import com.combo.monkeycompanion.ai.BodyAction
+import com.combo.monkeycompanion.brain.Gag
+import com.combo.monkeycompanion.brain.GhungrooStompPower
+import com.combo.monkeycompanion.brain.MonkeyState
+import com.combo.monkeycompanion.brain.NatyaShowPower
+import com.combo.monkeycompanion.brain.NatyaTwirlPower
+import com.combo.monkeycompanion.brain.PowerPhase
+import com.combo.monkeycompanion.brain.Superpower
+import com.combo.monkeycompanion.rig.AnimContext
+import com.combo.monkeycompanion.rig.MonkeyRig
+import com.combo.monkeycompanion.rig.NatyaPeek
+import com.combo.monkeycompanion.rig.NatyaRenderer
+import com.combo.monkeycompanion.rig.PeekFace
+import com.combo.monkeycompanion.rig.Pose
+import com.combo.monkeycompanion.speech.Lines
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.acos
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
+
+/**
+ * v10.105 Natya (id "natya"): an ORIGINAL chibi classical dancer girl (Bharatanatyam style) in a peacock-teal and
+ * coral silk costume with gold borders, a flower bun, a forehead jewel and ghungroo bells on her ankles. When music
+ * plays on the phone she dances: half-sitting stance, stamps, mudras, eye and neck moves, a reach, a leg lift, a twirl,
+ * all as one smooth eight-pose loop. When she says hello (the app opens, she comes on screen) she does a tiny bow
+ * with her palms together. Fixed powers: stage show (main), ghungroo stomp, twirl. All motion is a pure function of
+ * time (no frame-loop Random).
+ */
+object Natya : Character("natya") {
+    override val peek: PeekFace get() = NatyaPeek
+    override val name: String get() = CharacterNames.DANCER
+    override val noun: String get() = "dancer girl"
+    override val tagline: String get() = "Little classical dancer with ankle bells. Dances when your music plays, bows hello. Double-tap: stage show!"
+    override val locomotion = setOf(Locomotion.WALK)
+    override val wardrobe = listOf(
+        WardrobeItem("bun", "Flower bun", defaultOn = true, note = "Orange and white flowers round her hair bun"),
+        WardrobeItem("chutti", "Forehead jewel", defaultOn = true, note = "Gold jewel on her parting, sun and moon hair discs"),
+        WardrobeItem("ghungroo", "Ankle bells", defaultOn = true, note = "Rows of tiny gold ghungroo bells on her ankles"),
+    )
+    override fun newRenderer() = NatyaRenderer()
+    override val powers: List<Superpower> by lazy { listOf(NatyaShowPower, GhungrooStompPower, NatyaTwirlPower) }
+    override val signaturePower: Superpower get() = NatyaShowPower
+    override val doubleTapTip: String get() = "Double-tap me for a little stage show! 💃"
+
+    private val HELLO = listOf("Vanakkam! 🙏 I'm Natya 💃", "Hello hello! *tiny bow* 🙏✨", "Namaste! Shall we dance today? 💃")
+    private val PAT = listOf("Hehe, careful, my bun! 🌼", "Aww! *does a happy little twirl* 💫")
+    private val TICKLE = listOf("Hahaha, my bells are jingling! 🔔😆", "Stop stop, I'll lose my rhythm! 🤣")
+    private val POKED = listOf("Huh? I was dreaming of a big stage 😴", "*yawn* Five more minutes, then practice 💃")
+    private val DANCE = listOf("Tha ka dhi mi! 💃", "Feel the rhythm! 🎶", "Ghungroo on, let's go! 🔔")
+    private val RANDOM = listOf("Play a song, I'll dance to it! 🎶", "My bells are named Chalak and Chalak. Twins 🔔",
+        "Practice, practice, practice! 💃", "Did you know eyes can dance too? Watch 👀", "Every step tells a little story ✨")
+    private val FALL = listOf("Whoaaa, that's not a dance move! 😱", "Eek! Wrong step! 😵")
+    private val LAND = listOf("And… pose! 💃", "Landed on the beat 😎🔔")
+    override val voice: LineVoice by lazy {
+        SimpleVoice("dancer girl", mapOf(Lines.HELLO to HELLO, Lines.PAT to PAT, Lines.TICKLE to TICKLE, Lines.POKED_AWAKE to POKED,
+            Lines.DANCE to DANCE, Lines.RANDOM to RANDOM, Lines.FALL to FALL, Lines.LAND to LAND, Lines.TAIL to TICKLE))
+    }
+
+    private fun ss(e0: Float, e1: Float, x: Float): Float { val k = ((x - e0) / (e1 - e0)).coerceIn(0f, 1f); return k * k * (3f - 2f * k) }
+    private fun bell(a: Float, b: Float, x: Float): Float = if (x <= a || x >= b) 0f else sin((x - a) / (b - a) * PI.toFloat())
+
+    /** One dance pose: wrist targets in hips space, elbow side (+1 out/up, -1 down), mudras, stance, head and eyes. */
+    class Key(
+        val lx: Float, val ly: Float, val rx: Float, val ry: Float, val le: Float, val re: Float,
+        val ml: Float, val mr: Float, val depth: Float,
+        val outL: Float = 4f, val outR: Float = 4f, val liftL: Float = 0f, val liftR: Float = 0f,
+        val rot: Float = 0f, val head: Float = 0f, val lookX: Float = 0f, val lookY: Float = 0f, val happy: Float = 0f,
+        val stamp: Boolean = false, val spin: Boolean = false, val attami: Boolean = false,
+    )
+
+    /** The eight-pose loop. */
+    val ROUTINE = listOf(
+        Key(-56f, -54f, 56f, -54f, -1f, -1f, 1f, 1f, 15f, stamp = true),                                                   // natyarambhe
+        Key(-20f, -16f, 54f, -92f, 1f, -1f, 0f, 1f, 9f, rot = -5f, head = 7f, lookX = 4f, lookY = -3f),                    // reach up right
+        Key(-54f, -92f, 20f, -16f, -1f, 1f, 1f, 0f, 9f, rot = 5f, head = -7f, lookX = -4f, lookY = -3f),                   // reach up left
+        Key(-44f, -92f, 44f, -92f, -1f, -1f, 2f, 2f, 3f, happy = 1f),                                                      // lotus bloom
+        Key(-56f, -54f, 56f, -54f, -1f, -1f, 1f, 1f, 15f, attami = true),                                                   // eyes + neck
+        Key(-58f, -32f, 4f, -42f, -1f, 1f, 1f, 2f, 12f, outL = 22f, rot = 4f, lookX = -5f, stamp = true),                   // side lunge, pointing
+        Key(-54f, -62f, 50f, -76f, -1f, -1f, 1f, 1f, 4f, outR = 12f, liftR = 13f, rot = -4f, head = -6f, lookX = 3f),       // leg lift
+        Key(-52f, -60f, 52f, -60f, -1f, -1f, 2f, 2f, 2f, spin = true, happy = 1f),                                         // twirl
+    )
+    const val KEY_SECS = 1.05f
+    const val BLEND = 0.36f
+    val LOOP_SECS get() = KEY_SECS * ROUTINE.size
+
+    /** Two-bone arm IK (upper 20, fore 18) from the shoulder to a wrist target, into the pose's raise / elbow. */
+    private fun arm(p: Pose, left: Boolean, tx: Float, ty: Float, elbowSide: Float) {
+        val s = if (left) -1f else 1f
+        val sx = s * MonkeyRig.SHOULDER_X; val sy = MonkeyRig.SHOULDER_Y
+        val l1 = MonkeyRig.UPPER_ARM; val l2 = MonkeyRig.FOREARM
+        val dx = s * (tx - sx); val dy = ty - sy
+        val d = hypot(dx, dy).coerceIn(abs(l1 - l2) + 0.5f, l1 + l2 - 0.05f)
+        val beta = atan2(dx, dy)
+        val a = acos(((l1 * l1 + d * d - l2 * l2) / (2f * l1 * d)).coerceIn(-1f, 1f))
+        val th = beta + elbowSide * a
+        val ex = l1 * sin(th); val ey = l1 * cos(th)
+        val ux = dx / hypot(dx, dy) * d; val uy = dy / hypot(dx, dy) * d
+        val phi = atan2(ux - ex, uy - ey)
+        val raise = Math.toDegrees(th.toDouble()).toFloat()
+        val elbow = Math.toDegrees((phi - th).toDouble()).toFloat()
+        if (left) { p.armLRaise = raise; p.armLElbow = elbow } else { p.armRRaise = raise; p.armRElbow = elbow }
+    }
+
+    private fun lerp(a: Float, b: Float, k: Float) = a + (b - a) * k
+    /** A spin as the body's x scale, never thinner than 30 % (no paper-thin sliver mid-turn). */
+    private fun turn(a: Float): Float { val c = cos(a); return (if (c < 0f) -1f else 1f) * (0.3f + 0.7f * abs(c)) }
+
+    /** The dance at routine time [rt] (seconds, loops); [stampK] = how strong the stamps are. */
+    fun dance(p: Pose, rt: Float, t: Float, stampK: Float = 1f) {
+        val n = ROUTINE.size
+        val loopT = ((rt % LOOP_SECS) + LOOP_SECS) % LOOP_SECS
+        val i = (loopT / KEY_SECS).toInt().coerceIn(0, n - 1)
+        val local = loopT - i * KEY_SECS
+        val a = ROUTINE[i]; val b = ROUTINE[(i + 1) % n]
+        val k = ss(KEY_SECS - BLEND, KEY_SECS, local)
+        val kk = local / KEY_SECS
+        arm(p, true, lerp(a.lx, b.lx, k), lerp(a.ly, b.ly, k), if (k < 0.5f) a.le else b.le)
+        arm(p, false, lerp(a.rx, b.rx, k), lerp(a.ry, b.ry, k), if (k < 0.5f) a.re else b.re)
+        p.dvClone = if (k < 0.5f) a.ml else b.ml
+        p.dvPortal = if (k < 0.5f) a.mr else b.mr
+        val depth = lerp(a.depth, b.depth, k)
+        p.bodyY = depth + 0.8f * sin(t * 6.3f); p.bodyX = 0f   // her own stance replaces the shared dance's hops
+        p.squashX = 1f; p.squashY = 1f; p.spinX = 1f; p.flipS = 0f; p.flipC = 1f; p.headY = 0f
+        p.legLSwing = lerp(a.outL, b.outL, k); p.legRSwing = lerp(a.outR, b.outR, k)
+        p.legLLift = lerp(a.liftL, b.liftL, k); p.legRLift = lerp(a.liftR, b.liftR, k)
+        p.bodyRot = lerp(a.rot, b.rot, k)
+        p.headRot = lerp(a.head, b.head, k)
+        p.lookX = lerp(a.lookX, b.lookX, k); p.lookY = lerp(a.lookY, b.lookY, k)
+        p.eyesHappy = lerp(a.happy, b.happy, k)
+        p.mouthSmile = 1f; p.mouthOpen = 0f
+        if (a.stamp && k < 0.01f) {   // tatta adavu: alternate stamps, two a second, bells jingle on each
+            val beat = local * 2f
+            val bi = beat.toInt(); val bk = beat - bi
+            val up = bell(0f, 0.55f, bk) * 5.5f * stampK
+            if (bi % 2 == 0) p.legLLift += up else p.legRLift += up
+            p.dvSmoke = maxOf(p.dvSmoke, stampK * (1f - ss(0.5f, 0.95f, bk)) * ss(0.45f, 0.55f, bk))
+        }
+        if (a.attami && k < 0.01f) {   // the neck slide and darting eyes
+            p.headRot = 6f * sin(kk * 4f * PI.toFloat() * 2f)
+            p.lookX = 5f * (if (sin(kk * 3f * PI.toFloat() * 2f) > 0f) 1f else -1f)
+        }
+        if (a.spin && k < 0.01f) {
+            val sp = ss(0.08f, 0.85f, kk)
+            p.spinX = turn(sp * 2f * PI.toFloat())
+            p.dvAura = bell(0.05f, 0.95f, kk)
+        }
+    }
+
+    /** The namaskaram bow: palms together at the chest, head and body dip, eyes closed, then up with a smile. */
+    fun bow(p: Pose, st: Float, dur: Float = 2.2f) {
+        val k = (st / dur).coerceIn(0f, 1f)
+        val join = ss(0f, 0.18f, k) * (1f - ss(0.9f, 1f, k))
+        val dip = ss(0.18f, 0.42f, k) * (1f - ss(0.62f, 0.85f, k))
+        arm(p, true, lerp(-26f, -3.2f, join), lerp(-12f, -44f, join), 1f)
+        arm(p, false, lerp(26f, 3.2f, join), lerp(-12f, -44f, join), 1f)
+        val m = if (join > 0.4f) 3f else 0f
+        p.dvClone = m; p.dvPortal = m
+        p.bodyY = 9f * dip; p.bodyX = 0f; p.squashX = 1f; p.squashY = 1f; p.headY = 0f
+        p.headY += 5f * dip; p.headRot = 0f; p.lookY = 3f * dip; p.squashY *= 1f - 0.03f * dip
+        p.eyesHappy = if (dip > 0.3f || k > 0.62f) 1f else 0f
+        p.mouthSmile = 1f; p.mouthOpen = 0f; p.blush = 0.6f * dip
+        p.legLSwing = 6f; p.legRSwing = 6f
+        p.bodyRot = 0f
+    }
+
+    override fun adapt(p: Pose, s: MonkeyState, t: Float, st: Float, c: AnimContext, w: Wear) {
+        p.backView = 0f; p.tailRot = 0f; p.tailSway = 0f; p.earWiggle = 0f; p.surf = 0f; p.skate = 0f
+        p.cape = 0f; p.jets = 0f; p.staffGlow = 0f; p.frizz = 0f; p.visor = 0f; p.wand = 0f; p.rabbit = 0f; p.hat = 0f
+        p.dvSpell = 0f; p.dvAura = 0f; p.dvSmoke = 0f; p.dvPortal = 0f; p.dvClone = 0f; p.surfSpray = 0f
+        val shut = DevilBlink.closed(t + 1.7f)
+        if (shut > 0f && p.eyesHappy < 0.5f) p.eyeOpen = minOf(p.eyeOpen, 1f - shut)
+        when (s) {
+            MonkeyState.DANCE -> dance(p, st, t)
+            MonkeyState.WAVE -> bow(p, st)
+            MonkeyState.POWER -> power(p, t, st, c)
+            MonkeyState.WALK -> { p.legLSwing *= 0.8f; p.legRSwing *= 0.8f; p.armLRaise += 6f; p.armRRaise += 6f }
+            MonkeyState.SLEEP, MonkeyState.HIDDEN, MonkeyState.FALLING, MonkeyState.DRAGGED -> Unit
+            MonkeyState.IDLE -> {
+                p.legLSwing += 5f; p.legRSwing += 5f   // feet a little turned out, like a dancer
+                val sway = 1.2f * sin(t * 1.3f)
+                arm(p, true, -5f + sway, -21f, 1f); arm(p, false, 5f + sway, -21f, 1f)   // hands held softly together in front
+                p.bodyRot = 1.5f * sin(t * 1.3f); p.headRot = -2.5f * sin(t * 1.3f + 0.6f)
+                val cyc = t % 12f   // now and then a tiny practice pose: palms together, a little dip
+                if (cyc in 8.5f..10.7f) bow(p, cyc - 8.5f)
+            }
+            else -> { p.legLSwing += 4f; p.legRSwing += 4f }
+        }
+    }
+
+    private fun power(p: Pose, t: Float, st: Float, c: AnimContext) {
+        val k = c.powerK
+        when (c.power?.id) {
+            "natyashow" -> if (c.powerPhase == PowerPhase.CHARGE) {
+                bow(p, 0.35f + 0.25f * k); p.eyesHappy = 0f; p.lookY = 0f
+                p.dvSpell = ss(0f, 0.9f, k)
+            } else {
+                val rt = k * 6.4f
+                p.dvSpell = 1f - ss(0.9f, 1f, k)
+                if (k < 0.86f) dance(p, rt * 1.2f, t) else bow(p, (k - 0.86f) / 0.14f * 2.2f)
+            }
+            "ghungroo" -> {
+                arm(p, true, -56f, -54f, -1f); arm(p, false, 56f, -54f, -1f)
+                p.dvClone = 1f; p.dvPortal = 1f
+                val e = ss(0f, 0.1f, k) * (1f - ss(0.9f, 1f, k))
+                p.bodyY = 15f * e; p.bodyX = 0f; p.squashX = 1f; p.squashY = 1f
+                p.legLSwing = 4f; p.legRSwing = 4f
+                val beat = t * 2f; val bi = beat.toInt(); val bk = beat - bi
+                val up = bell(0f, 0.5f, bk) * 7f * e
+                if (bi % 2 == 0) p.legLLift += up else p.legRLift += up
+                p.dvSmoke = e * (1f - ss(0.5f, 0.95f, bk)) * ss(0.45f, 0.55f, bk)
+                p.surfSpray = e
+                p.headRot = 4f * sin(t * PI.toFloat() * 2f); p.lookX = 4f * sin(t * PI.toFloat())
+                p.mouthSmile = 1f
+            }
+            "natyatwirl" -> {
+                val sp = ss(0.08f, 0.82f, k)
+                p.spinX = turn(sp * 4f * PI.toFloat())
+                val up = bell(0.05f, 0.9f, k)
+                arm(p, true, -50f, -60f - 18f * up, -1f); arm(p, false, 50f, -60f - 18f * up, -1f)
+                p.dvClone = 2f; p.dvPortal = 2f
+                p.bodyY = 2f - 4f * up; p.bodyX = 0f; p.squashX = 1f; p.squashY = 1f
+                p.dvAura = bell(0f, 0.95f, k)
+                p.eyesHappy = if (k > 0.85f) 1f else 0f; p.mouthSmile = 1f
+            }
+            else -> Unit
+        }
+    }
+
+    override fun mapAction(a: BodyAction, w: Wear): BodyAction? = when (a) {
+        BodyAction.CLIMB -> BodyAction.JUMP
+        else -> super.mapAction(a, w)
+    }
+    override fun mapGag(g: Gag, w: Wear): Gag = when (g) {
+        Gag.TAIL_HIDE -> Gag.FAKE_SLEEP
+        else -> g
+    }
+
+    override fun identity(screen: String) = """
+You ARE ${CharacterNames.DANCER}: a cheerful little classical dancer girl (Bharatanatyam style) who lives on your human's $screen (inside the PopPal app). You wear a peacock-teal silk dance costume with a coral drape and gold borders, a flower bun, a little gold forehead jewel, and rows of tiny ghungroo bells on your ankles that jingle when you stamp.
+You are an original character. "Natya" means "dance". When introducing yourself, say you are ${CharacterNames.DANCER}.
+Personality: graceful, sweet, a bit dramatic in a fun way; you love music and start dancing whenever a song plays; you greet people with a tiny bow and "Vanakkam". You talk about rhythm, practice and stories told with hands and eyes, always kind and encouraging.
+Speak mostly in clear, simple English. Only occasionally drop in a single light Tamil word, never in every message.
+"""
+
+    override fun body(w: Wear, compact: Boolean) = if (compact) """
+You are a cute little dancer girl. Put ONE tag in square brackets to move: [dance] [jump] [wave] [giggle] [angry] [sleep] [hide] [spin] [think] [happy] [sad] [power].
+Example:
+Human: hi
+${CharacterNames.DANCER}: [wave] Vanakkam! Shall we dance? 💃""" else """
+YOUR BODY: write an action tag in square brackets anywhere in your reply to move your body. ${heroTags("you walk and dance, you don't climb")}
+[wave] = your tiny bow with palms together. [dance] = your classical dance routine.
+Superpower: [power] = a dance power (little stage show with a spotlight, ghungroo stomp with jingling bells, a twirl).
+${w.describe()}
+When your human asks you to move, DO it with the tag and say something fun in character.
+"""
+}

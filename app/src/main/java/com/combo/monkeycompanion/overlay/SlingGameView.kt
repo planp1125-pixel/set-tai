@@ -395,6 +395,7 @@ class SlingGameView(context: Context, game0: SlingGame) : View(context), Choreog
         "skater" -> Fly.SPARK                         // sparks off the wheels
         "surfer", "mermaid" -> Fly.WAVE                          // rides a wave
         "angel", "firefly" -> Fly.GLOW                // a soft golden glow
+        "natya" -> Fly.SPARK                         // v10.105 little gold sparks off her ankle bells
         "gajju" -> Fly.DUST                           // a heavy dust cloud
         else -> Fly.LINES                             // speed lines
     }
@@ -453,6 +454,7 @@ class SlingGameView(context: Context, game0: SlingGame) : View(context), Choreog
             "firefly" -> Color.rgb(0xFF, 0x3B, 0x30) to Color.rgb(0xFF, 0xD6, 0xC8)       // a little red ball of light
             "billa" -> Color.rgb(0xFF, 0x8F, 0xB1) to Color.rgb(0xFF, 0xDD, 0xE8)         // yarn ball
             "skater" -> Color.rgb(0x55, 0x5B, 0x6E) to Color.rgb(0xFF, 0xD5, 0x4A)        // a wheel
+            "natya" -> Color.rgb(0xFF, 0x6F, 0x7A) to Color.rgb(0xFF, 0xE6, 0x8A)        // v10.105 a coral and gold flower
             else -> Color.WHITE to Color.rgb(0xFF, 0xF4, 0xB0)                            // a star
         }
         // tail

@@ -3213,6 +3213,7 @@ class MonkeyView(
         }
 
         syncCharacter()
+        musicTick()
         // v10.13: attention — while the user touches me, or my popup/chat is open, I stop and stay put.
         val att = attending() && !falling
         if (att && !attWas && (controller.state == MonkeyState.WALK || controller.state == MonkeyState.DASH)) controller.idleNow(ATTEND_GRACE + 1f)
@@ -3949,7 +3950,7 @@ class MonkeyView(
                 entLine?.let { l -> entLine = null; say(l, 4000L) }
                 if (entKind == EntKind.UNHIDE) { controller.idleNow(3f); endEntrance() }
             }
-            if (st >= Ent.END) { endEntrance(); controller.idleNow(4f) }
+            if (st >= Ent.END) { endEntrance(); if (!helloBowNow()) controller.idleNow(4f) }
         } else {
             val full = entSide * sideHideX()
             val peek = entSide * 30f * rigScale
@@ -3961,7 +3962,7 @@ class MonkeyView(
                 else -> 0f
             }
             if (st >= Ent.PULL) {
-                controller.idleNow(3f); endEntrance()
+                controller.idleNow(3f); endEntrance(); helloBowNow()
                 entLine?.let { l -> entLine = null; say(l, 4000L) }
             }
         }
@@ -6082,6 +6083,49 @@ class MonkeyView(
         if (!climbs && climber.active) climber.deactivate()
         if (!climbs && !canWalkScreenEdges && surf.climb) { surf = screenSurf(SK.FLOOR); my = ground(); clampToSurf() }
         if (greet && host != null && !hiddenTab && !controller.isAsleep) { controller.play(MonkeyState.WAVE, 2.2f); say(Lines.pick(Lines.HELLO), 3500L) }
+    }
+
+    // ---------------- v10.105 Natya: a tiny bow hello, and she dances when music plays ----------------
+    private var lastBowAt = 0L
+    private var musicCheckAt = 0L
+    private var musicDancing = false
+
+    /** Natya's tiny bow (palms together) right now, if she is on screen and free; false for everyone else. */
+    private fun helloBowNow(): Boolean {
+        if (character !== com.combo.monkeycompanion.character.Natya) return false
+        if (host == null || hiddenTab || controller.isAsleep || powerOn || dragging || falling) return false
+        lastBowAt = SystemClock.elapsedRealtime()
+        controller.play(MonkeyState.WAVE, 2.2f)
+        return true
+    }
+
+    /** The app was opened (home screen resumed): Natya bows hello. At most once every 20 s; nobody else reacts. */
+    fun helloBow() {
+        if (character !== com.combo.monkeycompanion.character.Natya || entKind != EntKind.NONE) return
+        if (SystemClock.elapsedRealtime() - lastBowAt < 20_000L) return
+        if (!helloBowNow()) return
+        if (!isSpeaking) say(Lines.pick(Lines.HELLO), 3000L)
+        if (!running && live && !paused) start()
+    }
+
+    /**
+     * Natya dances when music plays on the phone (AudioManager.isMusicActive, checked every 2.5 s while the frame loop
+     * runs). Not while she talks (her own voice plays on the music stream too), sleeps, hides, is held or busy.
+     */
+    private fun musicTick() {
+        if (character !== com.combo.monkeycompanion.character.Natya) { musicDancing = false; return }
+        val now = SystemClock.elapsedRealtime()
+        if (now < musicCheckAt) return
+        musicCheckAt = now + 2500L
+        val music = runCatching { context.getSystemService(AudioManager::class.java)?.isMusicActive == true }.getOrDefault(false)
+        if (!music || isSpeaking) { if (!music) musicDancing = false; return }
+        if (host == null || hiddenTab || controller.isAsleep || powerOn || dragging || falling || entKind != EntKind.NONE || attending()) return
+        if (controller.state != MonkeyState.IDLE && controller.state != MonkeyState.WALK) return
+        controller.play(MonkeyState.DANCE, com.combo.monkeycompanion.character.Natya.LOOP_SECS)
+        if (!musicDancing) {
+            musicDancing = true
+            say(listOf("🎶 Music! I have to dance! 💃", "Ooh, I love this song! 🎶", "Tha ka dhi mi… here I go! 🔔").random(), 2600L)
+        }
     }
 
     /** Phone battery low: a line, or (Bolt) the suit's low-power droop with the real percentage. */

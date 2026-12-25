@@ -221,6 +221,7 @@ class MonkeyOverlayService : Service(), OverlayHost {
         when (intent?.action) {
             ACTION_STOP -> { stopSelf(); return START_NOT_STICKY }
             ACTION_DANCE -> { view?.controller?.dance(); secondarySlots.forEach { it.slotView?.controller?.dance() } }
+            ACTION_HELLO -> { view?.helloBow(); secondarySlots.forEach { it.slotView?.helloBow() } }
             ACTION_POWER -> playPower()
             ACTION_CHAT -> openChat()
             ACTION_SYNC_CREW -> syncCompanionWindows()
@@ -964,6 +965,8 @@ class MonkeyOverlayService : Service(), OverlayHost {
     companion object {
         const val ACTION_STOP = "com.combo.monkeycompanion.STOP"
         const val ACTION_DANCE = "com.combo.monkeycompanion.DANCE"
+        /** v10.105 the app was opened: Natya does her tiny bow hello (nobody else reacts). */
+        const val ACTION_HELLO = "com.combo.monkeycompanion.HELLO"
         const val ACTION_POWER = "com.combo.monkeycompanion.POWER"
         const val ACTION_CHAT = "com.combo.monkeycompanion.CHAT"
         const val ACTION_V5 = "com.combo.monkeycompanion.V5"

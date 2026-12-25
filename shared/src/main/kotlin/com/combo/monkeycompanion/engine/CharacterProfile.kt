@@ -63,6 +63,8 @@ const val GENIE_DRAW_SCALE = 0.76f
 /** v10.103 Tinku-Bot (antenna) and Skully (big skull) are drawn a bit smaller to fit their windows. */
 const val ROBOT_DRAW_SCALE = 0.8f
 const val SKELETON_DRAW_SCALE = 0.86f
+/** v10.105 Natya: a big chibi head with a bun on top and arms that open wide in her dance, so she is drawn a little smaller. */
+const val DANCER_DRAW_SCALE = 0.84f
 
 object CharacterProfiles {
     val MONKEY = CharacterProfile("monkey", climbsWithIK = true, anim = AnimTuning.MONKEY, body = BodyFeatures(tail = true, ears = true))
@@ -104,6 +106,8 @@ object CharacterProfiles {
     val GHOST = CharacterProfile("ghost", airPatrolChance = 0.55f, airDanceChance = 0.12f, drawScale = 0.9f, anim = AnimTuning.DEVIL)
     /** v10.100 Minmini: a busy little bug, flits around the screen most of the time. */
     val FIREFLY = CharacterProfile("firefly", airPatrolChance = 0.65f, airDanceChance = 0.18f, anim = AnimTuning.DEVIL)
+    /** v10.105 Natya: walks the floor like the other girls and dances a lot. */
+    val DANCER = CharacterProfile("natya", drawScale = DANCER_DRAW_SCALE, anim = AnimTuning.SURF)
     /** Custom photo look-alikes and anything new. */
     val DEFAULT = CharacterProfile("default", anim = AnimTuning.CHIBI)
 
@@ -131,6 +135,7 @@ object CharacterProfiles {
         "genie" -> GENIE
         "robot" -> ROBOT
         "skeleton" -> SKELETON
+        "natya" -> DANCER
         else -> DEFAULT
     }
 }

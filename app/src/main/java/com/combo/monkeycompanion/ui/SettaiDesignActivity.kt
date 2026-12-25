@@ -110,6 +110,14 @@ class SettaiDesignActivity : ComponentActivity() {
         bringBack(intent)
     }
 
+    /** v10.105: opening the app is a hello: Natya does her tiny bow on screen (the companion ignores it for everyone else). */
+    override fun onResume() {
+        super.onResume()
+        if (MonkeyOverlayService.running) runCatching {
+            startService(Intent(this, MonkeyOverlayService::class.java).setAction(MonkeyOverlayService.ACTION_HELLO))
+        }
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("pending_companion_action", pendingPermissionAction)
         super.onSaveInstanceState(outState)

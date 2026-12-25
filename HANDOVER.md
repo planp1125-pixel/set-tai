@@ -11,6 +11,16 @@ Updated for **v10.55 (versionCode 143)**, 26 Nov 2026. Owner: Manikandan Gopalak
 - v10.51.2: `ChatVoiceCard` (section "chat") holds the chat & voice switches; the Settings tab lists "Chat & Voice" and "Buddy & Moments".
 - Tests that check the whole reply at once set `ChatHub.settings.humanPace = false` in `view()`.
 
+## v10.105 New character: Natya the classical dancer girl
+
+- `character/Natya.kt` (id `natya`: "dancer" was already Echo's alias, so it is NOT her id; aliases natya / dancer girl / bharatanatyam / nartaki), `rig/NatyaRenderer.kt` (+ `NatyaPeek`), `brain/NatyaPowers.kt`: `NatyaShowPower` "natyashow" signature (CHARGE: spotlight on, palms together; POSE: the routine at 1.2x, then the bow), `GhungrooStompPower` "ghungroo" (stamps two a second, bells jingle, Tha Ka Dhi Mi pop up), `NatyaTwirlPower` "natyatwirl".
+- Look: chibi (headScale 1.2), centre parting, flower bun (wardrobe `bun`), forehead jewel + sun/moon discs (`chutti`), kajal wing, bindi, peacock-teal silk with a coral drape, gold belt, coral pleated fan between the knees, red alta, ghungroo bells (`ghungroo`). `DANCER_DRAW_SCALE` 0.84 (fit checked in `d5/NatyaPreviewTest.sheFitsTheWindow`).
+- Legs: two-bone IK in hips space (`solveLegs`): ankles planted at `ANKLE_Y - bodyY`, knees open outward, so the half-sitting stance (aramandi) is just bodyY > 0. legSwing = foot out to the side, legLift = lift. Hands are drawn upright in hips space as mudras.
+- Slots: dvClone / dvPortal = left / right mudra (0 relaxed, 1 pataka, 2 alapadma, 3 anjali), dvSmoke = ghungroo jingle, surfSpray = syllable, dvSpell = spotlight + notes, dvAura = twirl sparkles. Natya.adapt sets them all every frame.
+- Dance: `Natya.ROUTINE` = eight keys (wrist targets solved with arm IK, mudras, stance depth, head, eyes), 1.05 s each with a 0.36 s smooth blend; DANCE replaces the shared dance's hops (bodyY is set, not added). WAVE = the namaskaram bow (`Natya.bow`). Idle: hands softly together, a tiny practice bow every 12 s.
+- MonkeyView: `musicTick()` (every 2.5 s from the frame loop: `AudioManager.isMusicActive` and idle/walking, not while she talks) plays DANCE for one loop; `helloBow()` (service `ACTION_HELLO`, sent by `SettaiDesignActivity.onResume`) and the end of an entrance play the bow. Nobody else reacts.
+- Registered in CharacterRegistry, CharacterNames, PairProtocol, Population, TouchFeel, CharacterProfiles, CharacterHumor, ThinkingWords, Personality, Landings, SwipeTravel (RUN), sling game; Rust `lines/natya.tsv`.
+
 ## v10.100 New characters: Pei Kutti the friendly ghost and Minmini the firefly
 
 - `character/PeiKutti.kt` (id `ghost`, aliases pei kutti / little ghost / boo), `rig/PeiKuttiRenderer.kt` (+ `PeiKuttiPeek`), `brain/PeiKuttiPowers.kt`: `GhostBooPower` "peiboo" signature (CHARGE: the screen's lights flicker and go dark, then POSE: BOO! + giggle), `EdgeDriftPower` "edgedrift" (FLY to one edge fading, TELEPORT to the other, FLY back in; the leg is told apart by state time), `SeeThroughPower`. Big round head (outline open at the neck), narrow neck, sheet torso flaring to a five-scallop wavy hem (no legs), flap arms drawn behind the sheet, blush, pink bow (wardrobe `bow`). Idle: goes see-through on her own now and then (`PeiKutti.seeThrough(t)`). Slots: dvSpell = BOO pop, dvAura = shimmer.

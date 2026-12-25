@@ -26,6 +26,7 @@ pub const CHARACTER_LINES: &[(&str, &str)] = &[
     ("mermaid", include_str!("../lines/mermaid.tsv")),
     ("ghost", include_str!("../lines/ghost.tsv")),
     ("firefly", include_str!("../lines/firefly.tsv")),
+    ("natya", include_str!("../lines/natya.tsv")),
 ];
 
 fn lines_for<'a>(table: &'a str, intent: Intent) -> Vec<&'a str> {

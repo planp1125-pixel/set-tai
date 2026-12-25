@@ -28,6 +28,7 @@ object ThinkingWords {
         "parrot" to listOf("Kee-kee, thinking…", "Checking my satchel…", "Sorting the letters…", "Flapping it over…"),
         "mermaid" to listOf("Blowing thought bubbles…", "Diving for an answer…", "Asking the fishes…", "Swimming through ideas…"),
         "ghost" to listOf("Floating through ideas…", "Oooo… thinking…", "Peeking through the walls…", "Fluffing my sheet…"),
+        "natya" to listOf("Counting the beats…", "Tha ka dhi mi… thinking…", "Finding the rhythm…", "Practising an answer…"),
         "firefly" to listOf("Blink blink… thinking…", "Lighting up an idea…", "Asking the stars…", "Glowing on it…"),
         "billa" to listOf("Licking my paw… thinking…", "Purring over it…", "Stalking the answer…", "Nine lives, one idea…"),
         "chittu" to listOf("Sniffing out the answer…", "Nibbling on it…", "Running in my wheel…", "Squeak… thinking…"),
