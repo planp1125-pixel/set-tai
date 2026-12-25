@@ -16,7 +16,7 @@ internal class VisitActionEffects(private val kind: VisitKind, character: String
 
     val state = when (kind) {
         VisitKind.DANCE, VisitKind.PARTY, VisitKind.FLOWER_SHOWER, VisitKind.FIREWORKS, VisitKind.KOLAM, VisitKind.FIREFLIES -> MonkeyState.DANCE
-        VisitKind.CRACK, VisitKind.SPLASH -> MonkeyState.PLAYFUL
+        VisitKind.CRACK, VisitKind.SPLASH, VisitKind.UFO_BEAM -> MonkeyState.PLAYFUL
         VisitKind.HUG, VisitKind.CAKE -> MonkeyState.HAPPY_PAT
         VisitKind.KISS -> MonkeyState.GIGGLE
         VisitKind.POWER -> MonkeyState.POWER

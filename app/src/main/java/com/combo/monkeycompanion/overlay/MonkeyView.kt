@@ -3374,6 +3374,7 @@ class MonkeyView(
         } else { renderer.anim = null; rig.squashPivot = 0f }
         (renderer as? com.combo.monkeycompanion.rig.MinminiRenderer)?.night = darkMode()   // v10.100
         (renderer as? com.combo.monkeycompanion.rig.SkeletonRenderer)?.night = darkMode()   // v10.104 Skully glows green in dark mode
+        (renderer as? com.combo.monkeycompanion.rig.AlienRenderer)?.night = darkMode()   // v10.107 Zorp's neon disco saucer lights in dark mode
         stepLiving(dt)
         stepChatFab(dt)
         stepFriendHeart(dt)   // v10.19
@@ -5302,7 +5303,7 @@ class MonkeyView(
         val cx = winX + ox + boxW / 2f; val cy = winY + oy + boxH / 2f
         val back = Math.toRadians((arcRot + 90f).toDouble())
         val bx = cx + (kotlin.math.cos(back) * boxH * 0.45f).toFloat(); val by = cy + (kotlin.math.sin(back) * boxH * 0.45f).toFloat()
-        // v10.107: no rocket flame for bodies without jets: Minmini flies on her own wings (no trail), Pei Kutti leaves a
+        // v10.108: no rocket flame for bodies without jets: Minmini flies on her own wings (no trail), Pei Kutti leaves a
         // faint ghostly wisp (Meenu swims instead, engine/swipe SwipeTravel.Style.SWIM)
         when (character.id) {
             "firefly", "mermaid" -> return

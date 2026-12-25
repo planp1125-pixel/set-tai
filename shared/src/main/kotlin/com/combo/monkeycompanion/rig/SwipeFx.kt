@@ -84,7 +84,7 @@ class SwipeFx {
             line.color = Color.rgb(0x6A, 0x9B, 0xE0); line.strokeWidth = 2f * u   // blue stripes on the sheet
             if (fall < 0.97f) for (i in -1..1) c.drawLine(cx + i * 22f * u, top + 8f * u, cx + i * 24f * u, fy - 4f * u, line)
         }
-        if (f.bubbles > 0.01f) {   // v10.107 Meenu's swim: bubbles drifting up behind her
+        if (f.bubbles > 0.01f) {   // v10.108 Meenu's swim: bubbles drifting up behind her
             for (i in 0 until 9) {
                 val ph = (t * 0.9f + i * 0.37f) % 1f
                 val bx = cx - dir * (14f + 46f * ph + 6f * (i % 3)) * u + 4f * u * sin(t * 5f + i)

@@ -148,6 +148,8 @@ internal enum class VisitKind(
         defaultPrompt = "I brought some little lights! May I show?", defaultRevealLine = "Fireflies for you! ✨"),
     DRAGON_FIRE("dragon_fire", "Dragon fire", "🔥", VisitCategory.POWER, askBeforeShow = true, fullScreenFx = true,
         defaultPrompt = "Stand back! May I show you something hot?", defaultRevealLine = "Rawr! 🔥"),
+    UFO_BEAM("ufo_beam", "UFO beam", "🛸", VisitCategory.POWER, askBeforeShow = true, fullScreenFx = true,
+        defaultPrompt = "Beep-zorp! May I beam something onto your screen?", defaultRevealLine = "UFO beam incoming! 🛸✨"),
     // v10.82 proposals: the visitor kneels and asks politely; the friend answers Yes / Let's stay friends / Not now.
     PROPOSE_RING("propose_ring", "Ring", "💍", VisitCategory.GIFT, askBeforeShow = true, fullScreenFx = true,
         defaultPrompt = PROPOSAL_PROMPT, defaultRevealLine = "Will you be mine? 💍"),
@@ -493,7 +495,7 @@ internal class VisitClient(
         flushReadReceipts()
         tryFlushReturns()
         checkNotNull(cachedChats()).also { home ->
-            // v10.107 streak reminders and milestones; the good-morning job booked again (in case the phone restarted)
+            // v10.108 streak reminders and milestones; the good-morning job booked again (in case the phone restarted)
             runCatching { FriendRituals.onHome(app, home); FriendRituals.schedule(app) }
         }
     }
@@ -715,7 +717,7 @@ internal class VisitClient(
         val peers = locallyBlocked()
         preferences.edit().putStringSet("blocks:$endpoint", if (blocked) peers + handle else peers - handle).apply()
         if (blocked) {
-            FriendRituals.forget(app, handle)   // v10.107 no more good-morning visits to someone you blocked
+            FriendRituals.forget(app, handle)   // v10.108 no more good-morning visits to someone you blocked
             withContext(Dispatchers.IO) { archive.hidePeer(handle) }
             VisitNotifications.clear(app, handle)
             chatsChanged.update { it + 1 }

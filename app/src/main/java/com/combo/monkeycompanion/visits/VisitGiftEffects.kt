@@ -459,6 +459,7 @@ internal class VisitFullScreenEffects(private val kind: VisitKind, characterId: 
             VisitKind.KOLAM -> com.combo.monkeycompanion.rig.RangoliFx.bloom(canvas, w, h, p, t, d, fill, stroke, path, rect)   // a different design each time
             VisitKind.FIREFLIES -> com.combo.monkeycompanion.rig.FireflyFx.swarm(canvas, w, h, p, t, d, fill)
             VisitKind.DRAGON_FIRE -> com.combo.monkeycompanion.rig.DragonFx.fireBreath(canvas, w, h, (p * 1.1f).coerceAtMost(1f), t, w * 0.1f, h * 0.62f, 1, d, fill, stroke, path)
+            VisitKind.UFO_BEAM -> com.combo.monkeycompanion.rig.AlienFx.tractorBeam(canvas, w, h, p, t, w * 0.5f, h * 0.22f, d, true, fill, stroke, path, rect, drawTopSaucer = true)
             else -> return false
         }
         return true

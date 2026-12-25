@@ -65,6 +65,8 @@ const val ROBOT_DRAW_SCALE = 0.8f
 const val SKELETON_DRAW_SCALE = 0.86f
 /** v10.105 Natya: a big chibi head with a bun on top and arms that open wide in her dance, so she is drawn a little smaller. */
 const val DANCER_DRAW_SCALE = 0.84f
+/** v10.107 Zorp: wide saucer rim + glass dome + bobble antennae fit comfortably at 0.82. */
+const val ALIEN_DRAW_SCALE = 0.82f
 
 object CharacterProfiles {
     val MONKEY = CharacterProfile("monkey", climbsWithIK = true, anim = AnimTuning.MONKEY, body = BodyFeatures(tail = true, ears = true))
@@ -108,6 +110,8 @@ object CharacterProfiles {
     val FIREFLY = CharacterProfile("firefly", airPatrolChance = 0.65f, airDanceChance = 0.18f, anim = AnimTuning.DEVIL)
     /** v10.105 Natya: walks the floor like the other girls and dances a lot. */
     val DANCER = CharacterProfile("natya", drawScale = DANCER_DRAW_SCALE, anim = AnimTuning.SURF)
+    /** v10.107 Zorp: clumsy UFO cruiser, patrols the air and occasionally breaks into a space disco. */
+    val ALIEN = CharacterProfile("alien", airPatrolChance = 0.55f, airDanceChance = 0.22f, drawScale = ALIEN_DRAW_SCALE, anim = AnimTuning.DEVIL)
     /** Custom photo look-alikes and anything new. */
     val DEFAULT = CharacterProfile("default", anim = AnimTuning.CHIBI)
 
@@ -136,6 +140,7 @@ object CharacterProfiles {
         "robot" -> ROBOT
         "skeleton" -> SKELETON
         "natya" -> DANCER
+        "alien" -> ALIEN
         else -> DEFAULT
     }
 }

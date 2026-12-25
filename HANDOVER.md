@@ -32,7 +32,7 @@ Updated for **v10.55 (versionCode 143)**, 26 Nov 2026. Owner: Manikandan Gopalak
 - v10.106.1: EdgePeek `peekSize` scales the edge-hidden head to the standard size (Puff 0.6, Gajju 0.5, Skye 1.3; others 1). The start-up drop (fallback when the signature intro can't play) now ends in Natya's guru vanakkam (finishArc -> helloBowNow); in 10.105.4 start-up never called it, so she arrived with the plain drop.
 - v10.106.2: GajjuRenderer.drawTail now concats rig.hips (the tail was drawn in raw canvas space, a stray curve at the top-left of his window / the Characters card).
 
-## v10.107 (local, not pushed yet) Friend rituals: streak reminders + good-morning visit
+## v10.108.0 Friend rituals: streak reminders + good-morning visit
 - The server already counts streaks (pair_days: both send a TEXT message the same UTC day; streak_ends_at while today isn't done). No server change.
 - `visits/FriendRitualRules.kt` (pure, tested in FriendRitualRulesTest): StreakRules (evening reminder once per ending, 2+ day streaks, 9 AM-11 PM, 6 PM on unless < 4 h left; milestones 7/30/100/365) and GoodMorningRules (6:00-8:00 AM choices, once a day, skipped if > 3 h late, stable text + UUID nonce per day).
 - `visits/FriendRituals.kt`: onHome() after every VisitClient.syncChats (notifications, channel "Friend streaks"); good-morning plans in prefs "friend_rituals", sent by `GoodMorningJob` (JobScheduler 41905, persisted, network). Forgotten on unfriend / block.
@@ -456,7 +456,7 @@ If the unit-test step times out, just re-run the job. It is usually load, not a 
 - v5/v10 backlog not done yet (see `FUTURE_PLAN.md` §3): M5 charger reactions for the remaining characters, M6 cat-and-mouse hide-and-seek, M7 shared physics toys (balls rolling all over the screen, water toys), M8 local memory and relationships.
 - Weighting so the rocket ride is rarer, and red juggling balls for the devil.
 
-## v10.107 swipe flights (local, with the streak work)
+## v10.108.0 swipe flights and faster CI
 - Minmini (firefly), Pei Kutti (ghost) and Meenu (mermaid) no longer leave the rocket FLAME/SMOKE trail on swipe
   flights (MonkeyView.arcTrail). Minmini flies on her wings with no trail; Pei Kutti leaves faint WISP puffs.
 - Meenu has her own swipe style, SwipeTravel.Style.SWIM: a rippling glide with stroking arms and a bubble trail

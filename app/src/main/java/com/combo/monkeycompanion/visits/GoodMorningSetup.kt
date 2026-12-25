@@ -24,7 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
-/** v10.107 the 🌅 button's label in a chat: what the good-morning visit to this friend is set to. */
+/** v10.108 the 🌅 button's label in a chat: what the good-morning visit to this friend is set to. */
 @Composable
 internal fun goodMorningLabel(handle: String, revision: Int): String {
     val context = LocalContext.current
@@ -33,7 +33,7 @@ internal fun goodMorningLabel(handle: String, revision: Int): String {
 }
 
 /**
- * v10.107 set up the daily good-morning visit to one friend: on/off, the time (6:00 to 8:00 AM, your time) and your
+ * v10.108 set up the daily good-morning visit to one friend: on/off, the time (6:00 to 8:00 AM, your time) and your
  * own line (blank = your character picks one). It arrives as a normal message with a 🌅, waits for them, and counts
  * for your streak.
  */

@@ -52,6 +52,8 @@ object CharacterNames {
     const val SKELETON = "Skully"
     /** v10.105 the little classical dancer girl ("natya" = dance). */
     const val DANCER = "Natya"
+    /** v10.107 the clumsy 3-eyed alien in a mini UFO. */
+    const val ALIEN = "Zorp"
 }
 
 /** One toggleable part. [options] = styles to pick from (first = default). */
@@ -181,7 +183,7 @@ abstract class Character(val id: String) {
 }
 
 object CharacterRegistry {
-    val all: List<Character> by lazy { listOf(KuttiSatan, Angel, MonkeyCharacter, Superboy, ArmourAnna, MaskMan, Billa, Chittu, Gajju, RocketGirl, HollowMan, SurferGirl, SkaterGirl, Mermaid, Thapaal, Pori, PeiKutti, Minmini, Rangu, Jinu, TinkuBot, Skully, Natya) }
+    val all: List<Character> by lazy { listOf(KuttiSatan, Angel, MonkeyCharacter, Superboy, ArmourAnna, MaskMan, Billa, Chittu, Gajju, RocketGirl, HollowMan, SurferGirl, SkaterGirl, Mermaid, Thapaal, Pori, PeiKutti, Minmini, Rangu, Jinu, TinkuBot, Skully, Natya, Zorp) }
     val allWithCustom: List<Character> get() = all + CustomCompanionRegistry.allCharacters()
     @Volatile var current: Character = MonkeyCharacter; private set   // engine fallback; the app picks AppSettings.characterId (v10.16: Tutty on new installs)
     private val wears = HashMap<String, Wear>()
@@ -210,6 +212,7 @@ object CharacterRegistry {
             "robot", "tinku", "tinku-bot", "tinku bot", "tinkubot", "bot" -> "robot"
             "skeleton", "skully", "skelly", "elumbu", "elumbu kutty", "bones" -> "skeleton"
             "natya", "nattiya", "natyam", "natya kutti", "dancer girl", "dance girl", "little dancer", "classical dancer", "bharatanatyam", "bharatanatyam girl", "nartaki" -> "natya"
+            "alien", "zorp", "ufo", "saucer", "martian", "et", "space alien" -> "alien"
             else -> id
         }
         return all.firstOrNull { it.id.equals(norm, ignoreCase = true) } ?: CustomCompanionRegistry.byId(norm)

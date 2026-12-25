@@ -1,7 +1,7 @@
 package com.combo.monkeycompanion.visits
 
 /**
- * v10.107 friend rituals, the pure rules (no Android, unit-tested):
+ * v10.108 friend rituals, the pure rules (no Android, unit-tested):
  *  - Streak reminders: the server already counts a streak when both friends send a message each day (pair_days) and
  *    says when it would end (streak_ends_at, set while today isn't done yet). We remind once, in the evening, and
  *    celebrate 7 / 30 / 100 / 365 days.

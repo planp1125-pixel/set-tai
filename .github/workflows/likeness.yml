@@ -42,7 +42,7 @@ jobs:
             curl -fsSL --retry 3 -o app/src/main/assets/face_embedder.tflite "$URL"
             ls -l app/src/main/assets/face_embedder.tflite
           fi
-      # v10.107: the slow face / photo tests (Character Studio: LookTracer, PortraitAppearance, CustomCompanionStudio,
+      # v10.108: the slow face / photo tests (Character Studio: LookTracer, PortraitAppearance, CustomCompanionStudio,
       # PhotoBeard) are OFF for normal pushes to keep the build quick; the Studio is on hold. To run them again, put
       # [face] in the commit message, start the workflow by hand (Actions > Likeness score > Run workflow), or change
       # FACE_TESTS below to 'on'.

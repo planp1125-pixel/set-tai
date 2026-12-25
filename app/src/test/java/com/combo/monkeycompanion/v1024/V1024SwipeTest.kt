@@ -65,7 +65,7 @@ class V1024SwipeTest {
         assertEquals(SwipeTravel.Style.MAGIC_HOPS, SwipeTravel.styleFor("devil", false)); assertEquals(SwipeTravel.Style.WINGS, SwipeTravel.styleFor("angel", false))   // v10.26
         for (id in listOf("surfer", "gajju", "angel", "devil", "skater", "hollowman")) assertTrue(id, Landings.pool(id, false).none { it.first == Landings.Style.JETS || it.first == Landings.Style.SCREAM_JETS || it.first == Landings.Style.ROCKET_ARC })
         assertEquals(SwipeTravel.Style.RUN, SwipeTravel.styleFor("custom_x", true))
-        assertEquals(SwipeTravel.Style.SWIM, SwipeTravel.styleFor("mermaid", false))   // v10.107 Meenu swims, no rocket flame
+        assertEquals(SwipeTravel.Style.SWIM, SwipeTravel.styleFor("mermaid", false))   // v10.108 Meenu swims, no rocket flame
         val ids = listOf("monkey", "hollowman", "gajju", "mask", "billa", "chittu", "surfer", "skater").map { SwipeTravel.styleFor(it, false) }
         assertEquals(ids.size, ids.toSet().size)   // each one unique
     }

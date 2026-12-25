@@ -27,7 +27,7 @@ object SwipeTravel {
         MAGIC_HOPS(2.0f, true, "smoke-puff hops"),
         /** v10.26 Angel: graceful wing flight with a golden sparkle trail. */
         WINGS(1.7f, true, "angel wing flight"),
-        /** v10.107 Meenu: swims there, her body rippling up and down, with a trail of bubbles. */
+        /** v10.108 Meenu: swims there, her body rippling up and down, with a trail of bubbles. */
         SWIM(2.0f, true, "mermaid swim"),
     }
 
@@ -57,7 +57,8 @@ object SwipeTravel {
         "genie" -> Style.MAGIC_HOPS   // v10.102 Jinu poofs there in smoke
         "robot" -> Style.RUN   // v10.103 Tinku-Bot clanks there on his springs
         "skeleton" -> Style.RUN   // v10.103 Skully clacks there
-        "mermaid" -> Style.SWIM   // v10.107 Meenu swims there (it used to borrow the hero rocket flight)
+        "mermaid" -> Style.SWIM   // v10.108 Meenu swims there (it used to borrow the hero rocket flight)
+        "alien" -> Style.WINGS   // v10.107 Zorp glides there in his mini UFO
         "armour", "superboy", "rocketgirl" -> null
         else -> if (custom && !com.combo.monkeycompanion.brain.Landings.canArc(id)) Style.RUN else null
     }
@@ -82,7 +83,7 @@ object SwipeTravel {
         var sink = 0f
         /** v10.25.1 smoke puff 0..1 (MAGIC_HOPS). */
         var puff = 0f
-        /** v10.107 bubble trail 0..1 (SWIM). */
+        /** v10.108 bubble trail 0..1 (SWIM). */
         var bubbles = 0f
         /** true once the body is at the target side (for fx that stay at the start before the swap). */
         var atTarget = false
@@ -191,7 +192,7 @@ object SwipeTravel {
                     f.rot = 10f * sin(k * 23f) * (1f - ss(0.88f, 1f, k)) + 18f * bell(0.42f, 0.6f, k)
                     f.atTarget = true
                 }
-                Style.SWIM -> {       // v10.107: gliding through the air like water, a gentle up-and-down ripple, bubbles behind
+                Style.SWIM -> {       // v10.108: gliding through the air like water, a gentle up-and-down ripple, bubbles behind
                     val e = ss(0f, 1f, k)
                     val ripple = (1f - ss(0.85f, 1f, k)) * sin(k * 4f * PI.toFloat())
                     f.x = lerpX(e); f.y = lerpY(e) - 26f * u * sin(k * PI.toFloat()) * (if (tour == TOUR_NONE) 1f else 0.3f) + 12f * u * ripple

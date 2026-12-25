@@ -22,7 +22,7 @@ import org.json.JSONObject
 import java.time.LocalDateTime
 
 /**
- * v10.107 friend rituals on the phone (rules in [StreakRules] / [GoodMorningRules]): streak reminders and milestone
+ * v10.108 friend rituals on the phone (rules in [StreakRules] / [GoodMorningRules]): streak reminders and milestone
  * celebrations after every chat sync, and the daily good-morning visit sent by [GoodMorningJob].
  */
 internal object FriendRituals {

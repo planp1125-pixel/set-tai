@@ -99,6 +99,7 @@ class Personality(val characterId: String, val seed: Long, val traits: Traits, v
                 "ghost" -> Traits(playfulness = 0.95f, boldness = 0.35f, laziness = 0.35f, curiosity = 0.85f, chattiness = 0.65f, drama = 0.8f)
                 "firefly" -> Traits(playfulness = 0.9f, boldness = 0.55f, laziness = 0.2f, curiosity = 0.95f, chattiness = 0.75f, drama = 0.5f)
                 "natya" -> Traits(playfulness = 0.9f, boldness = 0.6f, laziness = 0.2f, curiosity = 0.8f, chattiness = 0.75f, drama = 0.9f)
+                "alien" -> Traits(playfulness = 0.95f, boldness = 0.65f, laziness = 0.25f, curiosity = 0.98f, chattiness = 0.8f, drama = 0.85f)
                 "chittu" -> Traits(playfulness = 0.95f, boldness = 0.8f, laziness = 0.2f, curiosity = 0.9f, chattiness = 0.75f, drama = 0.75f)
                 else -> Traits(playfulness = 0.85f, boldness = 0.55f, laziness = 0.55f, curiosity = 0.85f, chattiness = 0.6f, drama = 0.6f)
             }
@@ -142,6 +143,7 @@ class Personality(val characterId: String, val seed: Long, val traits: Traits, v
             "robot" to listOf("fresh batteries", "a full charge", "bolt-shaped biscuits"),
             "skeleton" to listOf("a big glass of milk", "ragi kanji (strong bones!)", "cheese"),
             "natya" to listOf("payasam", "jasmine tea", "banana chips"),
+            "alien" to listOf("pepperoni pizza", "moon cheese", "starlight donuts"),
             "custom_1" to listOf("gulab jamun", "filter coffee", "chocolate ice cream"),
         )
 

@@ -21,7 +21,7 @@ const actions = new Map([
 const gifts = new Map([
   ["flower_shower", "🌸 Flower shower"], ["cake", "🎂 Surprise cake"], ["fireworks", "🎆 Fireworks"],
   // v11.0 shared character effects any character can send
-  ["kolam", "🪔 Rangoli kolam"], ["fireflies", "🌟 Firefly lights"], ["dragon_fire", "🔥 Dragon fire"],
+  ["kolam", "🪔 Rangoli kolam"], ["fireflies", "🌟 Firefly lights"], ["dragon_fire", "🔥 Dragon fire"], ["ufo_beam", "🛸 UFO beam"],
   // v10.82 proposals (ask-first like gifts; the answer comes back as a normal chat line)
   ["propose_ring", "💍 Ring"], ["propose_rose", "🌹 Red rose"], ["propose_bouquet", "💐 Bouquet"],
   ["propose_fireworks", "🎆 Fireworks heart"], ["propose_balloon", "🎈 Balloon ring"], ["propose_fireflies", "💛 Firefly heart"]

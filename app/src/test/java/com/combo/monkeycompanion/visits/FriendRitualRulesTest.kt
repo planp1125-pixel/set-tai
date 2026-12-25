@@ -7,7 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** v10.107 streak reminders / milestones and the daily good-morning visit (pure rules). */
+/** v10.108 streak reminders / milestones and the daily good-morning visit (pure rules). */
 class FriendRitualRulesTest {
     private val h = 3_600_000L
 

@@ -691,7 +691,7 @@ private fun ChatThread(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
                     Text("🎁 Surprises")
                 }
-                // v10.107 the daily good-morning visit to this friend
+                // v10.108 the daily good-morning visit to this friend
                 FilledTonalButton(onClick = { goodMorningOpen = true }, enabled = !busy,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
                     Text(goodMorningLabel(peer.handle, goodMorningRev), maxLines = 1)

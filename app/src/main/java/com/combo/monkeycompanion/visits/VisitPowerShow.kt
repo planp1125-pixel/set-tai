@@ -149,10 +149,12 @@ internal class VisitPowerShow private constructor(
             character.fill(pose, MonkeyState.IDLE, t, t, anim, wear)
         }
         rig.layout(pose, nx, ny, scale, facing)
-        // v10.100: Pei Kutti's lights-out and Minmini's night-light dim the screen BEHIND the body (she glows on top)
-        val fxBehind = power.id == "peiboo" || power.id == "nightswarm"
+        // v10.100: Pei Kutti's lights-out, Minmini's night-light, and Zorp's UFO beam/disco draw BEHIND the body
+        val fxBehind = power.id == "peiboo" || power.id == "nightswarm" || power.id == "tractor_beam" || power.id == "ufo_disco"
         if (flying && fxBehind && screenFx.wants(flight.phase)) drawFx(canvas, w, h, nx, ny, t, density)
         (renderer as? com.combo.monkeycompanion.rig.MinminiRenderer)?.night = darkMode()
+        (renderer as? com.combo.monkeycompanion.rig.SkeletonRenderer)?.night = darkMode()
+        (renderer as? com.combo.monkeycompanion.rig.AlienRenderer)?.night = darkMode()
         if (flying) drawClones(canvas, w, nx, ny, t, flight.phase, scale)
         renderer.draw(canvas, rig, pose, t)
         if (flying) {
