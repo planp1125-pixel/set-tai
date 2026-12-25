@@ -28,7 +28,7 @@ class MermaidPreviewTest {
         assertSame(Mermaid, CharacterRegistry.byId("mermaid"))
         assertSame(Mermaid, CharacterRegistry.byId("Meenu"))
         assertSame(Mermaid, CharacterRegistry.byId("kadal kanni"))
-        assertEquals("mermaid", CharacterRegistry.all.last().id)
+        assertTrue("mermaid" in CharacterRegistry.all.map { it.id })
         assertSame(BubbleShowPower, Mermaid.signaturePower)
         assertEquals(listOf("bubbleshow", "tailsplash", "pearlglow"), Mermaid.powers.map { it.id })
         for (p in Mermaid.powers) assertTrue(p.plan(0.5f, 0.5f, false, Random(1)).sumOf { it.secs.toDouble() } in 2.0..9.0)

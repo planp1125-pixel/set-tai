@@ -90,6 +90,9 @@ object Landings {
         characterId == "skater" || characterId == "rangoli" || characterId == "robot" || characterId == "skeleton" -> listOf(Style.NINJA_FLIP to 3, Style.CANNONBALL to 1, Style.PARACHUTE to 1)
         // v10.55 Meenu: drifts down like in water, or a splashy cannonball; never jets
         characterId == "mermaid" -> listOf(Style.SNORE_FLOAT to 3, Style.CANNONBALL to 2, Style.NINJA_FLIP to 1)
+        // v10.100 Pei Kutti floats down like a sheet; Minmini flutters down; never jets
+        characterId == "ghost" -> listOf(Style.SNORE_FLOAT to 3, Style.CAPE_FLOAT to 2)
+        characterId == "firefly" -> listOf(Style.SNORE_FLOAT to 2, Style.CAPE_FLOAT to 2, Style.NINJA_FLIP to 1)
         characterId == "mask" -> listOf((if (umbrella) Style.PARACHUTE else Style.CHICKEN_FLAP) to 4, Style.CROW_CARRY to 3, Style.NINJA_FLIP to 2,
             Style.SNORE_FLOAT to 1, Style.CANNONBALL to 1)
 

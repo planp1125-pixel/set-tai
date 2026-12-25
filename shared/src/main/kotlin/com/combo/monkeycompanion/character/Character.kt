@@ -42,6 +42,10 @@ object CharacterNames {
     const val PARROT = "Parry"   // v10.103 renamed from Thapaal
     /** v10.99 the baby dragon ("pori", a little spark). */
     const val DRAGON = "Pori"
+    /** v10.100 the friendly ghost ("little ghost" in Tamil). */
+    const val GHOST = "Pei Kutti"
+    /** v10.100 the little firefly ("firefly" in Tamil). */
+    const val FIREFLY = "Minmini"
     const val RANGOLI = "Rangu"
     const val GENIE = "Jinu"
     const val ROBOT = "Tinku-Bot"
@@ -166,7 +170,7 @@ abstract class Character(val id: String) {
 }
 
 object CharacterRegistry {
-    val all: List<Character> by lazy { listOf(KuttiSatan, Angel, MonkeyCharacter, Superboy, ArmourAnna, MaskMan, Billa, Chittu, Gajju, RocketGirl, HollowMan, SurferGirl, SkaterGirl, Mermaid, Thapaal, Pori, Rangu, Jinu, TinkuBot, Skully) }
+    val all: List<Character> by lazy { listOf(KuttiSatan, Angel, MonkeyCharacter, Superboy, ArmourAnna, MaskMan, Billa, Chittu, Gajju, RocketGirl, HollowMan, SurferGirl, SkaterGirl, Mermaid, Thapaal, Pori, PeiKutti, Minmini, Rangu, Jinu, TinkuBot, Skully) }
     val allWithCustom: List<Character> get() = all + CustomCompanionRegistry.allCharacters()
     @Volatile var current: Character = MonkeyCharacter; private set   // engine fallback; the app picks AppSettings.characterId (v10.16: Tutty on new installs)
     private val wears = HashMap<String, Wear>()
@@ -188,6 +192,8 @@ object CharacterRegistry {
             "mermaid", "meenu", "little mermaid", "kadal kanni", "jalakanya", "jal pari", "jalpari" -> "mermaid"
             "parrot", "parry", "thapaal", "thapal", "kili", "postman", "postman parrot" -> "parrot"
             "dragon", "pori", "baby dragon", "little dragon" -> "dragon"
+            "ghost", "pei kutti", "peikutti", "pei", "peikkutti", "pei kutty", "little ghost", "friendly ghost", "boo", "bhoot" -> "ghost"
+            "firefly", "minmini", "min mini", "minmini poochi", "little firefly", "glow bug", "glowbug", "jugnu" -> "firefly"
             "rangoli", "rangu", "rangoli girl", "kolam girl", "kolam" -> "rangoli"
             "genie", "jinu", "bootham", "boodham", "lamp genie", "genie bootham" -> "genie"
             "robot", "tinku", "tinku-bot", "tinku bot", "tinkubot", "bot" -> "robot"

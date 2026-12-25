@@ -42,7 +42,11 @@ class ScreenFx {
      */
     fun draw(c: Canvas, w: Float, h: Float, phase: PowerPhase?, k: Float, t: Float, crashed: Boolean,
              cx: Float, cy: Float, hx: Float, hy: Float, s: Float,
-             ex: Float = hx, ey: Float = hy, facing: Int = 1, count: Int = -1) {
+             ex: Float = hx, ey: Float = hy, facing: Int = 1, count: Int = -1,
+             /** v10.100: the phone is in dark mode (Minmini's night-light swarm is deeper). Pei Kutti's flicker and Minmini's swarm reuse CHARGE, told apart by [powerId]. */
+             dark: Boolean = false) {
+        if (phase == PowerPhase.CHARGE && powerId == "peiboo") { flicker(c, w, h, k, t); return }
+        if (phase == PowerPhase.CHARGE && powerId == "nightswarm") { swarm(c, w, h, k, t, cx, cy, s, dark); return }
         when (phase) {
             PowerPhase.LASER -> laser(c, w, h, k, t, ex, ey, facing, s)
             PowerPhase.BREATH -> if (powerId == DragonFx.FIRE) DragonFx.fireBreath(c, w, h, k, t, ex, ey, facing, s, fill, stroke, path)
@@ -317,6 +321,59 @@ class ScreenFx {
             text.color = MonkeyRenderer.BANANA; text.alpha = 255; text.textSize = 22f * s
             c.drawText("BONK!", cx, cy - 150f * s, text)
         }
+    }
+
+    // ---------------- v10.100 Pei Kutti and Minmini ----------------
+
+    /** Pei Kutti's "lights out": the screen dims, the lights flicker on and off (a pure function of time), then go dark. */
+    private fun flicker(c: Canvas, w: Float, h: Float, k: Float, t: Float) {
+        val dark = when {
+            k < 0.15f -> 70f * smooth(k / 0.15f)
+            k < 0.72f -> {
+                val base = 70f + 80f * ((k - 0.15f) / 0.57f)
+                val f = sin(t * 31f) + sin(t * 47f + 1f) + sin(t * 13f + 2f)
+                if (f > 1.1f) 225f else base
+            }
+            else -> 150f + 80f * smooth((k - 0.72f) / 0.2f)
+        }
+        fill.color = Color.rgb(0x06, 0x06, 0x10); fill.alpha = dark.toInt().coerceIn(0, 235)
+        c.drawRect(0f, 0f, w, h, fill)
+    }
+
+    /** A stable 0..1 number for firefly [i], salt [j] (no Random in the frame loop). */
+    private fun hash(i: Int, j: Int): Float { val v = sin(i * 12.9898f + j * 78.233f) * 43758.547f; return v - kotlin.math.floor(v) }
+
+    /**
+     * Minmini's night-light swarm: the screen dims to a soft night-blue and fireflies fly out of her, spread over the
+     * whole screen, drift and blink, then fade. In dark mode the night-light is deeper and the swarm bigger.
+     */
+    private fun swarm(c: Canvas, w: Float, h: Float, k: Float, t: Float, cx: Float, cy: Float, s: Float, dark: Boolean) {
+        val env = smooth(k / 0.12f) * (1f - smooth((k - 0.86f) / 0.14f))
+        fill.color = Color.rgb(0x08, 0x0C, 0x26); fill.alpha = ((if (dark) 150f else 95f) * env).toInt()
+        c.drawRect(0f, 0f, w, h, fill)
+        val n = if (dark) 44 else 26
+        for (i in 0 until n) {
+            val ox = hash(i, 1); val oy = hash(i, 2); val oz = hash(i, 3)
+            val born = 0.04f + 0.3f * oz
+            val out = smooth((k - born) / 0.22f)
+            if (out <= 0f) continue
+            val sx = w * (0.04f + 0.92f * ox) + 26f * s * sin(t * (0.5f + oz) + i)
+            val sy = h * (0.06f + 0.86f * oy) + 30f * s * sin(t * (0.6f + ox * 0.5f) + i * 1.3f)
+            val x = cx + (sx - cx) * out; val y = cy - 40f * s + (sy - cy + 40f * s) * out
+            val blink = 0.35f + 0.65f * (0.5f + 0.5f * sin(t * (1.6f + 2.4f * oz) + i * 2.1f))
+            val a = env * blink * (if (dark) 1f else 0.85f)
+            fireflyDot(c, x, y, (1f + 0.4f * oz) * s, a)
+        }
+    }
+
+    /** One glowing firefly light: a soft halo, a glow and a bright core. */
+    fun fireflyDot(c: Canvas, x: Float, y: Float, s: Float, a: Float) {
+        if (a <= 0.01f) return
+        fill.color = Color.rgb(0xFF, 0x3B, 0x30)
+        fill.alpha = (34 * a).toInt(); c.drawCircle(x, y, 15f * s, fill)
+        fill.alpha = (80 * a).toInt(); c.drawCircle(x, y, 7.5f * s, fill)
+        fill.color = Color.rgb(0xFF, 0xD6, 0xC8); fill.alpha = (255 * a).toInt().coerceIn(0, 255); c.drawCircle(x, y, 2.8f * s, fill)
+        fill.alpha = 255
     }
 
     private fun smooth(k: Float): Float { val c = k.coerceIn(0f, 1f); return c * c * (3f - 2f * c) }

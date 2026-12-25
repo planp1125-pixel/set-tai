@@ -31,7 +31,7 @@ object Population {
         }
     }
 
-    val allIds = listOf("devil", "monkey", "armour", "superboy", "mask", "billa", "chittu", "gajju", "rocketgirl", "hollowman", "surfer", "angel", "skater", "mermaid", "parrot", "dragon", "rangoli", "genie", "robot", "skeleton")
+    val allIds = listOf("devil", "monkey", "armour", "superboy", "mask", "billa", "chittu", "gajju", "rocketgirl", "hollowman", "surfer", "angel", "skater", "mermaid", "parrot", "dragon", "ghost", "firefly", "rangoli", "genie", "robot", "skeleton")
 
     fun displayName(id: String): String = when (id) {
         "superboy" -> "Zoom"
@@ -49,6 +49,8 @@ object Population {
         "mermaid" -> com.combo.monkeycompanion.character.CharacterNames.MERMAID
         "parrot" -> com.combo.monkeycompanion.character.CharacterNames.PARROT
         "dragon" -> com.combo.monkeycompanion.character.CharacterNames.DRAGON
+        "ghost" -> com.combo.monkeycompanion.character.CharacterNames.GHOST
+        "firefly" -> com.combo.monkeycompanion.character.CharacterNames.FIREFLY
         "rangoli" -> com.combo.monkeycompanion.character.CharacterNames.RANGOLI
         "genie" -> com.combo.monkeycompanion.character.CharacterNames.GENIE
         "robot" -> com.combo.monkeycompanion.character.CharacterNames.ROBOT
