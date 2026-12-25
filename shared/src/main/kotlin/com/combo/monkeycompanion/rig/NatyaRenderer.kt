@@ -678,6 +678,7 @@ class NatyaRenderer : V1014BodyRenderer() {
     // ------------------------------------------------------------------ fx
 
     override fun drawFront(c: Canvas, rig: MonkeyRig, p: Pose, t: Float) {
+        handsOverFace(c, rig)
         popBody(c)
         if (p.dvSmoke > 0.05f && on("ghungroo")) jingle(c, rig, p.dvSmoke.coerceIn(0f, 1f), t)
         if (p.surfSpray > 0.05f && p.surfSpray < 1.5f) syllable(c, rig, p.surfSpray.coerceIn(0f, 1f), t)
@@ -685,6 +686,21 @@ class NatyaRenderer : V1014BodyRenderer() {
         if (p.dvSpell > 0.02f) notes(c, rig, p.dvSpell.coerceIn(0f, 1f), t)
         if (p.dvAura > 0.02f) twirlSparkles(c, rig, p.dvAura.coerceIn(0f, 1f), t)
         if (p.hmHatTip > 0.02f) flashBurst(c, rig, p.hmHatTip.coerceIn(0f, 1f), t)
+    }
+
+    /** v10.105.4: when her hands come up to her eyes (the vanakkam), the forearms and hands go in front of the face. */
+    private fun handsOverFace(c: Canvas, rig: MonkeyRig) {
+        if (western || !rig.hips.invert(hipsInv)) return
+        val p = pose
+        for (left in arrayOf(true, false)) {
+            val m = if (left) rig.armLFore else rig.armRFore
+            pt[0] = 0f; pt[1] = rig.foreLen; m.mapPoints(pt); hipsInv.mapPoints(pt)
+            if (pt[1] > -60f || abs(pt[0]) > 24f) continue
+            limb(c, m, rig.foreLen, 6.8f, SKIN, true); limb(c, m, rig.foreLen, 6.8f, SKIN, false)
+            stroke.shader = null; stroke.color = GOLD; stroke.strokeWidth = 1.5f
+            c.save(); c.concat(m); c.drawLine(-3.8f, rig.foreLen - 3f, 3.8f, rig.foreLen - 3f, stroke); c.restore()
+            hand(c, rig, m, if (left) -1f else 1f, if (left) p.dvClone else p.dvPortal)
+        }
     }
 
     /** The costume-change flash: a starburst of light rays and a ring of stars, bright enough to hide the swap. */

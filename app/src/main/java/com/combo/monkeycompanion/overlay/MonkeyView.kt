@@ -6098,7 +6098,7 @@ class MonkeyView(
         if (character !== com.combo.monkeycompanion.character.Natya) return false
         if (host == null || hiddenTab || controller.isAsleep || powerOn || dragging || falling) return false
         lastBowAt = SystemClock.elapsedRealtime()
-        controller.play(MonkeyState.WAVE, 2.2f)
+        controller.play(MonkeyState.WAVE, com.combo.monkeycompanion.character.Natya.VANAKKAM_SECS)   // the full guru vanakkam
         return true
     }
 

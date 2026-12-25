@@ -153,11 +153,42 @@ internal class VisitPowerShow private constructor(
         val fxBehind = power.id == "peiboo" || power.id == "nightswarm"
         if (flying && fxBehind && screenFx.wants(flight.phase)) drawFx(canvas, w, h, nx, ny, t, density)
         (renderer as? com.combo.monkeycompanion.rig.MinminiRenderer)?.night = darkMode()
+        if (flying) drawClones(canvas, w, nx, ny, t, flight.phase, scale)
         renderer.draw(canvas, rig, pose, t)
         if (flying) {
             emitter.frame(rig, pose, power, flight.phase, flight.index, flight.k, vx, vy, facing, scale, frameDt)
             if (!fxBehind && screenFx.wants(flight.phase)) drawFx(canvas, w, h, nx, ny, t, density)
         } else if (particles.active) particles.update(frameDt)
         particles.draw(canvas)
+    }
+
+    /**
+     * v10.105.4: copies of the body for powers that use them (Pose.clones), like the home-screen companion draws them:
+     * an after-image trail while dodging, otherwise two copies beside her and a smaller one behind (Natya's mirror
+     * clones). Before this the visit and its Replay showed only the one dancer.
+     */
+    private fun drawClones(canvas: Canvas, w: Float, nx: Float, ny: Float, t: Float, ph: PowerPhase, scale: Float) {
+        val cl = pose.clones
+        if (cl <= 0.02f) return
+        if (ph == PowerPhase.DODGE || ph == PowerPhase.BLUR) {
+            for (i in 3 downTo 1) {
+                canvas.saveLayerAlpha(null, (70 * cl / i).toInt())
+                canvas.translate(-facing * i * 14f * scale, 0f)
+                renderer.draw(canvas, rig, pose, t - i * 0.08f)
+                canvas.restore()
+            }
+            return
+        }
+        val spread = minOf(120f * scale, w * 0.3f) * cl
+        for (i in 0 until 3) {
+            canvas.saveLayerAlpha(null, (150 * cl).toInt())
+            when (i) {
+                0 -> canvas.translate(-spread, 0f)
+                1 -> canvas.translate(spread, 0f)
+                else -> { canvas.translate(nx, ny - 26f * scale * cl); canvas.scale(0.78f, 0.78f); canvas.translate(-nx, -ny) }
+            }
+            renderer.draw(canvas, rig, pose, t + i * 0.05f)
+            canvas.restore()
+        }
     }
 }

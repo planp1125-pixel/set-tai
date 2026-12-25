@@ -145,10 +145,10 @@ object Natya : Character("natya") {
     const val STAR_SECS = 10f
 
     /** Two-bone arm IK (upper 20, fore 18) from the shoulder to a wrist target, into the pose's raise / elbow. */
-    private fun arm(p: Pose, left: Boolean, tx: Float, ty: Float, elbowSide: Float) {
+    private fun arm(p: Pose, left: Boolean, tx: Float, ty: Float, elbowSide: Float, stretch: Float = 1f) {
         val s = if (left) -1f else 1f
         val sx = s * MonkeyRig.SHOULDER_X; val sy = MonkeyRig.SHOULDER_Y
-        val l1 = MonkeyRig.UPPER_ARM; val l2 = MonkeyRig.FOREARM
+        val l1 = MonkeyRig.UPPER_ARM * stretch; val l2 = MonkeyRig.FOREARM * stretch
         val dx = s * (tx - sx); val dy = ty - sy
         val d = hypot(dx, dy).coerceIn(abs(l1 - l2) + 0.5f, l1 + l2 - 0.05f)
         val beta = atan2(dx, dy)
@@ -355,6 +355,56 @@ object Natya : Character("natya") {
         }
     }
 
+    /** How long the guru vanakkam takes (app open, her entrance, a long wave). */
+    const val VANAKKAM_SECS = 5.4f
+
+    /**
+     * The guru vanakkam (namaskaram) that opens a Bharatanatyam class or show, done slowly and respectfully:
+     * palms join at the chest, she sinks into aramandi with arms open, bends and touches the floor with both hands
+     * (Bhumi pranam), brings the fingertips up to her eyes, offers anjali to the guru with a bow of the head and closed
+     * eyes, gives two soft stamps with the bells, and stands with a smile.
+     */
+    fun vanakkam(p: Pose, st: Float, dur: Float = VANAKKAM_SECS) {
+        val k = (st / dur).coerceIn(0f, 1f)
+        // Weights of the six held shapes; each blends into the next.
+        val chest0 = 1f - ss(0.10f, 0.17f, k)                               // 1. anjali at the chest, standing
+        val open = ss(0.10f, 0.17f, k) * (1f - ss(0.25f, 0.33f, k))         // 2. arms open (pataka), aramandi
+        val floor = ss(0.25f, 0.33f, k) * (1f - ss(0.46f, 0.55f, k))        // 3. Bhumi pranam: hands to the floor
+        val eyes = ss(0.46f, 0.55f, k) * (1f - ss(0.63f, 0.70f, k))         // 4. fingertips to the eyes
+        val guru = ss(0.63f, 0.70f, k) * (1f - ss(0.93f, 1f, k))            // 5. anjali to the guru, stamps
+        val rest = ss(0.93f, 1f, k)                                           // 6. stand, hands down
+        fun mix(a: Float, b: Float, c: Float, d: Float, e: Float, f: Float) = a * chest0 + b * open + c * floor + d * eyes + e * guru + f * rest
+        val stretch = 1f + 0.5f * floor + 0.08f * eyes
+        p.armStretch = stretch
+        val wx = mix(3.2f, 56f, 11f, 18f, 3.2f, 5f)
+        val wy = mix(-44f, -54f, 17f, -76f, -46f, -21f)
+        val es = if (floor + eyes > 0.5f) 1f else if (open > 0.5f) -1f else 1f
+        arm(p, true, -wx, wy, es, stretch); arm(p, false, wx, wy, es, stretch)
+        val m = when { chest0 > 0.5f || guru > 0.5f -> 3f; open > 0.5f || floor > 0.5f || eyes > 0.5f -> 1f; else -> 0f }
+        p.dvClone = m; p.dvPortal = m
+        // Body: aramandi while the arms open, a deep bend to the floor, then upright for the anjali.
+        val bend = floor
+        val headBow = 0.35f * chest0 + 0.6f * eyes + 1f * bell(0.70f, 0.86f, k)
+        p.bodyY = 13f * open + 21f * bend + 9f * eyes + 3f * guru
+        p.bodyX = 0f; p.squashX = 1f + 0.03f * bend; p.squashY = 1f - 0.08f * bend
+        p.headY = 9f * bend + 4f * headBow
+        p.headRot = 0f; p.lookX = 0f; p.lookY = 4f * bend + 2.5f * headBow
+        p.bodyRot = 0f; p.spinX = 1f; p.flipS = 0f; p.flipC = 1f
+        p.legLSwing = 6f + 14f * open + 18f * bend + 8f * eyes; p.legRSwing = p.legLSwing
+        p.legLLift = 0f; p.legRLift = 0f
+        val closed = bend > 0.6f || eyes > 0.5f || bell(0.70f, 0.86f, k) > 0.35f
+        p.eyesHappy = if (closed || k > 0.95f) 1f else 0f
+        p.mouthSmile = 1f; p.mouthOpen = 0f; p.blush = 0.5f * headBow.coerceAtMost(1f)
+        // Two soft stamps (right, left) as she opens, and two after the anjali; the bells jingle on each.
+        fun stamp(at: Float, left: Boolean) {
+            val up = bell(at, at + 0.05f, k)
+            if (left) p.legLLift += 6f * up else p.legRLift += 6f * up
+            p.dvSmoke = maxOf(p.dvSmoke, ss(at + 0.04f, at + 0.05f, k) * (1f - ss(at + 0.05f, at + 0.09f, k)))
+        }
+        stamp(0.17f, false); stamp(0.21f, true); stamp(0.87f, false); stamp(0.905f, true)
+        p.surfSpray = 0f
+    }
+
     /** The namaskaram bow: palms together at the chest, head and body dip, eyes closed, then up with a smile. */
     fun bow(p: Pose, st: Float, dur: Float = 2.2f) {
         val k = (st / dur).coerceIn(0f, 1f)
@@ -380,7 +430,7 @@ object Natya : Character("natya") {
         if (shut > 0f && p.eyesHappy < 0.5f) p.eyeOpen = minOf(p.eyeOpen, 1f - shut)
         when (s) {
             MonkeyState.DANCE -> musicDance(p, st, t)
-            MonkeyState.WAVE -> bow(p, st)
+            MonkeyState.WAVE -> if (c.stateSecs >= VANAKKAM_SECS - 0.05f) vanakkam(p, st) else bow(p, st)
             MonkeyState.POWER -> power(p, t, st, c)
             MonkeyState.WALK -> { p.legLSwing *= 0.8f; p.legRSwing *= 0.8f; p.armLRaise += 6f; p.armRRaise += 6f }
             MonkeyState.SLEEP, MonkeyState.HIDDEN, MonkeyState.FALLING, MonkeyState.DRAGGED -> Unit

@@ -113,6 +113,22 @@ class NatyaPreviewTest {
         return floatArrayOf((pad - minX) / d, (pad - minY) / d, (maxX - pad - bw) / d)
     }
 
+    /** v10.105.4 the guru vanakkam: palms at the chest, hands down to the floor, fingertips up to the eyes, anjali, then rest. */
+    @Test fun herHelloIsTheGuruVanakkam() {
+        fun wrist(st: Float, secs: Float = Natya.VANAKKAM_SECS): FloatArray {
+            val ac = AnimContext(); ac.stateSecs = secs
+            val p = Pose(); p.reset(); Natya.fill(p, MonkeyState.WAVE, 2f + st, st, ac, CharacterRegistry.wear(Natya))
+            val rig = MonkeyRig(); rig.layout(p, 0f, 0f, 1f, 1f)
+            val pt = floatArrayOf(0f, rig.foreLen); rig.armRFore.mapPoints(pt); return floatArrayOf(pt[0], pt[1], p.dvPortal, p.eyesHappy)
+        }
+        val v = Natya.VANAKKAM_SECS
+        val chest = wrist(0.05f * v); assertTrue("palms join at the chest", chest[0] < 6f && chest[1] < -60f && chest[2] == 3f)
+        val floor = wrist(0.40f * v); assertTrue("hands touch the floor: ${floor.toList()}", floor[1] > -12f)
+        val eyes = wrist(0.59f * v); assertTrue("fingertips up to the eyes: ${eyes.toList()}", eyes[1] < -100f && eyes[3] == 1f)
+        val guru = wrist(0.78f * v); assertTrue("anjali to the guru", guru[0] < 6f && guru[2] == 3f && guru[3] == 1f)
+        val short = wrist(1.1f, 2.2f); assertTrue("a short wave keeps the quick bow", short[0] < 6f && short[2] == 3f)
+    }
+
     @Test fun sheFitsTheWindow() {
         val shots = mutableListOf<Pair<String, FloatArray>>()
         for (st in listOf(MonkeyState.IDLE, MonkeyState.WALK, MonkeyState.TALKING, MonkeyState.WAVE))
