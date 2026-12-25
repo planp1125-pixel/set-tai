@@ -39,6 +39,7 @@ object SignatureFx {
             SigFx.CHEESE_HOLE -> { cheese(c, hx, hy, s, fill, stroke, path); hole(c, w, ss(0f, 0.5f, k), cx, cy, s, fill, false) }
             SigFx.SMOKE_TRAIL -> smoke(c, h, k, t, cx, cy, s, fill)
             SigFx.BELLS -> bells(c, t, cx, cy, s, fill)
+            SigFx.UFO_BEAM -> ufoBeam(c, h, k, t, cx, cy, s, fill, stroke, path)
             else -> Unit
         }
     }
@@ -195,6 +196,36 @@ object SignatureFx {
             star(c, cx + (hs(i) - 0.5f) * 40f * s, cy - (2f + 10f * hs(i + 4)) * s, (1.8f + 1.6f * hs(i + 9)) * s, fill, null)
         }
         fill.alpha = 255
+    }
+
+    /** Cyan-mint UFO warp beam from top of screen down past Zorp, with pulsing energy rings and stars. */
+    private fun ufoBeam(c: Canvas, h: Float, k: Float, t: Float, cx: Float, cy: Float, s: Float, fill: Paint, stroke: Paint, path: Path) {
+        val on = ss(0f, 0.16f, k) * (1f - 0.55f * ss(0.8f, 1f, k))
+        if (on <= 0.01f) return
+        val wTop = 22f * s; val wBot = 74f * s; val bot = (cy + 14f * s).coerceAtMost(h)
+        for (layer in 0 until 3) {
+            val f = 1f - layer * 0.28f
+            path.reset(); path.moveTo(cx - wTop * f, 0f); path.lineTo(cx + wTop * f, 0f)
+            path.lineTo(cx + wBot * f, bot); path.lineTo(cx - wBot * f, bot); path.close()
+            fill.color = if (layer == 0) Color.rgb(0x4C, 0xF0, 0xFF) else Color.rgb(0x52, 0xFF, 0xA8)
+            fill.alpha = (50 * on).toInt(); c.drawPath(path, fill)
+        }
+        stroke.color = Color.rgb(0x4C, 0xF0, 0xFF); stroke.strokeWidth = 2f * s
+        for (i in 0 until 3) {
+            val ph = (t * 1.1f + i * 0.33f) % 1f
+            val y = bot * ph; val rw = wTop + (wBot - wTop) * ph
+            r.set(cx - rw * 0.85f, y - 5f * s, cx + rw * 0.85f, y + 5f * s)
+            stroke.alpha = (180 * on * (1f - ph * 0.5f)).toInt(); c.drawOval(r, stroke)
+        }
+        for (i in 0 until 12) {
+            val ph = (t * 0.55f + hs(i)) % 1f
+            val y = bot * ph; val x = cx + (hs(i + 24) - 0.5f) * 2f * wBot * ph
+            val tw = 0.5f + 0.5f * sin(t * 10f + i)
+            fill.color = if (i % 2 == 0) Color.rgb(0x52, 0xFF, 0xA8) else Color.WHITE
+            fill.alpha = (225 * on * tw).toInt()
+            star(c, x, y, (2.2f + 2f * hs(i + 7)) * s, fill, null)
+        }
+        fill.alpha = 255; stroke.alpha = 255
     }
 
     private fun star(c: Canvas, x: Float, y: Float, rr: Float, fill: Paint, path: Path?) {

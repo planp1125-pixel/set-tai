@@ -148,6 +148,8 @@ internal enum class VisitKind(
         defaultPrompt = "I brought some little lights! May I show?", defaultRevealLine = "Fireflies for you! ✨"),
     DRAGON_FIRE("dragon_fire", "Dragon fire", "🔥", VisitCategory.POWER, askBeforeShow = true, fullScreenFx = true,
         defaultPrompt = "Stand back! May I show you something hot?", defaultRevealLine = "Rawr! 🔥"),
+    UFO_BEAM("ufo_beam", "UFO beam", "🛸", VisitCategory.POWER, askBeforeShow = true, fullScreenFx = true,
+        defaultPrompt = "Beep-zorp! May I beam something onto your screen?", defaultRevealLine = "UFO beam incoming! 🛸✨"),
     // v10.82 proposals: the visitor kneels and asks politely; the friend answers Yes / Let's stay friends / Not now.
     PROPOSE_RING("propose_ring", "Ring", "💍", VisitCategory.GIFT, askBeforeShow = true, fullScreenFx = true,
         defaultPrompt = PROPOSAL_PROMPT, defaultRevealLine = "Will you be mine? 💍"),

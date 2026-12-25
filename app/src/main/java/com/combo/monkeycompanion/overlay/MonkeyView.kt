@@ -3374,6 +3374,7 @@ class MonkeyView(
         } else { renderer.anim = null; rig.squashPivot = 0f }
         (renderer as? com.combo.monkeycompanion.rig.MinminiRenderer)?.night = darkMode()   // v10.100
         (renderer as? com.combo.monkeycompanion.rig.SkeletonRenderer)?.night = darkMode()   // v10.104 Skully glows green in dark mode
+        (renderer as? com.combo.monkeycompanion.rig.AlienRenderer)?.night = darkMode()   // v10.107 Zorp's neon disco saucer lights in dark mode
         stepLiving(dt)
         stepChatFab(dt)
         stepFriendHeart(dt)   // v10.19

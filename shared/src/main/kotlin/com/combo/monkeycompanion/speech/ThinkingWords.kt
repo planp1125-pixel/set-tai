@@ -33,6 +33,7 @@ object ThinkingWords {
         "billa" to listOf("Licking my paw… thinking…", "Purring over it…", "Stalking the answer…", "Nine lives, one idea…"),
         "chittu" to listOf("Sniffing out the answer…", "Nibbling on it…", "Running in my wheel…", "Squeak… thinking…"),
         "gajju" to listOf("Thinking with my big brain…", "Remembering everything…", "Trunk-storming…", "Stomping through ideas…"),
+        "alien" to listOf("Scanning Earthling logic… 🛸", "Consulting my three eyes…", "Beaming up an answer… ✨", "Beep-zorp… thinking…"),
     )
 
     /** Its own random numbers: never the companion frame loop's (GoldenTraceTest). */

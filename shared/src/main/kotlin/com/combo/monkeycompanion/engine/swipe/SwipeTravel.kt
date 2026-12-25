@@ -55,6 +55,7 @@ object SwipeTravel {
         "genie" -> Style.MAGIC_HOPS   // v10.102 Jinu poofs there in smoke
         "robot" -> Style.RUN   // v10.103 Tinku-Bot clanks there on his springs
         "skeleton" -> Style.RUN   // v10.103 Skully clacks there
+        "alien" -> Style.WINGS   // v10.107 Zorp glides there in his mini UFO
         "armour", "superboy", "rocketgirl" -> null
         else -> if (custom && !com.combo.monkeycompanion.brain.Landings.canArc(id)) Style.RUN else null
     }

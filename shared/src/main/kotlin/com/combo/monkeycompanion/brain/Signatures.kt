@@ -31,7 +31,7 @@ object SigPose {
 object SigFx {
     const val NONE = 0; const val SPEED = 1; const val BEAM = 2; const val WAVE = 3; const val BUBBLES = 4; const val PETALS = 5
     const val DUST = 6; const val SPARKLE_TRAIL = 7; const val FREEZE = 8; const val CHEESE = 9; const val HOLE = 10
-    const val SMOKE_TRAIL = 11; const val CHEESE_HOLE = 12; const val BELLS = 13
+    const val SMOKE_TRAIL = 11; const val CHEESE_HOLE = 12; const val BELLS = 13; const val UFO_BEAM = 14
 }
 
 /**
@@ -169,6 +169,10 @@ object Signatures {
         // Natya: walks in gracefully with her bells, then the guru vanakkam
         "natya" to { x0, _, e -> listOf(hide(e, 0f), SigStep(PowerPhase.BLUR, 1.6f, kind = SigPose.NATYA_WALK, fade = SigFade.IN, tx = x0, ty = 0f, fx = SigFx.BELLS),
             SigStep(PowerPhase.CHARGE, com.combo.monkeycompanion.character.Natya.VANAKKAM_SECS, kind = SigPose.VANAKKAM)) },
+        // Zorp: descends from the top in a glowing cyan warp beam, fires a quick tractor-beam preview, and waves hello
+        "alien" to { x0, _, _ -> listOf(hide(x0, 0.85f),
+            SigStep(PowerPhase.BLUR, 1.5f, kind = SigPose.FLOAT, fade = SigFade.IN, tx = x0, ty = 0f, fx = SigFx.UFO_BEAM),
+            SigStep(PowerPhase.CHARGE, 1.9f, TractorBeamPower, 0f, 0.45f), hello(0.75f)) },
     )
 
     private val EXITS: Map<String, (Float, Float, Float) -> List<SigStep>> = mapOf(
@@ -224,6 +228,9 @@ object Signatures {
         "skeleton" to { _, _, _ -> listOf(bye(0.8f), SigStep(PowerPhase.POSE, 1.8f, FallApartPower, 0f, 0.45f, fade = SigFade.OUT)) },
         // Natya: a namaskaram bow, then a twirl as she fades out with her bells jingling
         "natya" to { _, _, _ -> listOf(SigStep(PowerPhase.POSE, 1.4f, kind = SigPose.NATYA_BOW), SigStep(PowerPhase.POSE, 1.8f, NatyaTwirlPower, fade = SigFade.OUT)) },
+        // Zorp: waves goodbye and warps straight up out of the screen in a cyan UFO beam
+        "alien" to { x0, _, _ -> listOf(bye(0.8f),
+            SigStep(PowerPhase.BLUR, 1.55f, kind = SigPose.FLOAT, fade = SigFade.OUT, tx = x0, ty = 1f, fx = SigFx.UFO_BEAM)) },
     )
 
     private val BYE: Map<String, List<String>> = mapOf(
@@ -250,6 +257,7 @@ object Signatures {
         "robot" to listOf("Shutting down… beep… boop… 🤖", "Tinku-Bot offline. Bye! 🤖"),
         "skeleton" to listOf("Bye-bye! *clack clack* 💀", "Time to fall apart! 💀"),
         "natya" to listOf("Vanakkam! See you soon 🙏💃", "Bye! Practice your steps! 💃"),
+        "alien" to listOf("Beam me up! Bye, Earthling! 🛸✨", "Back to space for snacks! See you! 🛸💚"),
     )
 
     private val introCache = HashMap<String, SignatureShow>()
