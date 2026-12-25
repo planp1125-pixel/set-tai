@@ -58,6 +58,8 @@ const val PARROT_DRAW_SCALE = 0.8f
 const val DRAGON_DRAW_SCALE = 0.76f
 /** v11.0 Rangu: her head sits a little higher (a neck), so she is drawn a touch smaller to keep her hair inside the window. */
 const val RANGOLI_DRAW_SCALE = 0.98f
+/** v10.102 Jinu: his turban and feather stand tall, so he is drawn a bit smaller to fit his window. */
+const val GENIE_DRAW_SCALE = 0.76f
 
 object CharacterProfiles {
     val MONKEY = CharacterProfile("monkey", climbsWithIK = true, anim = AnimTuning.MONKEY, body = BodyFeatures(tail = true, ears = true))
@@ -91,6 +93,7 @@ object CharacterProfiles {
     /** v10.99 Pori: a hovering baby dragon who flaps around the screen. */
     /** v11.0 Rangu: a little rangoli girl who walks and skips. */
     val RANGOLI = CharacterProfile("rangoli", drawScale = RANGOLI_DRAW_SCALE)
+    val GENIE = CharacterProfile("genie", drawScale = GENIE_DRAW_SCALE)
     val DRAGON = CharacterProfile("dragon", airPatrolChance = 0.45f, airDanceChance = 0.2f, drawScale = DRAGON_DRAW_SCALE, anim = AnimTuning.DEVIL)
     /** Custom photo look-alikes and anything new. */
     val DEFAULT = CharacterProfile("default", anim = AnimTuning.CHIBI)
@@ -114,6 +117,7 @@ object CharacterProfiles {
         "parrot" -> PARROT
         "dragon" -> DRAGON
         "rangoli" -> RANGOLI
+        "genie" -> GENIE
         else -> DEFAULT
     }
 }

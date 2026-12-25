@@ -51,6 +51,7 @@ object SwipeTravel {
         "parrot" -> Style.WINGS   // v10.98 Thapaal flies there on fast-beating wings
         "dragon" -> Style.WINGS   // v10.99 Pori flaps his little wings
         "rangoli" -> Style.RUN   // v11.0 Rangu skips there
+        "genie" -> Style.MAGIC_HOPS   // v10.102 Jinu poofs there in smoke
         "armour", "superboy", "rocketgirl" -> null
         else -> if (custom && !com.combo.monkeycompanion.brain.Landings.canArc(id)) Style.RUN else null
     }

@@ -49,7 +49,8 @@ class ScreenFx {
                 else breath(c, w, h, k, t, ex, ey, facing, s)
             PowerPhase.LIFT -> liftCard(c, w, k, cx, hy, count, s)
             PowerPhase.BLUR -> blur(c, w, k, t, cx, cy, s)
-            PowerPhase.CHARGE -> if (powerId == RangoliFx.BLOOM) RangoliFx.bloom(c, w, h, k, t, s, fill, stroke, path, r) else { fill.color = Color.rgb(0x10, 0x18, 0x40); fill.alpha = (70 * k).toInt(); c.drawRect(0f, 0f, w, h, fill) }
+            PowerPhase.CHARGE -> if (powerId == RangoliFx.BLOOM) RangoliFx.bloom(c, w, h, k, t, s, fill, stroke, path, r)
+                else if (powerId == GenieFx.WISH) GenieFx.wish(c, w, h, k, t, cx, s, fill, stroke, path) else { fill.color = Color.rgb(0x10, 0x18, 0x40); fill.alpha = (70 * k).toInt(); c.drawRect(0f, 0f, w, h, fill) }
             PowerPhase.STRIKE -> strike(c, w, h, k, t, crashed, hx, hy, s)
             PowerPhase.SLAM -> { if (k >= 0.32f) { if (crackSeed == 1 || k < 0.36f) seedCrack(cx, cy) ; crack(c, w, h, s, min(1f, (k - 0.32f) / 0.12f), 1f) }
                 if (k in 0.3f..0.45f) { fill.color = Color.WHITE; fill.alpha = (120 * (1f - (k - 0.3f) / 0.15f)).toInt(); c.drawRect(0f, 0f, w, h, fill) } }

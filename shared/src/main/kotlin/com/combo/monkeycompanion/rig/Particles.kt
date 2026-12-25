@@ -268,7 +268,8 @@ class PowerEmitter(val parts: Particles) {
         }
         // ---- v4 show-off powers ----
         when (phase) {
-            PowerPhase.CHARGE -> if (power.id == "kolam_bloom") {   // v11.0 Rangu: a few coloured powder puffs from her fingers
+            PowerPhase.CHARGE -> if (power.id == "genie_wish") Unit   // v10.102 Jinu: GenieFx draws all of it
+            else if (power.id == "kolam_bloom") {   // v11.0 Rangu: a few coloured powder puffs from her fingers
                 speedAcc += dt * 8f
                 while (speedAcc >= 1f) { speedAcc -= 1f; hand(rig, false, a)
                     parts.spawn(Particles.CONFETTI, a[0], a[1] + 4f * s, (rnd.nextFloat() - 0.5f) * 40f * s, (30f + rnd.nextFloat() * 40f) * s, 0.6f, 4f * s) }

@@ -20,6 +20,7 @@ object ThinkingWords {
         "hollowman" to listOf("Echo… echo… thinking…", "Floating through ideas…", "Haunting the answer…", "Whispering to myself…"),
         "surfer" to listOf("Riding the wave…", "Waiting for the big one…", "Catching an idea…", "Paddling out…"),
         "skater" to listOf("Rolling it around…", "Doing a kickflip of thought…", "Grinding on it…", "Picking up speed…"),
+        "genie" to listOf("Consulting the lamp…", "Rubbing my head for ideas… 🪔", "Shazoom… thinking…", "Hmm, wish processing…"),
         "rangoli" to listOf("Joining the dots…", "Thinking in colours… 🎨", "One more loop…", "Hmm, which colour…"),
         "dragon" to listOf("Rawr, thinking…", "Warming up my brain…", "Puffing it over… 💨", "Smoke means thinking…"),
         "parrot" to listOf("Kee-kee, thinking…", "Checking my satchel…", "Sorting the letters…", "Flapping it over…"),

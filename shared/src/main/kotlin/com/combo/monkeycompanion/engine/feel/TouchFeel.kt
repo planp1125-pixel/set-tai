@@ -34,6 +34,7 @@ object TouchFeel {
         "angel", "parrot" -> 0.22f
         "dragon" -> 0.45f
         "rangoli" -> 0.3f
+        "genie" -> 0.4f
         "mermaid" -> 0.3f
         "chittu" -> 0.08f
         else -> if (heavy) 0.9f else 0.5f
