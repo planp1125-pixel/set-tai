@@ -50,7 +50,7 @@ class V1012CrewAndSkitTest {
 
     @Test fun leadOrUnknownPartnerIgnored() {
         assertEquals(2, CrewRules.resolve("monkey", D, "monkey", null, st).distinct().size)
-        assertFalse("ghost" in CrewRules.resolve("monkey", D, "ghost", null, st))
+        assertFalse("unknown_partner" in CrewRules.resolve("monkey", D, "unknown_partner", null, st))
     }
 
     @Test fun directorBuddyOnlyFromOnScreenCrew() {
