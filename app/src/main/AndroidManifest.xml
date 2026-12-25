@@ -25,6 +25,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- v4 agent powers: every one is opt-in and asked only from the Phone powers screen -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- v10.105 Natya's beat matching: the visualizer on the music output (levels only) needs this normal permission. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />

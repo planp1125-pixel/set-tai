@@ -38,9 +38,9 @@ class NatyaPreviewTest {
         assertEquals("hollowman", CharacterRegistry.byId("dancer")?.id)   // "dancer" was already Echo's word; Natya's id is "natya"
         assertSame(Natya, CharacterRegistry.byId("dancer girl"))
         assertEquals("natya", CharacterRegistry.all.last().id)
-        assertEquals(listOf("filmistar", "natyashow", "ghungroo", "natyatwirl"), Natya.powers.map { it.id })
+        assertEquals(listOf("filmistar", "mirrorclones", "raindance", "natyashow", "ghungroo", "natyatwirl"), Natya.powers.map { it.id })
         assertSame(FilmiStarPower, Natya.signaturePower)
-        for (p in Natya.powers) assertTrue(p.plan(0.5f, 0.5f, false, Random(1)).sumOf { it.secs.toDouble() } in 2.0..9.0)
+        for (p in Natya.powers) assertTrue(p.plan(0.5f, 0.5f, false, Random(1)).sumOf { it.secs.toDouble() } in 2.0..11.0)
         assertTrue(Natya.can(Locomotion.WALK))
         assertEquals("natya", CharacterProfiles.of(Natya).id)
     }
@@ -66,11 +66,30 @@ class NatyaPreviewTest {
         val wear = CharacterRegistry.wear(Natya)
         fun at(k: Float): Pose { ac.powerK = k; val p = Pose(); p.reset(); Natya.fill(p, MonkeyState.POWER, 2f + k, 2f + k, ac, wear); return p }
         assertEquals(0f, at(0.03f).dvFire)          // still in her silk, spinning
-        assertTrue(at(0.085f).hmHatTip > 0.9f)      // the flash hides the swap
-        assertEquals(1f, at(0.5f).dvFire)           // western outfit, dancing
+        assertTrue(at(0.06f).hmHatTip > 0.9f)       // the flash hides the swap
+        assertEquals(1f, at(0.4f).dvFire)           // western outfit, dancing
+        assertEquals(2f, at(0.7f).dvFire)           // sunglasses on for the pop street dance
         assertEquals(0f, at(0.97f).dvFire)          // back in her silk
         ac.powerPhase = PowerPhase.POSE; ac.powerK = 0.5f
         val p = Pose(); p.reset(); Natya.fill(p, MonkeyState.POWER, 9f, 9f, ac, wear); assertEquals(0f, p.dvFire)
+    }
+
+    @Test fun mirrorClonesAndRainDance() {
+        val wear = CharacterRegistry.wear(Natya)
+        val ac = AnimContext(); ac.power = com.combo.monkeycompanion.brain.MirrorClonesPower; ac.powerPhase = PowerPhase.CLONES; ac.powerK = 0.5f
+        var p = Pose(); p.reset(); Natya.fill(p, MonkeyState.POWER, 3f, 3f, ac, wear)
+        assertEquals(1f, p.clones, 0.001f)
+        ac.power = com.combo.monkeycompanion.brain.RainDancePower; ac.powerPhase = PowerPhase.CHARGE; ac.powerK = 0.9f
+        p = Pose(); p.reset(); Natya.fill(p, MonkeyState.POWER, 3f, 3f, ac, wear)
+        assertTrue("flowers have popped (${p.surfSpray})", p.surfSpray >= 8f)
+        // beat matching: a fast song makes her dance the wild moves, a slow one the classical routine
+        Natya.Beat.bpm = 140f
+        p = Pose(); p.reset(); Natya.fill(p, MonkeyState.DANCE, 3f, 0.1f, AnimContext(), wear)
+        val wildRight = p.armRRaise
+        Natya.Beat.bpm = 80f
+        p = Pose(); p.reset(); Natya.fill(p, MonkeyState.DANCE, 3f, 0.1f, AnimContext(), wear)
+        assertTrue(kotlin.math.abs(p.armRRaise - wildRight) > 5f)
+        Natya.Beat.bpm = 0f
     }
 
     /** Draws her in the overlay window at [d] px per dp and returns how far ink spills past each edge (dp: left, top, right). */
@@ -133,8 +152,9 @@ class NatyaPreviewTest {
         val names = listOf("Natyarambhe", "Reach up right", "Reach up left", "Lotus hands", "Eyes and neck", "Side lunge", "Leg lift", "Twirl")
         val shots = listOf("Standing" to shot(MonkeyState.IDLE), "Tiny bow" to shot(MonkeyState.WAVE, stAt = 0.75f)) +
             names.mapIndexed { i, n -> n to shot(MonkeyState.DANCE, stAt = i * Natya.KEY_SECS + 0.55f, t0 = 3f + i) } +
-            listOf("Star switch: flash" to shot(MonkeyState.POWER, FilmiStarPower, 0.085f, PowerPhase.CHARGE),
-                "Western dance" to shot(MonkeyState.POWER, FilmiStarPower, 0.4f, PowerPhase.CHARGE), "Western jazz hands" to shot(MonkeyState.POWER, FilmiStarPower, 0.27f, PowerPhase.CHARGE),
+            listOf("Star switch: flash" to shot(MonkeyState.POWER, FilmiStarPower, 0.06f, PowerPhase.CHARGE),
+                "Western dance" to shot(MonkeyState.POWER, FilmiStarPower, 0.4f, PowerPhase.CHARGE), "Pop dance in shades" to shot(MonkeyState.POWER, FilmiStarPower, 0.66f, PowerPhase.CHARGE),
+                "Rain dance flowers" to shot(MonkeyState.POWER, com.combo.monkeycompanion.brain.RainDancePower, 0.8f, PowerPhase.CHARGE),
                 "Stage show" to shot(MonkeyState.POWER, NatyaShowPower, 0.3f), "Ghungroo stomp" to shot(MonkeyState.POWER, GhungrooStompPower, 0.5f, t0 = 2.27f),
                 "Twirl power" to shot(MonkeyState.POWER, NatyaTwirlPower, 0.45f), "Sleeping" to shot(MonkeyState.SLEEP))
         val cols = 4; val cell = 300

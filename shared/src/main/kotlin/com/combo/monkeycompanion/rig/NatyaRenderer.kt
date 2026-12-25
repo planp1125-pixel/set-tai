@@ -230,8 +230,11 @@ class NatyaRenderer : V1014BodyRenderer() {
             seg(c, mx, my, ax, ay, 9f, Color.WHITE)
             stroke.color = SILVER_DARK; stroke.strokeWidth = 1.4f
             c.drawLine(mx - 4.4f, my, mx + 4.4f, my, stroke)
-            // the boot's foot, a little pointed and shiny
+            // the boot's foot, a little pointed and shiny; pointed down when she is up on her toes or in the air
+            val ground = ANKLE_Y - pose.bodyY
+            val toe = ay < ground - 2f
             c.save(); c.translate(ax, ay + 2.6f)
+            if (toe) c.rotate(s * 62f, 0f, -2f)
             fill.shader = null; fill.color = Color.WHITE
             tmp.reset(); tmp.moveTo(-4.6f * s, -3.4f); tmp.quadTo(-5.6f * s, 3.6f, 0f, 3.8f); tmp.lineTo(8f * s, 3.4f)
             tmp.quadTo(11f * s, 2.4f, 8.6f * s, -0.6f); tmp.quadTo(3.6f * s, -2.2f, 4.4f * s, -3.6f); tmp.close()
@@ -637,8 +640,28 @@ class NatyaRenderer : V1014BodyRenderer() {
     }
     override fun drawMouth(c: Canvas, p: Pose) = cuteGirlMouth(c, p)
 
+    /** Pink cat-eye party sunglasses (the pop street dance in the star switch: Pose.dvFire >= 1.5). */
+    private fun shades(c: Canvas, p: Pose) {
+        val lx = p.lookX * 0.3f
+        for (s in intArrayOf(-1, 1)) {
+            val ex = s * 10.8f + lx; val ey = -33.5f
+            tmp.reset(); tmp.moveTo(ex - s * 8.6f, ey - 3.6f); tmp.quadTo(ex, ey - 6.6f, ex + s * 9.6f, ey - 6.8f)
+            tmp.quadTo(ex + s * 9.4f, ey + 4.6f, ex + s * 2f, ey + 6.4f); tmp.quadTo(ex - s * 7.6f, ey + 6.2f, ex - s * 8.6f, ey - 3.6f); tmp.close()
+            fill.shader = LinearGradient(0f, ey - 6f, 0f, ey + 6f, Color.rgb(0x6A, 0x2A, 0x8A), Color.rgb(0x22, 0x10, 0x3A), Shader.TileMode.CLAMP)
+            c.drawPath(tmp, fill); fill.shader = null
+            stroke.shader = null; stroke.color = PINK; stroke.strokeWidth = 2.2f; c.drawPath(tmp, stroke)
+            fill.color = Color.WHITE; fill.alpha = 210
+            tmp.reset(); tmp.moveTo(ex - s * 4.6f, ey - 3.2f); tmp.lineTo(ex - s * 1.6f, ey - 4f); tmp.lineTo(ex - s * 5.4f, ey + 2.6f); tmp.close(); c.drawPath(tmp, fill)
+            fill.alpha = 255
+            star(c, ex + s * 9.8f, ey - 7.2f, 2.6f, Color.rgb(0xFF, 0xD8, 0x4A), 255)
+        }
+        stroke.color = PINK; stroke.strokeWidth = 2f
+        tmp.reset(); tmp.moveTo(-2.4f + lx, -36.4f); tmp.quadTo(lx, -38.2f, 2.4f + lx, -36.4f); c.drawPath(tmp, stroke)
+    }
+
     /** The big sparkly eyes, plus the dancer's little kajal wing at each outer corner. */
     override fun drawEyes(c: Canvas, p: Pose) {
+        if (p.dvFire >= 1.5f) { shades(c, p); return }
         cuteGirlEyes(c, p)
         if (p.eyesHappy > 0.5f || 7.8f * p.eyeOpen < 1.4f) return
         stroke.shader = null; stroke.color = KAJAL; stroke.strokeWidth = 1.8f
@@ -656,7 +679,8 @@ class NatyaRenderer : V1014BodyRenderer() {
     override fun drawFront(c: Canvas, rig: MonkeyRig, p: Pose, t: Float) {
         popBody(c)
         if (p.dvSmoke > 0.05f && on("ghungroo")) jingle(c, rig, p.dvSmoke.coerceIn(0f, 1f), t)
-        if (p.surfSpray > 0.05f) syllable(c, rig, p.surfSpray.coerceIn(0f, 1f), t)
+        if (p.surfSpray > 0.05f && p.surfSpray < 1.5f) syllable(c, rig, p.surfSpray.coerceIn(0f, 1f), t)
+        if (p.surfSpray >= 2f) flowers(c, rig, p.surfSpray - 2f, t)
         if (p.dvSpell > 0.02f) notes(c, rig, p.dvSpell.coerceIn(0f, 1f), t)
         if (p.dvAura > 0.02f) twirlSparkles(c, rig, p.dvAura.coerceIn(0f, 1f), t)
         if (p.hmHatTip > 0.02f) flashBurst(c, rig, p.hmHatTip.coerceIn(0f, 1f), t)
@@ -702,6 +726,25 @@ class NatyaRenderer : V1014BodyRenderer() {
             stroke.alpha = (110 * e).toInt(); c.drawOval(oval, stroke)
         }
         stroke.alpha = 255
+        c.restore()
+    }
+
+    /** Rain dance: flowers on the floor around her feet, [n] of them popped (the fraction is the newest one's growth). */
+    private fun flowers(c: Canvas, rig: MonkeyRig, n: Float, t: Float) {
+        val cols = intArrayOf(PINK_LIGHT, Color.rgb(0xFF, 0xD2, 0x3A), Color.rgb(0xB8, 0x8C, 0xFF), Color.rgb(0xFF, 0x8A, 0x3C))
+        val xs = floatArrayOf(-26f, 28f, -42f, 44f, -14f, 16f, -56f, 58f)
+        c.save(); c.concat(rig.root)
+        for (i in 0 until 8) {
+            val g = (n - i).coerceIn(0f, 1f)
+            if (g <= 0.01f) continue
+            val pop = if (g < 1f) g * (1f + 0.35f * sin(g * Math.PI.toFloat())) else 1f + 0.04f * sin(t * 4f + i)
+            val x = xs[i]; val hgt = (9f + 4f * (i % 3)) * pop
+            stroke.shader = null; stroke.color = Color.rgb(0x3E, 0xA8, 0x4A); stroke.strokeWidth = 1.6f
+            c.drawLine(x, 0f, x, -hgt, stroke)
+            fill.shader = null; fill.color = Color.rgb(0x52, 0xC0, 0x5A)
+            oval.set(x, -hgt * 0.5f - 2f, x + 5f * pop, -hgt * 0.5f + 1f); c.drawOval(oval, fill)
+            flower(c, x, -hgt, cols[i % cols.size], 3.6f * pop)
+        }
         c.restore()
     }
 

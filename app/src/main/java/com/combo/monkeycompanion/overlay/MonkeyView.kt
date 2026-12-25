@@ -5951,6 +5951,7 @@ class MonkeyView(
     }
 
     private fun unregisterMomentSources() {
+        if (musicBeat.running) musicBeat.stop()   // v10.105
         watchFull(false)
         audioCb?.let { cb -> runCatching { context.getSystemService(AudioManager::class.java).unregisterAudioDeviceCallback(cb) } }; audioCb = null
         netCb?.let { cb -> runCatching { context.getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(cb) } }; netCb = null
@@ -6089,6 +6090,8 @@ class MonkeyView(
     private var lastBowAt = 0L
     private var musicCheckAt = 0L
     private var musicDancing = false
+    /** v10.105 the song's tempo for Natya's dance (only while she is the character and music plays). */
+    private val musicBeat by lazy { MusicBeat(context) }
 
     /** Natya's tiny bow (palms together) right now, if she is on screen and free; false for everyone else. */
     private fun helloBowNow(): Boolean {
@@ -6113,12 +6116,14 @@ class MonkeyView(
      * runs). Not while she talks (her own voice plays on the music stream too), sleeps, hides, is held or busy.
      */
     private fun musicTick() {
-        if (character !== com.combo.monkeycompanion.character.Natya) { musicDancing = false; return }
+        if (character !== com.combo.monkeycompanion.character.Natya) { musicDancing = false; if (musicBeat.running) musicBeat.stop(); return }
         val now = SystemClock.elapsedRealtime()
         if (now < musicCheckAt) return
         musicCheckAt = now + 2500L
         val music = runCatching { context.getSystemService(AudioManager::class.java)?.isMusicActive == true }.getOrDefault(false)
-        if (!music || isSpeaking) { if (!music) musicDancing = false; return }
+        if (!music) { musicDancing = false; if (musicBeat.running) musicBeat.stop(); return }
+        if (!musicBeat.running) musicBeat.start()
+        if (isSpeaking) return
         if (host == null || hiddenTab || controller.isAsleep || powerOn || dragging || falling || entKind != EntKind.NONE || attending()) return
         if (controller.state != MonkeyState.IDLE && controller.state != MonkeyState.WALK) return
         controller.play(MonkeyState.DANCE, com.combo.monkeycompanion.character.Natya.LOOP_SECS)

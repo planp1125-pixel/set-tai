@@ -3,6 +3,8 @@ package com.combo.monkeycompanion.character
 import com.combo.monkeycompanion.ai.BodyAction
 import com.combo.monkeycompanion.brain.FilmiStarPower
 import com.combo.monkeycompanion.brain.Gag
+import com.combo.monkeycompanion.brain.MirrorClonesPower
+import com.combo.monkeycompanion.brain.RainDancePower
 import com.combo.monkeycompanion.brain.GhungrooStompPower
 import com.combo.monkeycompanion.brain.MonkeyState
 import com.combo.monkeycompanion.brain.NatyaShowPower
@@ -44,7 +46,7 @@ object Natya : Character("natya") {
         WardrobeItem("ghungroo", "Ankle bells", defaultOn = true, note = "Rows of tiny gold ghungroo bells on her ankles"),
     )
     override fun newRenderer() = NatyaRenderer()
-    override val powers: List<Superpower> by lazy { listOf(FilmiStarPower, NatyaShowPower, GhungrooStompPower, NatyaTwirlPower) }
+    override val powers: List<Superpower> by lazy { listOf(FilmiStarPower, MirrorClonesPower, RainDancePower, NatyaShowPower, GhungrooStompPower, NatyaTwirlPower) }
     override val signaturePower: Superpower get() = FilmiStarPower
     override val doubleTapTip: String get() = "Double-tap me… watch my costume change! ✨💃"
 
@@ -72,6 +74,9 @@ object Natya : Character("natya") {
         val outL: Float = 4f, val outR: Float = 4f, val liftL: Float = 0f, val liftR: Float = 0f,
         val rot: Float = 0f, val head: Float = 0f, val lookX: Float = 0f, val lookY: Float = 0f, val happy: Float = 0f,
         val stamp: Boolean = false, val spin: Boolean = false, val attami: Boolean = false, val bx: Float = 0f,
+        /** Snap into this pose (robot / popping): almost no blend. */ val snap: Boolean = false,
+        /** Side glide: the body slides from +glide to -glide while the feet take turns on their toes. */ val glide: Float = 0f,
+        val spins: Int = 1,
     )
 
     /** The eight-pose loop. */
@@ -101,11 +106,27 @@ object Natya : Character("natya") {
         Key(-34f, -44f, 30f, -60f, 1f, 1f, 0f, 0f, 4f, outR = 6f, liftR = 13f, rot = -5f, bx = 3f),                                       // knee pop right
         Key(-56f, -66f, 56f, -66f, -1f, -1f, 2f, 2f, 1f, outL = 8f, outR = 8f, spin = true, happy = 1f),                                  // hair-flip spin
     )
-    const val WEST_SECS = 0.52f
-    const val WEST_BLEND = 0.2f
-    /** The star switch's phases (fraction of its CHARGE): the costume flips to western at [SWAP_IN], back at [SWAP_OUT]. */
-    const val SWAP_IN = 0.085f
-    const val SWAP_OUT = 0.915f
+    const val WEST_SECS = 0.45f
+    const val WEST_BLEND = 0.18f
+
+    /** The second half of the star switch, with sunglasses on: a pop street dance (side glides, a toe stand, robot pops, a double spin). */
+    val POP = listOf(
+        Key(-30f, -30f, 30f, -30f, 1f, 1f, 0f, 0f, 2f, outL = 6f, outR = 6f, glide = 12f, lookX = 4f),                                     // glide one way
+        Key(-30f, -30f, 30f, -30f, 1f, 1f, 0f, 0f, 2f, outL = 6f, outR = 6f, glide = -12f, lookX = -4f),                                   // and back
+        Key(-22f, -16f, 50f, -98f, 1f, -1f, 0f, 1f, -7f, outL = 1f, outR = 1f, head = 8f, lookY = -3f),                                    // toe stand, pointing up
+        Key(-46f, -48f, 26f, -74f, 1f, 1f, 1f, 1f, 3f, outL = 8f, outR = 8f, head = -8f, snap = true),                                     // robot pops
+        Key(-26f, -74f, 46f, -48f, 1f, 1f, 1f, 1f, 3f, outL = 8f, outR = 8f, head = 8f, snap = true),
+        Key(-44f, -30f, 44f, -66f, 1f, 1f, 1f, 1f, 3f, outL = 8f, outR = 8f, head = 0f, lookX = 5f, snap = true),
+        Key(-56f, -62f, 56f, -62f, -1f, -1f, 2f, 2f, 1f, outL = 5f, outR = 5f, spin = true, spins = 2, happy = 1f),                       // double spin
+        Key(-22f, -16f, 50f, -98f, 1f, -1f, 0f, 1f, -7f, outL = 1f, outR = 1f, head = 8f, lookY = -3f, rot = -4f),                         // freeze on her toes
+    )
+    const val POP_SECS = 0.42f
+    /** The star switch's phases (fraction of its CHARGE): the costume flips to western at [SWAP_IN], shades go on at
+     *  [SHADES_ON] (the pop street dance), and it flips back at [SWAP_OUT]. */
+    const val SWAP_IN = 0.06f
+    const val SHADES_ON = 0.525f
+    const val SWAP_OUT = 0.94f
+    const val STAR_SECS = 10f
 
     /** Two-bone arm IK (upper 20, fore 18) from the shoulder to a wrist target, into the pose's raise / elbow. */
     private fun arm(p: Pose, left: Boolean, tx: Float, ty: Float, elbowSide: Float) {
@@ -137,7 +158,8 @@ object Natya : Character("natya") {
         val i = (loopT / keySecs).toInt().coerceIn(0, n - 1)
         val local = loopT - i * keySecs
         val a = keys[i]; val b = keys[(i + 1) % n]
-        val k = ss(keySecs - blend, keySecs, local)
+        val bl = if (b.snap) 0.05f else blend
+        val k = ss(keySecs - bl, keySecs, local)
         val kk = local / keySecs
         arm(p, true, lerp(a.lx, b.lx, k), lerp(a.ly, b.ly, k), if (k < 0.5f) a.le else b.le)
         arm(p, false, lerp(a.rx, b.rx, k), lerp(a.ry, b.ry, k), if (k < 0.5f) a.re else b.re)
@@ -164,9 +186,15 @@ object Natya : Character("natya") {
             p.headRot = 6f * sin(kk * 4f * PI.toFloat() * 2f)
             p.lookX = 5f * (if (sin(kk * 3f * PI.toFloat() * 2f) > 0f) 1f else -1f)
         }
+        if (a.glide != 0f && k < 0.01f) {   // the side glide: the body slides, the feet take turns on their toes
+            p.bodyX = lerp(a.glide, -a.glide, ss(0f, 1f, kk))
+            val step = kk * 4f; val si = step.toInt(); val sk = step - si
+            val up = 4f * bell(0f, 1f, sk)
+            if (si % 2 == 0) p.legLLift += up else p.legRLift += up
+        }
         if (a.spin && k < 0.01f) {
             val sp = ss(0.08f, 0.85f, kk)
-            p.spinX = turn(sp * 2f * PI.toFloat())
+            p.spinX = turn(sp * 2f * PI.toFloat() * a.spins)
             p.dvAura = bell(0.05f, 0.95f, kk)
         }
     }
@@ -179,8 +207,8 @@ object Natya : Character("natya") {
     fun starSwitch(p: Pose, k: Float, t: Float) {
         val twirlIn = k < SWAP_IN + 0.06f
         val twirlOut = k > SWAP_OUT - 0.06f
-        p.dvFire = if (k in SWAP_IN..SWAP_OUT) 1f else 0f
-        p.hmHatTip = maxOf(bell(SWAP_IN - 0.05f, SWAP_IN + 0.05f, k), bell(SWAP_OUT - 0.05f, SWAP_OUT + 0.05f, k))
+        p.dvFire = if (k in SWAP_IN..SWAP_OUT) (if (k >= SHADES_ON) 2f else 1f) else 0f
+        p.hmHatTip = maxOf(bell(SWAP_IN - 0.04f, SWAP_IN + 0.04f, k), bell(SWAP_OUT - 0.04f, SWAP_OUT + 0.04f, k), 0.45f * bell(SHADES_ON - 0.02f, SHADES_ON + 0.02f, k))
         if (twirlIn || twirlOut) {
             val q = if (twirlIn) (k / (SWAP_IN + 0.06f)) else ((k - (SWAP_OUT - 0.06f)) / (1f - SWAP_OUT + 0.06f)).coerceIn(0f, 1f)
             val up = bell(0f, 1f, q)
@@ -193,7 +221,25 @@ object Natya : Character("natya") {
             p.dvAura = up
             return
         }
-        val dt = (k - SWAP_IN - 0.06f) * 6.4f
+        if (k in 0.5f..0.55f) {   // sunglasses on: a cool flick, hand up by her face
+            val q = (k - 0.5f) / 0.05f
+            arm(p, true, -22f, -16f, 1f); arm(p, false, 36f, -88f + 6f * bell(0f, 1f, q), 1f)
+            p.dvClone = 0f; p.dvPortal = 1f
+            p.bodyY = 1f; p.bodyX = 0f; p.squashX = 1f; p.squashY = 1f; p.headY = 0f; p.spinX = 1f
+            p.legLSwing = 8f; p.legRSwing = 8f; p.legLLift = 0f; p.legRLift = 0f
+            p.bodyRot = -5f; p.headRot = 10f * bell(0f, 1f, q); p.lookY = 0f; p.eyesHappy = 0f
+            p.mouthSmile = 1f; p.mouthOpen = 0f
+            p.dvSpell = 1f; p.dvAura = 0.55f
+            return
+        }
+        if (k > 0.55f) {   // the pop street dance in shades
+            dance(p, (k - 0.55f) * STAR_SECS, t, keys = POP, keySecs = POP_SECS, blend = 0.14f)
+            p.headRot += 2f * sin(t * 2.4f * 2f * PI.toFloat())
+            p.mouthSmile = 1f; p.mouthOpen = 0f
+            p.dvSpell = 1f; p.dvAura = maxOf(p.dvAura, 0.55f)
+            return
+        }
+        val dt = (k - SWAP_IN - 0.06f) * STAR_SECS
         dance(p, dt, t, keys = WESTERN, keySecs = WEST_SECS, blend = WEST_BLEND)
         val beat = t * 2.4f * 2f * PI.toFloat()
         p.bodyX += 3f * sin(beat / 2f)                     // hip sway on the beat
@@ -202,6 +248,66 @@ object Natya : Character("natya") {
         p.mouthOpen = 0.25f + 0.25f * abs(sin(beat / 4f)); p.mouthSmile = 1f
         p.dvSpell = 1f   // music notes (and, in western, the coloured stage lights)
         p.dvAura = maxOf(p.dvAura, 0.55f)
+    }
+
+    /** Mirror clones: two copies pop out beside her and all three dance her classical routine in sync, then snap back. */
+    fun mirror(p: Pose, k: Float, t: Float) {
+        dance(p, k * 5.4f * 1.15f, t)
+        p.clones = ss(0.02f, 0.12f, k) * (1f - ss(0.88f, 0.98f, k))
+        p.hmHatTip = maxOf(0.7f * bell(0f, 0.12f, k), 0.7f * bell(0.88f, 1f, k))
+    }
+
+    /**
+     * Rain dance: a twirl, then she stamps and dances under a little rain cloud with a rainbow (NatyaFx draws those, full
+     * screen); a flower pops up from the floor on every stamp. Pose.surfSpray carries the flowers here: 2 + how many
+     * have popped (the fraction is the newest one's growth).
+     */
+    fun rain(p: Pose, k: Float, t: Float) {
+        if (k < 0.12f) {
+            val q = k / 0.12f; val up = bell(0f, 1f, q)
+            arm(p, true, -34f, -70f - 22f * up, -1f); arm(p, false, 34f, -70f - 22f * up, -1f)
+            p.dvClone = 2f; p.dvPortal = 2f
+            p.bodyY = -4f * up; p.bodyX = 0f; p.squashX = 1f; p.squashY = 1f; p.headY = 0f
+            p.spinX = turn(ss(0f, 1f, q) * 4f * PI.toFloat()); p.dvAura = up
+            p.legLSwing = 4f; p.legRSwing = 4f; p.eyesHappy = 1f; p.mouthSmile = 1f
+            return
+        }
+        val secs = (k - 0.12f) * 6.5f
+        dance(p, secs * 1.1f, t)
+        val beat = secs * 2f; val bi = beat.toInt(); val bk = beat - bi
+        val e = 1f - ss(0.9f, 1f, k)
+        val up = bell(0f, 0.5f, bk) * 6f * e
+        if (bi % 2 == 0) p.legLLift = maxOf(p.legLLift, up) else p.legRLift = maxOf(p.legRLift, up)
+        p.dvSmoke = maxOf(p.dvSmoke, e * (1f - ss(0.5f, 0.95f, bk)) * ss(0.45f, 0.55f, bk))
+        val flowers = minOf(8, bi)
+        p.surfSpray = 2f + flowers + (if (bi < 8) ss(0.5f, 0.8f, bk) else 0f)
+        if (bi % 4 == 3) p.lookY = -4f   // a happy look up at the rain now and then
+    }
+
+    /**
+     * The phone's music, as the app hears it (MonkeyView's beat meter sets these; 0 bpm = no beat known). Read by
+     * [musicDance]: slow songs get her classical routine at the song's pace, fast songs a wild one.
+     */
+    object Beat {
+        @Volatile var bpm = 0f
+        @Volatile var energy = 0f
+        /** Above this tempo she dances wild. */
+        const val WILD_BPM = 118f
+    }
+
+    /** Her DANCE: matched to the playing song when a beat is known, else the classical routine at its own pace. */
+    fun musicDance(p: Pose, st: Float, t: Float) {
+        val bpm = Beat.bpm
+        if (bpm < 50f) { dance(p, st, t); return }
+        if (bpm >= Beat.WILD_BPM) {   // a fast song: the wild moves, one per beat, bouncing on every beat
+            dance(p, st, t, keys = WESTERN, keySecs = 60f / bpm, blend = (60f / bpm) * 0.4f)
+            val ph = st * bpm / 60f * 2f * PI.toFloat()
+            p.bodyY += 2.5f * abs(sin(ph / 2f)) - 1f
+            p.bodyX += 3f * sin(ph / 2f) * (0.5f + 0.5f * Beat.energy)
+            p.mouthOpen = 0.3f
+        } else {   // a slow song: the classical routine, each pose held two beats, softer stamps
+            dance(p, st * (bpm / 114f), t, stampK = 0.6f + 0.4f * Beat.energy)
+        }
     }
 
     /** The namaskaram bow: palms together at the chest, head and body dip, eyes closed, then up with a smile. */
@@ -224,11 +330,11 @@ object Natya : Character("natya") {
     override fun adapt(p: Pose, s: MonkeyState, t: Float, st: Float, c: AnimContext, w: Wear) {
         p.backView = 0f; p.tailRot = 0f; p.tailSway = 0f; p.earWiggle = 0f; p.surf = 0f; p.skate = 0f
         p.cape = 0f; p.jets = 0f; p.staffGlow = 0f; p.frizz = 0f; p.visor = 0f; p.wand = 0f; p.rabbit = 0f; p.hat = 0f
-        p.dvSpell = 0f; p.dvAura = 0f; p.dvSmoke = 0f; p.dvPortal = 0f; p.dvClone = 0f; p.surfSpray = 0f; p.dvFire = 0f; p.hmHatTip = 0f
+        p.dvSpell = 0f; p.dvAura = 0f; p.dvSmoke = 0f; p.dvPortal = 0f; p.dvClone = 0f; p.surfSpray = 0f; p.dvFire = 0f; p.hmHatTip = 0f; p.clones = 0f
         val shut = DevilBlink.closed(t + 1.7f)
         if (shut > 0f && p.eyesHappy < 0.5f) p.eyeOpen = minOf(p.eyeOpen, 1f - shut)
         when (s) {
-            MonkeyState.DANCE -> dance(p, st, t)
+            MonkeyState.DANCE -> musicDance(p, st, t)
             MonkeyState.WAVE -> bow(p, st)
             MonkeyState.POWER -> power(p, t, st, c)
             MonkeyState.WALK -> { p.legLSwing *= 0.8f; p.legRSwing *= 0.8f; p.armLRaise += 6f; p.armRRaise += 6f }
@@ -248,6 +354,8 @@ object Natya : Character("natya") {
     private fun power(p: Pose, t: Float, st: Float, c: AnimContext) {
         val k = c.powerK
         when (c.power?.id) {
+            "mirrorclones" -> if (c.powerPhase == PowerPhase.CLONES) mirror(p, k, t) else bow(p, 0.6f + k * 1.2f)
+            "raindance" -> if (c.powerPhase == PowerPhase.CHARGE) rain(p, k, t) else { bow(p, 0.6f + k * 1.2f); p.surfSpray = 10f }
             "filmistar" -> if (c.powerPhase == PowerPhase.CHARGE) starSwitch(p, k, t) else { bow(p, 0.5f + k * 1.4f); p.dvFire = 0f }
             "natyashow" -> if (c.powerPhase == PowerPhase.CHARGE) {
                 bow(p, 0.35f + 0.25f * k); p.eyesHappy = 0f; p.lookY = 0f

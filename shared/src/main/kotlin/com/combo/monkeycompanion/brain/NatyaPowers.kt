@@ -10,14 +10,30 @@ import kotlin.random.Random
  * party outfit (an original design), coloured stage lights sweep the whole screen, she does a crazy high-energy dance,
  * then another flash and she is back in her classical costume with a little bow.
  */
-object FilmiStarPower : Superpower("filmistar", "Filmi star switch", "A flash, her costume turns into a sparkly western outfit, a crazy dance under stage lights, then back to classical", emptySet()) {
+object FilmiStarPower : Superpower("filmistar", "Filmi star switch", "A flash, her costume turns into a sparkly western outfit, a crazy dance, sunglasses on for a pop street dance, then back to classical", emptySet()) {
     override val startLines get() = listOf("Costume change… NOW! ✨💃", "Lights, camera, action! 🎬✨", "Watch this, star mode! 🌟")
     override val landLines get() = listOf("…and back to classical 🙏😄", "Did you see my costume?! 😍✨", "Phew! Filmi star for a minute 🌟")
     override val crashChance get() = 0f
     override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(
-        PowerStep(PowerPhase.CHARGE, 6.4f),   // flash + spin into the western outfit, the crazy dance, flash + spin back
+        PowerStep(PowerPhase.CHARGE, 10f),    // flash into the western outfit, a crazy party dance, shades on, a pop street dance, flash back
         PowerStep(PowerPhase.POSE, 0.9f),     // a little bow in her silk again
     )
+}
+
+/** Mirror clones: two copies of her pop out on either side, all three dance the classical routine in sync, then snap back into one. */
+object MirrorClonesPower : Superpower("mirrorclones", "Mirror clones", "Two copies pop out beside her and all three dance in sync, then snap back into one", emptySet()) {
+    override val startLines get() = listOf("One, two, THREE of me! 👯‍♀️✨", "Mirror mirror… dance with me! 🪞💃", "Triple Natya time! ✨")
+    override val landLines get() = listOf("*snap* Just one of me again 😄", "Did you count all three? 👯‍♀️", "We were perfectly in sync! 💃")
+    override val crashChance get() = 0f
+    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.CLONES, 5.4f), PowerStep(PowerPhase.POSE, 0.6f))
+}
+
+/** Rain dance: she twirls, a little rain cloud with a rainbow appears over her, and a flower pops up wherever she stamps. */
+object RainDancePower : Superpower("raindance", "Rain dance", "A twirl, a little rain cloud and a rainbow appear over her, and flowers pop up where she stamps", emptySet()) {
+    override val startLines get() = listOf("Come, rain, come! 🌧️💃", "Rain dance time! ☔✨", "Let's make it rain… flowers! 🌸")
+    override val landLines get() = listOf("Look, a whole garden! 🌸🌼🌷", "A rainbow just for you 🌈", "Rain, rainbow and flowers 🥰")
+    override val crashChance get() = 0f
+    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.CHARGE, 6.5f), PowerStep(PowerPhase.POSE, 0.7f))
 }
 
 /** A little stage show. A spotlight comes on, music notes float up and she dances her whole routine. */
