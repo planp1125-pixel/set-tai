@@ -15,14 +15,14 @@ internal class VisitActionEffects(private val kind: VisitKind, character: String
     private val confetti = intArrayOf(0xFFFF607B.toInt(), 0xFFFFCD58.toInt(), 0xFF78DED8.toInt(), 0xFFB5A0FF.toInt())
 
     val state = when (kind) {
-        VisitKind.DANCE, VisitKind.PARTY, VisitKind.FLOWER_SHOWER, VisitKind.FIREWORKS -> MonkeyState.DANCE
+        VisitKind.DANCE, VisitKind.PARTY, VisitKind.FLOWER_SHOWER, VisitKind.FIREWORKS, VisitKind.KOLAM, VisitKind.FIREFLIES -> MonkeyState.DANCE
         VisitKind.CRACK, VisitKind.SPLASH -> MonkeyState.PLAYFUL
         VisitKind.HUG, VisitKind.CAKE -> MonkeyState.HAPPY_PAT
         VisitKind.KISS -> MonkeyState.GIGGLE
         VisitKind.POWER -> MonkeyState.POWER
         VisitKind.SLEEP -> MonkeyState.SLEEP
         VisitKind.PROPOSE_RING, VisitKind.PROPOSE_ROSE, VisitKind.PROPOSE_BOUQUET,
-        VisitKind.PROPOSE_FIREWORKS, VisitKind.PROPOSE_BALLOON -> MonkeyState.IDLE   // the kneel pose is applied on top
+        VisitKind.PROPOSE_FIREWORKS, VisitKind.PROPOSE_BALLOON, VisitKind.PROPOSE_FIREFLIES -> MonkeyState.IDLE   // the kneel pose is applied on top
         else -> MonkeyState.WAVE
     }
 

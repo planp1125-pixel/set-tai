@@ -42,6 +42,7 @@ object CharacterNames {
     const val PARROT = "Thapaal"
     /** v10.99 the baby dragon ("pori", a little spark). */
     const val DRAGON = "Pori"
+    const val RANGOLI = "Rangu"
 }
 
 /** One toggleable part. [options] = styles to pick from (first = default). */

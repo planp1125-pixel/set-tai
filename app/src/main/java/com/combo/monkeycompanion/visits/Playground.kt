@@ -66,12 +66,12 @@ internal fun VisitStatus?.pose(): MonkeyState = when (this) {
 internal fun VisitMessage.reaction(): MonkeyState = when (kind) {
     VisitKind.HEART, VisitKind.HUG, VisitKind.KISS, VisitKind.CAKE -> MonkeyState.HAPPY_PAT
     VisitKind.SMILE -> MonkeyState.GIGGLE
-    VisitKind.DANCE, VisitKind.PARTY, VisitKind.FLOWER_SHOWER, VisitKind.FIREWORKS -> MonkeyState.DANCE
+    VisitKind.DANCE, VisitKind.PARTY, VisitKind.FLOWER_SHOWER, VisitKind.FIREWORKS, VisitKind.KOLAM, VisitKind.FIREFLIES -> MonkeyState.DANCE
     VisitKind.SLEEP -> MonkeyState.SLEEP
     VisitKind.NUDGE, VisitKind.SAFE -> MonkeyState.WAVE
-    VisitKind.CRACK, VisitKind.POWER, VisitKind.SPLASH -> MonkeyState.PLAYFUL
+    VisitKind.CRACK, VisitKind.POWER, VisitKind.SPLASH, VisitKind.DRAGON_FIRE -> MonkeyState.PLAYFUL
     VisitKind.PROPOSE_RING, VisitKind.PROPOSE_ROSE, VisitKind.PROPOSE_BOUQUET,
-    VisitKind.PROPOSE_FIREWORKS, VisitKind.PROPOSE_BALLOON -> MonkeyState.HAPPY_PAT
+    VisitKind.PROPOSE_FIREWORKS, VisitKind.PROPOSE_BALLOON, VisitKind.PROPOSE_FIREFLIES -> MonkeyState.HAPPY_PAT
     VisitKind.TEXT -> textReaction(text)
 }
 

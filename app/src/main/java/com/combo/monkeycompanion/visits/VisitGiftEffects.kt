@@ -435,6 +435,7 @@ internal class VisitFullScreenEffects(private val kind: VisitKind, characterId: 
             if (celebrateFrom >= 0f) drawHeartBurst(canvas, width, height, ((p - celebrateFrom) / (1f - celebrateFrom).coerceAtLeast(0.05f)).coerceIn(0f, 1f), env, density)
             return
         }
+        if (drawShared(canvas, width, height, p, density)) return
         val fadeIn = (p * 7f).coerceIn(0f, 1f)
         val fadeOut = ((1f - p) * 4.5f).coerceIn(0f, 1f)
         val env = fadeIn * fadeOut
@@ -446,14 +447,32 @@ internal class VisitFullScreenEffects(private val kind: VisitKind, characterId: 
             VisitKind.FIREWORKS -> drawFireworks(canvas, width, height, p, env, density)
             VisitKind.POWER -> drawPowerShow(canvas, width, height, p, env, density)
             VisitKind.CRACK -> drawScreenCrack(canvas, width, height, p, env, density)
+            // v11.0 kolam / fireflies / dragon fire: they run their own fade over the whole reveal
             else -> Unit
         }
+    }
+
+    /** v11.0 the shared character effects, drawn over the whole reveal (k = progress). */
+    private fun drawShared(canvas: Canvas, w: Float, h: Float, p: Float, d: Float): Boolean {
+        val t = p * VisitAskRules.REVEAL_MS / 1000f
+        when (kind) {
+            VisitKind.KOLAM -> com.combo.monkeycompanion.rig.RangoliFx.bloom(canvas, w, h, p, t, d, fill, stroke, path, rect)   // a different design each time
+            VisitKind.FIREFLIES -> com.combo.monkeycompanion.rig.FireflyFx.swarm(canvas, w, h, p, t, d, fill)
+            VisitKind.DRAGON_FIRE -> com.combo.monkeycompanion.rig.DragonFx.fireBreath(canvas, w, h, (p * 1.1f).coerceAtMost(1f), t, w * 0.1f, h * 0.62f, 1, d, fill, stroke, path)
+            else -> return false
+        }
+        return true
     }
 
     private fun drawProposal(c: Canvas, w: Float, h: Float, p: Float, env: Float, d: Float) {
         // soft rosy evening tint
         fill.color = Color.argb((34 * env).toInt(), 0x88, 0x0E, 0x4F)
         c.drawRect(0f, 0f, w, h, fill)
+        if (kind == VisitKind.PROPOSE_FIREFLIES) {   // v11.0: fireflies gather into a glowing heart
+            com.combo.monkeycompanion.rig.FireflyFx.heart(c, w, h, p, p * PROPOSAL_REVEAL_MS / 1000f, d, fill)
+            drawRisingHearts(c, w, h, p, env, d, count = 6, speed = 0.45f)
+            return
+        }
         if (kind == VisitKind.PROPOSE_FIREWORKS) {
             drawFireworks(c, w, h, (p * 0.9f).coerceAtMost(1f), env, d)
             drawSparkHeart(c, w * 0.5f, h * 0.3f, kotlin.math.min(w, h) * 0.2f, ((p - 0.3f) / 0.25f).coerceIn(0f, 1f), env, d)

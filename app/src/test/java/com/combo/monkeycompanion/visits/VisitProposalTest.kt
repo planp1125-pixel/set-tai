@@ -8,7 +8,7 @@ import org.junit.Test
 class VisitProposalTest {
     @Test
     fun proposalsAskFirstAndStayOutOfTheGiftsTab() {
-        assertEquals(5, VisitKind.proposals.size)
+        assertEquals(6, VisitKind.proposals.size)   // v11.0 + the firefly heart
         for (k in VisitKind.proposals) {
             assertTrue(k.askBeforeShow && k.fullScreenFx && k.isGift && k.isProposal)
             assertEquals(k, VisitKind.fromWire(k.wire))

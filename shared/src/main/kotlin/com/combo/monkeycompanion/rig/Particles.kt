@@ -268,7 +268,11 @@ class PowerEmitter(val parts: Particles) {
         }
         // ---- v4 show-off powers ----
         when (phase) {
-            PowerPhase.CHARGE -> {   // sparks flying off the raised hand (staff tip)
+            PowerPhase.CHARGE -> if (power.id == "kolam_bloom") {   // v11.0 Rangu: a few coloured powder puffs from her fingers
+                speedAcc += dt * 8f
+                while (speedAcc >= 1f) { speedAcc -= 1f; hand(rig, false, a)
+                    parts.spawn(Particles.CONFETTI, a[0], a[1] + 4f * s, (rnd.nextFloat() - 0.5f) * 40f * s, (30f + rnd.nextFloat() * 40f) * s, 0.6f, 4f * s) }
+            } else {   // sparks flying off the raised hand (staff tip)
                 speedAcc += dt * 22f * (0.3f + k)
                 while (speedAcc >= 1f) {
                     speedAcc -= 1f; hand(rig, false, a)

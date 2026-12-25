@@ -141,6 +141,13 @@ internal enum class VisitKind(
         defaultPrompt = "I brought a surprise for you! May I show?", defaultRevealLine = "Make a wish!"),
     FIREWORKS("fireworks", "Fireworks", "🎆", VisitCategory.GIFT, askBeforeShow = true, fullScreenFx = true,
         defaultPrompt = "I want to show you something! May I show?", defaultRevealLine = "Celebration time!"),
+    // v11.0 any character can send these (they used to be Rangu's, Minmini's and Pori's own powers)
+    KOLAM("kolam", "Rangoli kolam", "🪔", VisitCategory.GIFT, askBeforeShow = true, fullScreenFx = true,
+        defaultPrompt = "I made something pretty for you! May I show?", defaultRevealLine = "A kolam for you! 🌸"),
+    FIREFLIES("fireflies", "Firefly lights", "🌟", VisitCategory.GIFT, askBeforeShow = true, fullScreenFx = true,
+        defaultPrompt = "I brought some little lights! May I show?", defaultRevealLine = "Fireflies for you! ✨"),
+    DRAGON_FIRE("dragon_fire", "Dragon fire", "🔥", VisitCategory.POWER, askBeforeShow = true, fullScreenFx = true,
+        defaultPrompt = "Stand back! May I show you something hot?", defaultRevealLine = "Rawr! 🔥"),
     // v10.82 proposals: the visitor kneels and asks politely; the friend answers Yes / Let's stay friends / Not now.
     PROPOSE_RING("propose_ring", "Ring", "💍", VisitCategory.GIFT, askBeforeShow = true, fullScreenFx = true,
         defaultPrompt = PROPOSAL_PROMPT, defaultRevealLine = "Will you be mine? 💍"),
@@ -151,7 +158,10 @@ internal enum class VisitKind(
     PROPOSE_FIREWORKS("propose_fireworks", "Fireworks heart", "🎆", VisitCategory.GIFT, askBeforeShow = true, fullScreenFx = true,
         defaultPrompt = PROPOSAL_PROMPT, defaultRevealLine = "Look up… will you be mine? 💖"),
     PROPOSE_BALLOON("propose_balloon", "Balloon ring", "🎈", VisitCategory.GIFT, askBeforeShow = true, fullScreenFx = true,
-        defaultPrompt = PROPOSAL_PROMPT, defaultRevealLine = "A little balloon brought this… will you be mine? 🎈💍");
+        defaultPrompt = PROPOSAL_PROMPT, defaultRevealLine = "A little balloon brought this… will you be mine? 🎈💍"),
+    // v11.0 the fireflies gather into a glowing heart
+    PROPOSE_FIREFLIES("propose_fireflies", "Firefly heart", "💛", VisitCategory.GIFT, askBeforeShow = true, fullScreenFx = true,
+        defaultPrompt = PROPOSAL_PROMPT, defaultRevealLine = "These little lights made a heart… will you be mine? 💛");
 
     val isAction get() = emoji.isNotEmpty()
     val isGift get() = category == VisitCategory.GIFT

@@ -56,6 +56,8 @@ const val GAJJU_DRAW_SCALE = 0.58f
  *  rig, so like Gajju they are drawn a little smaller to fit the window: nothing is cut off at any size setting. */
 const val PARROT_DRAW_SCALE = 0.8f
 const val DRAGON_DRAW_SCALE = 0.76f
+/** v11.0 Rangu: her head sits a little higher (a neck), so she is drawn a touch smaller to keep her hair inside the window. */
+const val RANGOLI_DRAW_SCALE = 0.98f
 
 object CharacterProfiles {
     val MONKEY = CharacterProfile("monkey", climbsWithIK = true, anim = AnimTuning.MONKEY, body = BodyFeatures(tail = true, ears = true))
@@ -87,6 +89,8 @@ object CharacterProfiles {
     /** v10.98 Thapaal: a hovering bird who flutters about the screen and bobs his head. */
     val PARROT = CharacterProfile("parrot", airPatrolChance = 0.5f, airDanceChance = 0.2f, drawScale = PARROT_DRAW_SCALE, anim = AnimTuning.DEVIL)
     /** v10.99 Pori: a hovering baby dragon who flaps around the screen. */
+    /** v11.0 Rangu: a little rangoli girl who walks and skips. */
+    val RANGOLI = CharacterProfile("rangoli", drawScale = RANGOLI_DRAW_SCALE)
     val DRAGON = CharacterProfile("dragon", airPatrolChance = 0.45f, airDanceChance = 0.2f, drawScale = DRAGON_DRAW_SCALE, anim = AnimTuning.DEVIL)
     /** Custom photo look-alikes and anything new. */
     val DEFAULT = CharacterProfile("default", anim = AnimTuning.CHIBI)
@@ -109,6 +113,7 @@ object CharacterProfiles {
         "mermaid" -> MERMAID
         "parrot" -> PARROT
         "dragon" -> DRAGON
+        "rangoli" -> RANGOLI
         else -> DEFAULT
     }
 }
