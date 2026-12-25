@@ -37,7 +37,7 @@ internal class VisitPowerShow private constructor(
     companion object {
         private const val START_X = 0.78f
         private const val TAIL_MS = 500L
-        private val ID = Regex("^[a-z0-9_]{1,32}$")
+        private val ID = Regex("^[a-z0-9_]{2,40}$")
 
         /** Powers the sender can pick (event-only ones like Bolt's low-battery droop are left out). */
         fun sendable(character: Character): List<Superpower> = character.powers.filter { it.randomPick }

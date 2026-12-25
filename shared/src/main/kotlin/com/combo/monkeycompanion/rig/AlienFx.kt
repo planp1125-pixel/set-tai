@@ -62,8 +62,9 @@ object AlienFx {
         fill.shader = null; stroke.shader = null
 
         val bx = cx.coerceIn(w * 0.18f, w * 0.82f)
-        val topY = if (drawTopSaucer) h * 0.14f else (cy - 34f * s).coerceIn(h * 0.08f, h * 0.45f)
-        val botY = (topY + min(h * 0.72f, maxOf(h * 0.42f, h - topY - 18f * s))).coerceAtMost(h - 8f * s)
+        // Beam starts right below the saucer belly so the UFO always sits cleanly at the top above the cone.
+        val topY = if (drawTopSaucer) h * 0.19f else (cy - 14f * s).coerceIn(h * 0.08f, h * 0.65f)
+        val botY = (topY + min(h * 0.74f, maxOf(h * 0.42f, h - topY - 18f * s))).coerceAtMost(h - 8f * s)
         val span = (botY - topY).coerceAtLeast(40f * s)
         val topHalf = 22f * s
         val botHalf = min(w * 0.34f, 118f * s) * (0.3f + 0.7f * ss(0f, 0.22f, k))
@@ -134,8 +135,8 @@ object AlienFx {
             drawStar(c, sx, sy, (2.5f + 2.5f * hs(i + 7)) * s, fill, r)
         }
 
-        // Optional mini hovering UFO at top when sent as a shared gift by another character
-        if (drawTopSaucer) drawMiniSaucer(c, bx, topY - 4f * s, 1.05f * s, t, env, fill, stroke, r)
+        // Optional mini hovering UFO sitting cleanly at the top above the beam when sent as a shared gift
+        if (drawTopSaucer) drawMiniSaucer(c, bx, topY - 8f * s, 1.05f * s, t, env, fill, stroke, r)
 
         fill.alpha = 255; stroke.alpha = 255
     }

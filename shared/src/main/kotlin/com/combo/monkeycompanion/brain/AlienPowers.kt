@@ -9,7 +9,15 @@ object TractorBeamPower : Superpower("tractor_beam", "Tractor beam", "Glowing UF
     override val startLines get() = listOf("Activating tractor beam! 🛸✨", "Hold onto your snacks, Earthling! 🛸🍕", "Beaming up cool stuff… 🛸💚")
     override val landLines get() = listOf("Earth snacks acquired! Hehe 🍕🛸", "Oops, dropped the rubber ducky back 🦆", "Mission accomplished! Mostly 🛸✨")
     override val crashChance get() = 0f
-    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.CHARGE, 4.6f), PowerStep(PowerPhase.POSE, 0.8f))
+    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random): List<PowerStep> {
+        val bx = x0.coerceIn(0.24f, 0.76f)
+        return listOf(
+            PowerStep(PowerPhase.FLY, 0.70f, bx, 0.88f, 0.14f),
+            PowerStep(PowerPhase.CHARGE, 4.4f, bx, 0.88f),
+            PowerStep(PowerPhase.FLY, 0.70f, x0, y0.coerceIn(0f, 0.7f), -0.10f),
+            PowerStep(PowerPhase.POSE, 0.7f),
+        )
+    }
 }
 
 /** Full screen: Zorp turns the saucer into a glowing neon disco ring with sweeping party beams (extra bright in dark mode). */

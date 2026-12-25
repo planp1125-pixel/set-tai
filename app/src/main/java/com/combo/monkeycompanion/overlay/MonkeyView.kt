@@ -7542,16 +7542,16 @@ class MonkeyView(
         if (!paused) start()
     }
 
-    private fun beginExit() {
+    private fun beginExit(useSignature: Boolean = true) {
         // v10.106 the character's own signature exit; with powers off / battery saver, a simple wave and puff
-        val show = if (sigAllowed()) com.combo.monkeycompanion.brain.Signatures.exit(character.id) else null
+        val show = if (useSignature && sigAllowed()) com.combo.monkeycompanion.brain.Signatures.exit(character.id) else null
         if (show != null) {
             beginSignature(show, exit = true)
             val ms = ((show.totalSecs + 2.5f) * 1000f).toLong()
             ui.postDelayed({ if (exiting && !exitDone) finishExit() }, ms)   // never stuck if something stops it midway
             return
         }
-        if (com.combo.monkeycompanion.brain.Signatures.exit(character.id) != null) exitKind = com.combo.monkeycompanion.brain.Exit.POOF
+        if (useSignature && com.combo.monkeycompanion.brain.Signatures.exit(character.id) != null) exitKind = com.combo.monkeycompanion.brain.Exit.POOF
         controller.anim.exit = exitKind
         controller.play(MonkeyState.EXIT)
         val lines = when (exitKind) {
@@ -8302,7 +8302,7 @@ class MonkeyView(
         flight.begin(p, p.plan(x0, y0, crash, Random), crash, x0, y0)
     }
 
-    fun debugExit(e: com.combo.monkeycompanion.brain.Exit) { exitKind = e; exiting = true; beginExit() }
+    fun debugExit(e: com.combo.monkeycompanion.brain.Exit) { exitKind = e; exiting = true; beginExit(useSignature = false) }
     val debugExitDone get() = exitDone
     fun debugAskQuit() = askQuit()
     fun debugAnswerQuit(yes: Boolean) = answerQuit(yes)

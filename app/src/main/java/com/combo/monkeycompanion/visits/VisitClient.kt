@@ -65,16 +65,98 @@ internal data class VisitMessage(
     val receipt: VisitReceipt = VisitReceipt.SENT,
     /** v10.90.8: for a ✨ Superpower, which of the sender's powers to play (e.g. "rocket"); null = their first one. */
     val power: String? = null,
+    /** Preserved wire kind when [kind] is [VisitKind.UNKNOWN] so we can display its name and upgrade cleanly later. */
+    val rawKind: String? = null,
 ) {
+    val wireKind: String get() = rawKind?.takeIf { it.isNotBlank() } ?: kind.wire
+
+    val hasUnknownCharacter: Boolean get() =
+        appearance?.let { CustomCompanionSpec.fromJson(it) } == null &&
+            CharacterRegistry.all.none { it.id == character }
+
+    val hasUnknownEffect: Boolean get() = kind == VisitKind.UNKNOWN
+
+    val hasUnknownPower: Boolean get() =
+        kind == VisitKind.POWER && !power.isNullOrBlank() &&
+            (hasUnknownCharacter || renderCharacter().powers.none { it.id == power })
+
     fun renderCharacter(): Character = renderVisitCharacter(character, appearance)
 
+    fun displayActionLabel(): String = when {
+        kind != VisitKind.UNKNOWN -> kind.actionLabel
+        !rawKind.isNullOrBlank() -> "✨ ${formatWireEffectTitle(rawKind)}"
+        else -> kind.actionLabel
+    }
+
+    /** Friendly update prompt when the sender used a character, power, or effect newer than this app version. */
+    fun updateHint(): String? {
+        val charLabel = when {
+            appearance?.let { CustomCompanionSpec.fromJson(it) } != null -> null
+            else -> CharacterRegistry.all.firstOrNull { it.id == character }?.name ?: formatWireCharacterName(character)
+        }
+        return when {
+            hasUnknownEffect -> {
+                val effectName = rawKind?.takeIf { it.isNotBlank() }?.let(::formatWireEffectName) ?: "this effect"
+                if (charLabel != null) "Update PopPal to see $charLabel's $effectName"
+                else "Update PopPal to see $effectName"
+            }
+            hasUnknownPower -> {
+                val powerName = formatWireEffectName(power!!)
+                if (charLabel != null) "Update PopPal to see $charLabel's $powerName"
+                else "Update PopPal to see $powerName"
+            }
+            hasUnknownCharacter -> "Update PopPal to see ${charLabel ?: "this character"}"
+            else -> null
+        }
+    }
+
     /** Optional 1-line sender note attached to a gift, or null when using the default gift label. */
-    fun giftNote(): String? = text.trim().takeIf {
-        kind.isGift && it.isNotEmpty() && it != kind.actionLabel && it != kind.label
+    fun giftNote(): String? = text.trim().takeIf { trimmed ->
+        if (!(kind.isGift || kind == VisitKind.UNKNOWN) || trimmed.isEmpty()) return@takeIf false
+        if (trimmed == kind.actionLabel || trimmed == kind.label || trimmed == displayActionLabel()) return@takeIf false
+        if (kind == VisitKind.UNKNOWN && !rawKind.isNullOrBlank()) {
+            val withoutLeadingSymbol = trimmed.dropWhile { !it.isLetterOrDigit() }.trim()
+            if (withoutLeadingSymbol.equals(formatWireEffectName(rawKind), ignoreCase = true)) return@takeIf false
+        }
+        true
     }
 
     /** Short line shown in the visitor's cloud bubble during a gift/power reveal. */
-    fun revealLine(): String = giftNote() ?: kind.defaultRevealLine.ifEmpty { kind.actionLabel }
+    fun revealLine(): String {
+        val hint = updateHint()
+        val note = giftNote()
+        if (hasUnknownEffect || hasUnknownPower) {
+            return if (note != null && hint != null) "$note\n$hint" else (hint ?: note ?: kind.defaultRevealLine)
+        }
+        val base = note ?: kind.defaultRevealLine.ifEmpty { kind.actionLabel }
+        return if (hint != null) "$base\n$hint" else base
+    }
+}
+
+private val wireAcronyms = setOf("ufo", "ai", "dj", "tv", "vip")
+
+internal fun formatWireEffectName(raw: String): String {
+    val words = raw.trim().split('_', '-').filter { it.isNotEmpty() }
+    if (words.isEmpty()) return "this effect"
+    return words.joinToString(" ") { w ->
+        val low = w.lowercase()
+        if (low in wireAcronyms) low.uppercase() else low
+    }
+}
+
+internal fun formatWireEffectTitle(raw: String): String {
+    val text = formatWireEffectName(raw)
+    return text.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+}
+
+internal fun formatWireCharacterName(raw: String): String {
+    val words = raw.trim().split('_', '-').filter { it.isNotEmpty() }
+    if (words.isEmpty()) return "this character"
+    return words.joinToString(" ") { w ->
+        val low = w.lowercase()
+        if (low in wireAcronyms) low.uppercase()
+        else low.replaceFirstChar { it.titlecase() }
+    }
 }
 
 private fun renderVisitCharacter(character: String, appearance: String?): Character =
@@ -88,7 +170,7 @@ internal data class VisitSyncPage(val messages: List<VisitMessage>, val receipts
 internal data class VisitHistory(val messages: List<VisitMessage>, val firstUnread: Long)
 internal data class VisitAppearance(val character: String, val custom: String? = null, val wardrobe: String? = null)
 
-internal enum class VisitCategory { QUICK, GIFT, POWER, ACTION }
+internal enum class VisitCategory { QUICK, GIFT, POWER, ACTION, UNKNOWN }
 
 internal const val GIFT_NOTE_MAX_CHARS = 80
 internal const val PROPOSAL_PROMPT = "I have something very special to ask you… May I?"
@@ -163,7 +245,10 @@ internal enum class VisitKind(
         defaultPrompt = PROPOSAL_PROMPT, defaultRevealLine = "A little balloon brought this… will you be mine? 🎈💍"),
     // v11.0 the fireflies gather into a glowing heart
     PROPOSE_FIREFLIES("propose_fireflies", "Firefly heart", "💛", VisitCategory.GIFT, askBeforeShow = true, fullScreenFx = true,
-        defaultPrompt = PROPOSAL_PROMPT, defaultRevealLine = "These little lights made a heart… will you be mine? 💛");
+        defaultPrompt = PROPOSAL_PROMPT, defaultRevealLine = "These little lights made a heart… will you be mine? 💛"),
+    // Fallback for future server-accepted effects not yet shipped in this app version.
+    UNKNOWN("", "New effect", "✨", VisitCategory.UNKNOWN, askBeforeShow = true, fullScreenFx = true,
+        defaultPrompt = "I want to show you something new! May I show?", defaultRevealLine = "Update PopPal to see this effect! ✨");
 
     val isAction get() = emoji.isNotEmpty()
     val isGift get() = category == VisitCategory.GIFT
@@ -172,12 +257,15 @@ internal enum class VisitKind(
 
     companion object {
         val quick = listOf(HEART, NUDGE, SAFE)
-        val actions = entries.filter { it.isAction }
+        val actions = entries.filter { it.isAction && it != UNKNOWN }
         val gifts = entries.filter { it.isGift && !it.isProposal }
         val proposals = entries.filter { it.isProposal }
         val powers = entries.filter { it.category == VisitCategory.POWER }
         val emotes = entries.filter { it.category == VisitCategory.ACTION && it.isAction }
-        fun fromWire(value: String) = entries.firstOrNull { it.wire == value } ?: TEXT
+        fun fromWire(value: String): VisitKind {
+            if (value.isBlank()) return TEXT
+            return entries.firstOrNull { it != UNKNOWN && it.wire == value } ?: UNKNOWN
+        }
     }
 }
 
@@ -370,11 +458,16 @@ internal class VisitApi(
             }
         }
 
-    private fun JSONObject.message() = VisitMessage(getLong("id"), getString("sender"), getString("character"), getString("body"),
-        VisitKind.fromWire(optString("kind")), stringOrNull("appearance"), stringOrNull("wardrobe"),
-        optLong("sent"), optString("recipient"), !isNull("read_at"),
-        receipt = if (!isNull("read_at")) VisitReceipt.READ else VisitReceipt.fromWire(optString("receipt")),
-        power = stringOrNull("power"))
+    private fun JSONObject.message(): VisitMessage {
+        val wire = optString("kind")
+        val kind = VisitKind.fromWire(wire)
+        return VisitMessage(getLong("id"), getString("sender"), getString("character"), getString("body"),
+            kind, stringOrNull("appearance"), stringOrNull("wardrobe"),
+            optLong("sent"), optString("recipient"), !isNull("read_at"),
+            receipt = if (!isNull("read_at")) VisitReceipt.READ else VisitReceipt.fromWire(optString("receipt")),
+            power = stringOrNull("power"),
+            rawKind = wire.takeIf { kind == VisitKind.UNKNOWN && it.isNotBlank() })
+    }
 
     private fun JSONObject.profile(): VisitProfile {
         val handle = getString("handle")

@@ -91,20 +91,33 @@ class AlienRenderer : HumanRenderer() {
         c.restore()
     }
 
-    // Back half of the glass dome + Zorp's little green waist/chest + control panel
+    // Back half of the glass dome + Zorp's little green waist/chest, neck & control panel
     override fun drawTorso(c: Canvas, rig: MonkeyRig) {
         c.save(); c.concat(rig.hips)
         // Back interior of the glass dome
         fill.shader = null
         fill.color = Color.argb(if (night) 75 else 55, 0x8E, 0xE8, 0xFF)
-        oval.set(-38f, -124f, 38f, -12f)
+        oval.set(-40f, -132f, 40f, -12f)
         c.drawArc(oval, 180f, 180f, true, fill)
 
         // Zorp's chubby green body inside the cockpit
         fill.color = SKIN
-        oval.set(-18f, -54f, 18f, -14f)
+        oval.set(-18f, -52f, 18f, -14f)
         c.drawOval(oval, fill)
         outline.strokeWidth = 2.2f; c.drawOval(oval, outline); outline.strokeWidth = OW
+
+        // Cute lime-green neck connecting torso seamlessly up into the head
+        fill.color = SKIN
+        oval.set(-7.5f, -68f, 7.5f, -45f)
+        c.drawRoundRect(oval, 5f, 5f, fill)
+        // Soft under-chin shadow on the upper neck
+        fill.color = SKIN_SHADE; fill.alpha = 115
+        oval.set(-7.2f, -66f, 7.2f, -55f)
+        c.drawOval(oval, fill); fill.alpha = 255
+        // Crisp left & right neck outlines
+        stroke.shader = null; stroke.color = OUTLINE; stroke.strokeWidth = 2.2f
+        c.drawLine(-7.5f, -65f, -7.5f, -49f, stroke)
+        c.drawLine(7.5f, -65f, 7.5f, -49f, stroke)
 
         // Little lighter belly patch
         fill.color = SKIN_LIGHT; fill.alpha = 140
@@ -152,10 +165,10 @@ class AlienRenderer : HumanRenderer() {
         val wag = 4f * sin(t * 5.4f) + (if (p.dvPortal > 0.2f) 7f * sin(t * 22f) else 0f)
         for (sgn in intArrayOf(-1, 1)) {
             stroke.shader = null; stroke.color = OUTLINE; stroke.strokeWidth = 4.6f
-            tmp.reset(); tmp.moveTo(sgn * 11f, -54f); tmp.quadTo(sgn * 18f + wag * 0.4f, -68f, sgn * 24f + wag, -76f)
+            tmp.reset(); tmp.moveTo(sgn * 11f, -51f); tmp.quadTo(sgn * 18f + wag * 0.4f, -64f, sgn * 23f + wag, -71f)
             c.drawPath(tmp, stroke)
             stroke.color = SKIN; stroke.strokeWidth = 2.5f; c.drawPath(tmp, stroke)
-            val tx = sgn * 24f + wag; val ty = -76f
+            val tx = sgn * 23f + wag; val ty = -71f
             if (night || p.dvAura > 0.6f) {
                 fill.shader = null; fill.color = Color.argb(115, 0xFF, 0xE8, 0x52); c.drawCircle(tx, ty, 7.8f, fill)
             }
@@ -163,28 +176,30 @@ class AlienRenderer : HumanRenderer() {
             outline.strokeWidth = 1.8f; c.drawCircle(tx, ty, 4.6f, outline); outline.strokeWidth = OW
         }
 
-        // Cute round lime-green head (sits inside the glass dome)
+        // Cute round lime-green head resting cleanly on the neck inside the glass dome
         fill.shader = null; fill.color = SKIN
-        oval.set(-28f, -58f, 28f, -10f)
+        oval.set(-28f, -55f, 28f, -7f)
         c.drawOval(oval, fill)
         // Soft highlight on top-left
         fill.color = SKIN_LIGHT; fill.alpha = 150
-        oval.set(-18f, -55f, 9f, -40f); c.drawOval(oval, fill); fill.alpha = 255
-        outline.strokeWidth = 2.4f; oval.set(-28f, -58f, 28f, -10f); c.drawOval(oval, outline); outline.strokeWidth = OW
+        oval.set(-18f, -52f, 9f, -37f); c.drawOval(oval, fill); fill.alpha = 255
+        outline.strokeWidth = 2.4f; oval.set(-28f, -55f, 28f, -7f); c.drawOval(oval, outline); outline.strokeWidth = OW
     }
 
     // THREE expressive eyes (two main + centered forehead eye!)
     override fun drawEyes(c: Canvas, p: Pose) {
         val dizzy = p.dvPortal > 0.25f
-        drawAlienEye(c, -12.5f, -33f, 7.8f, p, dizzy, 0f)
-        drawAlienEye(c, 12.5f, -33f, 7.8f, p, dizzy, 0.15f)
-        drawAlienEye(c, 0f, -46f, 5.8f, p, dizzy, 0.35f)
+        drawAlienEye(c, -12.5f, -30f, 7.8f, p, dizzy, 0f)
+        drawAlienEye(c, 12.5f, -30f, 7.8f, p, dizzy, 0.15f)
+        drawAlienEye(c, 0f, -43f, 5.6f, p, dizzy, 0.35f)
     }
+
+    override fun drawNose(c: Canvas, p: Pose) = Unit
 
     override fun drawCheeks(c: Canvas, p: Pose) {
         fill.shader = null; fill.color = PINK; fill.alpha = (110 + 90 * p.blush.coerceIn(0f, 1f)).toInt().coerceAtMost(220)
-        oval.set(-23f, -27f, -13f, -22f); c.drawOval(oval, fill)
-        oval.set(13f, -27f, 23f, -22f); c.drawOval(oval, fill)
+        oval.set(-23f, -24f, -13f, -19f); c.drawOval(oval, fill)
+        oval.set(13f, -24f, 23f, -19f); c.drawOval(oval, fill)
         fill.alpha = 255
     }
 
@@ -192,7 +207,7 @@ class AlienRenderer : HumanRenderer() {
         val dizzy = p.dvPortal > 0.25f
         if (dizzy) {
             stroke.shader = null; stroke.color = OUTLINE; stroke.strokeWidth = 2.0f
-            tmp.reset(); tmp.moveTo(-7.5f, -18f); tmp.quadTo(-4f, -21.5f, 0f, -18f); tmp.quadTo(4f, -14.5f, 7.5f, -18f)
+            tmp.reset(); tmp.moveTo(-7.5f, -15.5f); tmp.quadTo(-4f, -19f, 0f, -15.5f); tmp.quadTo(4f, -12f, 7.5f, -15.5f)
             c.drawPath(tmp, stroke)
             return
         }
@@ -200,14 +215,14 @@ class AlienRenderer : HumanRenderer() {
         if (open > 0.16f) {
             val h = 3.5f + 5.5f * minOf(1f, open)
             fill.shader = null; fill.color = Color.rgb(0x6A, 0x1E, 0x36)
-            oval.set(-7f, -21f, 7f, -21f + h * 1.4f); c.drawArc(oval, 0f, 180f, true, fill)
+            oval.set(-7f, -18.5f, 7f, -18.5f + h * 1.4f); c.drawArc(oval, 0f, 180f, true, fill)
             fill.color = PINK
-            oval.set(-4.2f, -21f + h * 0.75f, 4.2f, -21f + h * 1.35f); c.drawOval(oval, fill)
-            outline.strokeWidth = 1.8f; oval.set(-7f, -21f, 7f, -21f + h * 1.4f); c.drawArc(oval, 0f, 180f, true, outline); outline.strokeWidth = OW
+            oval.set(-4.2f, -18.5f + h * 0.75f, 4.2f, -18.5f + h * 1.35f); c.drawOval(oval, fill)
+            outline.strokeWidth = 1.8f; oval.set(-7f, -18.5f, 7f, -18.5f + h * 1.4f); c.drawArc(oval, 0f, 180f, true, outline); outline.strokeWidth = OW
         } else {
             val sm = p.mouthSmile.coerceIn(-1f, 1f)
             stroke.shader = null; stroke.color = OUTLINE; stroke.strokeWidth = 2.2f
-            tmp.reset(); tmp.moveTo(-6.5f, -18.5f); tmp.quadTo(0f, -18.5f + 5.2f * sm, 6.5f, -18.5f)
+            tmp.reset(); tmp.moveTo(-6.5f, -16f); tmp.quadTo(0f, -16f + 5.2f * sm, 6.5f, -16f)
             c.drawPath(tmp, stroke)
         }
     }
@@ -268,13 +283,13 @@ class AlienRenderer : HumanRenderer() {
         // Clear glass dome front tint + glossy white highlight arc + crisp outline
         fill.shader = null
         fill.color = Color.argb(if (night) 46 else 36, 0xC8, 0xF6, 0xFF)
-        oval.set(-38f, -124f, 38f, -12f)
+        oval.set(-40f, -132f, 40f, -12f)
         c.drawArc(oval, 180f, 180f, false, fill)
         stroke.shader = null; stroke.color = Color.argb(200, 0xFF, 0xFF, 0xFF); stroke.strokeWidth = 3.2f
-        oval.set(-31f, -116f, 31f, -20f)
+        oval.set(-33f, -124f, 33f, -20f)
         c.drawArc(oval, 200f, 52f, false, stroke)
         outline.strokeWidth = 2.4f
-        oval.set(-38f, -124f, 38f, -12f)
+        oval.set(-40f, -132f, 40f, -12f)
         c.drawArc(oval, 180f, 180f, false, outline)
 
         // Saucer underside belly
