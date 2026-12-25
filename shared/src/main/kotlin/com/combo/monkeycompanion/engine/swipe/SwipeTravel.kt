@@ -27,6 +27,8 @@ object SwipeTravel {
         MAGIC_HOPS(2.0f, true, "smoke-puff hops"),
         /** v10.26 Angel: graceful wing flight with a golden sparkle trail. */
         WINGS(1.7f, true, "angel wing flight"),
+        /** v10.107 Meenu: swims there, her body rippling up and down, with a trail of bubbles. */
+        SWIM(2.0f, true, "mermaid swim"),
     }
 
     /** v10.26 a normal swipe up / down on a flyer is a TOUR: a big curve around the screen in its own style. */
@@ -55,6 +57,7 @@ object SwipeTravel {
         "genie" -> Style.MAGIC_HOPS   // v10.102 Jinu poofs there in smoke
         "robot" -> Style.RUN   // v10.103 Tinku-Bot clanks there on his springs
         "skeleton" -> Style.RUN   // v10.103 Skully clacks there
+        "mermaid" -> Style.SWIM   // v10.107 Meenu swims there (it used to borrow the hero rocket flight)
         "armour", "superboy", "rocketgirl" -> null
         else -> if (custom && !com.combo.monkeycompanion.brain.Landings.canArc(id)) Style.RUN else null
     }
@@ -79,6 +82,8 @@ object SwipeTravel {
         var sink = 0f
         /** v10.25.1 smoke puff 0..1 (MAGIC_HOPS). */
         var puff = 0f
+        /** v10.107 bubble trail 0..1 (SWIM). */
+        var bubbles = 0f
         /** true once the body is at the target side (for fx that stay at the start before the swap). */
         var atTarget = false
     }
@@ -146,7 +151,7 @@ object SwipeTravel {
 
         fun frame(f: Frame = Frame()): Frame {
             val k = k
-            f.scale = 1f; f.alpha = 1f; f.rot = 0f; f.sheet = 0f; f.sheetFall = 0f; f.holeA = 0f; f.holeB = 0f; f.curl = 0f; f.splash = 0f; f.sparkle = 0f; f.sink = 0f; f.puff = 0f
+            f.scale = 1f; f.alpha = 1f; f.rot = 0f; f.sheet = 0f; f.sheetFall = 0f; f.holeA = 0f; f.holeB = 0f; f.curl = 0f; f.splash = 0f; f.sparkle = 0f; f.sink = 0f; f.puff = 0f; f.bubbles = 0f
             fun lerpX(e: Float) = pathX(e)
             fun lerpY(e: Float) = pathY(e)
             when (style) {
@@ -184,6 +189,15 @@ object SwipeTravel {
                     f.y = lerpY(e) - lift + wobble + dip
                     if (k >= 1f) { f.x = x1; f.y = y1 }
                     f.rot = 10f * sin(k * 23f) * (1f - ss(0.88f, 1f, k)) + 18f * bell(0.42f, 0.6f, k)
+                    f.atTarget = true
+                }
+                Style.SWIM -> {       // v10.107: gliding through the air like water, a gentle up-and-down ripple, bubbles behind
+                    val e = ss(0f, 1f, k)
+                    val ripple = (1f - ss(0.85f, 1f, k)) * sin(k * 4f * PI.toFloat())
+                    f.x = lerpX(e); f.y = lerpY(e) - 26f * u * sin(k * PI.toFloat()) * (if (tour == TOUR_NONE) 1f else 0.3f) + 12f * u * ripple
+                    if (k >= 1f) { f.x = x1; f.y = y1 }
+                    f.rot = -dir * 7f * cos(k * 4f * PI.toFloat()) * (1f - ss(0.85f, 1f, k))
+                    f.bubbles = bell(0f, 1f, k).coerceAtLeast(0.6f * bell(0.8f, 1f, k))
                     f.atTarget = true
                 }
                 Style.WINGS -> {      // v10.26: graceful, gentle bobs with each wing beat, golden sparkles behind
@@ -284,6 +298,13 @@ object SwipeTravel {
                     p.eyeOpen = 1.1f + 0.35f * dip; p.mouthOpen = 0.2f + 0.7f * dip
                     p.browAngle = -14f * (1f - ss(0.85f, 1f, k)); p.mouthSmile = if (k > 0.85f) 1f else -0.2f
                     if (k > 0.9f) p.eyesHappy = 1f
+                }
+                Style.SWIM -> {       // arms stroking forward, the tail kicking, happy
+                    val st = sin(t * 7f)
+                    p.shadow = 0f; p.bodyRot = 14f
+                    p.armLRaise = 150f + 25f * st; p.armRRaise = 150f - 25f * st; p.armLElbow = -15f; p.armRElbow = -15f
+                    p.legLSwing = 10f * sin(t * 9f); p.legRSwing = -10f * sin(t * 9f); p.tailSway = sin(t * 9f)
+                    p.mouthSmile = 1f; if (k > 0.85f) p.eyesHappy = 1f
                 }
                 Style.WINGS -> {
                     p.shadow = 0f; p.dvFire = 1f - 0.7f * ss(0.85f, 1f, k); p.dvAura = 0.5f * bell(0f, 1f, k)

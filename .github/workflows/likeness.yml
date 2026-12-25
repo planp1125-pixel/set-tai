@@ -42,7 +42,13 @@ jobs:
             curl -fsSL --retry 3 -o app/src/main/assets/face_embedder.tflite "$URL"
             ls -l app/src/main/assets/face_embedder.tflite
           fi
+      # v10.107: the slow face / photo tests (Character Studio: LookTracer, PortraitAppearance, CustomCompanionStudio,
+      # PhotoBeard) are OFF for normal pushes to keep the build quick; the Studio is on hold. To run them again, put
+      # [face] in the commit message, start the workflow by hand (Actions > Likeness score > Run workflow), or change
+      # FACE_TESTS below to 'on'.
       - name: Character Studio unit tests
+        env:
+          FACE_TESTS: ${{ (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[face]')) && 'on' || 'off' }}
         run: |
           cat > "$RUNNER_TEMP/ci.init.gradle.kts" <<'GR'
           allprojects {
@@ -54,10 +60,28 @@ jobs:
               }
           }
           GR
+          FACE=()
+          if [ "$FACE_TESTS" = on ]; then
+            FACE=(--tests '*LookTracerTest*' --tests '*PortraitAppearanceTest*' --tests '*CustomCompanionStudioTest*' --tests '*PhotoBeardTest*')
+          fi
+          echo "Face / photo tests: $FACE_TESTS"
           ./gradlew --init-script "$RUNNER_TEMP/ci.init.gradle.kts" :app:testFullDebugUnitTest \
-            --tests '*LookTracerTest*' --tests '*PortraitAppearanceTest*' --tests '*CustomCompanionStudioTest*' --tests '*PhotoBeardTest*' \
+            "${FACE[@]}" \
             --tests '*EdgePeekPreviewTest*' --tests '*PlayBuildTest*' --tests '*TiltAndPlayTest*' \
             --tests '*AnimEngineTest*' --tests '*BodySenseTest*' --tests '*CharacterProfileTest*' --tests '*CharactersTest*' --tests '*ChatFeelTest*' --tests '*HeartAndCoPresenceTest*' --tests '*LivingReactionsTest*' --tests '*LongPressMenuTest*' --tests '*PeekFaceTest*' --tests '*PowerPickerTest*' --tests '*ShowTemplatesTest*' --tests '*SlingGameViewTest*' --tests '*SlingStartTest*' --tests '*TwoPhonesTest*' --tests '*V1014Test*' --tests '*V1023AngelTest*' --tests '*V1024SwipeTest*' --tests '*V1027FeelTest*' --tests '*V1031Test*' --tests '*V1032Test*' --tests '*V1033Test*' --tests '*V109Test*' --tests '*VisitPowerShowTest*'
+      - name: Slowest test classes
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          rows = []
+          for f in glob.glob('app/build/test-results/**/*.xml', recursive=True):
+              try: r = ET.parse(f).getroot(); rows.append((float(r.get('time', 0)), r.get('name', f), r.get('tests')))
+              except Exception: pass
+          rows.sort(reverse=True)
+          print(f"{len(rows)} test classes, {sum(t for t, _, _ in rows):.0f} s in all")
+          for t, n, k in rows[:15]: print(f"{t:8.1f} s  {k:>3} tests  {n}")
+          PY
       - name: Peek preview sheets as text
         if: always()
         run: |

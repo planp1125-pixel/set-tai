@@ -5302,6 +5302,12 @@ class MonkeyView(
         val cx = winX + ox + boxW / 2f; val cy = winY + oy + boxH / 2f
         val back = Math.toRadians((arcRot + 90f).toDouble())
         val bx = cx + (kotlin.math.cos(back) * boxH * 0.45f).toFloat(); val by = cy + (kotlin.math.sin(back) * boxH * 0.45f).toFloat()
+        // v10.107: no rocket flame for bodies without jets: Minmini flies on her own wings (no trail), Pei Kutti leaves a
+        // faint ghostly wisp (Meenu swims instead, engine/swipe SwipeTravel.Style.SWIM)
+        when (character.id) {
+            "firefly", "mermaid" -> return
+            "ghost" -> { particles.spawn(P.WISP, bx, by, 0f, -12f * d, 1.1f, 10f * d); return }
+        }
         if (character.usesCapeFlight && !character.usesHoverJets) particles.spawn(P.SPEED, bx, by, 0f, 0f, 0.25f, 4f * d)
         else { particles.spawn(P.FLAME, bx, by, 0f, 0f, 0.3f, 8f * d); if (Random.nextFloat() < 0.4f) particles.spawn(P.SMOKE, bx, by, 0f, -30f * d, 0.8f, 9f * d) }
     }

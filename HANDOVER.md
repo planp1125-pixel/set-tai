@@ -455,3 +455,12 @@ If the unit-test step times out, just re-run the job. It is usually load, not a 
 - Optional "All rights reserved" line in README.
 - v5/v10 backlog not done yet (see `FUTURE_PLAN.md` §3): M5 charger reactions for the remaining characters, M6 cat-and-mouse hide-and-seek, M7 shared physics toys (balls rolling all over the screen, water toys), M8 local memory and relationships.
 - Weighting so the rocket ride is rarer, and red juggling balls for the devil.
+
+## v10.107 swipe flights (local, with the streak work)
+- Minmini (firefly), Pei Kutti (ghost) and Meenu (mermaid) no longer leave the rocket FLAME/SMOKE trail on swipe
+  flights (MonkeyView.arcTrail). Minmini flies on her wings with no trail; Pei Kutti leaves faint WISP puffs.
+- Meenu has her own swipe style, SwipeTravel.Style.SWIM: a rippling glide with stroking arms and a bubble trail
+  (Frame.bubbles, drawn in SwipeFx.drawFront).
+- CI (likeness.yml): the face / photo unit tests (LookTracer, PortraitAppearance, CustomCompanionStudio, PhotoBeard)
+  are OFF for normal pushes. Turn them on with [face] in the commit message or by running the workflow by hand.
+  A new "Slowest test classes" step prints the 15 slowest test classes from the JUnit XML.
