@@ -17,7 +17,7 @@ internal class VisitActionEffects(private val kind: VisitKind, character: String
     val state = when (kind) {
         VisitKind.DANCE, VisitKind.PARTY, VisitKind.FLOWER_SHOWER, VisitKind.FIREWORKS, VisitKind.KOLAM, VisitKind.FIREFLIES -> MonkeyState.DANCE
         VisitKind.CRACK, VisitKind.SPLASH, VisitKind.UFO_BEAM -> MonkeyState.PLAYFUL
-        VisitKind.HUG, VisitKind.CAKE -> MonkeyState.HAPPY_PAT
+        VisitKind.HUG, VisitKind.CAKE, VisitKind.UNKNOWN -> MonkeyState.HAPPY_PAT
         VisitKind.KISS -> MonkeyState.GIGGLE
         VisitKind.POWER -> MonkeyState.POWER
         VisitKind.SLEEP -> MonkeyState.SLEEP
@@ -56,7 +56,7 @@ internal class VisitActionEffects(private val kind: VisitKind, character: String
                     }
                 }
             }
-            VisitKind.PARTY, VisitKind.SPLASH, VisitKind.POWER, VisitKind.NUDGE -> {
+            VisitKind.PARTY, VisitKind.SPLASH, VisitKind.POWER, VisitKind.NUDGE, VisitKind.UNKNOWN -> {
                 for (i in 0 until if (kind == VisitKind.NUDGE) 5 else 20) {
                     val phase = (t * (0.7f + i % 3 * 0.12f) + i * 0.09f) % 1f
                     val angle = i * 2.399f + t * 0.3f
@@ -64,7 +64,7 @@ internal class VisitActionEffects(private val kind: VisitKind, character: String
                     val py = y - (35 + sin(angle) * 55 * phase + (1 - phase) * 62) * density
                     paint.color = when (kind) {
                         VisitKind.SPLASH -> splashColor
-                        VisitKind.POWER -> 0xFFFFD973.toInt()
+                        VisitKind.POWER, VisitKind.UNKNOWN -> 0xFFFFD973.toInt()
                         VisitKind.NUDGE -> 0xFFE56966.toInt()
                         else -> confetti[i % confetti.size]
                     }

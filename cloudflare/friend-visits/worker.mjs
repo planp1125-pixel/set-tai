@@ -4,7 +4,9 @@ import { createFcmSender } from "./fcm.mjs";
 
 const handlePattern = /^[a-z0-9_]{3,24}$/;
 const tokenPattern = /^[a-f0-9]{64}$/;
-const identifier = /^[a-zA-Z0-9_-]{1,32}$/;
+const identifier = /^[a-zA-Z0-9_-]{2,40}$/;
+const effectPattern = /^[a-z0-9_]{2,40}$/;
+const powerPattern = /^[a-z0-9_]{2,40}$/;
 const uuidPattern = /^[a-f0-9-]{36}$/;
 const minute = 60_000;
 const dayMs = 24 * 60 * minute;
@@ -26,10 +28,18 @@ const gifts = new Map([
   ["propose_ring", "💍 Ring"], ["propose_rose", "🌹 Red rose"], ["propose_bouquet", "💐 Bouquet"],
   ["propose_fireworks", "🎆 Fireworks heart"], ["propose_balloon", "🎈 Balloon ring"], ["propose_fireflies", "💛 Firefly heart"]
 ]);
-// Animated kinds share the friend's action settings and the per-minute action limit, and never count toward streaks.
-const animated = [...new Set([...actions.keys(), ...gifts.keys()])];
-const animatedList = animated.map(() => "?").join(", ");
+// Non-animated kinds bypass action settings and the 3/min animated limit, and count toward streaks.
+// Any other valid effect/action/gift name matching effectPattern is treated as animated without needing a server update.
+const nonAnimatedKinds = ["text", "heart", "safe", "smile"];
+const nonAnimatedList = nonAnimatedKinds.map(() => "?").join(", ");
+const nonAnimatedSet = new Set(nonAnimatedKinds);
 const giftNoteLimit = 80;
+function formatEffectLabel(kind) {
+  const words = kind.split("_").filter(Boolean).map((w) => (w === "ufo" || w === "ai" || w === "dj" ? w.toUpperCase() : w));
+  if (!words.length) return "✨ New effect";
+  const text = words.join(" ");
+  return "✨ " + text[0].toUpperCase() + text.slice(1);
+}
 const stages = new Set(["in_class", "exam", "free", "sleeping", "eating"]);
 const campusPattern = /^[a-z0-9-]{8,32}$/;
 const dayAt = (time = Date.now()) => Math.floor(time / dayMs);
@@ -709,9 +719,9 @@ export class Visits {
       COUNT(CASE WHEN created_at >= ? THEN 1 END) AS users_today,
       COUNT(CASE WHEN active_at >= ? THEN 1 END) AS active_today,
       COUNT(CASE WHEN active_at >= ? THEN 1 END) AS active_this_week FROM profiles`, today, today, today - 6 * dayMs);
-    const [traffic] = this.rows(`SELECT COUNT(CASE WHEN kind NOT IN (${animatedList}) THEN 1 END) AS messages_today,
-      COUNT(CASE WHEN kind IN (${animatedList}) THEN 1 END) AS actions_today FROM messages WHERE sent >= ?`,
-      ...animated, ...animated, today);
+    const [traffic] = this.rows(`SELECT COUNT(CASE WHEN kind IN (${nonAnimatedList}) THEN 1 END) AS messages_today,
+      COUNT(CASE WHEN kind NOT IN (${nonAnimatedList}) THEN 1 END) AS actions_today FROM messages WHERE sent >= ?`,
+      ...nonAnimatedKinds, ...nonAnimatedKinds, today);
     const [requests] = this.rows(`SELECT COUNT(*) AS requests_sent,
       COUNT(CASE WHEN state = 'accepted' THEN 1 END) AS requests_accepted FROM friend_requests`);
     const [invites] = this.rows(`SELECT COALESCE(SUM(CASE WHEN day = ? THEN created ELSE 0 END), 0) AS invites_today,
@@ -875,32 +885,38 @@ export class Visits {
     }
     if (method === "POST" && !action) {
       const kind = body.kind ?? "text";
-      requireValue(kind === "text" || quickMessages.has(kind) || actions.has(kind) || gifts.has(kind), 400, "Unknown message kind.");
+      requireValue(typeof kind === "string" && effectPattern.test(kind), 400, "Invalid message kind.");
       const typed = typeof body.text === "string" ? body.text.trim() : "";
-      if (gifts.has(kind)) {
+      const isKnownQuickOrAction = quickMessages.has(kind) || actions.has(kind);
+      const isGiftOrCustomEffect = kind !== "text" && !isKnownQuickOrAction;
+      if (isGiftOrCustomEffect) {
         requireValue([...typed].length <= giftNoteLimit && !/[\p{Cc}\u202A-\u202E\u2066-\u2069]/u.test(typed),
           400, "Gift notes can be one line of up to 80 characters.");
       }
-      const text = kind === "text" ? typed : gifts.has(kind) ? (typed || gifts.get(kind)) : (quickMessages.get(kind) ?? actions.get(kind));
+      const text = kind === "text"
+        ? typed
+        : isGiftOrCustomEffect
+          ? (typed || gifts.get(kind) || formatEffectLabel(kind))
+          : (quickMessages.get(kind) ?? actions.get(kind));
       requireValue(text.length >= 1 && text.length <= 500, 400, "Messages can be up to 500 characters.");
       requireValue(typeof body.nonce === "string" && uuidPattern.test(body.nonce), 400, "Invalid message ID.");
       const { character, appearance, wardrobe } = this.avatar(body);
       // Superpower gifts can name which of the sender's powers to play (a short id like "rocket").
-      const power = kind === "power" && typeof body.power === "string" && /^[a-z0-9_]{1,32}$/.test(body.power) ? body.power : null;
+      const power = kind === "power" && typeof body.power === "string" && powerPattern.test(body.power) ? body.power : null;
       const [existing] = this.rows("SELECT id, recipient, body, kind, journey FROM messages WHERE sender = ? AND nonce = ?", me, body.nonce);
       if (existing) {
         requireValue(existing.recipient === peer && existing.body === text && existing.kind === kind, 409, "This message ID is already used.");
         return { id: existing.id, journey: existing.journey === 1 };
       }
       this.limit("send", me, 60, minute);
-      const isAnimated = actions.has(kind) || gifts.has(kind);
+      const isAnimated = !nonAnimatedSet.has(kind);
       if (isAnimated) {
         const settings = this.actionSettings(peer);
         requireValue(settings.mode === "everyone" || (settings.mode === "chosen" && settings.chosen.includes(me)),
           403, "This friend has turned off actions from you.");
         // Use a rolling window so the limit applies across minute boundaries.
-        const [recent] = this.rows(`SELECT COUNT(*) AS sent FROM messages WHERE sender = ? AND recipient = ? AND sent > ? AND kind IN (${animatedList})`,
-          me, peer, Date.now() - minute, ...animated);
+        const [recent] = this.rows(`SELECT COUNT(*) AS sent FROM messages WHERE sender = ? AND recipient = ? AND sent > ? AND kind NOT IN (${nonAnimatedList})`,
+          me, peer, Date.now() - minute, ...nonAnimatedKinds);
         requireValue(recent.sent < 3, 429, "You can send this friend up to 3 actions per minute.");
       }
       const result = this.storage.transactionSync(() => {

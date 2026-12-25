@@ -1,5 +1,7 @@
 package com.combo.monkeycompanion.visits
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -168,7 +170,10 @@ class VisitClientTest {
         assertEquals(VisitKind.CAKE, VisitKind.fromWire("cake"))
         assertEquals(VisitKind.FIREWORKS, VisitKind.fromWire("fireworks"))
         assertEquals(VisitKind.SMILE, VisitKind.fromWire("smile"))
-        assertEquals(VisitKind.TEXT, VisitKind.fromWire("unknown_future_gift"))
+        assertEquals(VisitKind.TEXT, VisitKind.fromWire(""))
+        assertEquals(VisitKind.UNKNOWN, VisitKind.fromWire("unknown_future_gift"))
+        assertTrue(VisitKind.UNKNOWN.askBeforeShow && VisitKind.UNKNOWN.fullScreenFx)
+        assertTrue(VisitKind.UNKNOWN !in VisitKind.actions && VisitKind.UNKNOWN !in VisitKind.gifts && VisitKind.UNKNOWN !in VisitKind.powers)
 
         assertEquals("Happy Birthday!", sanitizeGiftNote("  Happy\nBirthday!  "))
         assertEquals(GIFT_NOTE_MAX_CHARS, sanitizeGiftNote("a".repeat(120)).length)
@@ -180,6 +185,48 @@ class VisitClientTest {
         val notedCake = VisitMessage(2, "maya", "billa", "Happy Birthday Maya!", VisitKind.CAKE)
         assertEquals("Happy Birthday Maya!", notedCake.giftNote())
         assertEquals("Happy Birthday Maya!", notedCake.revealLine())
+    }
+
+    @Test
+    fun unknownCharacterPowerAndEffectFallBackGracefullyWithUpdateHint() = runBlocking {
+        val api = api {
+            200 to """{"messages":[
+                {"id":10,"sender":"maya","recipient":"anu","character":"zorp","body":"🛸 UFO beam","kind":"ufo_laser","sent":1000},
+                {"id":11,"sender":"maya","recipient":"anu","character":"alien","body":"✨ Superpower","kind":"power","power":"warp_drive","sent":1001},
+                {"id":12,"sender":"maya","recipient":"anu","character":"jelly_slime","body":"Hello!","kind":"text","sent":1002}
+            ],"firstUnread":10}"""
+        }
+        val messages = api.history("maya").messages
+        // Unknown character + unknown effect -> falls back to default character (monkey) + sparkle + clear update hint
+        val unknownEffect = messages[0]
+        assertEquals(VisitKind.UNKNOWN, unknownEffect.kind)
+        assertEquals("ufo_laser", unknownEffect.wireKind)
+        assertEquals("monkey", unknownEffect.renderCharacter().id)
+        assertEquals("Update PopPal to see Zorp's UFO laser", unknownEffect.updateHint())
+        assertEquals("Update PopPal to see Zorp's UFO laser", unknownEffect.revealLine())
+
+        // Known character (Zorp / alien) + unknown power -> falls back cleanly + clear update hint
+        val unknownPower = messages[1]
+        assertEquals(VisitKind.POWER, unknownPower.kind)
+        assertEquals("alien", unknownPower.renderCharacter().id)
+        assertTrue(unknownPower.hasUnknownPower)
+        assertEquals("Update PopPal to see Zorp's warp drive", unknownPower.updateHint())
+        assertEquals("Update PopPal to see Zorp's warp drive", unknownPower.revealLine())
+
+        // Unknown character + known plain text -> falls back to default character + clear update hint
+        val unknownChar = messages[2]
+        assertEquals(VisitKind.TEXT, unknownChar.kind)
+        assertEquals("monkey", unknownChar.renderCharacter().id)
+        assertTrue(unknownChar.hasUnknownCharacter)
+        assertEquals("Update PopPal to see Jelly Slime", unknownChar.updateHint())
+
+        // Fallback sparkle full-screen and action effects draw cleanly without crashing
+        val bmp = Bitmap.createBitmap(360, 640, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val fx = VisitFullScreenEffects(VisitKind.UNKNOWN, "zorp")
+        fx.draw(canvas, 360f, 640f, 0.5f, 2f)
+        val actionFx = VisitActionEffects(VisitKind.UNKNOWN, "zorp")
+        actionFx.draw(canvas, 180f, 320f, 0.5f, 2f)
     }
 
     private fun Request.bodyJson(): JSONObject {

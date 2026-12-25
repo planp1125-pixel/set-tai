@@ -80,6 +80,14 @@ internal object VisitGiftProps {
                 }
                 pose.mouthSmile = 0.8f
             }
+            VisitKind.UNKNOWN -> {
+                pose.armLRaise = 122f + 12f * sin(t * 6f)
+                pose.armRRaise = 122f + 12f * cos(t * 6f)
+                pose.armLElbow = -12f
+                pose.armRElbow = -12f
+                pose.mouthSmile = 0.9f
+                pose.eyesHappy = 0.55f
+            }
             else -> Unit
         }
     }
@@ -447,6 +455,7 @@ internal class VisitFullScreenEffects(private val kind: VisitKind, characterId: 
             VisitKind.FIREWORKS -> drawFireworks(canvas, width, height, p, env, density)
             VisitKind.POWER -> drawPowerShow(canvas, width, height, p, env, density)
             VisitKind.CRACK -> drawScreenCrack(canvas, width, height, p, env, density)
+            VisitKind.UNKNOWN -> drawSparkleFallback(canvas, width, height, p, env, density)
             // v11.0 kolam / fireflies / dragon fire: they run their own fade over the whole reveal
             else -> Unit
         }
@@ -822,6 +831,24 @@ internal class VisitFullScreenEffects(private val kind: VisitKind, characterId: 
         }
         fill.color = Color.argb((110 * env).toInt(), 0xFF, 0xFF, 0xFF)
         c.drawCircle(cx, cy, 10f * d * grow, fill)
+    }
+
+    /** Shimmering sparkle shower played as a graceful fallback for future effects not yet in this app version. */
+    private fun drawSparkleFallback(c: Canvas, w: Float, h: Float, p: Float, env: Float, d: Float) {
+        val count = 28
+        for (i in 0 until count) {
+            val idx = i % confettiCount
+            val phase = (p * (0.85f + confSpeed[idx] * 0.45f) + (i * 0.073f)) % 1f
+            val x = confX[idx] * w + sin(p * 6f + i * 1.3f) * 16f * d
+            val y = h * (0.95f - phase * 0.9f)
+            val twinkle = 0.45f + 0.55f * abs(sin(p * 14f + i * 1.7f))
+            val alpha = (sin(phase * PI.toFloat()) * twinkle * 245 * env).toInt().coerceIn(0, 255)
+            val color = if (i % 3 == 0) Color.argb(alpha, 0xFF, 0xE0, 0x82)
+                else if (i % 3 == 1) Color.argb(alpha, 0xFF, 0xFF, 0xFF)
+                else Color.argb(alpha, 0xB3, 0xE5, 0xFC)
+            val starR = (5.5f + (i % 4) * 2.4f) * d * (0.7f + 0.35f * twinkle)
+            drawFourPointStar(c, x, y, starR, color)
+        }
     }
 
     private fun drawFourPointStar(c: Canvas, cx: Float, cy: Float, r: Float, color: Int) {

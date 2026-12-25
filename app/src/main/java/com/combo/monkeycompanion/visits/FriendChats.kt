@@ -578,7 +578,7 @@ private fun ChatThread(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
-                            "Missed: ${missed.kind.actionLabel} · Jump ↑",
+                            "Missed: ${missed.displayActionLabel()} · Jump ↑",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
@@ -625,13 +625,17 @@ private fun ChatThread(
                                 else if (incoming) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.primaryContainer) {
                             Column(Modifier.padding(horizontal = 12.dp, vertical = 7.dp)) {
                                 Text(
-                                    if (message.kind.isAction) "${if (incoming) peer.displayName else "You"} sent ${message.kind.actionLabel}"
+                                    if (message.kind.isAction) "${if (incoming) peer.displayName else "You"} sent ${message.displayActionLabel()}"
                                     else message.text,
-                                    fontWeight = if (message.kind.isGift) FontWeight.SemiBold else FontWeight.Normal,
+                                    fontWeight = if (message.kind.isGift || message.kind == VisitKind.UNKNOWN) FontWeight.SemiBold else FontWeight.Normal,
                                 )
                                 message.giftNote()?.let { note ->
                                     Text("“$note”", style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSecondaryContainer)
+                                }
+                                message.updateHint()?.let { hint ->
+                                    Text(hint, style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary)
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     if (message.sent > 0) Text(chatTime(message.sent), style = MaterialTheme.typography.labelSmall)
@@ -645,7 +649,7 @@ private fun ChatThread(
                                     }) {
                                         Text(if (message.kind.askBeforeShow && incoming && message.delivery.canPlayOnStage) "Open ✨" else "Replay")
                                     }
-                                    if (message.kind.isGift && incoming) {
+                                    if ((message.kind.isGift || message.kind == VisitKind.UNKNOWN) && incoming) {
                                         TextButton(enabled = !busy, contentPadding = PaddingValues(horizontal = 6.dp), onClick = { sendKind(VisitKind.HEART) }) { Text("❤️") }
                                         TextButton(enabled = !busy, contentPadding = PaddingValues(horizontal = 6.dp), onClick = { sendKind(VisitKind.SMILE) }) { Text("😊") }
                                     }

@@ -586,3 +586,50 @@ test("a superpower carries the sender's chosen power id, and nothing else does",
   assert.deepEqual(got, [["power", "rocket"], ["power", null], ["dance", null]]);
   assert.equal((await maya("visits/incoming")).visits[0].power, "rocket");
 });
+
+test("new sendable effects, characters and powers work by pattern while keeping rate limits and settings", async (t) => {
+  const { anu, maya, guest, stats, ownerKey } = setup(t);
+  let now = 90 * day + 100;
+  t.mock.method(Date, "now", () => now);
+  await anu("register", { handle: "anu", character: "zorp_v2" });
+  await maya("register", { handle: "maya", character: "jelly_slime_9" });
+  await maya("invites/redeem", await anu("invites", {}));
+
+  const sendEffect = (kind, extra = {}) => ({ character: "zorp_v2", kind, nonce: randomUUID(), ...extra });
+
+  // Authentication and invalid effect names are still rejected.
+  await guest("messages/maya", sendEffect("rainbow_cloud"), 401);
+  for (const bad of ["", "a", "UFO_BEAM", "ufo-beam", "has space", "../etc", "a".repeat(41), 123]) {
+    await anu("messages/maya", sendEffect(bad), 400);
+  }
+  await anu("messages/maya", sendEffect("rainbow_cloud", { character: "bad!char" }), 400);
+
+  // Friend's action settings block future custom effects just like built-in ones.
+  await maya("action-settings", { mode: "off", chosen: [] });
+  await anu("messages/maya", sendEffect("rainbow_cloud"), 403);
+  await maya("action-settings", { mode: "chosen", chosen: ["anu"] });
+
+  // Optional gift note validation still applies to future custom effects.
+  await anu("messages/maya", sendEffect("rainbow_cloud", { text: "a".repeat(81) }), 400);
+  await anu("messages/maya", sendEffect("rainbow_cloud", { text: "line1\nline2" }), 400);
+
+  // Known (ufo_beam), future custom effect (rainbow_cloud), and future power name all work without a server deploy.
+  const ufo = await anu("messages/maya", sendEffect("ufo_beam"));
+  const future = await anu("messages/maya", sendEffect("rainbow_cloud"));
+  const futurePower = await anu("messages/maya", sendEffect("power", { power: "mega_tractor_beam_2" }));
+  // 4th animated send within the rolling minute still hits 429.
+  await anu("messages/maya", sendEffect("galaxy_pop_99"), 429);
+
+  // Custom effects never count toward streaks.
+  await maya("messages/anu", { character: "jelly_slime_9", kind: "rainbow_cloud", nonce: randomUUID() });
+  assert.equal((await anu("home")).peers[0].streak, 0);
+
+  const thread = (await maya("messages/anu")).messages;
+  assert.equal(thread.find((m) => m.id === ufo.id).body, "🛸 UFO beam");
+  assert.equal(thread.find((m) => m.id === future.id).body, "✨ Rainbow cloud");
+  assert.equal(thread.find((m) => m.id === futurePower.id).power, "mega_tractor_beam_2");
+
+  const counts = await (await stats(ownerKey)).json();
+  assert.equal(counts.actions_today, 4);
+  assert.equal(counts.messages_today, 0);
+});

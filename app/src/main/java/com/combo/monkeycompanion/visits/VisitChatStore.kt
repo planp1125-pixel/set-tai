@@ -37,7 +37,7 @@ internal fun orderChats(peers: List<VisitPeer>): List<VisitPeer> = peers.sortedW
 
 internal fun updateChatRow(peer: VisitPeer, latest: VisitMessage?, unread: Int): VisitPeer =
     peer.copy(unread = unread, latest = latest?.id ?: 0, previewAt = latest?.sent ?: 0,
-        preview = latest?.let { if (it.kind.isAction) it.kind.actionLabel else it.text })
+        preview = latest?.let { if (it.kind.isAction) it.displayActionLabel() else it.text })
 
 /** The local archive has its own retention window, independent of server cleanup. */
 internal class VisitChatStore(context: Context, path: String, private val now: () -> Long = System::currentTimeMillis) :
@@ -168,8 +168,14 @@ internal class VisitChatStore(context: Context, path: String, private val now: (
                 arrayOf(peer.handle)).use { it.moveToFirst(); it.getInt(0) to it.getInt(1) }
             val unreadPreview = db.rawQuery("SELECT kind, body FROM messages WHERE peer = ? AND incoming = 1 AND seen = 0 ORDER BY id DESC LIMIT 1",
                 arrayOf(peer.handle)).use {
-                if (!it.moveToFirst()) null else VisitKind.fromWire(it.getString(0)).let { kind ->
-                    if (kind.isAction) kind.actionLabel else it.getString(1)
+                if (!it.moveToFirst()) null else {
+                    val wire = it.getString(0)
+                    val kind = VisitKind.fromWire(wire)
+                    when {
+                        kind == VisitKind.UNKNOWN && wire.isNotBlank() -> "✨ ${formatWireEffectTitle(wire)}"
+                        kind.isAction -> kind.actionLabel
+                        else -> it.getString(1)
+                    }
                 }
             }
             updateChatRow(VisitPeer(peer, 0, 0, streak = saved.optInt("streak"),
@@ -233,7 +239,7 @@ internal class VisitChatStore(context: Context, path: String, private val now: (
         val seen = if (!incoming || message.read) 1 else 0
         execSQL("""INSERT OR IGNORE INTO messages (id, peer, sender, recipient, character, body, kind, appearance, wardrobe, sent, incoming, seen, delivery, receipt, power)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            arrayOf<Any?>(message.id, peer, message.sender, message.recipient, message.character, message.text, message.kind.wire,
+            arrayOf<Any?>(message.id, peer, message.sender, message.recipient, message.character, message.text, message.wireKind,
                 message.appearance, message.wardrobe, message.sent, if (incoming) 1 else 0, seen,
                 if (seen == 1) VisitDelivery.STAGE.value else VisitDelivery.PENDING.value, message.receipt.ordinal, message.power))
         execSQL("UPDATE messages SET body = ?, sent = ?, seen = MAX(seen, ?), receipt = MAX(receipt, ?) WHERE id = ?",
@@ -372,9 +378,15 @@ internal class VisitChatStore(context: Context, path: String, private val now: (
         optString("appearance").ifEmpty { null }, optString("wardrobe").ifEmpty { null },
         optString("username").ifEmpty { null }, VisitStatus.fromWire(optString("status")))
 
-    private fun android.database.Cursor.message() = VisitMessage(getLong(0), getString(1), getString(2), getString(3),
-        VisitKind.fromWire(getString(4)), getString(5), getString(6), getLong(7), getString(8), getInt(9) != 0, VisitDelivery.entries[getInt(10)], VisitReceipt.entries[getInt(11)],
-        power = if (columnCount > 12 && !isNull(12)) getString(12) else null)
+    private fun android.database.Cursor.message(): VisitMessage {
+        val wire = getString(4)
+        val kind = VisitKind.fromWire(wire)
+        return VisitMessage(getLong(0), getString(1), getString(2), getString(3),
+            kind, getString(5), getString(6), getLong(7), getString(8), getInt(9) != 0,
+            VisitDelivery.entries[getInt(10)], VisitReceipt.entries[getInt(11)],
+            power = if (columnCount > 12 && !isNull(12)) getString(12) else null,
+            rawKind = wire.takeIf { kind == VisitKind.UNKNOWN && it.isNotBlank() })
+    }
 
     companion object {
         private const val fields = "id, sender, character, body, kind, appearance, wardrobe, sent, recipient, seen, delivery, receipt, power"

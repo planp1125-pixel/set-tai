@@ -51,7 +51,10 @@ internal class VisitActorView(
     private val spring = AnimEngine().apply { setTuning(profile.anim) }
     private val cloud = CloudBubble(density, 15 * density)
     private val head = FloatArray(2)
-    private val script = VisitScript(message.text)
+    private val spokenText = message.updateHint()?.takeIf { !message.kind.askBeforeShow }?.let { hint ->
+        if (message.text.isBlank()) hint else "${message.text}\n$hint"
+    } ?: message.text
+    private val script = VisitScript(spokenText)
     private val effect = if (message.kind.isAction) VisitActionEffects(message.kind, character.id) else null
     /** v10.90.8: a real-power show runs full screen (in the effects window), so the visitor steps out of view. */
     private val powerShowMs = VisitPowerShow.durationMs(message)
