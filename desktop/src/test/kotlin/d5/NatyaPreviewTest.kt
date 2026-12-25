@@ -38,7 +38,7 @@ class NatyaPreviewTest {
         assertEquals("hollowman", CharacterRegistry.byId("dancer")?.id)   // "dancer" was already Echo's word; Natya's id is "natya"
         assertSame(Natya, CharacterRegistry.byId("dancer girl"))
         assertEquals("natya", CharacterRegistry.all.last().id)
-        assertEquals(listOf("filmistar", "mirrorclones", "raindance", "natyashow", "ghungroo", "natyatwirl"), Natya.powers.map { it.id })
+        assertEquals(listOf("filmistar", "silkpop", "mirrorclones", "raindance", "natyashow", "ghungroo", "natyatwirl"), Natya.powers.map { it.id })
         assertSame(FilmiStarPower, Natya.signaturePower)
         for (p in Natya.powers) assertTrue(p.plan(0.5f, 0.5f, false, Random(1)).sumOf { it.secs.toDouble() } in 2.0..11.0)
         assertTrue(Natya.can(Locomotion.WALK))
@@ -79,6 +79,9 @@ class NatyaPreviewTest {
         val ac = AnimContext(); ac.power = com.combo.monkeycompanion.brain.MirrorClonesPower; ac.powerPhase = PowerPhase.CLONES; ac.powerK = 0.5f
         var p = Pose(); p.reset(); Natya.fill(p, MonkeyState.POWER, 3f, 3f, ac, wear)
         assertEquals(1f, p.clones, 0.001f)
+        ac.power = com.combo.monkeycompanion.brain.SilkPopPower; ac.powerPhase = PowerPhase.POSE; ac.powerK = 0.5f
+        p = Pose(); p.reset(); Natya.fill(p, MonkeyState.POWER, 3f, 3f, ac, wear)
+        assertEquals(-1f, p.dvFire)   // shades on, still in her silk
         ac.power = com.combo.monkeycompanion.brain.RainDancePower; ac.powerPhase = PowerPhase.CHARGE; ac.powerK = 0.9f
         p = Pose(); p.reset(); Natya.fill(p, MonkeyState.POWER, 3f, 3f, ac, wear)
         assertTrue("flowers have popped (${p.surfSpray})", p.surfSpray >= 8f)
@@ -153,7 +156,8 @@ class NatyaPreviewTest {
         val shots = listOf("Standing" to shot(MonkeyState.IDLE), "Tiny bow" to shot(MonkeyState.WAVE, stAt = 0.75f)) +
             names.mapIndexed { i, n -> n to shot(MonkeyState.DANCE, stAt = i * Natya.KEY_SECS + 0.55f, t0 = 3f + i) } +
             listOf("Star switch: flash" to shot(MonkeyState.POWER, FilmiStarPower, 0.06f, PowerPhase.CHARGE),
-                "Western dance" to shot(MonkeyState.POWER, FilmiStarPower, 0.4f, PowerPhase.CHARGE), "Pop dance in shades" to shot(MonkeyState.POWER, FilmiStarPower, 0.66f, PowerPhase.CHARGE),
+                "Western dance" to shot(MonkeyState.POWER, FilmiStarPower, 0.4f, PowerPhase.CHARGE), "Silk pop in shades" to shot(MonkeyState.POWER, com.combo.monkeycompanion.brain.SilkPopPower, 0.4f),
+                "Pop dance in shades" to shot(MonkeyState.POWER, FilmiStarPower, 0.66f, PowerPhase.CHARGE),
                 "Rain dance flowers" to shot(MonkeyState.POWER, com.combo.monkeycompanion.brain.RainDancePower, 0.8f, PowerPhase.CHARGE),
                 "Stage show" to shot(MonkeyState.POWER, NatyaShowPower, 0.3f), "Ghungroo stomp" to shot(MonkeyState.POWER, GhungrooStompPower, 0.5f, t0 = 2.27f),
                 "Twirl power" to shot(MonkeyState.POWER, NatyaTwirlPower, 0.45f), "Sleeping" to shot(MonkeyState.SLEEP))

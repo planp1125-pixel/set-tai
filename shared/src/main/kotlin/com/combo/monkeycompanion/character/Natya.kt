@@ -5,6 +5,7 @@ import com.combo.monkeycompanion.brain.FilmiStarPower
 import com.combo.monkeycompanion.brain.Gag
 import com.combo.monkeycompanion.brain.MirrorClonesPower
 import com.combo.monkeycompanion.brain.RainDancePower
+import com.combo.monkeycompanion.brain.SilkPopPower
 import com.combo.monkeycompanion.brain.GhungrooStompPower
 import com.combo.monkeycompanion.brain.MonkeyState
 import com.combo.monkeycompanion.brain.NatyaShowPower
@@ -46,7 +47,7 @@ object Natya : Character("natya") {
         WardrobeItem("ghungroo", "Ankle bells", defaultOn = true, note = "Rows of tiny gold ghungroo bells on her ankles"),
     )
     override fun newRenderer() = NatyaRenderer()
-    override val powers: List<Superpower> by lazy { listOf(FilmiStarPower, MirrorClonesPower, RainDancePower, NatyaShowPower, GhungrooStompPower, NatyaTwirlPower) }
+    override val powers: List<Superpower> by lazy { listOf(FilmiStarPower, SilkPopPower, MirrorClonesPower, RainDancePower, NatyaShowPower, GhungrooStompPower, NatyaTwirlPower) }
     override val signaturePower: Superpower get() = FilmiStarPower
     override val doubleTapTip: String get() = "Double-tap me… watch my costume change! ✨💃"
 
@@ -121,6 +122,21 @@ object Natya : Character("natya") {
         Key(-22f, -16f, 50f, -98f, 1f, -1f, 0f, 1f, -7f, outL = 1f, outR = 1f, head = 8f, lookY = -3f, rot = -4f),                         // freeze on her toes
     )
     const val POP_SECS = 0.42f
+
+    /** Silk pop: the same street style in her classical silk, with a lean each way and a freeze to finish. */
+    val SILK_POP = listOf(
+        Key(-30f, -30f, 30f, -30f, 1f, 1f, 0f, 0f, 2f, outL = 6f, outR = 6f, glide = 12f, lookX = 4f),                                     // glide one way
+        Key(-30f, -30f, 30f, -30f, 1f, 1f, 0f, 0f, 2f, outL = 6f, outR = 6f, glide = -12f, lookX = -4f),                                   // and back
+        Key(-22f, -16f, 50f, -98f, 1f, -1f, 0f, 1f, -7f, outL = 1f, outR = 1f, head = 8f, lookY = -3f),                                    // up on her toes, pointing up
+        Key(-50f, -40f, 18f, -20f, -1f, 1f, 1f, 0f, 3f, outL = 4f, outR = 16f, rot = -14f, head = 10f, bx = -6f),                          // lean one way
+        Key(-18f, -20f, 50f, -40f, 1f, -1f, 0f, 1f, 3f, outL = 16f, outR = 4f, rot = 14f, head = -10f, bx = 6f),                           // and the other
+        Key(-46f, -48f, 26f, -74f, 1f, 1f, 1f, 1f, 3f, outL = 8f, outR = 8f, head = -8f, snap = true),                                     // robot pops
+        Key(-26f, -74f, 46f, -48f, 1f, 1f, 1f, 1f, 3f, outL = 8f, outR = 8f, head = 8f, snap = true),
+        Key(-44f, -30f, 44f, -66f, 1f, 1f, 1f, 1f, 3f, outL = 8f, outR = 8f, lookX = 5f, snap = true),
+        Key(-56f, -62f, 56f, -62f, -1f, -1f, 2f, 2f, 1f, outL = 5f, outR = 5f, spin = true, spins = 2, happy = 1f),                       // quick double spin
+        Key(-22f, -16f, 50f, -98f, 1f, -1f, 0f, 1f, -7f, outL = 1f, outR = 1f, head = 8f, lookY = -3f, rot = -4f, snap = true),            // freeze on her toes
+    )
+    const val SILK_POP_SECS = 6.2f
     /** The star switch's phases (fraction of its CHARGE): the costume flips to western at [SWAP_IN], shades go on at
      *  [SHADES_ON] (the pop street dance), and it flips back at [SWAP_OUT]. */
     const val SWAP_IN = 0.06f
@@ -250,6 +266,35 @@ object Natya : Character("natya") {
         p.dvAura = maxOf(p.dvAura, 0.55f)
     }
 
+    /**
+     * Silk pop: still in her classical silk, she flips on sunglasses and does the pop street dance (glides, a toe stand,
+     * leans, robot pops, a quick double spin) and holds a freeze. Pose.dvFire = -1 draws the shades without the western
+     * outfit; dvSpell = spotlight and notes.
+     */
+    fun silkPop(p: Pose, k: Float, t: Float) {
+        val secs = k * SILK_POP_SECS
+        p.dvSpell = ss(0f, 0.08f, k) * (1f - ss(0.94f, 1f, k))
+        if (secs < 0.6f) {   // shades on: a cool flick, hand up by her face, a little sparkle
+            val q = secs / 0.6f
+            arm(p, true, -22f, -16f, 1f); arm(p, false, 36f, -88f + 6f * bell(0f, 1f, q), 1f)
+            p.dvClone = 0f; p.dvPortal = 1f
+            p.bodyY = 1f; p.bodyX = 0f; p.squashX = 1f; p.squashY = 1f; p.headY = 0f; p.spinX = 1f
+            p.legLSwing = 8f; p.legRSwing = 8f; p.bodyRot = -5f; p.headRot = 10f * bell(0f, 1f, q)
+            p.mouthSmile = 1f; p.mouthOpen = 0f; p.eyesHappy = 0f
+            p.dvFire = if (q > 0.5f) -1f else 0f
+            p.hmHatTip = 0.45f * bell(0.35f, 0.65f, q)
+            return
+        }
+        val dt = secs - 0.6f
+        val dur = POP_SECS * SILK_POP.size
+        if (dt < dur) dance(p, dt, t, keys = SILK_POP, keySecs = POP_SECS, blend = 0.14f)
+        else dance(p, dur - POP_SECS * 0.5f, t, keys = SILK_POP, keySecs = POP_SECS, blend = 0.14f)   // hold the freeze
+        p.headRot += 2f * sin(t * 2.4f * 2f * PI.toFloat())
+        p.mouthSmile = 1f; p.mouthOpen = 0f
+        p.dvFire = if (k < 0.96f) -1f else 0f   // shades off at the very end
+        p.dvAura = maxOf(p.dvAura, 0.35f)
+    }
+
     /** Mirror clones: two copies pop out beside her and all three dance her classical routine in sync, then snap back. */
     fun mirror(p: Pose, k: Float, t: Float) {
         dance(p, k * 5.4f * 1.15f, t)
@@ -354,6 +399,7 @@ object Natya : Character("natya") {
     private fun power(p: Pose, t: Float, st: Float, c: AnimContext) {
         val k = c.powerK
         when (c.power?.id) {
+            "silkpop" -> silkPop(p, k, t)
             "mirrorclones" -> if (c.powerPhase == PowerPhase.CLONES) mirror(p, k, t) else bow(p, 0.6f + k * 1.2f)
             "raindance" -> if (c.powerPhase == PowerPhase.CHARGE) rain(p, k, t) else { bow(p, 0.6f + k * 1.2f); p.surfSpray = 10f }
             "filmistar" -> if (c.powerPhase == PowerPhase.CHARGE) starSwitch(p, k, t) else { bow(p, 0.5f + k * 1.4f); p.dvFire = 0f }
@@ -416,7 +462,7 @@ Human: hi
 ${CharacterNames.DANCER}: [wave] Vanakkam! Shall we dance? 💃""" else """
 YOUR BODY: write an action tag in square brackets anywhere in your reply to move your body. ${heroTags("you walk and dance, you don't climb")}
 [wave] = your tiny bow with palms together. [dance] = your classical dance routine.
-Superpower: [power] = a dance power (filmi star switch: a flash, your costume changes into a sparkly western outfit and you do a crazy dance, then change back; a little stage show; ghungroo stomp; a twirl).
+Superpower: [power] = a dance power (filmi star switch: a flash, your costume changes into a sparkly western outfit and you do a crazy dance, then change back; silk pop: sunglasses on and a pop street dance in your silk costume; a little stage show; ghungroo stomp; a twirl).
 ${w.describe()}
 When your human asks you to move, DO it with the tag and say something fun in character.
 """

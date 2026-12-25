@@ -268,8 +268,9 @@ class NatyaRenderer : V1014BodyRenderer() {
         fill.shader = null; fill.color = GOLD
         oval.set(-5.6f, -4.5f, 5.6f, -1.2f); c.drawRect(oval, fill)
         c.restore()
-        // the foot (skin), turned out
+        // the foot (skin), turned out; pointed down when she is up on her toes or in the air
         c.save(); c.translate(ax, ay + 3.2f)
+        if (ay < ANKLE_Y - p.bodyY - 2f) c.rotate(s * 62f, 0f, -2f)
         fill.color = SKIN
         tmp.reset(); tmp.moveTo(-3.5f * s, -3f); tmp.quadTo(-4.5f * s, 3.4f, 1f * s, 3.4f); tmp.lineTo(7.5f * s, 3.2f)
         tmp.quadTo(10.5f * s, 2.6f, 9f * s, -0.4f); tmp.quadTo(4f * s, -2.4f, 3f * s, -3.4f); tmp.close()
@@ -661,7 +662,7 @@ class NatyaRenderer : V1014BodyRenderer() {
 
     /** The big sparkly eyes, plus the dancer's little kajal wing at each outer corner. */
     override fun drawEyes(c: Canvas, p: Pose) {
-        if (p.dvFire >= 1.5f) { shades(c, p); return }
+        if (p.dvFire >= 1.5f || p.dvFire <= -0.5f) { shades(c, p); return }   // 2 = star switch pop dance, -1 = silk pop
         cuteGirlEyes(c, p)
         if (p.eyesHappy > 0.5f || 7.8f * p.eyeOpen < 1.4f) return
         stroke.shader = null; stroke.color = KAJAL; stroke.strokeWidth = 1.8f

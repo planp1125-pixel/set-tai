@@ -20,6 +20,14 @@ object FilmiStarPower : Superpower("filmistar", "Filmi star switch", "A flash, h
     )
 }
 
+/** Silk pop: in her classical silk she puts on sunglasses and does a pop street dance (glides, toe stand, leans, robot pops, spins, a freeze). */
+object SilkPopPower : Superpower("silkpop", "Silk pop", "Sunglasses on, and a pop street dance in her classical silk: glides, a toe stand, leans, robot pops, spins and a freeze", emptySet()) {
+    override val startLines get() = listOf("Shades on 😎✨", "Classical outside, pop inside! 😎💃", "Silk and shades, let's go! 😎")
+    override val landLines get() = listOf("…and freeze! 😎", "Did you see my glide?! ✨", "Bharatanatyam meets street dance 😎💃")
+    override val crashChance get() = 0f
+    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 6.2f))
+}
+
 /** Mirror clones: two copies of her pop out on either side, all three dance the classical routine in sync, then snap back into one. */
 object MirrorClonesPower : Superpower("mirrorclones", "Mirror clones", "Two copies pop out beside her and all three dance in sync, then snap back into one", emptySet()) {
     override val startLines get() = listOf("One, two, THREE of me! 👯‍♀️✨", "Mirror mirror… dance with me! 🪞💃", "Triple Natya time! ✨")
