@@ -119,7 +119,7 @@ internal class EdgePeek {
         pose.armRRaise = 8f; pose.armRElbow = -6f
 
         val facing = when (side) { 1 -> -1f; -1 -> 1f; else -> 1f }
-        val scale = head / (2f * MonkeyRig.HEAD_R)
+        val scale = head / (2f * MonkeyRig.HEAD_R) * peekSize(character)
         val r = head / 2f
         rig.layout(pose, 0f, 0f, scale, facing)
         headCentre(pt)
@@ -180,6 +180,13 @@ internal class EdgePeek {
             }
         }
     }
+
+    /**
+     * v10.106 every character peeks at the same standard size: a few bodies draw a much bigger head than the shared
+     * rig (Puff's dragon head with its horns, Gajju's big ears), so they are scaled down to match the rest; Skye's slim head a little up. Out on
+     * the screen they still use the size set in the app.
+     */
+    private fun peekSize(ch: Character): Float = when (ch.id) { "dragon" -> 0.6f; "gajju" -> 0.5f; "rocketgirl" -> 1.3f; else -> 1f }
 
     /** 0 = at eye level, 1 = lifted to talk; eased between frames. */
     private var rise = 0f

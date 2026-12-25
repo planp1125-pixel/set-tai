@@ -5282,6 +5282,7 @@ class MonkeyView(
     }
 
     private fun finishArc() {
+        val wasHero = heroEntry
         heroEntry = false
         arc = null; arcRot = 0f
         falling = false; vy = 0f
@@ -5289,6 +5290,8 @@ class MonkeyView(
         logPlayed(null)
         landStyle = Landings.Style.SIMPLE
         controller.onLanded()
+        // v10.106: the start-up drop (used when her own intro can't play) ends in Natya's guru vanakkam too
+        if (wasHero) ui.postDelayed({ helloBowNow() }, 500L)
         afterLand?.let { a -> afterLand = null; ui.postDelayed({ a() }, 480) }
     }
 
