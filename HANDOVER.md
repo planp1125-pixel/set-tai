@@ -30,6 +30,7 @@ Updated for **v10.55 (versionCode 143)**, 26 Nov 2026. Owner: Manikandan Gopalak
 - MonkeyView: `curPower` (the leg's source) feeds emitter, Skye's sky show and ScreenFx; stepPower sets AnimContext.sig/sigK/sigFade and power/powerK per leg. Intro on start-up (heroEntrance tries `signatureIntro()` first) and after a character switch (`sigPending`, played within 60 s once visible). Exit on Quit (beginExit) and on notification Stop (`stopWithExit`, service ACTION_STOP). In a call: closes straight away. Powers Off / battery saver / full-screen: old hero drop + wave, and a wave-and-puff exit. Custom companions keep the old behaviour.
 - Tests: desktop SignatureShowTest. Preview GIFs: /mnt/project-files/new-characters/signatures/.
 - v10.106.1: EdgePeek `peekSize` scales the edge-hidden head to the standard size (Puff 0.6, Gajju 0.5, Skye 1.3; others 1). The start-up drop (fallback when the signature intro can't play) now ends in Natya's guru vanakkam (finishArc -> helloBowNow); in 10.105.4 start-up never called it, so she arrived with the plain drop.
+- v10.106.2: GajjuRenderer.drawTail now concats rig.hips (the tail was drawn in raw canvas space, a stray curve at the top-left of his window / the Characters card).
 
 ## v10.100 New characters: Pei Kutti the friendly ghost and Minmini the firefly
 
