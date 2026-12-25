@@ -42,12 +42,12 @@ object Thapaal : Character("parrot") {
     override val signaturePower: Superpower get() = LetterDeliveryPower
     override val doubleTapTip: String get() = "Double-tap me: kee-kee, a letter for you! ✉️🦜"
 
-    private val HELLO = listOf("Kee-kee! Thapaal here, your postman parrot! 🦜✉️", "Kee-kee! Any letters to send today? 📬", "Hello hello! Kee-kee! 🦜")
+    private val HELLO = listOf("Kee-kee! Parry here, your postman parrot! 🦜✉️", "Kee-kee! Any letters to send today? 📬", "Hello hello! Kee-kee! 🦜")
     private val PAT = listOf("Kee-kee! Mind the cap! 😄🦜", "Ooh, a head scratch! *happy fluff* 🪶")
     private val TICKLE = listOf("Kee-kee-kee! Not under the wing! 😂🪶", "Hee-hee, my feathers! 🦜😆")
     private val POKED = listOf("Kee?! I was sorting letters in my dream 😴✉️", "*yawn* Postman's day off… 5 more minutes 😴")
     private val DANCE = listOf("Head-bob dance! 🦜🎶", "Kee-kee boogie! 🎵", "Flap, flap, bob! 🪶💃")
-    private val RANDOM = listOf("Kee-kee! A parrot never forgets a word… or a snack 🌶️", "Rain or sun, Thapaal delivers! ☔☀️",
+    private val RANDOM = listOf("Kee-kee! A parrot never forgets a word… or a snack 🌶️", "Rain or sun, Parry delivers! ☔☀️",
         "Guava for lunch again. No complaints! 🍐", "Send a message to a friend? I'll fly it there! ✉️", "My cap stays on even in a storm 😎")
     private val FALL = listOf("Kee-kee! Flap, flap! 😱🪶", "Whoa! Wings, work! 😵")
     private val LAND = listOf("*flutter* Landed! 🦜", "Smooth as a feather 🪶")

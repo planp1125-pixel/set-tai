@@ -39,11 +39,13 @@ object CharacterNames {
     /** v10.55 the little mermaid (from "meen", fish in Tamil). */
     const val MERMAID = "Meenu"
     /** v10.98 the postman parrot (from "thapaal", post in Tamil). */
-    const val PARROT = "Thapaal"
+    const val PARROT = "Parry"   // v10.103 renamed from Thapaal
     /** v10.99 the baby dragon ("pori", a little spark). */
     const val DRAGON = "Pori"
     const val RANGOLI = "Rangu"
     const val GENIE = "Jinu"
+    const val ROBOT = "Tinku-Bot"
+    const val SKELETON = "Skully"
 }
 
 /** One toggleable part. [options] = styles to pick from (first = default). */
@@ -164,7 +166,7 @@ abstract class Character(val id: String) {
 }
 
 object CharacterRegistry {
-    val all: List<Character> by lazy { listOf(KuttiSatan, Angel, MonkeyCharacter, Superboy, ArmourAnna, MaskMan, Billa, Chittu, Gajju, RocketGirl, HollowMan, SurferGirl, SkaterGirl, Mermaid, Thapaal, Pori, Rangu, Jinu) }
+    val all: List<Character> by lazy { listOf(KuttiSatan, Angel, MonkeyCharacter, Superboy, ArmourAnna, MaskMan, Billa, Chittu, Gajju, RocketGirl, HollowMan, SurferGirl, SkaterGirl, Mermaid, Thapaal, Pori, Rangu, Jinu, TinkuBot, Skully) }
     val allWithCustom: List<Character> get() = all + CustomCompanionRegistry.allCharacters()
     @Volatile var current: Character = MonkeyCharacter; private set   // engine fallback; the app picks AppSettings.characterId (v10.16: Tutty on new installs)
     private val wears = HashMap<String, Wear>()
@@ -184,10 +186,12 @@ object CharacterRegistry {
             "skater", "rollie", "skater girl", "skate", "skategirl", "skateboard girl" -> "skater"
             "surfer", "wavy", "surf", "surfing girl", "surfgirl", "surfer girl" -> "surfer"
             "mermaid", "meenu", "little mermaid", "kadal kanni", "jalakanya", "jal pari", "jalpari" -> "mermaid"
-            "parrot", "thapaal", "thapal", "kili", "postman", "postman parrot" -> "parrot"
+            "parrot", "parry", "thapaal", "thapal", "kili", "postman", "postman parrot" -> "parrot"
             "dragon", "pori", "baby dragon", "little dragon" -> "dragon"
             "rangoli", "rangu", "rangoli girl", "kolam girl", "kolam" -> "rangoli"
             "genie", "jinu", "bootham", "boodham", "lamp genie", "genie bootham" -> "genie"
+            "robot", "tinku", "tinku-bot", "tinku bot", "tinkubot", "bot" -> "robot"
+            "skeleton", "skully", "skelly", "elumbu", "elumbu kutty", "bones" -> "skeleton"
             else -> id
         }
         return all.firstOrNull { it.id.equals(norm, ignoreCase = true) } ?: CustomCompanionRegistry.byId(norm)

@@ -52,6 +52,8 @@ object SwipeTravel {
         "dragon" -> Style.WINGS   // v10.99 Pori flaps his little wings
         "rangoli" -> Style.RUN   // v11.0 Rangu skips there
         "genie" -> Style.MAGIC_HOPS   // v10.102 Jinu poofs there in smoke
+        "robot" -> Style.RUN   // v10.103 Tinku-Bot clanks there on his springs
+        "skeleton" -> Style.RUN   // v10.103 Skully clacks there
         "armour", "superboy", "rocketgirl" -> null
         else -> if (custom && !com.combo.monkeycompanion.brain.Landings.canArc(id)) Style.RUN else null
     }

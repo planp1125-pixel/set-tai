@@ -60,6 +60,9 @@ const val DRAGON_DRAW_SCALE = 0.76f
 const val RANGOLI_DRAW_SCALE = 0.98f
 /** v10.102 Jinu: his turban and feather stand tall, so he is drawn a bit smaller to fit his window. */
 const val GENIE_DRAW_SCALE = 0.76f
+/** v10.103 Tinku-Bot (antenna) and Skully (big skull) are drawn a bit smaller to fit their windows. */
+const val ROBOT_DRAW_SCALE = 0.8f
+const val SKELETON_DRAW_SCALE = 0.86f
 
 object CharacterProfiles {
     val MONKEY = CharacterProfile("monkey", climbsWithIK = true, anim = AnimTuning.MONKEY, body = BodyFeatures(tail = true, ears = true))
@@ -94,6 +97,8 @@ object CharacterProfiles {
     /** v11.0 Rangu: a little rangoli girl who walks and skips. */
     val RANGOLI = CharacterProfile("rangoli", drawScale = RANGOLI_DRAW_SCALE)
     val GENIE = CharacterProfile("genie", drawScale = GENIE_DRAW_SCALE)
+    val ROBOT = CharacterProfile("robot", drawScale = ROBOT_DRAW_SCALE)
+    val SKELETON = CharacterProfile("skeleton", drawScale = SKELETON_DRAW_SCALE)
     val DRAGON = CharacterProfile("dragon", airPatrolChance = 0.45f, airDanceChance = 0.2f, drawScale = DRAGON_DRAW_SCALE, anim = AnimTuning.DEVIL)
     /** Custom photo look-alikes and anything new. */
     val DEFAULT = CharacterProfile("default", anim = AnimTuning.CHIBI)
@@ -118,6 +123,8 @@ object CharacterProfiles {
         "dragon" -> DRAGON
         "rangoli" -> RANGOLI
         "genie" -> GENIE
+        "robot" -> ROBOT
+        "skeleton" -> SKELETON
         else -> DEFAULT
     }
 }

@@ -90,6 +90,8 @@ class Personality(val characterId: String, val seed: Long, val traits: Traits, v
                 "devil" -> Traits(playfulness = 0.95f, boldness = 0.8f, laziness = 0.3f, curiosity = 0.9f, chattiness = 0.75f, drama = 0.8f)
                 "surfer" -> Traits(playfulness = 0.95f, boldness = 0.9f, laziness = 0.15f, curiosity = 0.85f, chattiness = 0.75f, drama = 0.65f)
                 "mermaid" -> Traits(playfulness = 0.95f, boldness = 0.6f, laziness = 0.3f, curiosity = 0.95f, chattiness = 0.8f, drama = 0.85f)
+                "robot" -> Traits(playfulness = 0.7f, boldness = 0.55f, laziness = 0.2f, curiosity = 0.9f, chattiness = 0.7f, drama = 0.5f)
+                "skeleton" -> Traits(playfulness = 0.9f, boldness = 0.5f, laziness = 0.35f, curiosity = 0.6f, chattiness = 0.75f, drama = 0.8f)
                 "genie" -> Traits(playfulness = 0.85f, boldness = 0.7f, laziness = 0.45f, curiosity = 0.6f, chattiness = 0.85f, drama = 0.9f)
                 "rangoli" -> Traits(playfulness = 0.75f, boldness = 0.5f, laziness = 0.25f, curiosity = 0.85f, chattiness = 0.7f, drama = 0.55f)
                 "dragon" -> Traits(playfulness = 0.95f, boldness = 0.9f, laziness = 0.35f, curiosity = 0.8f, chattiness = 0.75f, drama = 0.95f)
@@ -132,6 +134,8 @@ class Personality(val characterId: String, val seed: Long, val traits: Traits, v
             "dragon" to listOf("mango ice cream", "spicy mirchi bajji", "roasted corn"),
             "rangoli" to listOf("sakkarai pongal", "jasmine-scented payasam", "murukku"),
             "genie" to listOf("laddu", "jalebi", "ghee roast dosa"),
+            "robot" to listOf("fresh batteries", "a full charge", "bolt-shaped biscuits"),
+            "skeleton" to listOf("a big glass of milk", "ragi kanji (strong bones!)", "cheese"),
             "custom_1" to listOf("gulab jamun", "filter coffee", "chocolate ice cream"),
         )
 

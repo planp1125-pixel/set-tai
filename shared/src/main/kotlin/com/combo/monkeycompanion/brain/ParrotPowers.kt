@@ -7,8 +7,8 @@ import kotlin.random.Random
 
 /** Flies up, pulls a letter out of the satchel, opens it and reads it out ("kee-kee! a letter for you!"). */
 object LetterDeliveryPower : Superpower("letter", "Letter delivery", "Pulls a letter out of the satchel, opens it and reads it out", emptySet()) {
-    override val startLines get() = listOf("Kee-kee! Letter for you! ✉️", "Postman Thapaal reporting! 📬", "Special delivery, kee-kee! ✉️🦜")
-    override val landLines get() = listOf("Delivered! Sign here, please 😄✍️", "Thapaal never loses a letter! 📬", "Kee-kee! Reply soon! ✉️")
+    override val startLines get() = listOf("Kee-kee! Letter for you! ✉️", "Postman Parry reporting! 📬", "Special delivery, kee-kee! ✉️🦜")
+    override val landLines get() = listOf("Delivered! Sign here, please 😄✍️", "Parry never loses a letter! 📬", "Kee-kee! Reply soon! ✉️")
     override val crashChance get() = 0f
     override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 3.4f))
 }

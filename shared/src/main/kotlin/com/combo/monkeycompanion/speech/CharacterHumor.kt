@@ -20,6 +20,8 @@ object CharacterHumor {
         "hollowman" to listOf("I won hide-and-seek. Nobody noticed.", "My moonwalk left no footprints. Very on-brand.", "The spotlight keeps asking where I am. I call that stage presence."),
         "surfer" to listOf("I waved at the ocean. It waved back. Very polite.", "My board is bored. Time to catch a wave!", "I tried surfing the web. My board got stuck in a tab."),
         "skater" to listOf("My board and I had a falling-out. Mostly falling.", "I nailed that trick! The pavement would like a word.", "Four wheels, two feet, one wildly optimistic landing."),
+        "robot" to listOf("I tried to download a sense of humour. 3% complete.", "My antenna gets two channels. Both cartoons.", "I'm not lazy, I'm in power-saving mode."),
+        "skeleton" to listOf("Why didn't I go to the party? No body to go with.", "I find bone puns humerus.", "I'd hug you, but my arm might fall off."),
         "genie" to listOf("I've been in a lamp for 3000 years. The Wi-Fi is terrible.", "Three wishes? I give unlimited jokes instead.", "My moustache curls itself. I just take the credit."),
         "rangoli" to listOf("I drew a kolam so big, the ants needed a map.", "My braid has its own fan club. It's the jasmine.", "Paati says dots first. I say snacks first."),
         "dragon" to listOf("I tried to blow out my birthday candles. I lit them instead.", "I'm not short, I'm fun-sized and fire-powered.", "My cave has Wi-Fi. The signal is hot."),
@@ -45,7 +47,7 @@ object CharacterHumor {
         "monkey" -> "banana break"; "devil" -> "secret prank-planning break"; "angel" -> "halo-polishing break"
         "billa" -> "catnap"; "chittu" -> "cheese break"; "gajju" -> "sugarcane break"
         "superboy" -> "quick patrol of the city"; "armour" -> "suit maintenance break"; "mask" -> "secret mission (it's a nap)"
-        "rocketgirl" -> "rocket refuelling break"; "hollowman" -> "invisible dance rehearsal"; "surfer" -> "wave-watching break"; "skater" -> "board-check break"; "mermaid" -> "shell-polishing break"; "parrot" -> "letter-sorting break"; "dragon" -> "cave nap"; "rangoli" -> "kolam-powder refill break"; "genie" -> "lamp nap"
+        "rocketgirl" -> "rocket refuelling break"; "hollowman" -> "invisible dance rehearsal"; "surfer" -> "wave-watching break"; "skater" -> "board-check break"; "mermaid" -> "shell-polishing break"; "parrot" -> "letter-sorting break"; "dragon" -> "cave nap"; "rangoli" -> "kolam-powder refill break"; "genie" -> "lamp nap"; "robot" -> "charging break"; "skeleton" -> "bone-polishing break"
         else -> "little rest"
     }
 }
