@@ -3214,6 +3214,7 @@ class MonkeyView(
 
         syncCharacter()
         musicTick()
+        if (sigPending) trySigPending()
         // v10.13: attention — while the user touches me, or my popup/chat is open, I stop and stay put.
         val att = attending() && !falling
         if (att && !attWas && (controller.state == MonkeyState.WALK || controller.state == MonkeyState.DASH)) controller.idleNow(ATTEND_GRACE + 1f)
@@ -3381,7 +3382,7 @@ class MonkeyView(
         layoutRig()
         stepJuggle(dt)
         if (climber.active) climberStep(dt)
-        if (powerOn) flight.power?.let { pw ->
+        if (powerOn) curPower?.let { pw ->
             emitter.frame(rig, drawPose, pw, flight.phase, flight.index, flight.k, powerVx, powerVy, controller.facing, rigScale, dt,
                 winX.toFloat(), winY.toFloat())
         } else if (particles.active) particles.update(dt)
@@ -3714,7 +3715,7 @@ class MonkeyView(
         }
         drawPose.festive = festiveK
         // Skye: sky-burst fireworks, the boost whistle, a sparkle exhaust trail while flying.
-        val pw = if (powerOn) flight.power else null
+        val pw = if (powerOn) curPower else null
         if (pw === com.combo.monkeycompanion.brain.SkyBurstPower && flight.phase == com.combo.monkeycompanion.brain.PowerPhase.CONFETTI) {
             if (!skyShowStarted && host != null) {
                 skyShowStarted = true
@@ -5168,6 +5169,7 @@ class MonkeyView(
         climber.deactivate()
         tweenT = -1f; tweenDone = null
         surf = screenSurf(SK.FLOOR)
+        if (signatureIntro()) return true   // v10.106 the character's own signature intro (falls back to the hero drop)
         val w = sw(); val sh = (host?.screenHeight() ?: height).toFloat()
         // v10.81.2: fly in from a top corner like Superman (swoop) or Iron Man (jets, hover-brake, thud), then kneel
         val fromLeft = Random.nextBoolean()
@@ -6059,7 +6061,8 @@ class MonkeyView(
         rig.handPoint(false, tmpA)
         tmpB[0] = 0f; tmpB[1] = -41f; rig.head.mapPoints(tmpB)     // eyes (heat vision / breath)
         val handY = if (flight.phase == PowerPhase.LIFT) { rig.headTop(tmpPt); tmpPt[1] } else tmpA[1]   // the card rests on the raised gloves
-        screenFx.powerId = flight.power?.id
+        screenFx.powerId = curPower?.id
+        screenFx.sigFx = controller.anim.sig?.fx ?: 0
         screenFx.draw(c, h.screenWidth().toFloat(), h.screenHeight().toFloat(), flight.phase, flight.k, t, flight.crashed,
             feetX, feetY, tmpA[0] + winX, handY + winY, d, tmpB[0] + winX, tmpB[1] + winY, if (renderFacing() < 0f) -1 else 1, liftCount,
             dark = darkMode())
@@ -6083,7 +6086,85 @@ class MonkeyView(
         registerSkitActor()
         if (!climbs && climber.active) climber.deactivate()
         if (!climbs && !canWalkScreenEdges && surf.climb) { surf = screenSurf(SK.FLOOR); my = ground(); clampToSurf() }
-        if (greet && host != null && !hiddenTab && !controller.isAsleep) { controller.play(MonkeyState.WAVE, 2.2f); say(Lines.pick(Lines.HELLO), 3500L) }
+        if (greet && host != null && !hiddenTab && !controller.isAsleep) {
+            // v10.106 a new pick arrives with its signature intro (now if it can be seen, else the next time it can)
+            if (sigAllowed() && com.combo.monkeycompanion.brain.Signatures.intro(c.id) != null) {
+                sigPending = true; sigPendingAt = SystemClock.elapsedRealtime()
+                if (!trySigPending()) controller.play(MonkeyState.WAVE, 2.2f)
+            } else { controller.play(MonkeyState.WAVE, 2.2f); say(Lines.pick(Lines.HELLO), 3500L) }
+        }
+    }
+
+    // ---------------- v10.106 signature intros and exits (brain.Signatures) ----------------
+    /** The leg's own power while a signature intro / exit plays (else the running power). */
+    private val curPower: Superpower? get() = flight.power?.let { pw -> (pw as? com.combo.monkeycompanion.brain.SignatureShow)?.stepAt(flight.index)?.source ?: pw }
+    private var sigExiting = false
+    private var sigLineSaid = false
+    private var sigPending = false
+    private var sigPendingAt = 0L
+    /** What to do once the exit has played (null = Quit for good, the overlay's Yes). */
+    private var exitDoneAction: (() -> Unit)? = null
+
+    /** Signature moves only with superpowers on, no battery saver, nothing full-screen, the main character only. */
+    private fun sigAllowed(): Boolean = host != null && !wp && !ln && !unitTest && forcedCharacterId == null && !saver &&
+        powerSetting() != Superpowers.OFF && host?.isFullscreenOrGame() != true
+
+    private fun inCall(): Boolean = runCatching { com.combo.monkeycompanion.agent.Proactive.situation()?.inCall == true }.getOrDefault(false)
+
+    /** A pending intro (a new character was picked while it couldn't be seen) plays once it can, within a minute. */
+    private fun trySigPending(): Boolean {
+        if (!sigPending) return false
+        if (SystemClock.elapsedRealtime() - sigPendingAt > 60_000L) { sigPending = false; return false }
+        if (!heroCanShow() || hiddenTab || controller.isAsleep || powerOn || exiting || dragging || falling || arc != null || entKind != EntKind.NONE) return false
+        sigPending = false
+        return signatureIntro()
+    }
+
+    /** Arrives with its signature intro at a spot on the floor. False = not now / no intro (the caller falls back). */
+    private fun signatureIntro(): Boolean {
+        if (!sigAllowed() || powerOn || exiting || quitAsk) return false
+        val show = com.combo.monkeycompanion.brain.Signatures.intro(character.id) ?: return false
+        val w = sw()
+        swipeTrip = null; impact = null; afterLand = null; arc = null; falling = false; vy = 0f; tweenT = -1f; tweenDone = null
+        climber.deactivate()
+        surf = screenSurf(SK.FLOOR)
+        mx = (w * (0.28f + Random.nextFloat() * 0.44f) - boxW / 2f).coerceIn(0f, max(0f, w - boxW)); my = ground(); clampToSurf()
+        beginSignature(show, exit = false)
+        return true
+    }
+
+    private fun beginSignature(show: com.combo.monkeycompanion.brain.SignatureShow, exit: Boolean) {
+        powerOn = false; flight.cancel()
+        val x0 = fracX(mx); val y0 = fracY(my)
+        flight.begin(show, show.plan(x0, y0, false, Random), false, x0, y0)
+        powerOn = true; powerLineAt = -1; crashSaid = false; landSaid = false
+        powerVx = 0f; powerVy = 0f
+        emitter.reset(); particles.clear()
+        endTyping(); pages.clear(); beats.clear(); thinkingBubble = false; chatBtnUntil = 0f; hintUntil = 0f
+        restGoIn = -1f
+        sigExiting = exit; sigLineSaid = false
+        val a = controller.anim
+        val leg = show.stepAt(0)
+        a.power = leg?.source ?: show; a.crashed = false; a.powerPhase = flight.phase; a.powerK = leg?.mapK(0f) ?: 0f; a.speed = 0f; a.heading = 0f
+        a.sig = leg; a.sigK = 0f; a.sigFade = leg?.fadeAt(0f) ?: 1f
+        controller.play(MonkeyState.POWER)
+        val left = x0 < 0.5f   // arrives from / leaves to the nearer edge
+        controller.face(if (exit) (if (left) -1f else 1f) else (if (left) 1f else -1f))
+        if (exit) say(Lines.pick(com.combo.monkeycompanion.brain.Signatures.byeLines(character.id)), 2600L)
+        updateGeometry()
+        if (!paused) start()
+    }
+
+    /**
+     * Notification Stop: play the signature exit, then [done] (stop the service). False = close straight away (nothing
+     * on screen, in a call, asleep, hidden), the same as before.
+     */
+    fun stopWithExit(done: () -> Unit): Boolean {
+        if (host == null || wp || exiting || quitAsk || hiddenTab || paused || !live || controller.isAsleep || !heroCanShow() || inCall()) return false
+        exitDoneAction = done
+        startExit()
+        if (!exiting) { exitDoneAction = null; return false }
+        return true
     }
 
     // ---------------- v10.105 Natya: a tiny bow hello, and she dances when music plays ----------------
@@ -7446,12 +7527,21 @@ class MonkeyView(
         cancelRestTimers(); ui.removeCallbacks(longPress)
         endEntrance()
         exitKind = com.combo.monkeycompanion.brain.Exit.entries.random()
-        if (hiddenTab) { finishExit(); return }
+        if (hiddenTab || inCall()) { finishExit(); return }   // v10.106: in a call it closes straight away
         if (surf.kind != SK.FLOOR || climber.active || falling) afterLandThen { beginExit() } else beginExit()
         if (!paused) start()
     }
 
     private fun beginExit() {
+        // v10.106 the character's own signature exit; with powers off / battery saver, a simple wave and puff
+        val show = if (sigAllowed()) com.combo.monkeycompanion.brain.Signatures.exit(character.id) else null
+        if (show != null) {
+            beginSignature(show, exit = true)
+            val ms = ((show.totalSecs + 2.5f) * 1000f).toLong()
+            ui.postDelayed({ if (exiting && !exitDone) finishExit() }, ms)   // never stuck if something stops it midway
+            return
+        }
+        if (com.combo.monkeycompanion.brain.Signatures.exit(character.id) != null) exitKind = com.combo.monkeycompanion.brain.Exit.POOF
         controller.anim.exit = exitKind
         controller.play(MonkeyState.EXIT)
         val lines = when (exitKind) {
@@ -7467,7 +7557,8 @@ class MonkeyView(
         exitDone = true
         stop()
         EnergyMeter.mode = "quit"
-        host?.quitSettai()
+        val after = exitDoneAction
+        if (after != null) { exitDoneAction = null; after() } else host?.quitSettai()
     }
 
     /** Exit in progress: rocket gets a tall window (it flies to the top of the screen); done -> quit. */
@@ -8114,6 +8205,14 @@ class MonkeyView(
         val a = controller.anim
         val ph = flight.phase; val k = flight.k
         a.powerPhase = ph; a.powerK = k; a.crashed = flight.crashed
+        // v10.106 a signature intro / exit: each leg borrows its own power's pose and effect (part of it) and fades the body
+        val sigShow = pw as? com.combo.monkeycompanion.brain.SignatureShow
+        val leg = sigShow?.stepAt(flight.index)
+        a.sig = leg; a.sigK = k; a.sigFade = leg?.fadeAt(k) ?: 1f
+        if (sigShow != null) { val src = leg?.source; a.power = src ?: pw; if (src != null && leg != null) a.powerK = leg.mapK(k) }
+        if (sigShow != null && !sigShow.exit && !sigLineSaid && flight.index >= sigShow.legCount - 1) {
+            sigLineSaid = true; say(Lines.pick(Lines.HELLO), 3200L)
+        }
         a.carveLean = flight.glideLean; a.glideSpeed = flight.glideSpeed; a.gliding = (flight.step?.glide ?: 0f) > 0f
         // v10.16 Tutty's "float a buddy": the nearest crew buddy rises on red sparkles (visual only, self-expiring)
         if (pw.id == "floatbuddy") partnerViews.firstOrNull()?.levitateBy(min(1f, k / 0.15f) * min(1f, (1f - k) / 0.15f))
@@ -8121,14 +8220,14 @@ class MonkeyView(
         val sp = hypot(powerVx, powerVy)
         a.speed = (sp / (900f * d)).coerceIn(0f, 1f)
         val moving = ph == PowerPhase.FLY || ph == PowerPhase.SPUTTER || ph == PowerPhase.TAKEOFF ||
-            (ph == PowerPhase.CRASH && k < PowerFlight.CRASH_HIT)
+            (ph == PowerPhase.CRASH && k < PowerFlight.CRASH_HIT) || (sigShow != null && ph == PowerPhase.BLUR)
         if (moving && sp > 40f * d) {
             a.heading = Math.toDegrees(kotlin.math.atan2(abs(powerVx).toDouble(), (-powerVy).toDouble())).toFloat()
             if (abs(powerVx) > 60f * d) controller.face(if (powerVx > 0f) 1f else -1f)
         }
         if (flight.index != powerLineAt) {
             powerLineAt = flight.index
-            if (entrancePipe == null) when (ph) {
+            if (entrancePipe == null && sigShow == null) when (ph) {
                 PowerPhase.FIRE -> if (Random.nextFloat() < 0.7f) say(Lines.pick(pw.fireLines), 1500L)
                 PowerPhase.SPUTTER -> say(Lines.pick(Lines.POWER_FUEL_LOW), 2600L)
                 PowerPhase.POSE -> say(Lines.pick(when {
@@ -8147,7 +8246,7 @@ class MonkeyView(
         if (ph == PowerPhase.LAND && k >= 0.5f && !landSaid) {
             landSaid = true
             feelThud(0.55f) { performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY) }   // thud (v10.27: felt by weight)
-            if (flight.lastPhase == PowerPhase.LAND && entrancePipe == null) say(Lines.pick(pw.landLines), 2600L)
+            if (flight.lastPhase == PowerPhase.LAND && entrancePipe == null && sigShow == null) say(Lines.pick(pw.landLines), 2600L)
         }
         return true
     }
@@ -8156,6 +8255,8 @@ class MonkeyView(
         powerOn = false
         flight.cancel()
         particles.clear()
+        controller.anim.sig = null; controller.anim.sigFade = 1f
+        if (sigExiting) { sigExiting = false; finishExit(); return }
         surf = screenSurf(SK.FLOOR); my = ground(); clampToSurf()
         controller.idleNow(2f)
         autoPowerGap = if (powerSetting() == Superpowers.OFTEN) 12f else 25f   // v10.38.23: "Often" = about twice as often

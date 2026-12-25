@@ -207,6 +207,8 @@ class MonkeyOverlayService : Service(), OverlayHost {
     }
 
     private var screenReceiverOn = false
+    /** v10.106 a Stop is already playing the exit. */
+    private var stopping = false
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             when (i.action) {
@@ -219,7 +221,13 @@ class MonkeyOverlayService : Service(), OverlayHost {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_STOP -> { stopSelf(); return START_NOT_STICKY }
+            ACTION_STOP -> {
+                // v10.106: the character plays its signature exit first when it's on screen (else it closes at once, as before)
+                if (stopping) return START_NOT_STICKY
+                stopping = true
+                if (view?.stopWithExit { stopSelf() } != true) stopSelf()
+                return START_NOT_STICKY
+            }
             ACTION_DANCE -> { view?.controller?.dance(); secondarySlots.forEach { it.slotView?.controller?.dance() } }
             ACTION_HELLO -> { view?.helloBow(); secondarySlots.forEach { it.slotView?.helloBow() } }
             ACTION_POWER -> playPower()

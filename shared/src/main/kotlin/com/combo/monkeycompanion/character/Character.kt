@@ -146,8 +146,17 @@ abstract class Character(val id: String) {
 
     /** Pose for a shared state: the monkey animation library first, then this body's adapter. */
     fun fill(p: Pose, s: MonkeyState, t: Float, st: Float, c: AnimContext, w: Wear) {
-        Animations.fill(p, s, t, st, c)
-        adapt(p, s, t, st, c, w)
+        val sig = if (s == MonkeyState.POWER) c.sig else null
+        if (sig != null && sig.source == null) {
+            // v10.106 a signature intro / exit move of its own: this body's idle look, then the move on top
+            Animations.fill(p, MonkeyState.IDLE, t, st, c)
+            adapt(p, MonkeyState.IDLE, t, st, c, w)
+            com.combo.monkeycompanion.rig.SignaturePoses.pose(p, this, sig.kind, c.sigK, t, c)
+        } else {
+            Animations.fill(p, s, t, st, c)
+            adapt(p, s, t, st, c, w)
+        }
+        if (sig != null && c.sigFade < 0.999f) { p.fade *= c.sigFade; p.shadow *= c.sigFade }
     }
     /** Re-shape a shared pose for this body (float instead of walk, cape blanket, visor...). */
     protected open fun adapt(p: Pose, s: MonkeyState, t: Float, st: Float, c: AnimContext, w: Wear) {}

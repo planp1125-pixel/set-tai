@@ -44,6 +44,10 @@ class AnimContext {
     var ringLeft = false
     /** v10.105.4: how long the current state was asked to play (0 = until changed); lets a body pick a long or short move. */
     var stateSecs = 0f
+    /** v10.106 the signature intro / exit leg playing now (null otherwise), its progress and the body's opacity. */
+    var sig: com.combo.monkeycompanion.brain.SigStep? = null
+    var sigK = 0f
+    var sigFade = 1f
     companion object { const val GROUND = 0; const val TOP = 1; const val WALL = 2 }
 }
 

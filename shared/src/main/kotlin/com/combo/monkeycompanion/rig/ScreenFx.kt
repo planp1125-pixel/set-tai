@@ -28,6 +28,8 @@ class ScreenFx {
 
     /** v10.99 the running power's id (the host sets it each frame): Pori's fire breath and giant face reuse BREATH / PEEK. */
     var powerId: String? = null
+    /** v10.106 the signature intro / exit leg's own effect (brain.SigFx) when the leg borrows no power (powerId "sig_..."). */
+    var sigFx = 0
 
     /** Where the Kovam crack starts (screen px); set when SLAM lands. */
     var crackX = 0f; var crackY = 0f
@@ -45,6 +47,7 @@ class ScreenFx {
              ex: Float = hx, ey: Float = hy, facing: Int = 1, count: Int = -1,
              /** v10.100: the phone is in dark mode (Minmini's night-light swarm is deeper). Pei Kutti's flicker and Minmini's swarm reuse CHARGE, told apart by [powerId]. */
              dark: Boolean = false) {
+        if (powerId?.startsWith("sig_") == true) { SignatureFx.draw(c, sigFx, w, h, k, t, cx, cy, hx, hy, s, facing, fill, stroke, path); return }
         if (phase == PowerPhase.CHARGE && powerId == "peiboo") { flicker(c, w, h, k, t); return }
         if (phase == PowerPhase.CHARGE && powerId == "nightswarm") { swarm(c, w, h, k, t, cx, cy, s, dark); return }
         when (phase) {
