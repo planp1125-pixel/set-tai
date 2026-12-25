@@ -111,9 +111,14 @@ internal data class VisitMessage(
     }
 
     /** Optional 1-line sender note attached to a gift, or null when using the default gift label. */
-    fun giftNote(): String? = text.trim().takeIf {
-        (kind.isGift || kind == VisitKind.UNKNOWN) && it.isNotEmpty() &&
-            it != kind.actionLabel && it != kind.label && it != displayActionLabel()
+    fun giftNote(): String? = text.trim().takeIf { trimmed ->
+        if (!(kind.isGift || kind == VisitKind.UNKNOWN) || trimmed.isEmpty()) return@takeIf false
+        if (trimmed == kind.actionLabel || trimmed == kind.label || trimmed == displayActionLabel()) return@takeIf false
+        if (kind == VisitKind.UNKNOWN && !rawKind.isNullOrBlank()) {
+            val withoutLeadingSymbol = trimmed.dropWhile { !it.isLetterOrDigit() }.trim()
+            if (withoutLeadingSymbol.equals(formatWireEffectName(rawKind), ignoreCase = true)) return@takeIf false
+        }
+        true
     }
 
     /** Short line shown in the visitor's cloud bubble during a gift/power reveal. */

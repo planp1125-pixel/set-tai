@@ -191,7 +191,7 @@ class VisitClientTest {
     fun unknownCharacterPowerAndEffectFallBackGracefullyWithUpdateHint() = runBlocking {
         val api = api {
             200 to """{"messages":[
-                {"id":10,"sender":"maya","recipient":"anu","character":"zorp","body":"🛸 UFO beam","kind":"ufo_laser","sent":1000},
+                {"id":10,"sender":"maya","recipient":"anu","character":"zorp","body":"🛸 UFO laser","kind":"ufo_laser","sent":1000},
                 {"id":11,"sender":"maya","recipient":"anu","character":"alien","body":"✨ Superpower","kind":"power","power":"warp_drive","sent":1001},
                 {"id":12,"sender":"maya","recipient":"anu","character":"jelly_slime","body":"Hello!","kind":"text","sent":1002}
             ],"firstUnread":10}"""
