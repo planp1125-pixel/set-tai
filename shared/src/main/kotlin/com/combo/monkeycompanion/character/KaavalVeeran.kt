@@ -256,7 +256,13 @@ object KaavalVeeran : Character("kaaval") {
                 val q = (k - FLASH_IN) / (FLASH_OUT - FLASH_IN)
                 ride(p, t, 0f, 2.4f, 0f)
                 p.kvKaruppu = 1f; p.kvLamp = LAMP_NONE
-                p.kvRear = ss(0f, 0.18f, q) * (1f - ss(0.78f, 0.98f, q))
+                // she gathers herself (haunches down, head low), surges up on her hind legs, balances there pawing the air,
+                // then comes down hard on her front hooves (a dip and a burst of dust) just before the flash takes them back
+                p.kvCoil = bell(0f, 0.16f, q)
+                val up = ss(0.07f, 0.26f, q); val down = ss(0.7f, 0.86f, q)
+                p.kvRear = up * (1f - down) + 0.08f * bell(0.24f, 0.36f, q)   // a little overshoot as she reaches the top
+                p.kvImpact = bell(0.84f, 1f, q)
+                p.bodyY += 3f * p.kvCoil + 4f * p.kvImpact
                 p.bodyRot = 0f; p.headRot = 0f; p.lookX = 0f; p.lookY = 0.5f; p.browY = 0f; p.browAngle = 0f
                 p.eyeOpen = 0.9f; p.mouthSmile = 0.25f; p.mouthOpen = 0f; p.eyesHappy = 0f; p.wink = 0f; p.blush = 0f
                 arm(p, true, 8f, -28f, -1f)   // the reins
@@ -276,7 +282,7 @@ object KaavalVeeran : Character("kaaval") {
         p.kbGrip = 0f; p.armStretch = 1f
         p.kvRide = 0f; p.kvGait = 0f; p.kvRear = 0f; p.kvGlow = 0f; p.kvShield = 0f; p.kvTwirl = 0f; p.kvWhistle = 0f
         p.kvLamp = LAMP_RIGHT; p.kvGallop = t * 0.6f
-        p.kvKaruppu = 0f; p.kvFlash = 0f; p.ksBless = 0f; p.ksHalo = 0f; p.ksPetals = 0f
+        p.kvKaruppu = 0f; p.kvFlash = 0f; p.kvCoil = 0f; p.kvImpact = 0f; p.ksBless = 0f; p.ksHalo = 0f; p.ksPetals = 0f
         val shut = DevilBlink.closed(t + 0.4f)
         if (shut > 0f && p.eyesHappy < 0.5f) p.eyeOpen = minOf(p.eyeOpen, 1f - shut)
         when (s) {
