@@ -127,6 +127,7 @@ class CloudBubble(private val density: Float, textSizePx: Float) {
     var height = 0f; private set
     /** Vertical room reserved for the dot trail. */
     val trailSpace = 26f * density
+    private val layerRect = android.graphics.RectF()
 
     /** v4.2: quick-reply chips (pills that wrap onto rows) instead of the big Yes / No buttons. */
     private var chips = false
@@ -350,10 +351,10 @@ class CloudBubble(private val density: Float, textSizePx: Float) {
      */
     fun draw(c: Canvas, left: Float, top: Float, tx: Float, ty: Float, scale: Float, alpha: Float) {
         val l = layout ?: return
-        val a = (alpha.coerceIn(0f, 1f) * 255).toInt()
+        val a0 = (alpha.coerceIn(0f, 1f) * 255).toInt()
         if (arcMode) {
             c.save(); c.translate(left, top); c.scale(scale, scale, width / 2f, height)
-            drawArc(c, a); c.restore(); return
+            drawArc(c, a0); c.restore(); return
         }
         val below = ty > top + height / 2 // speaker below the bubble?
         val px = (tx - left).coerceIn(puffR, width - puffR)
@@ -361,11 +362,23 @@ class CloudBubble(private val density: Float, textSizePx: Float) {
         c.save()
         c.translate(left, top)
         c.scale(scale, scale, px, py)
+        // v10.114.2: the whole bubble fades as ONE layer. Before, every puff was drawn see-through on its own, so the
+        // overlapping circles and their outlines showed through each other (the bubble looked cut into pieces).
+        val layered = a0 < 255
+        if (layered) { layerRect.set(-width, -height - trailSpace * 2f, width * 2f, height * 2f + trailSpace * 2f); c.saveLayerAlpha(layerRect, a0) }
+        val a = if (layered) 255 else a0
         edge.alpha = a; white.alpha = a; shadow.alpha = a * 40 / 255; textPaint.alpha = a
 
         // Dot trail from the bubble toward the speaker's head.
         val sx = px; val sy = if (below) height - puffR * 0.4f else puffR * 0.4f
-        val ex = tx - left; val ey = ty - top
+        var ex = tx - left; var ey = ty - top
+        // v10.114.2: the trail stays inside the space kept for it (the bubble window ends there): with a tall head the
+        // aim point sat lower than that space and the last dots were cut off at the window's edge
+        val lim = if (below) height + trailSpace - 4f * density else -trailSpace + 4f * density
+        if ((below && ey > lim) || (!below && ey < lim)) {
+            val q = (lim - sy) / (ey - sy)
+            ex = sx + (ex - sx) * q; ey = lim
+        }
         val d = hypot(ex - sx, ey - sy)
         if (d > 1f) {
             val fr = floatArrayOf(0.42f, 0.66f, 0.86f)
@@ -424,6 +437,7 @@ class CloudBubble(private val density: Float, textSizePx: Float) {
             if (scrollY > 1f) fadeEdge(c, a, 0f, l.width.toFloat(), true)
             if (scrollY < maxScroll - 1f) fadeEdge(c, a, viewH, l.width.toFloat(), false)
         }
+        if (layered) c.restore()
         c.restore()
     }
 

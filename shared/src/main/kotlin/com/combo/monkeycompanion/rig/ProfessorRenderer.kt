@@ -338,7 +338,7 @@ class ProfessorRenderer : V1014BodyRenderer() {
         val lx = wrist[0]; val ly = wrist[1]
         if (p.pfDropper > 0.05f) dropper(c, p, t, lx, ly, fx, fy)
         if (p.pfPour > 0.02f) pourFlask(c, p, t, lx, ly, fx, fy)
-        if (ly < -60f && abs(lx) < 46f) hand(c, 0, true)
+        hand(c, 0, true)   // v10.114.2 always in front: a hand up by his face or his hair tufts used to vanish behind his head
         if (p.pfWipe > 0.05f) hanky(c, p, t, lx, ly)
         if (p.pfBoom > 0.02f && !windowed) boom(c, p.pfBoom.coerceIn(0f, 1f), t, fx, fy)
         if (p.pfShards > 0.01f && p.pfShards < 0.99f && !windowed) shards(c, p.pfShards, fx, fy)
