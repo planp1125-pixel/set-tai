@@ -364,6 +364,12 @@ class SettaiDesignActivity : ComponentActivity() {
                 if (lifecycle == Lifecycle.State.RESUMED && celebrate == null)
                     celebrate = com.combo.monkeycompanion.visits.Stars.takeCelebration(this@SettaiDesignActivity)
             }
+            // v10.119: installed from a friend's Share PopPal link: open the Friends page with their username ready, once
+            LaunchedEffect(lifecycle) {
+                if (lifecycle == Lifecycle.State.RESUMED && com.combo.monkeycompanion.visits.InstallInvite.takeOpen(this@SettaiDesignActivity)) {
+                    page = 2; characterDetails = null; detailPanel = null
+                }
+            }
             celebrate?.let { id ->
                 com.combo.monkeycompanion.visits.UnlockCelebration(id, close = { celebrate = null }) {
                     celebrate = null

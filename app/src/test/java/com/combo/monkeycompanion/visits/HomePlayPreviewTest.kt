@@ -87,8 +87,18 @@ class HomePlayPreviewTest {
 
     @Test fun shareTextHasStoreLinkAndUsername() {
         val text = sharePopPalText("mani")
-        assertTrue(text.contains("https://play.google.com/store/apps/details?id=com.planplabs.poppal"))
+        assertTrue(text.contains("https://play.google.com/store/apps/details?id=com.planplabs.poppal&referrer="))
         assertTrue(text.contains("@mani"))
+    }
+
+    @Test fun theStoreLinkCarriesTheUsernameThroughTheInstall() {
+        val link = InstallInvite.storeLink("mani_k")
+        val referrer = android.net.Uri.parse(link).getQueryParameter("referrer")
+        assertEquals("utm_source=poppal&poppal_user=mani_k", referrer)
+        assertEquals("mani_k", InstallInvite.usernameFrom(referrer))
+        assertEquals("mani", InstallInvite.usernameFrom("poppal_user=%40Mani&utm_source=poppal"))
+        assertEquals(null, InstallInvite.usernameFrom("utm_source=google-play&utm_medium=organic"))
+        assertEquals(null, InstallInvite.usernameFrom("poppal_user=a"))
     }
 
     @Test fun sendingToSeveralFriendsReadsPlainly() {

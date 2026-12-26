@@ -43,7 +43,7 @@ internal fun shareVisitInvite(context: Context, link: String) {
 /** v10.115 Share PopPal: the Play Store link and your username, for a friend who doesn't have the app yet. */
 internal fun sharePopPalText(username: String, packageName: String = "com.planplabs.poppal"): String =
     "Join me on PopPal! Our characters can visit each other's phones 🎉\n" +
-        "Get it: https://play.google.com/store/apps/details?id=$packageName\n" +
+        "Get it: ${InstallInvite.storeLink(username, packageName)}\n" +
         "Then add me: @$username"
 
 internal fun sharePopPal(context: Context, username: String) {

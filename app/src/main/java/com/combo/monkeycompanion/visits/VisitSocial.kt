@@ -401,8 +401,13 @@ internal fun FriendsTop(
             delay(20_000)
         }
     }
-    var query by remember { mutableStateOf("") }
+    // v10.119: installed from a friend's Share PopPal link: their username is ready, one tap on Add
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val invitedBy = remember { InstallInvite.pending(context) }
+    var query by remember { mutableStateOf(invitedBy.orEmpty()) }
     val clean = query.trim().removePrefix("@").lowercase()
+    if (invitedBy != null && clean == invitedBy.lowercase()) Text("@$invitedBy shared PopPal with you. Tap Add to send a friend request.",
+        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
     var result by remember { mutableStateOf<VisitProfile?>(null) }
     var searchedFor by remember { mutableStateOf("") }
     var sent by remember { mutableStateOf(setOf<String>()) }
@@ -427,6 +432,7 @@ internal fun FriendsTop(
                     attempt {
                         notice(client.requestFriend(person.handle))
                         sent = sent + person.handle
+                        if (invitedBy != null && clean == invitedBy) InstallInvite.clear(context)
                         requestsTick++
                     }
                 }) { Text("Add") }

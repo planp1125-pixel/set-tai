@@ -15,8 +15,8 @@ android {
         applicationId = "com.planplabs.poppal"
         minSdk = 26
         targetSdk = 35
-        versionCode = 358
-        versionName = "10.118.0"
+        versionCode = 359
+        versionName = "10.119.0"
         val visitServer = providers.gradleProperty("settaiVisitServer").orElse("").get()
         val serverLiteral = visitServer.replace("\\", "\\\\").replace("\"", "\\\"")
         buildConfigField("String", "FRIEND_VISIT_SERVER", "\"$serverLiteral\"")
@@ -107,6 +107,8 @@ dependencies {
     // play-services-auth (pulled in above) brings an old androidx.fragment; ActivityResult APIs need >= 1.3
     implementation("androidx.fragment:fragment-ktx:1.8.5")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    // v10.119 Share PopPal: the Play Store link carries the inviter's username through the install
+    implementation("com.android.installreferrer:installreferrer:2.2")
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.18.1")
     // v10.86: Firebase Cloud Messaging for instant friend-visit wake-up pings
     implementation("com.google.firebase:firebase-messaging:24.1.1")
