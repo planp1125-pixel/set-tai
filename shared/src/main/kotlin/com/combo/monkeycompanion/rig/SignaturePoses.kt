@@ -3,6 +3,8 @@ package com.combo.monkeycompanion.rig
 import com.combo.monkeycompanion.brain.SigPose
 import com.combo.monkeycompanion.character.Character
 import com.combo.monkeycompanion.character.Natya
+import com.combo.monkeycompanion.character.Veera
+import com.combo.monkeycompanion.character.Appu
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -233,6 +235,31 @@ object SignaturePoses {
             SigPose.VANAKKAM -> Natya.vanakkam(p, k * Natya.VANAKKAM_SECS)
             SigPose.NATYA_WALK -> { Natya.dance(p, t * 1.3f, t, 0.6f); p.dvSmoke = maxOf(p.dvSmoke, 0.5f * abs(sin(t * 6f))) }
             SigPose.NATYA_BOW -> Natya.bow(p, k * 1.4f, 1.4f)
+            SigPose.VEERA_WALK -> {   // walking in, the kambu spinning at her side
+                Veera.sideCircles(p, t, 2.2f)
+                val ph = t * 9f; val a = sin(ph)
+                p.legLSwing = 16f * a; p.legRSwing = -16f * a; p.legLLift = 4f * maxOf(0f, a); p.legRLift = 4f * maxOf(0f, -a)
+                p.bodyY = -1.5f * abs(sin(ph)); p.bodyRot = 3f
+            }
+            SigPose.VEERA_SALUTE -> Veera.salute(p, k * 2.6f)
+            SigPose.VEERA_WHIRL_OUT -> {   // the whirl speeds up, she spins round and round into a blur
+                Veera.twoHandWhirl(p, t, 1.6f + 3f * ss(0f, 0.6f, k))
+                p.kbBlur = 1f
+                p.spinX = cos(ss(0.25f, 1f, k) * 5f * TAU)
+                p.eyesHappy = 1f; p.mouthOpen = 0.3f
+            }
+            SigPose.APPU_DESCEND -> {   // drifting in from the side, tumbling slowly head over heels, then a puff to settle
+                Appu.float(p, t, Appu.HOVER + 6f * (1f - ss(0.6f, 1f, k)))
+                Appu.flip(p, ss(0f, 0.78f, k) * 1f)
+                p.zgPuff = maxOf(bell(0.7f, 0.95f, k), 0.3f * (1f - ss(0f, 0.2f, k)))
+                p.armLRaise = 70f + 20f * sin(t * 2f); p.armRRaise = 70f + 20f * sin(t * 2f + 1f)
+                p.lookY = 3f; p.mouthSmile = 1f; p.mouthOpen = 0.2f
+            }
+            SigPose.APPU_ASCEND -> {   // puffs up and drifts away, waving
+                Appu.float(p, t, Appu.HOVER + 6f * ss(0f, 0.3f, k))
+                p.zgPuff = 1f
+                p.armRRaise = 150f + 18f * sin(t * 6f); p.armRElbow = -20f; p.eyesHappy = 1f; p.mouthOpen = 0.25f
+            }
             else -> Unit
         }
     }

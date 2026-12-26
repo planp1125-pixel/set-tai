@@ -42,6 +42,8 @@ object TouchFeel {
         "firefly" -> 0.05f
         "natya" -> 0.3f
         "alien" -> 0.28f
+        "veera" -> 0.35f
+        "astro" -> 0.12f
         "chittu" -> 0.08f
         else -> if (heavy) 0.9f else 0.5f
     }

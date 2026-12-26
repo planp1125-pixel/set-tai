@@ -167,6 +167,18 @@ class Pose {
     var dvAura by slot(0f)         // 0..1 red levitation sparkles around him (float tricks)
     var dvFire by slot(0f)         // v10.17 0..1 fireball throw progress
     var dvClone by slot(0f)        // 0..1 shadow clones beside him
+    // v10.109 Veera's silambam kambu (stick). Angle as sin / cos so blending never snaps 360 -> 0.
+    var kbS by slot(0f)            // sin of the stick's angle (0 = pointing straight up, clockwise)
+    var kbC by slot(1f)            // cos of it
+    var kbGrip by slot(0f)         // how she holds it: 0 none, 1 planted upright, 2 right hand, 3 both hands (middle), 4 on the shoulder
+    var kbLen by slot(1f)          // 0..1 drawn length (a stick turning edge-on looks shorter: figure-eights)
+    var kbBlur by slot(0f)         // 0..1 spin blur (ghost sticks + a blurred disc)
+    var kbFire by slot(0f)         // 0..1 fire at both tips and a ring of fire (the show)
+    var kbBehind by slot(0f)       // >0.5: the stick is behind her head (the far half of a spin over her head)
+    // v10.109 Astro Appu, the zero-gravity kid astronaut
+    var zgPuff by slot(0f)         // 0..1 backpack air puffs (soft white gas, never fire)
+    var zgFlag by slot(0f)         // 0..1 the little flag: in his hand (0.5) .. planted and waving (1)
+    var zgBubble by slot(0f)       // 0..1 the zero-gravity bubble round him
 
     fun reset() { System.arraycopy(defaults, 0, v, 0, count) }
     fun set(o: Pose) { System.arraycopy(o.v, 0, v, 0, count) }
@@ -176,5 +188,5 @@ class Pose {
         for (i in 0 until count) v[i] += (o.v[i] - v[i]) * a
     }
 
-    companion object { private const val MAX = 128 }
+    companion object { private const val MAX = 160 }
 }

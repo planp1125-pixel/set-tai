@@ -37,7 +37,7 @@ class NatyaPreviewTest {
         assertSame(Natya, CharacterRegistry.byId("Natya"))
         assertEquals("hollowman", CharacterRegistry.byId("dancer")?.id)   // "dancer" was already Echo's word; Natya's id is "natya"
         assertSame(Natya, CharacterRegistry.byId("dancer girl"))
-        assertEquals("natya", CharacterRegistry.all.last().id)
+        assertTrue(CharacterRegistry.all.any { it.id == "natya" })   // (newer characters come after her)
         assertEquals(listOf("filmistar", "silkpop", "mirrorclones", "raindance", "natyashow", "ghungroo", "natyatwirl"), Natya.powers.map { it.id })
         assertSame(FilmiStarPower, Natya.signaturePower)
         for (p in Natya.powers) assertTrue(p.plan(0.5f, 0.5f, false, Random(1)).sumOf { it.secs.toDouble() } in 2.0..11.0)

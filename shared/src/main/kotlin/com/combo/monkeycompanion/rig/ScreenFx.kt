@@ -64,6 +64,8 @@ class ScreenFx {
                 else if (powerId == NatyaFx.RAIN) NatyaFx.rain(c, w, h, k, t, cx, cy, s, fill, stroke, path)
                 else if (powerId == AlienFx.BEAM) AlienFx.tractorBeam(c, w, h, k, t, cx, cy, s, dark, fill, stroke, path, r)
                 else if (powerId == AlienFx.DISCO) AlienFx.disco(c, w, h, k, t, cx, cy, s, dark, fill, stroke, path)
+                else if (powerId == AstroFx.ZEROG) AstroFx.zeroG(c, w, h, k, t, cx, cy, s, fill, stroke, path)
+                else if (powerId == VeeraFx.BOOMERANG) VeeraFx.boomerang(c, w, h, k, t, cx, cy, s, VeeraRenderer.STICK * 0.66f * s * com.combo.monkeycompanion.engine.SILAMBAM_DRAW_SCALE, fill, stroke, path)
                 else { fill.color = Color.rgb(0x10, 0x18, 0x40); fill.alpha = (70 * k).toInt(); c.drawRect(0f, 0f, w, h, fill) }
             PowerPhase.STRIKE -> strike(c, w, h, k, t, crashed, hx, hy, s)
             PowerPhase.SLAM -> { if (k >= 0.32f) { if (crackSeed == 1 || k < 0.36f) seedCrack(cx, cy) ; crack(c, w, h, s, min(1f, (k - 0.32f) / 0.12f), 1f) }

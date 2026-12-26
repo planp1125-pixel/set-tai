@@ -67,6 +67,10 @@ const val SKELETON_DRAW_SCALE = 0.86f
 const val DANCER_DRAW_SCALE = 0.84f
 /** v10.107 Zorp: wide saucer rim + glass dome + bobble antennae fit comfortably at 0.82. */
 const val ALIEN_DRAW_SCALE = 0.82f
+/** v10.109 Veera: her kambu spins out round her and over her head, so she is drawn a little smaller to fit her window. */
+const val SILAMBAM_DRAW_SCALE = 0.78f
+/** v10.109 Astro Appu: the round bubble helmet and antenna stand tall, and he hovers, so he is drawn a little smaller. */
+const val ASTRO_DRAW_SCALE = 0.69f
 
 object CharacterProfiles {
     val MONKEY = CharacterProfile("monkey", climbsWithIK = true, anim = AnimTuning.MONKEY, body = BodyFeatures(tail = true, ears = true))
@@ -112,6 +116,10 @@ object CharacterProfiles {
     val DANCER = CharacterProfile("natya", drawScale = DANCER_DRAW_SCALE, anim = AnimTuning.SURF)
     /** v10.107 Zorp: clumsy UFO cruiser, patrols the air and occasionally breaks into a space disco. */
     val ALIEN = CharacterProfile("alien", airPatrolChance = 0.55f, airDanceChance = 0.22f, drawScale = ALIEN_DRAW_SCALE, anim = AnimTuning.DEVIL)
+    /** v10.109 Veera: walks the floor and practises her spins a lot. */
+    val SILAMBAM = CharacterProfile("veera", drawScale = SILAMBAM_DRAW_SCALE, anim = AnimTuning.SURF)
+    /** v10.109 Astro Appu: no gravity, so he drifts round the screen a lot and tumbles slowly now and then. */
+    val ASTRO = CharacterProfile("astro", airPatrolChance = 0.6f, airDanceChance = 0.15f, drawScale = ASTRO_DRAW_SCALE, anim = AnimTuning.DEVIL)
     /** Custom photo look-alikes and anything new. */
     val DEFAULT = CharacterProfile("default", anim = AnimTuning.CHIBI)
 
@@ -141,6 +149,8 @@ object CharacterProfiles {
         "skeleton" -> SKELETON
         "natya" -> DANCER
         "alien" -> ALIEN
+        "veera" -> SILAMBAM
+        "astro" -> ASTRO
         else -> DEFAULT
     }
 }

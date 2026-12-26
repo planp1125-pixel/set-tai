@@ -54,6 +54,10 @@ object CharacterNames {
     const val DANCER = "Natya"
     /** v10.107 the clumsy 3-eyed alien in a mini UFO. */
     const val ALIEN = "Zorp"
+    /** v10.109 the little silambam girl ("veera" = brave). */
+    const val SILAMBAM = "Veera"
+    /** v10.109 the zero-gravity kid astronaut. */
+    const val ASTRONAUT = "Astro Appu"
 }
 
 /** One toggleable part. [options] = styles to pick from (first = default). */
@@ -183,7 +187,7 @@ abstract class Character(val id: String) {
 }
 
 object CharacterRegistry {
-    val all: List<Character> by lazy { listOf(KuttiSatan, Angel, MonkeyCharacter, Superboy, ArmourAnna, MaskMan, Billa, Chittu, Gajju, RocketGirl, HollowMan, SurferGirl, SkaterGirl, Mermaid, Thapaal, Pori, PeiKutti, Minmini, Rangu, Jinu, TinkuBot, Skully, Natya, Zorp) }
+    val all: List<Character> by lazy { listOf(KuttiSatan, Angel, MonkeyCharacter, Superboy, ArmourAnna, MaskMan, Billa, Chittu, Gajju, RocketGirl, HollowMan, SurferGirl, SkaterGirl, Mermaid, Thapaal, Pori, PeiKutti, Minmini, Rangu, Jinu, TinkuBot, Skully, Natya, Zorp, Veera, Appu) }
     val allWithCustom: List<Character> get() = all + CustomCompanionRegistry.allCharacters()
     @Volatile var current: Character = MonkeyCharacter; private set   // engine fallback; the app picks AppSettings.characterId (v10.16: Tutty on new installs)
     private val wears = HashMap<String, Wear>()
@@ -213,6 +217,8 @@ object CharacterRegistry {
             "skeleton", "skully", "skelly", "elumbu", "elumbu kutty", "bones" -> "skeleton"
             "natya", "nattiya", "natyam", "natya kutti", "dancer girl", "dance girl", "little dancer", "classical dancer", "bharatanatyam", "bharatanatyam girl", "nartaki" -> "natya"
             "alien", "zorp", "ufo", "saucer", "martian", "et", "space alien" -> "alien"
+            "astro", "astro appu", "appu", "astronaut", "little astronaut", "kid astronaut", "spaceman", "space boy", "space kid", "cosmonaut" -> "astro"
+            "veera", "veera kutti", "silambam", "silambam girl", "stick girl", "kambu", "kambu girl", "martial arts girl", "fighter girl" -> "veera"
             else -> id
         }
         return all.firstOrNull { it.id.equals(norm, ignoreCase = true) } ?: CustomCompanionRegistry.byId(norm)

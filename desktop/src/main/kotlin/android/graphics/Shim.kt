@@ -118,6 +118,17 @@ class Matrix() {
     fun mapPoints(pts: FloatArray) = at.transform(pts, 0, pts, 0, pts.size / 2)
     fun mapPoints(dst: FloatArray, src: FloatArray) = at.transform(src, 0, dst, 0, src.size / 2)
     fun invert(out: Matrix): Boolean = try { out.at.setTransform(at.createInverse()); true } catch (e: NoninvertibleTransformException) { false }
+    /** Android's 3x3 layout: [scaleX, skewX, transX, skewY, scaleY, transY, 0, 0, 1]. */
+    fun getValues(v: FloatArray) {
+        v[0] = at.scaleX.toFloat(); v[1] = at.shearX.toFloat(); v[2] = at.translateX.toFloat()
+        v[3] = at.shearY.toFloat(); v[4] = at.scaleY.toFloat(); v[5] = at.translateY.toFloat()
+        v[6] = 0f; v[7] = 0f; v[8] = 1f
+    }
+    companion object {
+        const val MSCALE_X = 0; const val MSKEW_X = 1; const val MTRANS_X = 2
+        const val MSKEW_Y = 3; const val MSCALE_Y = 4; const val MTRANS_Y = 5
+        const val MPERSP_0 = 6; const val MPERSP_1 = 7; const val MPERSP_2 = 8
+    }
 }
 
 class Path() {
@@ -149,6 +160,7 @@ class Path() {
     fun offset(dx: Float, dy: Float) = p.transform(AffineTransform.getTranslateInstance(dx.toDouble(), dy.toDouble()))
     fun transform(m: Matrix) = p.transform(m.at)
     val isEmpty get() = p.currentPoint == null
+    fun computeBounds(r: RectF, exact: Boolean) { val b = p.bounds2D; r.set(b.minX.toFloat(), b.minY.toFloat(), b.maxX.toFloat(), b.maxY.toFloat()) }
 
     enum class Op { DIFFERENCE, INTERSECT, UNION, XOR, REVERSE_DIFFERENCE }
     fun op(other: Path, op: Op): Boolean = op(Path(this), other, op)
@@ -299,6 +311,7 @@ class Canvas(val g: Graphics2D) {
         g.fill(Rectangle2D.Float(-1e5f, -1e5f, 2e5f, 2e5f))
         g.transform = old; g.composite = oc
     }
+    fun drawPoint(x: Float, y: Float, p: Paint) { val w = maxOf(1f, p.strokeWidth); shape(Ellipse2D.Float(x - w / 2f, y - w / 2f, w, w), p) }
     fun drawCircle(cx: Float, cy: Float, r: Float, p: Paint) = shape(Ellipse2D.Float(cx - r, cy - r, 2 * r, 2 * r), p)
     fun drawOval(r: RectF, p: Paint) = shape(Ellipse2D.Float(r.left, r.top, r.width(), r.height()), p)
     fun drawOval(l: Float, t: Float, r: Float, b: Float, p: Paint) = shape(Ellipse2D.Float(l, t, r - l, b - t), p)

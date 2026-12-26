@@ -30,7 +30,9 @@ object CharacterHumor {
         "ghost" to listOf("I tried to scare a cat. It asked if I was a pillowcase.", "Why don't ghosts lie? You can see right through them!", "I went to a party in my best sheet. Everyone said it was boo-tiful."),
         "firefly" to listOf("I'm not afraid of the dark. I bring my own light!", "My tail runs on good vibes. No charger needed.", "I blinked at a star. It blinked back. Best friends now."),
         "natya" to listOf("I practised so hard, my ankle bells asked for a holiday.", "My feet keep the rhythm. My brain is still finding the beat.", "I tried to stand still once. Lasted one beat."),
-        "alien" to listOf("I flew 4 million miles just to try Earth pizza. Worth it!", "I have three eyes and still bumped into your screen edge.", "My UFO has seven disco lights and zero brakes.")
+        "alien" to listOf("I flew 4 million miles just to try Earth pizza. Worth it!", "I have three eyes and still bumped into your screen edge.", "My UFO has seven disco lights and zero brakes."),
+        "veera" to listOf("I spun my kambu so fast, the fan asked for tips.", "My stick and I have one rule: it always comes back.", "I practised figure-eights all day. Now I dream in eights."),
+        "astro" to listOf("I tried to pour milk up here. Now it's a milk planet.", "My socks floated away. They're in orbit now.", "Gravity said hi. I didn't stop to listen.")
     )
     fun jokes(who: Character = CharacterRegistry.current): List<String> = jokesById[who.id]
         ?: (who as? com.combo.monkeycompanion.character.CustomCharacter)?.let { custom ->
@@ -52,7 +54,7 @@ object CharacterHumor {
         "billa" -> "catnap"; "chittu" -> "cheese break"; "gajju" -> "sugarcane break"
         "superboy" -> "quick patrol of the city"; "armour" -> "suit maintenance break"; "mask" -> "secret mission (it's a nap)"
         "rocketgirl" -> "rocket refuelling break"; "hollowman" -> "invisible dance rehearsal"; "surfer" -> "wave-watching break"; "skater" -> "board-check break"; "mermaid" -> "shell-polishing break"; "parrot" -> "letter-sorting break"; "dragon" -> "cave nap"; "rangoli" -> "kolam-powder refill break"; "genie" -> "lamp nap"; "robot" -> "charging break"; "skeleton" -> "bone-polishing break"
-        "ghost" -> "sheet-fluffing break"; "firefly" -> "lamp-recharging nap"; "natya" -> "ankle-bell polishing break"; "alien" -> "UFO parking practice"
+        "ghost" -> "sheet-fluffing break"; "firefly" -> "lamp-recharging nap"; "natya" -> "ankle-bell polishing break"; "alien" -> "UFO parking practice"; "veera" -> "stick-oiling break"; "astro" -> "floating nap"
         else -> "little rest"
     }
 }

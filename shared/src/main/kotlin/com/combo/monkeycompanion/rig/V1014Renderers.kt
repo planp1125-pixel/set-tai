@@ -18,10 +18,12 @@ abstract class V1014BodyRenderer : HumanRenderer() {
     private val hp = FloatArray(2)
     private var saved = false
     protected fun on(id: String) = wear == null || has(id)
+    /** v10.109 where the aerial flip turns (hips-space y): the hips for everyone, mid-body for Astro Appu's somersaults. */
+    protected open val flipPivotY: Float get() = -30f
 
     /** Push the body transform (call first in drawBehind). */
     protected fun pushBody(c: Canvas, rig: MonkeyRig, p: Pose) {
-        hp[0] = 0f; hp[1] = -30f; rig.hips.mapPoints(hp)
+        hp[0] = 0f; hp[1] = flipPivotY; rig.hips.mapPoints(hp)
         val flip = Math.toDegrees(atan2(p.flipS.toDouble(), p.flipC.toDouble())).toFloat()
         val sx = (if (abs(p.spinX) < 0.08f) 0.08f * (if (p.spinX < 0f) -1f else 1f) else p.spinX) * (if (p.hmMoon > 0.5f) -1f else 1f)
         saved = abs(flip) > 0.3f || abs(sx - 1f) > 0.001f

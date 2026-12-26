@@ -29,7 +29,15 @@ object SwipeTravel {
         WINGS(1.7f, true, "angel wing flight"),
         /** v10.108 Meenu: swims there, her body rippling up and down, with a trail of bubbles. */
         SWIM(2.0f, true, "mermaid swim"),
+        /** v10.109 Veera: plants her kambu and pole-vaults there in a high arc with a flip, landing in her stance. */
+        VAULT(1.5f, false, "kambu pole vault"),
+        /** v10.109 Astro Appu: no gravity, so he drifts there slowly with a lazy somersault and soft backpack puffs. */
+        FLOAT(2.6f, true, "zero-gravity drift"),
     }
+
+    /** v10.109 Astro Appu's tour: how long it lasts and how many times he bounces off the screen edges on the way. */
+    const val FLOAT_TOUR_SECS = 7.5f
+    const val FLOAT_BOUNCES = 4
 
     /** v10.26 a normal swipe up / down on a flyer is a TOUR: a big curve around the screen in its own style. */
     const val TOUR_NONE = 0
@@ -59,6 +67,8 @@ object SwipeTravel {
         "skeleton" -> Style.RUN   // v10.103 Skully clacks there
         "mermaid" -> Style.SWIM   // v10.108 Meenu swims there (it used to borrow the hero rocket flight)
         "alien" -> Style.WINGS   // v10.107 Zorp glides there in his mini UFO
+        "veera" -> Style.VAULT   // v10.109 Veera pole-vaults there on her kambu
+        "astro" -> Style.FLOAT   // v10.109 Astro Appu drifts there with no gravity
         "armour", "superboy", "rocketgirl" -> null
         else -> if (custom && !com.combo.monkeycompanion.brain.Landings.canArc(id)) Style.RUN else null
     }
@@ -103,12 +113,17 @@ object SwipeTravel {
             Style.MAGIC_HOPS -> 0.42f * (wx.size - 1)          // one teleport per waypoint
             Style.EAR_FLAP -> 3.4f                               // he's heavy
             Style.SURF -> 3.6f
+            Style.FLOAT -> FLOAT_TOUR_SECS                       // v10.109 Appu drifts round the screen, bouncing off the edges
             else -> 2.6f
         }
         /**
          * The tour: a loop through waypoints (Catmull-Rom, smooth). Up = first to the TOP MIDDLE of the screen, then a round
          * loop like Bolt's, and it stays up at the top. Down = up to the top middle, round the loop, then down to land.
          */
+        /** v10.109 FLOAT tours: the drift's corners (start, each bounce, target) and how far along the trip each one is. */
+        private val fx: FloatArray
+        private val fy: FloatArray
+        private val fk: FloatArray
         private val wx: FloatArray
         private val wy: FloatArray
         init {
@@ -132,7 +147,59 @@ object SwipeTravel {
                 }
                 else -> { wx = floatArrayOf(x0, x1); wy = floatArrayOf(y0, y1) }
             }
+            // v10.109 Astro Appu's tour: a zero-gravity drift in straight lines, bouncing off the screen edges, then to the target
+            if (style == Style.FLOAT && tour != TOUR_NONE) {
+                val xs = ArrayList<Float>(); val ys = ArrayList<Float>()
+                var px = x0.coerceIn(lx, rx); var py = y0.coerceIn(ty, by)
+                xs += px; ys += py
+                val a = Math.toRadians(34.0).toFloat()
+                var vx = side * cos(a); var vy = -sin(a)
+                for (b in 0 until FLOAT_BOUNCES) {
+                    val tX = if (vx > 0f) (rx - px) / vx else if (vx < 0f) (lx - px) / vx else Float.MAX_VALUE
+                    val tY = if (vy > 0f) (by - py) / vy else if (vy < 0f) (ty - py) / vy else Float.MAX_VALUE
+                    val tt = minOf(tX, tY).coerceAtLeast(0f)
+                    px += vx * tt; py += vy * tt
+                    xs += px; ys += py
+                    if (tX <= tY) vx = -vx else vy = -vy
+                }
+                xs += x1; ys += y1
+                fx = xs.toFloatArray(); fy = ys.toFloatArray()
+                val acc = FloatArray(fx.size)
+                for (i in 1 until fx.size) acc[i] = acc[i - 1] + kotlin.math.hypot(fx[i] - fx[i - 1], fy[i] - fy[i - 1])
+                val total = acc.last().coerceAtLeast(1f)
+                fk = FloatArray(fx.size) { acc[it] / total }
+            } else { fx = floatArrayOf(x0, x1); fy = floatArrayOf(y0, y1); fk = floatArrayOf(0f, 1f) }
         }
+        /** Where along the drift progress [e] is: segment index and the fraction inside it. */
+        private fun floatSeg(e: Float): Pair<Int, Float> {
+            val q = e.coerceIn(0f, 1f)
+            var i = 0
+            while (i < fk.size - 2 && q > fk[i + 1]) i++
+            val span = (fk[i + 1] - fk[i]).coerceAtLeast(1e-5f)
+            return i to ((q - fk[i]) / span).coerceIn(0f, 1f)
+        }
+        fun floatX(e: Float): Float { val (i, f) = floatSeg(e); return fx[i] + (fx[i + 1] - fx[i]) * f }
+        fun floatY(e: Float): Float { val (i, f) = floatSeg(e); return fy[i] + (fy[i + 1] - fy[i]) * f }
+        /** 0..1 right at each bounce off an edge (squash, a "bonk" of stars), else 0. */
+        fun bounceAt(e: Float): Float {
+            var b = 0f
+            for (i in 1 until fk.size - 1) b = maxOf(b, bell(fk[i] - 0.035f, fk[i] + 0.035f, e))
+            return b
+        }
+        /** The slow tumble's angle (radians) at [e]: he spins one way and the spin flips each time he bounces. */
+        fun floatSpin(e: Float): Float {
+            val w = 2f * PI.toFloat() * 1.3f   // turns per trip on each leg's share
+            var a = 0f; var dirS = 1f
+            for (i in 0 until fk.size - 1) {
+                val s0 = fk[i]; val s1 = fk[i + 1]
+                if (e <= s0) break
+                a += dirS * w * (minOf(e, s1) - s0)
+                dirS = -dirS
+            }
+            return a
+        }
+        /** Progress along the drift for trip progress [k]: a soft push off, steady glide, a gentle stop. */
+        fun floatE(k: Float): Float = 0.12f * ss(0f, 1f, k) + 0.88f * (if (k < 0.06f) k * k / 0.12f else if (k > 0.94f) 1f - (1f - k) * (1f - k) / 0.12f else k)
         /** Point on the way at [e] 0..1 (a straight line, or the tour loop). */
         fun pathX(e: Float): Float = if (tour == TOUR_NONE) x0 + (x1 - x0) * e else spline(wx, e)
         fun pathY(e: Float): Float = if (tour == TOUR_NONE) y0 + (y1 - y0) * e else spline(wy, e)
@@ -258,6 +325,27 @@ object SwipeTravel {
                     f.atTarget = true
                 }
                 Style.RUN -> { f.x = lerpX(ss(0f, 1f, k)); f.y = lerpY(ss(0f, 0.4f, k)); f.atTarget = true }
+                Style.VAULT -> {      // v10.109: a short run, the stick goes down, a high arc over to the target, landing
+                    val e = ss(0.12f, 0.88f, k)
+                    f.x = lerpX(0.08f * ss(0f, 0.12f, k) + 0.92f * e); f.y = lerpY(e) - 120f * u * bell(0.14f, 0.88f, k)
+                    if (k >= 1f) { f.x = x1; f.y = y1 }
+                    f.splash = bell(0.86f, 1f, k)   // a little dust on landing
+                    f.atTarget = true
+                }
+                Style.FLOAT -> if (tour != TOUR_NONE) {   // v10.109: drifting round the screen, bouncing off the edges
+                    val e = floatE(k)
+                    f.x = floatX(e) + 3f * u * sin(k * 23f) * (1f - ss(0.9f, 1f, k)); f.y = floatY(e) + 4f * u * sin(k * 17f) * (1f - ss(0.9f, 1f, k))
+                    if (k >= 1f) { f.x = x1; f.y = y1 }
+                    f.sparkle = bounceAt(e)    // a little bonk of stars at each edge
+                    f.atTarget = true
+                } else {      // v10.109: drifting slowly, a gentle rise and a soft bob, settling at the target
+                    val e = ss(0.08f, 0.95f, k)
+                    f.x = lerpX(e)
+                    f.y = lerpY(e) - 46f * u * sin(k * PI.toFloat()) * (if (tour == TOUR_NONE) 1f else 0.3f) + 6f * u * sin(k * 9f) * (1f - ss(0.85f, 1f, k))
+                    if (k >= 1f) { f.x = x1; f.y = y1 }
+                    f.rot = -dir * 6f * sin(k * 5f) * (1f - ss(0.85f, 1f, k))
+                    f.atTarget = true
+                }
             }
             return f
         }
@@ -346,6 +434,51 @@ object SwipeTravel {
                     p.legLSwing = 38f * sin(t * 16f); p.legRSwing = -38f * sin(t * 16f)
                     p.armLRaise = 30f - 30f * sin(t * 16f); p.armRRaise = 30f + 30f * sin(t * 16f); p.bodyRot = 8f
                     p.bodyY += -3f * abs(sin(t * 16f))
+                }
+                Style.VAULT -> {      // run with the stick held forward, both hands on it in the air, a flip, land in stance
+                    p.shadow = 1f - 0.7f * bell(0.14f, 0.88f, k)
+                    when {
+                        k < 0.14f -> {
+                            p.legLSwing = 30f * sin(t * 16f); p.legRSwing = -30f * sin(t * 16f); p.bodyRot = 10f
+                            com.combo.monkeycompanion.character.Veera.arm(p, false, 34f, -40f, 1f); p.kbGrip = 2f; p.kbS = sin(1.9f); p.kbC = cos(1.9f)
+                        }
+                        k < 0.86f -> {
+                            val q = (k - 0.14f) / 0.72f
+                            val a = ss(0.15f, 0.85f, q) * 2f * PI.toFloat()
+                            p.flipS = sin(a); p.flipC = cos(a)
+                            p.legLSwing = 24f; p.legRSwing = 24f; p.legLLift = 12f; p.legRLift = 12f
+                            com.combo.monkeycompanion.character.Veera.arm(p, false, 12f, -44f, 1f); com.combo.monkeycompanion.character.Veera.arm(p, true, -12f, -44f, 1f)
+                            p.kbGrip = 3f; p.kbS = 1f; p.kbC = 0f; p.kbBlur = 0f
+                            p.eyesHappy = 1f; p.mouthOpen = 0.4f
+                        }
+                        else -> {
+                            val b = bell(0.86f, 1f, k)
+                            p.flipS = 0f; p.flipC = 1f; p.squashY = 1f - 0.12f * b; p.squashX = 1f / p.squashY
+                            p.legLSwing = 14f; p.legRSwing = 14f
+                            p.kbGrip = 1f
+                        }
+                    }
+                    p.mouthSmile = 1f
+                }
+                Style.FLOAT -> if (tour != TOUR_NONE) {   // tumbling slowly as he drifts, a moonwalk in the air, bonk at each edge
+                    val e = floatE(k)
+                    val a = floatSpin(e) * (1f - ss(0.9f, 1f, k))   // the spin settles upright as he arrives
+                    p.flipS = sin(a); p.flipC = cos(a); p.shadow = 0.2f
+                    val mw = sin(t * 2.2f)   // slow-motion moonwalk strides
+                    p.legLSwing = 6f + 22f * mw; p.legRSwing = 6f - 22f * mw; p.legLLift = 5f + 6f * maxOf(0f, mw); p.legRLift = 5f + 6f * maxOf(0f, -mw)
+                    p.armLRaise = 60f - 25f * mw; p.armRRaise = 60f + 25f * mw; p.armLElbow = -30f; p.armRElbow = -30f
+                    val b = bounceAt(e)
+                    p.squashX = 1f + 0.12f * b; p.squashY = 1f - 0.1f * b; p.eyeOpen = 1f + 0.35f * b; p.mouthOpen = 0.2f + 0.4f * b
+                    p.zgPuff = maxOf(bell(0f, 0.08f, k), bell(0.9f, 1f, k), 0.6f * b)
+                    p.mouthSmile = 1f; if (b < 0.1f && k in 0.2f..0.8f) p.eyesHappy = if (sin(t * 0.7f) > 0.6f) 1f else 0f
+                } else {      // a lazy somersault on the way, soft puffs from the backpack at the start and the end
+                    p.shadow = 0.4f
+                    val a = ss(0.2f, 0.8f, k) * 2f * PI.toFloat()
+                    p.flipS = sin(a); p.flipC = cos(a)
+                    p.armLRaise = 80f + 20f * sin(t * 2f); p.armRRaise = 80f + 20f * sin(t * 2f + 1f)
+                    p.legLSwing = 12f; p.legRSwing = 18f; p.legLLift = 6f; p.legRLift = 9f
+                    p.zgPuff = maxOf(bell(0f, 0.25f, k), bell(0.75f, 1f, k))
+                    p.mouthSmile = 1f; p.mouthOpen = 0.25f; if (k in 0.35f..0.65f) p.eyesHappy = 1f
                 }
             }
         }

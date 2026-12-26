@@ -25,6 +25,8 @@ object SigPose {
     const val HERO = 41; const val SNEEZE = 42; const val BOOT = 43; const val SHUTDOWN = 44; const val THUD = 45
     const val ARMS_FOLD = 46; const val POOF_IN = 47; const val WICKED_BYE = 48
     const val VANAKKAM = 60; const val NATYA_WALK = 61; const val NATYA_BOW = 62
+    const val VEERA_WALK = 63; const val VEERA_SALUTE = 64; const val VEERA_WHIRL_OUT = 65
+    const val APPU_DESCEND = 66; const val APPU_ASCEND = 67
 }
 
 /** New screen effects (drawn by rig.SignatureFx in screen-effect legs: CHARGE / BLUR). */
@@ -173,6 +175,13 @@ object Signatures {
         "alien" to { x0, _, _ -> listOf(hide(x0, 0.85f),
             SigStep(PowerPhase.BLUR, 1.5f, kind = SigPose.FLOAT, fade = SigFade.IN, tx = x0, ty = 0f, fx = SigFx.UFO_BEAM),
             SigStep(PowerPhase.CHARGE, 1.9f, TractorBeamPower, 0f, 0.45f), hello(0.75f)) },
+        // Veera: walks in twirling her kambu at her side, then the silambam salute (stick across, tip to the floor, a bow)
+        "veera" to { x0, _, e -> listOf(hide(e, 0f), SigStep(PowerPhase.BLUR, 1.6f, kind = SigPose.VEERA_WALK, fade = SigFade.IN, tx = x0, ty = 0f),
+            SigStep(PowerPhase.POSE, 2.6f, kind = SigPose.VEERA_SALUTE)) },
+        // Astro Appu: floats down from the top of the screen on soft puffs from his backpack, lands lightly and waves
+        "astro" to { x0, _, e -> listOf(hide(e, 0.6f),
+            SigStep(PowerPhase.BLUR, 3.0f, kind = SigPose.APPU_DESCEND, fade = SigFade.IN, tx = x0, ty = 0f, bend = 0.15f),
+            hello(0.9f)) },
     )
 
     private val EXITS: Map<String, (Float, Float, Float) -> List<SigStep>> = mapOf(
@@ -231,6 +240,10 @@ object Signatures {
         // Zorp: waves goodbye and warps straight up out of the screen in a cyan UFO beam
         "alien" to { x0, _, _ -> listOf(bye(0.8f),
             SigStep(PowerPhase.BLUR, 1.55f, kind = SigPose.FLOAT, fade = SigFade.OUT, tx = x0, ty = 1f, fx = SigFx.UFO_BEAM)) },
+        // Veera: a quick salute, then her two-hand whirl speeds up until she spins into a blur and is gone
+        "veera" to { _, _, _ -> listOf(SigStep(PowerPhase.POSE, 1.5f, kind = SigPose.VEERA_SALUTE), SigStep(PowerPhase.POSE, 2f, kind = SigPose.VEERA_WHIRL_OUT, fade = SigFade.OUT)) },
+        // Astro Appu: waves bye, then puffs up off the floor and drifts away out of the top of the screen, still waving
+        "astro" to { x0, _, _ -> listOf(bye(0.8f), SigStep(PowerPhase.BLUR, 2.2f, kind = SigPose.APPU_ASCEND, fade = SigFade.OUT, tx = x0, ty = 1f)) },
     )
 
     private val BYE: Map<String, List<String>> = mapOf(
@@ -258,6 +271,8 @@ object Signatures {
         "skeleton" to listOf("Bye-bye! *clack clack* 💀", "Time to fall apart! 💀"),
         "natya" to listOf("Vanakkam! See you soon 🙏💃", "Bye! Practice your steps! 💃"),
         "alien" to listOf("Beam me up! Bye, Earthling! 🛸✨", "Back to space for snacks! See you! 🛸💚"),
+        "veera" to listOf("Vanakkam! Keep practising! 🙏🥢", "Bye! Watch my spin… whoosh! 🌀"),
+        "astro" to listOf("Bye! Floating back to space 🧑‍🚀👋", "See you on the next orbit! 🪐"),
     )
 
     private val introCache = HashMap<String, SignatureShow>()
