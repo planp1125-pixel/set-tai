@@ -86,8 +86,10 @@ object KaavalVeeran : Character("kaaval") {
     private fun arm(p: Pose, left: Boolean, tx: Float, ty: Float, side: Float, stretch: Float = 1f) = Veera.arm(p, !left, -tx, ty, side, stretch)
 
     private fun base(p: Pose, t: Float) {
-        p.bodyX = 0f; p.squashX = 1f; p.squashY = 1f; p.spinX = 1f; p.flipS = 0f; p.flipC = 1f
-        p.bodyY = 1f + 0.6f * sin(t * 1.6f)   // breathing, a solid man
+        p.bodyX = 0f; p.squashX = 1f; p.spinX = 1f; p.flipS = 0f; p.flipC = 1f
+        // v10.114.2: he breathes in his chest (a tiny squash), not by bobbing on his knees: the bob made his
+        // knees pump in and out like Natya's dance stance
+        p.bodyY = 1f; p.squashY = 1f + 0.012f * sin(t * 1.6f)
         p.legLSwing = 7f; p.legRSwing = 7f; p.legLLift = 0f; p.legRLift = 0f
     }
 
@@ -99,6 +101,15 @@ object KaavalVeeran : Character("kaaval") {
         p.kvLamp = LAMP_RIGHT
         p.bodyRot = 0.8f * sin(t * 1.1f); p.headRot = -1.5f * sin(t * 1.1f + 0.5f)
         p.mouthSmile = 0.75f
+    }
+
+    /** v10.114.2 his own idle legs: feet planted a little wide, now and then a slow, heavy shift of weight from one
+     *  foot to the other (one heel lifts and plants), never a bounce. [cyc] is seconds into the idle cycle. */
+    fun watchmanFeet(p: Pose, cyc: Float) {
+        p.legLSwing = 9f; p.legRSwing = 9f
+        val a = bell(2f, 3.4f, cyc); val b = bell(10.6f, 12f, cyc)
+        p.legRLift += 2.2f * a; p.legLLift += 2.2f * b
+        p.bodyX += -1.4f * a + 1.4f * b; p.bodyRot += -1.2f * a + 1.2f * b
     }
 
     /** "Who goes there?": the lantern held up high, the left hand shading his eyes, looking left, then right. */
@@ -341,7 +352,7 @@ object KaavalVeeran : Character("kaaval") {
                 when {
                     cyc in 6f..10f -> lookAround(p, (cyc - 6f) / 4f, t)
                     cyc in 12f..15f -> twirl(p, (cyc - 12f) / 3f, t)
-                    else -> stand(p, t)
+                    else -> { stand(p, t); watchmanFeet(p, cyc) }
                 }
             }
             MonkeyState.TALKING -> { stand(p, t); arm(p, true, -30f, -44f + 4f * sin(t * 4f), -1f) }

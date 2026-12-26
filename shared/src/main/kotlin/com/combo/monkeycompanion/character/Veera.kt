@@ -114,6 +114,15 @@ object Veera : Character("veera") {
     }
 
     /** Standing with the kambu planted upright beside her right foot, her left hand on her hip. */
+    /** v10.114.2 her own idle legs: a ready stance, feet wide, knees a little bent, light and springy on the balls
+     *  of her feet; every few seconds a quick small shuffle (one foot taps and plants) as if checking her footing. */
+    fun readyFeet(p: Pose, t: Float) {
+        p.legLSwing = 12f; p.legRSwing = 12f
+        p.bodyY = 2.6f + 0.9f * abs(sin(t * 2.6f))
+        val cyc = t % 7f
+        p.legLLift += 4f * bell(3.1f, 3.45f, cyc); p.legRLift += 4f * bell(5.6f, 5.95f, cyc)
+    }
+
     fun standPlanted(p: Pose, t: Float) {
         arm(p, false, 27f, -30f + 0.8f * sin(t * 1.3f), 1f)
         arm(p, true, -27f, -24f, 1f)   // fist on the hip (elbow out)
@@ -298,6 +307,7 @@ object Veera : Character("veera") {
             MonkeyState.WALK -> { p.legLSwing *= 0.85f; p.legRSwing *= 0.85f; arm(p, false, 22f, -54f, 1f); stick(p, 0.55f, GRIP_SHOULDER) }
             MonkeyState.IDLE -> {
                 standPlanted(p, t)
+                readyFeet(p, t)
                 val cyc = t % 14f   // now and then a quick practice spin
                 if (cyc in 10f..12.4f) { sideCircles(p, t, 2.2f * bell(10f, 12.4f, cyc) + 0.6f); p.kbBlur *= bell(10f, 12.4f, cyc) }
             }

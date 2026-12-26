@@ -168,7 +168,9 @@ class VeeraRenderer : V1014BodyRenderer() {
             var d = hypot(dx, dy)
             if (d > reach - 0.05f) { val k = (reach - 0.05f) / d; dx *= k; dy *= k; d = reach - 0.05f; ax = hx + dx; ay = hy + dy }
             if (d < 4f) d = 4f
-            val h = sqrt(maxOf(0f, THIGH * THIGH - (d / 2f) * (d / 2f)))
+            // v10.114.2: the knees open out less than Natya's dancer turnout (an athlete's bend); the rest of the bend
+            // goes toward the viewer, so it only shortens the leg
+            val h = 0.6f * sqrt(maxOf(0f, THIGH * THIGH - (d / 2f) * (d / 2f)))
             var nx = dy / d; var ny = -dx / d
             if (nx * s < 0f) { nx = -nx; ny = -ny }
             knee[i * 2] = hx + dx / 2f + nx * h; knee[i * 2 + 1] = hy + dy / 2f + ny * h

@@ -168,6 +168,16 @@ object Zoe : Character("zoe") {
             else -> stand(p, t)
         }
         if (c !in 6.4f..8.2f) p.spHue = PINK
+        if (c < 5f || c >= 9.6f) casualFeet(p, t, c)
+    }
+
+    /** v10.114.2 her own idle legs: a casual street-artist slouch, the weight on her left leg, the right foot out and
+     *  relaxed, now and then tapping to a beat only she hears (never Natya's dancer stance). */
+    fun casualFeet(p: Pose, t: Float, c: Float) {
+        p.legLSwing = 3f; p.legRSwing = 13f
+        p.bodyX -= 2f; p.bodyRot -= 1.5f
+        val tap = if (c >= 10.5f && c < 13.5f) kotlin.math.max(0f, sin((c - 10.5f) * 2f * PI.toFloat() * 2f)) else 0f
+        p.legRLift += 1.8f * tap
     }
 
     /** Talking: the can in one hand, the other one talking with open fingers. */

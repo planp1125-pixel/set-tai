@@ -489,3 +489,10 @@ If the unit-test step times out, just re-run the job. It is usually load, not a 
   see" fallbacks for unknown characters / powers / effects, Zorp's neck and UFO fix) with this branch's v10.108.0.
 - CI: SlingGameViewTest (~870 s), VisitPowerShowTest (~260 s) and V1027FeelTest (~225 s) join the face tests in the
   [full] / [face] / run-by-hand group, so normal builds skip them.
+
+## v10.114.2 own idle legs (Natya, Veera, Kaaval Veeran, Zoe, Professor)
+- Veera, Kaaval, Zoe and Professor renderers had copied Natya's two-bone legs, whose knees always open outward
+  (Bharatanatyam turnout), so every body bob or walk step made the same dancer knee motion; Kaaval's and Professor's
+  breathing bobbed bodyY, pumping their knees. Now: knee splay factor in solveLegs (Veera 0.6, Kaaval 0.35, Zoe 0.5,
+  Professor 0.4); Kaaval and Professor breathe with squashY; own idle feet: Natya weight sway, Veera readyFeet,
+  Kaaval watchmanFeet, Zoe casualFeet, Professor professorFeet. Tara (rope legs) unchanged.

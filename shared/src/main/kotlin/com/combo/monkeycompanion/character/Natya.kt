@@ -439,6 +439,13 @@ object Natya : Character("natya") {
                 val sway = 1.2f * sin(t * 1.3f)
                 arm(p, true, -5f + sway, -21f, 1f); arm(p, false, 5f + sway, -21f, 1f)   // hands held softly together in front
                 p.bodyRot = 1.5f * sin(t * 1.3f); p.headRot = -2.5f * sin(t * 1.3f + 0.6f)
+                // v10.114.2 her own idle legs: a dancer's sway, the weight moving from foot to foot, the free heel lifting
+                val w = sin(t * 1.3f)
+                p.bodyX = 1.6f * w
+                // (the free foot slides a little out and its heel rises a touch; kept under the renderer's 2-unit toe point)
+                val wl = maxOf(0f, -w); val wr = maxOf(0f, w)
+                p.legLSwing += 5f * wl - 2f * wr; p.legRSwing += 5f * wr - 2f * wl
+                p.legLLift += 1.6f * wl * wl; p.legRLift += 1.6f * wr * wr
                 val cyc = t % 12f   // now and then a tiny practice pose: palms together, a little dip
                 if (cyc in 8.5f..10.7f) bow(p, cyc - 8.5f)
             }
