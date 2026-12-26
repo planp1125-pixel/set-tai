@@ -124,8 +124,8 @@ class KaruppuRenderer : V1014BodyRenderer() {
     private fun aruval(c: Canvas, rig: MonkeyRig) {
         c.save(); c.concat(rig.hips)
         val riding = pose.kvKaruppu > 0.5f   // v10.113 in Kaaval Veeran's thunder scene he holds it up in his right hand
-        val x = if (riding) wrist[2] else wrist[0]; val y = if (riding) wrist[3] else wrist[1]
-        c.save(); c.translate(x, y); if (riding) c.rotate(8f) else { c.rotate(-14f); c.scale(-1f, 1f) }
+        val x = wrist[0]; val y = wrist[1]   // his right hand (screen left)
+        c.save(); c.translate(x, y); if (riding) { c.rotate(-8f); c.scale(-1f, 1f) } else { c.rotate(-14f); c.scale(-1f, 1f) }
         // handle
         stroke.shader = null; stroke.color = OUTLINE; stroke.strokeWidth = 4.6f + 2f; c.drawLine(0f, 9f, 0f, -12f, stroke)
         stroke.color = WOOD; stroke.strokeWidth = 4.6f; c.drawLine(0f, 9f, 0f, -12f, stroke)
@@ -325,7 +325,7 @@ class KaruppuRenderer : V1014BodyRenderer() {
     }
 
     override fun drawFront(c: Canvas, rig: MonkeyRig, p: Pose, t: Float) {
-        if (p.kvKaruppu > 0.5f) { aruval(c, rig); val rx = wrist[2]; val ry = wrist[3]; c.save(); c.concat(rig.hips); fill.shader = null; fill.color = SKIN; oval.set(rx - 4.6f, ry - 4.2f, rx + 4.6f, ry + 4.4f); c.drawOval(oval, fill); outline.strokeWidth = 1.5f; c.drawOval(oval, outline); outline.strokeWidth = OW; c.restore() }
+        if (p.kvKaruppu > 0.5f) { aruval(c, rig); val rx = wrist[0]; val ry = wrist[1]; c.save(); c.concat(rig.hips); fill.shader = null; fill.color = SKIN; oval.set(rx - 4.6f, ry - 4.2f, rx + 4.6f, ry + 4.4f); c.drawOval(oval, fill); outline.strokeWidth = 1.5f; c.drawOval(oval, outline); outline.strokeWidth = OW; c.restore() }
         if (p.ksBless > 0.5f) palm(c, rig)
         if (p.ksPetals > 0.02f) petals(c, rig, p.ksPetals.coerceIn(0f, 1f), t)
         popBody(c)

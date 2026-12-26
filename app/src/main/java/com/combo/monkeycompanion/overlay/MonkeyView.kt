@@ -6165,7 +6165,7 @@ class MonkeyView(
     private fun drawScreenFx(c: Canvas) {
         val h = host ?: return
         val feetX = winX + ox + boxW / 2f; val feetY = winY + oy + boxH - groundPad
-        rig.handPoint(false, tmpA)
+        rig.handPoint(character.id == "kaaval", tmpA)   // v10.114.1 his lantern is in his right hand (screen left)
         tmpB[0] = 0f; tmpB[1] = -41f; rig.head.mapPoints(tmpB)     // eyes (heat vision / breath)
         val handY = if (flight.phase == PowerPhase.LIFT) { rig.headTop(tmpPt); tmpPt[1] } else tmpA[1]   // the card rests on the raised gloves
         screenFx.powerId = curPower?.id

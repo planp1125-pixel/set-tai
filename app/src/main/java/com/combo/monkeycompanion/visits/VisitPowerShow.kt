@@ -80,7 +80,7 @@ internal class VisitPowerShow private constructor(
     private val screenFx = ScreenFx()
 
     private fun drawFx(canvas: Canvas, w: Float, h: Float, nx: Float, ny: Float, t: Float, density: Float) {
-        rig.handPoint(false, hand)
+        rig.handPoint(character.id == "kaaval", hand)   // his lantern is in his right hand (screen left)
         eye[0] = 0f; eye[1] = -41f; rig.head.mapPoints(eye)
         screenFx.powerId = power.id
         screenFx.draw(canvas, w, h, flight.phase, flight.k, t, flight.crashed, nx, ny, hand[0], hand[1], density,

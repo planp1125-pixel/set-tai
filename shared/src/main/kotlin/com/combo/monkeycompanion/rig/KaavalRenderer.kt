@@ -533,7 +533,7 @@ class KaavalRenderer : V1014BodyRenderer() {
             stroke.color = hBridle; stroke.strokeWidth = 1.4f
             val nod = 2.5f * pose.kvGait * sin(pose.kvGallop * 2f + 0.6f) - 16f * pose.kvRear + 7f * pose.kvCoil + 6f * pose.kvImpact
             val mx = (53f + HX) * horseScale; val my = SADDLE_Y + (19f - 30f + nod - SADDLE_Y) * horseScale
-            tmp.reset(); tmp.moveTo(mx, my); tmp.quadTo(34f, -20f + 0f * g, wrist[0], wrist[1]); c.drawPath(tmp, stroke)
+            tmp.reset(); tmp.moveTo(mx, my); tmp.quadTo(34f, -20f + 0f * g, wrist[2], wrist[3]); c.drawPath(tmp, stroke)
             c.restore()
         }
     }
@@ -546,10 +546,43 @@ class KaavalRenderer : V1014BodyRenderer() {
             lantern(c, rig, p, t)
             if (p.kvShield > 0.02f) dome(c, rig, p.kvShield.coerceIn(0f, 1f), t)
         }
+        if (p.kvNight > 0.02f && !kmode) nightLight(c, rig, p, p.kvNight.coerceIn(0f, 1f), t)
         if (p.kvFlash > 0.02f) flash(c, rig, p.kvFlash.coerceIn(0f, 1f), t)
+        if (p.kvDark > 0.02f) darkOut(c, rig, p.kvDark.coerceIn(0f, 1f))
         popBody(c)
         if (reared) { c.restore(); reared = false }
         if (grown) { c.restore(); grown = false }
+    }
+
+    /** Where the lantern's light was this frame (hips space), for the night light. */
+    private var lampLx = 0f; private var lampLy = 0f; private var lampLit = false
+
+    /**
+     * v10.114.1 the night light (Karuppu's thunder): the same deep night-light dark as the screen behind him laid softly
+     * over him and Vellai, so they are seen dimly, with his lantern's warm light glowing through it.
+     */
+    private fun nightLight(c: Canvas, rig: MonkeyRig, p: Pose, e: Float, t: Float) {
+        c.save(); c.concat(rig.hips)
+        val cx = 6f; val cy = -40f; val r = 112f   // (kept inside his window)
+        fill.shader = RadialGradient(cx, cy, r, intArrayOf(Color.argb((150 * e).toInt(), 0x0C, 0x14, 0x30), Color.argb((135 * e).toInt(), 0x0C, 0x14, 0x30), Color.argb(0, 0x0C, 0x14, 0x30)), floatArrayOf(0f, 0.72f, 1f), Shader.TileMode.CLAMP)
+        c.drawCircle(cx, cy, r, fill); fill.shader = null
+        if (lampLit) {
+            val fl = 1f + 0.08f * sin(t * 19f) + 0.05f * sin(t * 31f)
+            val gr = 34f * fl
+            fill.shader = RadialGradient(lampLx, lampLy, gr, intArrayOf(Color.argb((150 * e).toInt(), 0xFF, 0xD8, 0x80), Color.argb((60 * e).toInt(), 0xFF, 0xB0, 0x40), Color.argb(0, 0xFF, 0xA0, 0x30)), floatArrayOf(0f, 0.4f, 1f), Shader.TileMode.CLAMP)
+            c.drawCircle(lampLx, lampLy, gr, fill); fill.shader = null
+            fill.color = Color.rgb(0xFF, 0xF0, 0xC0); fill.alpha = (230 * e).toInt(); c.drawCircle(lampLx, lampLy, 2.6f * fl, fill); fill.alpha = 255
+        }
+        c.restore()
+    }
+
+    /** v10.114.1 the lightning goes out: for a moment a deep dark swallows him (the change back to the watchman). */
+    private fun darkOut(c: Canvas, rig: MonkeyRig, e: Float) {
+        c.save(); c.concat(rig.hips)
+        val cx = 6f; val cy = -40f; val r = 112f
+        fill.shader = RadialGradient(cx, cy, r, intArrayOf(Color.argb((250 * e).toInt(), 0x08, 0x0C, 0x20), Color.argb((235 * e).toInt(), 0x08, 0x0C, 0x20), Color.argb(0, 0x08, 0x0C, 0x20)), floatArrayOf(0f, 0.7f, 1f), Shader.TileMode.CLAMP)
+        c.drawCircle(cx, cy, r, fill); fill.shader = null
+        c.restore()
     }
 
     /** v10.113 a lightning flash bursting over him: white-blue light and a few crackling sparks (covers the change). */
@@ -576,7 +609,7 @@ class KaavalRenderer : V1014BodyRenderer() {
         for (i in 0..1) {
             val x = wrist[i * 2]; val y = wrist[i * 2 + 1]
             if (y > -62f || y < -150f || kotlin.math.abs(x) > 50f) continue
-            if (((lampAt == 1 && i == 1) || (lampAt == 2 && i == 0)) && p.kvTwirl < 0.3f) continue
+            if (((lampAt == 1 && i == 0) || (lampAt == 2 && i == 1)) && p.kvTwirl < 0.3f) continue
             val flat = y < -92f   // the salute: a flat hand at the turban brim
             fill.shader = null; fill.color = SKIN
             if (flat) {
@@ -589,8 +622,8 @@ class KaavalRenderer : V1014BodyRenderer() {
             } else {
                 oval.set(x - 4.8f, y - 4.2f, x + 4.8f, y + 4.6f); c.drawOval(oval, fill)
                 outline.strokeWidth = 1.5f; c.drawOval(oval, outline)
-                if (p.kvTwirl > 0.3f && i == 0) {   // finger and thumb pinching the moustache tip
-                    fill.color = SKIN; oval.set(x + 1f, y - 8f, x + 4.6f, y - 1f); c.drawRoundRect(oval, 1.8f, 1.8f, fill)
+                if (p.kvTwirl > 0.3f && i == 1) {   // finger and thumb pinching the moustache tip
+                    fill.color = SKIN; oval.set(x - 4.6f, y - 8f, x - 1f, y - 1f); c.drawRoundRect(oval, 1.8f, 1.8f, fill)
                     outline.strokeWidth = 1.2f; c.drawRoundRect(oval, 1.8f, 1.8f, outline)
                 }
             }
@@ -602,19 +635,22 @@ class KaavalRenderer : V1014BodyRenderer() {
     /** The brass hurricane lantern, hanging from his hand (a little pendulum) or standing on the ground. */
     private fun lantern(c: Canvas, rig: MonkeyRig, p: Pose, t: Float) {
         val at = lampAt
+        lampLit = false
         if (at == 0) return
         c.save(); c.concat(rig.hips)
         val x: Float; val y: Float; var swing = 0f
         when (at) {
             1, 2 -> {
-                val i = if (at == 1) 1 else 0
+                val i = if (at == 1) 0 else 1   // his right hand is on screen left
                 x = wrist[i * 2]; y = wrist[i * 2 + 1] + 2f
                 swing = 7f * sin(t * 2.1f) + p.kvGait * 12f * sin(p.kvGallop * 2f) - p.bodyRot
             }
-            else -> { x = 30f; y = groundY - 30f }
+            else -> { x = -30f; y = groundY - 30f }
         }
         val lit = 0.55f + 0.45f * p.kvGlow.coerceIn(0f, 1f)
         val fl = 1f + 0.08f * sin(t * 19f) + 0.05f * sin(t * 31f)
+        val sr = Math.toRadians(swing.toDouble()).toFloat()
+        lampLx = x - 17f * sin(sr); lampLy = y + 17f * cos(sr); lampLit = true
         // warm glow first (so it lights his sleeve and coat)
         c.save(); c.translate(x, y); c.rotate(swing)
         val gr = (24f + 22f * p.kvGlow) * fl

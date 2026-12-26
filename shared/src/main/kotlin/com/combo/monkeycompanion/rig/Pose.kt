@@ -205,6 +205,8 @@ class Pose {
     var kvCoil by slot(0f)         // 0..1 she gathers herself before rearing (sinks on her haunches, head low)
     var kvImpact by slot(0f)       // 0..1 her front hooves hit the ground after a rear (a dip, a burst of dust)
     var kvFlash by slot(0f)        // 0..1 a lightning flash bursting over him (hides the change in and out of the scene)
+    var kvNight by slot(0f)        // 0..1 v10.114.1 the night light: he is dim, lit only by his lantern (Karuppu's thunder)
+    var kvDark by slot(0f)         // 0..1 v10.114.1 the lightning goes out: a moment of deep dark over him (hides the change back)
     // v10.113 Karuppasamy in that scene (kept respectful: calm, blessing, never comic)
     var ksBless by slot(0f)        // 0..1 the right hand raised in blessing (palm out)
     var ksHalo by slot(0f)         // 0..1 the soft golden light behind him

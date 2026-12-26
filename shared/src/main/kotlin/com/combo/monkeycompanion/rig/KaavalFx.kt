@@ -225,34 +225,31 @@ object KaavalFx {
      * bolt from the sky down beside him at each of the two flashes, with the whole sky lighting up.
      */
     fun thunder(c: Canvas, w: Float, h: Float, k: Float, t: Float, cx: Float, cy: Float, s: Float, fill: Paint, stroke: Paint, path: Path) {
-        val e = ss(0f, 0.08f, k) * (1f - ss(0.88f, 1f, k))
+        // v10.114.1 a soft night light (the same deep night-light dark as Minmini's), not a storm
+        val e = ss(0.02f, 0.1f, k) * (1f - ss(0.84f, 0.92f, k))
         if (e <= 0.01f) return
-        night(c, w, h, e, t, s, fill, path)
         fill.shader = null; fill.style = Paint.Style.FILL
-        fill.color = Color.rgb(0x06, 0x08, 0x18); fill.alpha = (70 * e).toInt(); c.drawRect(0f, 0f, w, h, fill)   // storm clouds over the moon
-        fill.alpha = 255
-        // rain
-        stroke.shader = null; stroke.style = Paint.Style.STROKE; stroke.color = Color.rgb(0xB8, 0xC8, 0xE8); stroke.strokeWidth = 1.3f * s
-        val rain = e * ss(0.1f, 0.2f, k) * (1f - 0.7f * ss(KaavalVeeran.FLASH_OUT - 0.1f, KaavalVeeran.FLASH_OUT, k))
-        for (i in 0 until 46) {
-            val x0 = ((i * 97.3f) % w)
-            val ph = ((t * (1.6f + 0.3f * (i % 3)) + i * 0.137f) % 1f)
-            val y = -20f * s + (h + 40f * s) * ph
-            val x = x0 - 0.25f * y
-            stroke.alpha = (120 * rain).toInt()
-            c.drawLine(x, y, x - 4f * s, y + 16f * s, stroke)
+        fill.color = Color.rgb(0x0C, 0x14, 0x30); fill.alpha = (175 * e).toInt(); c.drawRect(0f, 0f, w, h, fill); fill.alpha = 255
+        // a far rumble lights the clouds once before
+        val far = bell(0.19f, 0.24f, k)
+        // the lightning's light: Karuppasamy is seen only in it
+        val light = KaavalVeeran.lightningLight(k, t)
+        val sky = maxOf(0.3f * far, light)
+        if (sky > 0.01f) {
+            fill.color = Color.rgb(0xDE, 0xE6, 0xFF); fill.alpha = (205 * sky).toInt(); c.drawRect(0f, 0f, w, h, fill)
+            // a little brighter round him, the way lightning catches a figure
+            fill.shader = RadialGradient(cx, cy - 70f * s, 170f * s, intArrayOf(Color.argb((90 * sky).toInt(), 255, 255, 255), Color.argb(0, 255, 255, 255)), null, Shader.TileMode.CLAMP)
+            c.drawCircle(cx, cy - 70f * s, 170f * s, fill); fill.shader = null
+            fill.alpha = 255
         }
-        // the sky lights up at each flash, and once far away before
-        val far = bell(0.18f, 0.23f, k)
-        val f1 = bell(KaavalVeeran.FLASH_IN - 0.04f, KaavalVeeran.FLASH_IN + 0.06f, k)
-        val f2 = 0.3f * bell(KaavalVeeran.FLASH_OUT - 0.03f, KaavalVeeran.FLASH_OUT + 0.05f, k)   // the landing: a soft light, no bolt
-        val inScene = k > KaavalVeeran.FLASH_IN && k < KaavalVeeran.FLASH_IN + 0.7f * (KaavalVeeran.FLASH_OUT - KaavalVeeran.FLASH_IN)   // the thunder fades before she lands
-        val flicker = if (inScene) 0.25f * maxOf(0f, sin(t * 23f) * sin(t * 7f)) else 0f
-        val sky = maxOf(0.35f * far, f1, f2, flicker)
-        if (sky > 0.01f) { fill.color = Color.rgb(0xE0, 0xE8, 0xFF); fill.alpha = (170 * sky).toInt(); c.drawRect(0f, 0f, w, h, fill); fill.alpha = 255 }
-        if (far > 0.05f) bolt(c, w * 0.18f, 0f, w * 0.1f, h * 0.35f, 7, far * 0.6f, s, stroke, path, 3)
-        if (f1 > 0.05f) bolt(c, cx + 60f * s, 0f, cx + 8f * s, cy - 40f * s, 11, f1, s, stroke, path, 1)
-        if (flicker > 0.05f) bolt(c, w * 0.82f, 0f, w * 0.9f, h * 0.3f, 6, flicker * 2f, s, stroke, path, 4 + ((t * 3f).toInt() % 3))
+        // the bolts strike far off in the sky, away from him
+        val side = if (cx < w / 2f) 1f else -1f
+        val bx = if (side > 0f) w * 0.82f else w * 0.18f
+        if (far > 0.05f) bolt(c, w - bx, 0f, w - bx - side * w * 0.06f, h * 0.3f, 7, far * 0.6f, s, stroke, path, 3)
+        val strike = bell(KaavalVeeran.FLASH_IN - 0.015f, KaavalVeeran.FLASH_IN + 0.07f, k)
+        if (strike > 0.05f) bolt(c, bx, 0f, bx + side * w * 0.05f, h * 0.42f, 11, strike, s, stroke, path, 1)
+        val again = bell(KaavalVeeran.FLASH_IN + 0.12f, KaavalVeeran.FLASH_IN + 0.16f, k)
+        if (again > 0.05f) bolt(c, bx - side * w * 0.1f, 0f, bx - side * w * 0.03f, h * 0.34f, 8, again, s, stroke, path, 5)
         stroke.alpha = 255
     }
 
