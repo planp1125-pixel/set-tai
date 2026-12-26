@@ -114,7 +114,7 @@ object Veera : Character("veera") {
     }
 
     /** Standing with the kambu planted upright beside her right foot, her left hand on her hip. */
-    /** v10.113.2 her own idle legs: a ready stance, feet wide, knees a little bent, light and springy on the balls
+    /** v10.114.2 her own idle legs: a ready stance, feet wide, knees a little bent, light and springy on the balls
      *  of her feet; every few seconds a quick small shuffle (one foot taps and plants) as if checking her footing. */
     fun readyFeet(p: Pose, t: Float) {
         p.legLSwing = 12f; p.legRSwing = 12f

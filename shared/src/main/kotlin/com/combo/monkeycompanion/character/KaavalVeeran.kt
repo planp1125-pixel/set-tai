@@ -87,7 +87,7 @@ object KaavalVeeran : Character("kaaval") {
 
     private fun base(p: Pose, t: Float) {
         p.bodyX = 0f; p.squashX = 1f; p.spinX = 1f; p.flipS = 0f; p.flipC = 1f
-        // v10.113.2: he breathes in his chest (a tiny squash), not by bobbing on his knees: the bob made his
+        // v10.114.2: he breathes in his chest (a tiny squash), not by bobbing on his knees: the bob made his
         // knees pump in and out like Natya's dance stance
         p.bodyY = 1f; p.squashY = 1f + 0.012f * sin(t * 1.6f)
         p.legLSwing = 7f; p.legRSwing = 7f; p.legLLift = 0f; p.legRLift = 0f
@@ -103,7 +103,7 @@ object KaavalVeeran : Character("kaaval") {
         p.mouthSmile = 0.75f
     }
 
-    /** v10.113.2 his own idle legs: feet planted a little wide, now and then a slow, heavy shift of weight from one
+    /** v10.114.2 his own idle legs: feet planted a little wide, now and then a slow, heavy shift of weight from one
      *  foot to the other (one heel lifts and plants), never a bounce. [cyc] is seconds into the idle cycle. */
     fun watchmanFeet(p: Pose, cyc: Float) {
         p.legLSwing = 9f; p.legRSwing = 9f
