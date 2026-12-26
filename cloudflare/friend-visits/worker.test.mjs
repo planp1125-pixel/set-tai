@@ -633,3 +633,19 @@ test("new sendable effects, characters and powers work by pattern while keeping 
   assert.equal(counts.actions_today, 4);
   assert.equal(counts.messages_today, 0);
 });
+
+test("a watched surprise counts as the sender's part of the streak day", async (t) => {
+  const { anu, maya } = setup(t);
+  await anu("register", { handle: "anu", character: "monkey" });
+  await maya("register", { handle: "maya", character: "billa" });
+  await anu("discovery", { username: "anu", discoverable: true });
+  await maya("discovery", { username: "maya", discoverable: true });
+  const pending = await anu("requests", { peer: "maya" });
+  await maya("requests/respond", { id: pending.id, accept: true });
+  const sent = await anu("messages/maya", { character: "natya", kind: "power", power: "g__natya__rain", nonce: randomUUID() });
+  await maya("messages/anu", { character: "billa", text: "hi", nonce: randomUUID() });
+  assert.equal((await anu("home")).peers[0].streak, 0, "sending alone does not count");
+  await maya("messages/anu/read", { id: sent.id });
+  assert.equal((await anu("home")).peers[0].streak, 1, "watched: both showed up today");
+  assert.equal((await maya("messages/anu")).messages.find(m => m.id === sent.id).power, "g__natya__rain");
+});

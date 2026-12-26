@@ -589,10 +589,12 @@ internal class VisitClient(
         for (page in 0 until 8) {
             val (after, receiptsAfter) = withContext(Dispatchers.IO) { archive.cursor() to archive.receiptCursor() }
             val result = api.syncPage(after, receiptsAfter)
-            withContext(Dispatchers.IO) {
+            val watched = withContext(Dispatchers.IO) {
                 archive.savePage(account.profile.handle, result.messages)
                 archive.saveReceipts(result.receipts)
             }
+            // v10.117: a friend watched your surprise: a star (one per friend per day)
+            watched.distinct().forEach { handle -> runCatching { Stars.friendWatched(app, handle) } }
             if (result.messages.size < 100 && result.receipts.size < 100) break
         }
         chatsChanged.update { it + 1 }

@@ -357,6 +357,20 @@ class SettaiDesignActivity : ComponentActivity() {
             val surface = MaterialTheme.colorScheme.surfaceContainerLow
             val ink = MaterialTheme.colorScheme.onSurface
             val muted = MaterialTheme.colorScheme.onSurfaceVariant
+            // v10.117 stars: a short celebration when a character unlocks, ending on "Send it to a friend"
+            var celebrate by remember { mutableStateOf<String?>(null) }
+            val starRev by com.combo.monkeycompanion.visits.Stars.changed.collectAsState()
+            LaunchedEffect(starRev, lifecycle) {
+                if (lifecycle == Lifecycle.State.RESUMED && celebrate == null)
+                    celebrate = com.combo.monkeycompanion.visits.Stars.takeCelebration(this@SettaiDesignActivity)
+            }
+            celebrate?.let { id ->
+                com.combo.monkeycompanion.visits.UnlockCelebration(id, close = { celebrate = null }) {
+                    celebrate = null
+                    page = 3
+                    characterDetails = null
+                }
+            }
             Scaffold(topBar = {
                 Column {
                     PopPalTopBar(page, requestCount, bellCount, selectedCharacter,
@@ -536,6 +550,14 @@ class SettaiDesignActivity : ComponentActivity() {
                                                 }
                                                 Text(selected.name, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                                                 Text(if (selected.id == selectedCharacter) "Main character" else selected.tagline, color = muted)
+                                                // v10.117 stars: free as your companion; its powers unlock with stars
+                                                val goal = if (com.combo.monkeycompanion.visits.Stars.unlocked(this@SettaiDesignActivity, selected.id)) null
+                                                    else com.combo.monkeycompanion.visits.Stars.goal(this@SettaiDesignActivity, selected.id)
+                                                if (goal != null) Text("Free to use as your companion, with one free power (" +
+                                                    (com.combo.monkeycompanion.visits.Stars.freePower(selected)?.title ?: "its first") +
+                                                    "). 🔒 Earn $goal stars to unlock its other powers and send them to friends.",
+                                                    color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall,
+                                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                             }
                                         }
                                         when (detailPanel) {
@@ -665,11 +687,17 @@ class SettaiDesignActivity : ComponentActivity() {
                             Text(if (character.id == "billa") "Billa & Chittu" else character.name,
                                 style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Box(Modifier.heightIn(min = 18.dp)) {
+                                // v10.117 stars: a locked character shows how many stars unlock its powers
+                                val goal = if (com.combo.monkeycompanion.visits.Stars.unlocked(this@SettaiDesignActivity, character.id)) null
+                                    else com.combo.monkeycompanion.visits.Stars.goal(this@SettaiDesignActivity, character.id)
                                 if (mine || isMain) Text(when {
                                     mine && isMain -> "Mine · Main"
                                     mine -> "Mine"
+                                    goal != null -> "Main · 🔒 $goal★"
                                     else -> "Main"
                                 }, style = MaterialTheme.typography.labelSmall)
+                                else if (goal != null) Text("🔒 $goal★", style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }

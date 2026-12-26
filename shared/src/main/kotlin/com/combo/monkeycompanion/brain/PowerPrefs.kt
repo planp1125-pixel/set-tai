@@ -10,6 +10,14 @@ import com.combo.monkeycompanion.character.Character
 object PowerPrefs {
     @Volatile var store: ((String) -> Set<String>?)? = null
 
+    /**
+     * v10.117 stars: may this power play on your own screen? (A locked character plays only its one free power.)
+     * Wired by the app on real phones; null (tests, desktop) = every power plays.
+     */
+    @Volatile var gate: ((Character, Superpower) -> Boolean)? = null
+
+    fun allowed(c: Character, p: Superpower): Boolean = runCatching { gate?.invoke(c, p) }.getOrNull() != false
+
     /** Everything this character could use: its own powers first, then all others (no internal low-power routine). */
     fun available(c: Character): List<Superpower> = c.powers.filter { it != LowPowerPower }
 
@@ -21,7 +29,9 @@ object PowerPrefs {
     fun defaults(c: Character): Set<String> = c.powers.map { it.id }.toSet()
 
     /** The powers switched on for [c], main power first. */
-    fun enabled(c: Character): List<Superpower> {
+    fun enabled(c: Character): List<Superpower> = chosen(c).filter { allowed(c, it) }
+
+    private fun chosen(c: Character): List<Superpower> {
         if (!choosable(c)) return c.powers
         val ids = runCatching { store?.invoke(c.id) }.getOrNull() ?: return c.powers
         val sig = c.signaturePower

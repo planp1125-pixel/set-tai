@@ -320,9 +320,12 @@ internal fun PlayPowersTab(
     known: (VisitKind, String) -> Boolean = { _, _ -> true },
     justSent: Pair<String, String>? = null,
 ) {
+    val context = LocalContext.current
     var open by remember(openFace) { mutableStateOf(openFace) }
     var guestNote by remember { mutableStateOf<Character?>(null) }
-    Hint("Pick a character, then one of its powers. Your character asks “May I show?” on your friend’s phone first.")
+    val starRev by Stars.changed.collectAsState()
+    val stars = remember(starRev) { Stars.total(context) }
+    Hint("Pick a character, then one of its powers. Your character asks “I brought something for you! May I show?” first. You have ⭐ $stars stars.")
     if (recent.isNotEmpty()) {
         Text("Recent", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -336,7 +339,9 @@ internal fun PlayPowersTab(
     powerFaces(me).chunked(4).forEach { row ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             row.forEach { face ->
-                FaceTile(face, Modifier.weight(1f)) {
+                val ch = (face as? PowerFace.Mine)?.character ?: (face as? PowerFace.Guest)?.character
+                val goal = ch?.let { if (Stars.unlocked(context, it.id)) null else Stars.goal(context, it.id) }
+                FaceTile(face, Modifier.weight(1f), goal, stars) {
                     if (face is PowerFace.Guest) guestNote = face.character else open = face
                 }
             }
@@ -355,7 +360,7 @@ internal fun PlayPowersTab(
 }
 
 @Composable
-private fun FaceTile(face: PowerFace, modifier: Modifier, onClick: () -> Unit) {
+private fun FaceTile(face: PowerFace, modifier: Modifier, goal: Int?, stars: Int, onClick: () -> Unit) {
     val guest = face is PowerFace.Guest
     Surface(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(18.dp),
         color = when (face) {
@@ -379,11 +384,15 @@ private fun FaceTile(face: PowerFace, modifier: Modifier, onClick: () -> Unit) {
                 is PowerFace.Guest -> if (face.character.id == "billa") "Billa" else face.character.name
                 PowerFace.Everyone -> "Everyone"
             }, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(when (face) {
-                is PowerFace.Mine -> "You"
-                PowerFace.Everyone -> "Shared"
+            Text(when {
+                face is PowerFace.Mine && goal != null -> "You · 🔒 $goal★"
+                face is PowerFace.Mine -> "You"
+                face == PowerFace.Everyone -> "Shared"
+                goal != null -> "🔒 $goal★"
                 else -> "Soon"
-            }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            if (goal != null) LinearProgressIndicator(progress = { (stars.toFloat() / goal).coerceIn(0f, 1f) },
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp).fillMaxWidth().height(4.dp))
         }
     }
 }
@@ -397,18 +406,35 @@ internal data class PowerCard(val kind: VisitKind, val note: String, val title: 
                               val canPreview: Boolean = false)
 
 internal fun powerCards(context: Context?, face: PowerFace): List<PowerCard> = when (face) {
-    is PowerFace.Mine -> {
-        val me = face.character
-        val days = context?.let { KaruppuThunderRules.daysLeft(KaruppuThunderRules.nextSendAt(it)) } ?: 0
-        VisitPowerShow.sendable(me).map { PowerCard(VisitKind.POWER, it.id, it.title, it.blurb, "✨") } +
-            me.hiddenPowers.map { PowerCard(VisitKind.POWER, it.id, it.title, "${it.blurb}. Once a week.", "🌩️", days) } +
-            (if (VisitPowerShow.sendable(me).isEmpty()) listOf(PowerCard(VisitKind.POWER, "", VisitKind.POWER.label,
-                "Your character’s superpower", VisitKind.POWER.emoji)) else emptyList())
-    }
+    is PowerFace.Mine -> characterCards(context, face.character)
     PowerFace.Everyone -> VisitKind.powers.filter { it != VisitKind.POWER }.map {
         PowerCard(it, "", it.label, "Any character can send this one", it.emoji)
     }
     is PowerFace.Guest -> emptyList()
+}
+
+/**
+ * v10.117 a character's power cards with their locks: unlocked = all send; locked = its one free power can be
+ * previewed ("Free power. Earn 20 stars to send it") and the rest show "Earn 20 stars to unlock"; Karuppu's thunder
+ * waits for the last goal. [context] null (tests) = everything unlocked.
+ */
+internal fun characterCards(context: Context?, ch: Character): List<PowerCard> {
+    val days = context?.let { KaruppuThunderRules.daysLeft(KaruppuThunderRules.nextSendAt(it)) } ?: 0
+    val goal = if (Stars.unlocked(context, ch.id)) null else Stars.goal(context, ch.id)
+    val free = Stars.freePower(ch)
+    val karuppuGoal = if (Stars.unlocked(context, StarRules.KARUPPU)) null else Stars.goal(context, StarRules.KARUPPU)
+    val sendable = VisitPowerShow.sendable(ch)
+    return sendable.map { pw ->
+        val isFree = pw.id == free?.id
+        PowerCard(VisitKind.POWER, pw.id, pw.title, pw.blurb, "✨",
+            lockedLabel = goal?.let { if (isFree) "Free power. Earn $it stars to send it" else "Earn $it stars to unlock" },
+            canPreview = goal == null || isFree)
+    } + ch.hiddenPowers.map { pw ->
+        val g = goal ?: karuppuGoal
+        PowerCard(VisitKind.POWER, pw.id, pw.title, "${pw.blurb}. Once a week.", "🌩️", days,
+            lockedLabel = g?.let { "Earn $it stars to unlock" }, canPreview = g == null)
+    } + (if (sendable.isEmpty()) listOf(PowerCard(VisitKind.POWER, "", VisitKind.POWER.label,
+        "Your character’s superpower", VisitKind.POWER.emoji)) else emptyList())
 }
 
 @Composable
@@ -598,4 +624,31 @@ internal fun PreviewStage(message: VisitMessage, close: () -> Unit) {
             }
         }
     }
+}
+
+/**
+ * v10.117 the unlock moment: "You unlocked Natya!" with Natya dancing, ending on Send. That first send needs no
+ * preview, because the celebration already showed her.
+ */
+@Composable
+internal fun UnlockCelebration(id: String, close: () -> Unit, send: () -> Unit) {
+    val context = LocalContext.current
+    val ch = CharacterRegistry.byId(if (id == StarRules.KARUPPU) "kaaval" else id)
+    val name = Stars.nameOf(id)
+    LaunchedEffect(id) {
+        if (ch != null) (VisitPowerShow.sendable(ch) + ch.hiddenPowers).forEach { PowerSeen.mark(context, VisitKind.POWER, it.id) }
+    }
+    AlertDialog(onDismissRequest = close,
+        confirmButton = { Button(onClick = send) { Text(if (id == StarRules.KARUPPU) "Send the thunder" else "Send $name to a friend") } },
+        dismissButton = { TextButton(onClick = close) { Text("Later") } },
+        title = { Text("🎉 You unlocked $name!", textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
+        text = {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (ch != null) AndroidView(factory = { CharacterPreviewView(it, ch).also { v -> v.state = com.combo.monkeycompanion.brain.MonkeyState.DANCE } },
+                    modifier = Modifier.size(170.dp))
+                Text(if (id == StarRules.KARUPPU) "Kaaval Veeran’s thunder scene with Karuppasamy is yours to send now (once a week)."
+                    else "All of $name’s powers are yours now, on your screen and to send to friends.",
+                    textAlign = TextAlign.Center)
+            }
+        })
 }

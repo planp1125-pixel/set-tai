@@ -293,8 +293,8 @@ object Superpowers {
 
     private fun pick(setting: String, rnd: Random): Superpower? = when (setting) {
         OFF -> null
-        RANDOM -> all.filter { it.randomPick }.random(rnd)
-        else -> all.firstOrNull { it.id == setting } ?: all.filter { it.randomPick }.random(rnd)
+        RANDOM -> all.filter { it.randomPick }.randomOrNull(rnd) ?: all.firstOrNull()
+        else -> all.firstOrNull { it.id == setting } ?: all.filter { it.randomPick }.randomOrNull(rnd) ?: all.firstOrNull()
     }
 }
 

@@ -16,6 +16,7 @@ class App : Application() {
         if (visits.registered) visits.scheduleNotifications()
         val st = com.combo.monkeycompanion.ai.AppSettings(this)
         com.combo.monkeycompanion.brain.PowerPrefs.store = { id -> st.enabledPowers(id) }   // v10.17 per-character power picker
+        runCatching { com.combo.monkeycompanion.visits.Stars.init(this) }   // v10.117 stars: launch-day character, own-screen power gate
         runCatching { SettaiClock.channel(this) }
         // Our own screens in front = we may open other apps (Android background-launch rules).
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {

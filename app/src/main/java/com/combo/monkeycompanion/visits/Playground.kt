@@ -184,11 +184,15 @@ internal fun Playground(
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(60_000); now = System.currentTimeMillis() } }
     val switches = remember(peers.map { it.profile.handle to it.profile.character }) { FriendLooks.track(context, peers.map { it.profile }) }
-    val streak = remember(now / 600_000) { heartStreak(context) }
+    val starRev by Stars.changed.collectAsState()
+    val streak = remember(now / 600_000, starRev) { heartStreak(context) }
+    val stars = remember(starRev) { Stars.total(context) }
+    val next = remember(starRev) { Stars.next(context) }
     var wheelFor by remember { mutableStateOf<VisitProfile?>(null) }
     HomeContent(
         peers = peers, me = home?.profile ?: VisitProfile("me", CharacterRegistry.current.id, "You"),
-        heartStreak = streak, part = dayPart(java.time.LocalTime.now().hour), switches = switches, now = now,
+        heartStreak = streak, stars = stars, nextUnlock = next?.let { Stars.nameOf(it.first) to it.second },
+        part = dayPart(java.time.LocalTime.now().hour), switches = switches, now = now,
         registered = registered, enabled = enabled, openAi = openAi, changeBrain = changeBrain, open = open,
         surprise = { wheelFor = it }, quickSend = send, setStatus = setStatus, invite = invite, safety = safety,
         showList = showList, modifier = modifier,
@@ -226,6 +230,8 @@ internal fun HomeContent(
     showList: () -> Unit,
     modifier: Modifier = Modifier,
     initialBubble: String? = null,
+    stars: Int? = null,
+    nextUnlock: Pair<String, Int>? = null,
 ) {
     val tiles = remember { mutableStateMapOf<String, Rect>() }
     var bubbleFor by remember { mutableStateOf(initialBubble) }
@@ -238,7 +244,7 @@ internal fun HomeContent(
 
     Box(modifier.onGloballyPositioned { rootAt = it.positionInRoot() }) {
         Column(Modifier.fillMaxSize()) {
-            HeartStrip(heartStreak, Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+            HeartStrip(heartStreak, Modifier.padding(horizontal = 12.dp, vertical = 6.dp), stars, nextUnlock)
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)
                 .clip(RoundedCornerShape(28.dp))) {
                 val viewport = maxHeight
@@ -363,9 +369,9 @@ internal fun HomeContent(
     }
 }
 
-/** Your heart streak and (from the next update) your stars and next unlock. */
+/** Your heart streak, your stars and your next unlock ("Next: Professor, 8 more stars"). */
 @Composable
-internal fun HeartStrip(streak: Int, modifier: Modifier = Modifier) {
+internal fun HeartStrip(streak: Int, modifier: Modifier = Modifier, stars: Int? = null, nextUnlock: Pair<String, Int>? = null) {
     Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -377,8 +383,20 @@ internal fun HeartStrip(streak: Int, modifier: Modifier = Modifier) {
             Column(Modifier.weight(1f)) {
                 Text(if (streak > 0) "$streak-day heart streak" else "Play with your character today",
                     style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("⭐ Stars come in the next update", style = MaterialTheme.typography.bodySmall,
+                Text(if (stars == null) "⭐ Stars come in the next update" else "⭐ $stars ${if (stars == 1) "star" else "stars"}",
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (stars != null && nextUnlock != null) Column(Modifier.width(118.dp), horizontalAlignment = Alignment.End) {
+                val (name, goal) = nextUnlock
+                Text("Next: $name", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                LinearProgressIndicator(progress = { (stars.toFloat() / goal).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).height(6.dp), color = Color(0xFFE0561B),
+                    trackColor = Color(0xFFFFD9C2))
+                val left = (goal - stars).coerceAtLeast(0)
+                Text("$left more ${if (left == 1) "star" else "stars"}", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

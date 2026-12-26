@@ -126,12 +126,19 @@ internal class VisitChatStore(context: Context, path: String, private val now: (
         if (it.moveToFirst()) it.getLong(0) else 0
     }
 
-    fun saveReceipts(updates: List<VisitReceiptUpdate>) {
-        if (updates.isEmpty()) return
+    /** Saves receipts; returns the friends who have now watched (read) a surprise you sent (v10.117 stars). */
+    fun saveReceipts(updates: List<VisitReceiptUpdate>): List<String> {
+        if (updates.isEmpty()) return emptyList()
+        val watched = mutableListOf<String>()
         val db = writableDatabase
         db.beginTransaction()
         try {
             updates.forEach { event ->
+                if (event.receipt == VisitReceipt.READ) db.rawQuery(
+                    "SELECT recipient, kind FROM messages WHERE id = ? AND incoming = 0 AND receipt < ?",
+                    arrayOf(event.id.toString(), VisitReceipt.READ.ordinal.toString())).use {
+                    if (it.moveToFirst() && VisitKind.fromWire(it.getString(1)).isSurprise) watched += it.getString(0)
+                }
                 db.execSQL("UPDATE messages SET receipt = MAX(receipt, ?) WHERE id = ? AND incoming = 0",
                     arrayOf<Any>(event.receipt.ordinal, event.id))
             }
@@ -141,6 +148,7 @@ internal class VisitChatStore(context: Context, path: String, private val now: (
         } finally {
             db.endTransaction()
         }
+        return watched
     }
 
     fun pendingDeliveries(): List<Long> = readableDatabase.rawQuery("SELECT id FROM delivery_outbox ORDER BY id LIMIT 100", null).use {

@@ -106,6 +106,35 @@ class HomePlayPreviewTest {
         assertEquals("${natya.name}: ${pw.title}", m.surpriseTitle())
     }
 
+    @Test fun starsOnlyGoUpAndRespectTheirCaps() {
+        val day = java.time.LocalDate.of(2026, 12, 27)
+        var l = StarRules.Ledger()
+        l = StarRules.friendWatched(l, "priya", day).first
+        val (again, none) = StarRules.friendWatched(l, "priya", day)
+        assertEquals("one star per friend per day", 0, none)
+        l = StarRules.friendWatched(again, "bala", day).first
+        l = StarRules.heartDay(l, day).first
+        assertEquals(0, StarRules.heartDay(l, day).second)
+        val (afterSling, got) = StarRules.sling(l, 5, day)
+        assertEquals("Slingshot gives at most 3 a day", 3, got)
+        assertEquals(0, StarRules.sling(afterSling, 2, day).second)
+        assertEquals(6, afterSling.total)
+        val later = StarRules.pruned(afterSling, day.plusDays(30))
+        assertEquals("old keys go, the total stays", 6, later.total)
+        assertTrue(later.keys.isEmpty())
+    }
+
+    @Test fun theLadderRisesAndKaruppuIsLast() {
+        val ladder = StarRules.ladder(CharacterRegistry.all.map { it.id })
+        assertTrue(ladder.none { it.first in StarRules.STARTER })
+        assertEquals(StarRules.KARUPPU, ladder.last().first)
+        assertTrue(ladder.zipWithNext().all { (a, b) -> b.second > a.second })
+        assertEquals(listOf("natya"), StarRules.crossed(ladder.filter { it.first == "natya" }, 0, 500))
+        val natya = CharacterRegistry.byId("natya")!!
+        val free = Stars.freePower(natya)!!
+        assertTrue("tests run unlocked", Stars.powerSends(null, natya, free))
+    }
+
     // ---- previews (best effort: a drawing problem never fails the build) ----
 
     private fun id(name: String) = CharacterRegistry.byId(name)!!.id
@@ -145,7 +174,8 @@ class HomePlayPreviewTest {
             HomeContent(peers = friends(now), me = VisitProfile("me", id("appu"), "You"), heartStreak = 9, part = part,
                 switches = mapOf("priya" to id("natya")), now = now, registered = true, enabled = true, openAi = {},
                 changeBrain = null, open = {}, surprise = {}, quickSend = { _, _, _ -> }, setStatus = {}, invite = {},
-                safety = {}, showList = {}, modifier = Modifier.fillMaxSize().padding(pad), initialBubble = bubble)
+                safety = {}, showList = {}, modifier = Modifier.fillMaxSize().padding(pad), initialBubble = bubble,
+                stars = 12, nextUnlock = "Professor" to 20)
         }
     }
 
@@ -174,9 +204,31 @@ class HomePlayPreviewTest {
         }
     }
 
+    @Test fun lockedCardsPreview() {
+        CharacterRegistry.select("natya")
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        ctx.getSharedPreferences("settai_stars", 0).edit().putString("launch", "monkey").putInt("total", 7).commit()
+        val natya = CharacterRegistry.current
+        assertFalse(Stars.unlocked(ctx, natya.id))
+        assertTrue(Stars.powerPlays(ctx, natya, Stars.freePower(natya)!!))
+        assertFalse(Stars.powerSends(ctx, natya, Stars.freePower(natya)!!))
+        val cards = characterCards(ctx, natya)
+        draw("play-locked-cards.png") {
+            Scaffold(topBar = { PopPalTopBar(3, 0, 0, natya.id, {}, {}, {}, {}) }, bottomBar = { PopPalNavBar(3) {} }) { pad ->
+                Column(Modifier.fillMaxSize().padding(pad).padding(16.dp)) {
+                    Text("${natya.name}’s powers", style = MaterialTheme.typography.titleLarge)
+                    cards.take(4).forEach { card ->
+                        Column(Modifier.padding(vertical = 5.dp)) { PowerCardRow(card, enabled = true, known = true, preview = {}, send = {}) }
+                    }
+                }
+            }
+        }
+    }
+
     @Test fun playPreview() {
         CharacterRegistry.select("natya")
         val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        ctx.getSharedPreferences("settai_stars", 0).edit().putString("launch", "monkey").putInt("total", 12).commit()
         PlayRecent.add(ctx, RecentPower(VisitKind.DRAGON_FIRE, "", "🔥 Dragon fire"))
         PlayRecent.add(ctx, RecentPower(VisitKind.CRACK, "", "⚡ Screen crack"))
         val recent = PlayRecent.read(ctx)

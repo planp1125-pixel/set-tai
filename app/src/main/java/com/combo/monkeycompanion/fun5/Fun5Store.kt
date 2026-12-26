@@ -36,7 +36,10 @@ object Fun5Store {
     @Synchronized fun addXp(c: Context, src: Friendship.Source): Int? {
         val today = LocalDate.now()
         checkIn(c, today)   // v10.19: the day's first visit is judged before today's XP touches the streak
-        val r = Friendship.add(friendship(c), src, today.toString(), today.minusDays(1).toString())
+        val before = friendship(c)
+        val r = Friendship.add(before, src, today.toString(), today.minusDays(1).toString())
+        // v10.117: the first play of the day keeps the heart streak going, and earns that day's star
+        if (before.day != today.toString()) runCatching { com.combo.monkeycompanion.visits.Stars.heartDay(c, today) }
         p(c).edit().putString("friend", r.state.encode()).putString("bond", Bond.warmUp(bond(c), src).encode()).apply()
         when (src) {   // v10.20: pats and chats count for the daily challenge
             Friendship.Source.PET -> noteChallenge(c, Challenge.Event.PET)

@@ -8298,6 +8298,13 @@ class MonkeyView(
 
     private fun beginPower(pw: Superpower) {
         if (powerOn || exiting || host == null) return
+        // v10.117 stars: a locked character plays only its one free power on your phone (Karuppu once he is unlocked)
+        if (!com.combo.monkeycompanion.brain.PowerPrefs.allowed(character, pw)) {
+            val line = runCatching { com.combo.monkeycompanion.visits.Stars.lockLine(context, character.id) }.getOrNull()
+                ?: runCatching { com.combo.monkeycompanion.visits.Stars.lockLine(context, com.combo.monkeycompanion.visits.StarRules.KARUPPU) }.getOrNull()
+            say("🔒 ${pw.title}: ${line ?: "earn more stars to unlock"}", 3500L)
+            return
+        }
         val crash = Random.nextFloat() < pw.crashChance
         com.combo.monkeycompanion.ai.BodySense.record("I used my power " + pw.title, com.combo.monkeycompanion.ai.BodySense.Feeling.PUFFED)
         val x0 = fracX(mx); val y0 = fracY(my)
@@ -9357,6 +9364,10 @@ class MonkeyView(
     private var heartFlash = 0f
     private var heartPollIn = 0f
     private var heartFeatureOn = true
+    /** v10.117: the heart shows your solo daily streak (days in a row you played with your character), red once played today. */
+    private var heartStreak = 0
+    private var heartPlayedToday = false
+    private var heartEveningPulseDay = ""
     private var heartLX = 0f; private var heartLY = 0f; private var heartLR = 0f
     /** v10.19.1: tapping the heart pops up a big dark heart with the level for a moment. */
     private var heartShowFor = 0f
@@ -9382,7 +9393,15 @@ class MonkeyView(
             if (heartXp >= 0 && xp > heartXp) heartPulse = 1.2f
             if (heartXp >= 0 && lvl > heartLevel) heartFlash = 4f
             heartXp = xp; heartLevel = lvl
-            heartFill = if (lvl >= 10) 1f else com.combo.monkeycompanion.v5.Friendship.progress(xp)
+            val f = runCatching { com.combo.monkeycompanion.fun5.Fun5Store.friendship(context) }.getOrNull()
+            val today = java.time.LocalDate.now()
+            heartPlayedToday = f?.day == today.toString()
+            heartStreak = if (f != null && (heartPlayedToday || f.day == today.minusDays(1).toString())) f.streak else 0
+            heartFill = if (heartPlayedToday) 1f else 0f
+            // one gentle pulse in the evening while today's heart is still grey
+            if (!heartPlayedToday && java.time.LocalTime.now().hour >= 18 && heartEveningPulseDay != today.toString()) {
+                heartEveningPulseDay = today.toString(); heartPulse = 1.2f
+            }
         }
         heartOn = heartFeatureOn && host != null && !wp && !hiddenTab && !exiting && !powerOn && !typing && !chatOpen && !quitAsk &&
             !notifCardOpen && hideAnim < 0f && !climber.active && controller.state != MonkeyState.ENTRANCE && controller.state != MonkeyState.HIDDEN &&
@@ -9426,15 +9445,20 @@ class MonkeyView(
         // the red level bar fills the heart from the bottom
         val top = cy - r * 1.05f; val bottom = cy + r * 0.95f
         val fillTop = bottom - (bottom - top) * heartFill.coerceIn(0.06f, 1f)
-        canvas.save(); canvas.clipRect(cx - r * 2f, fillTop, cx + r * 2f, bottom + 1f)
         val red = if (strong > 0.3f) com.combo.monkeycompanion.theme.Th.rgb(0xA8, 0x00, 0x0C) else com.combo.monkeycompanion.theme.Th.rgb(0xE0, 0x10, 0x1A)
-        heartPaint.color = red; heartPaint.alpha = a
-        canvas.drawPath(heartPath, heartPaint)
-        canvas.restore()
+        if (heartFill > 0f) {   // v10.117: grey until you play today, then red
+            canvas.save(); canvas.clipRect(cx - r * 2f, fillTop, cx + r * 2f, bottom + 1f)
+            heartPaint.color = red; heartPaint.alpha = a
+            canvas.drawPath(heartPath, heartPaint)
+            canvas.restore()
+        } else {
+            heartPaint.color = com.combo.monkeycompanion.theme.Th.rgb(0x9A, 0x9A, 0x9A); heartPaint.alpha = (a * 0.75f).toInt()
+            canvas.drawPath(heartPath, heartPaint)
+        }
         heartPaint.style = Paint.Style.STROKE; heartPaint.strokeWidth = 1.4f * d; heartPaint.color = Color.WHITE; heartPaint.alpha = a
         canvas.drawPath(heartPath, heartPaint)
         heartText.color = Color.WHITE; heartText.alpha = a; heartText.textSize = 8.5f * d * (r / (9.5f * d))
-        canvas.drawText(heartLevel.toString(), cx, cy + heartText.textSize * 0.15f, heartText)
+        if (heartStreak > 0) canvas.drawText(heartStreak.coerceAtMost(999).toString(), cx, cy + heartText.textSize * 0.15f, heartText)
         if (glow > 0f) {   // "Level up!" label floats above the heart while it glows
             heartText.textSize = 11f * d; heartText.alpha = (255 * min(1f, heartFlash / 1.2f)).toInt()
             heartText.color = com.combo.monkeycompanion.theme.Th.rgb(0xE0, 0x10, 0x1A)
@@ -9463,12 +9487,12 @@ class MonkeyView(
         heartPaint.style = Paint.Style.STROKE; heartPaint.strokeWidth = 2.2f * d; heartPaint.color = Color.WHITE; heartPaint.alpha = a
         canvas.drawPath(heartPath, heartPaint)
         heartText.color = Color.WHITE; heartText.alpha = a; heartText.textSize = 20f * d * (r / (24f * d))
-        canvas.drawText(heartLevel.toString(), cx, cy + heartText.textSize * 0.2f, heartText)
+        canvas.drawText(heartStreak.coerceAtMost(999).toString(), cx, cy + heartText.textSize * 0.2f, heartText)
         // caption under it: level name and points out of 100
         val lvlName = com.combo.monkeycompanion.v5.Friendship.title(heartLevel)
         val pts = com.combo.monkeycompanion.v5.Bond.points(max(0, heartXp))
         heartText.textSize = 11f * d; heartText.color = com.combo.monkeycompanion.theme.Th.rgb(0xB0, 0x00, 0x0E)
-        val cap = "$lvlName · $pts/100"
+        val cap = (if (heartStreak == 1) "1 day in a row" else "$heartStreak days in a row") + " · $lvlName Lv $heartLevel"
         val half = heartText.measureText(cap) / 2f + 6f * d
         val tx = cx.coerceIn(half, max(half, maxW - half)); val ty = min(cy + r + 16f * d, maxH - 4f * d)
         heartPaint.style = Paint.Style.FILL; heartPaint.color = Color.WHITE; heartPaint.alpha = (a * 0.9f).toInt()
