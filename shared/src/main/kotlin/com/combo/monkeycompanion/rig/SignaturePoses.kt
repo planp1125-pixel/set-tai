@@ -8,6 +8,7 @@ import com.combo.monkeycompanion.character.Natya
 import com.combo.monkeycompanion.character.Veera
 import com.combo.monkeycompanion.character.Tara
 import com.combo.monkeycompanion.character.Appu
+import com.combo.monkeycompanion.character.Zoe
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -314,6 +315,15 @@ object SignaturePoses {
                 p.pfSmoke = ss(0f, 0.06f, k) * (1f - ss(0.6f, 0.95f, k)); p.pfSmokeK = k
                 p.pfGone = ss(0.1f, 0.28f, k); p.shadow *= 1f - p.pfGone
             }
+            // v10.114 Zoe and her painted door
+            SigPose.ZOE_WAIT -> Zoe.stand(p, t)
+            SigPose.ZOE_STEP_OUT -> { Zoe.stand(p, t); val q = (k * 3f).coerceAtMost(1f); p.legLLift = 5f * bell(0f, 0.5f, q); p.legRLift = 5f * bell(0.4f, 0.9f, q); p.eyesHappy = if (k > 0.5f) 1f else 0f }
+            SigPose.ZOE_PAINT_DOOR -> {
+                val u = ss(0.05f, 0.75f, k)
+                Zoe.aim(p, -0.6f + 1.2f * u, 1.9f - 1.6f * sin(u * Math.PI.toFloat()), if (k in 0.05f..0.98f) 1f else 0f, t, 0.5f)
+                p.spHue = if (k < 0.75f) Zoe.YELLOW else Zoe.TEAL
+            }
+            SigPose.ZOE_STEP_IN -> { Zoe.stand(p, t); p.legLLift = 5f * bell(0.2f, 0.5f, k); p.legRLift = 5f * bell(0.45f, 0.75f, k); p.eyesHappy = 1f; p.mouthOpen = 0.3f }
             SigPose.KAAVAL_MOUNT -> {   // a puff of dust and he is up on Vellai
                 if (k > 0.45f) KaavalVeeran.ride(p, t, 0.4f * k, 2.4f, 0.7f)
                 p.puff = 1.2f * kotlin.math.sin(k.coerceIn(0f, 1f) * Math.PI.toFloat())

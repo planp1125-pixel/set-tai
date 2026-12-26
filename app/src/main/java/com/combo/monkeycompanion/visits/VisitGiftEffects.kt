@@ -474,10 +474,19 @@ internal class VisitFullScreenEffects(private val kind: VisitKind, characterId: 
         return true
     }
 
+    private val sprayStroke = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE }
+    private val sprayPath = android.graphics.Path()
+
     private fun drawProposal(c: Canvas, w: Float, h: Float, p: Float, env: Float, d: Float) {
         // soft rosy evening tint
         fill.color = Color.argb((34 * env).toInt(), 0x88, 0x0E, 0x4F)
         c.drawRect(0f, 0f, w, h, fill)
+        if (kind == VisitKind.PROPOSE_SPRAY_HEART) {   // v10.114 Zoe's spray-paint heart, painted on like a wall, with rising hearts
+            val u = if (p < 0.72f) p / 0.72f else 1f + 0.4f * ((p - 0.72f) / 0.28f).coerceIn(0f, 1f)
+            com.combo.monkeycompanion.rig.ZoeFx.wall(c, w, h, com.combo.monkeycompanion.rig.ZoeFx.PROPOSE, "", u, env, p * PROPOSAL_REVEAL_MS / 1000f, d, fill, sprayStroke, sprayPath)
+            if (p > 0.72f) drawRisingHearts(c, w, h, p, env, d, count = 6, speed = 0.45f)
+            return
+        }
         if (kind == VisitKind.PROPOSE_NIGHT_HEART) {   // v10.113 Minmini's night-light heart (no rosy petals: it's night)
             com.combo.monkeycompanion.rig.FireflyFx.nightHeart(c, w, h, p, p * PROPOSAL_REVEAL_MS / 1000f, d, fill)
             return

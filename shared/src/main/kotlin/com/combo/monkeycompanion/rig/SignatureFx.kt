@@ -41,6 +41,10 @@ object SignatureFx {
             SigFx.BELLS -> bells(c, t, cx, cy, s, fill)
             SigFx.UFO_BEAM -> ufoBeam(c, h, k, t, cx, cy, s, fill, stroke, path)
             SigFx.NIGHT -> { KaavalFx.night(c, w, h, 1f, t, s, fill, path); dust(c, (t * 2.4f) % 1f, cx, cy, s, fill) }   // v10.111 Kaaval Veeran's midnight
+            SigFx.DOOR_IN -> ZoeFx.signatureDoor(c, 0, k, t, cx, cy, hx, hy, s, w, fill, stroke, path)   // v10.114 Zoe's painted door
+            SigFx.DOOR_SHUT -> ZoeFx.signatureDoor(c, 1, k, t, cx, cy, hx, hy, s, w, fill, stroke, path)
+            SigFx.DOOR_PAINT -> ZoeFx.signatureDoor(c, 2, k, t, cx, cy, hx, hy, s, w, fill, stroke, path)
+            SigFx.DOOR_LEAVE -> ZoeFx.signatureDoor(c, 3, k, t, cx, cy, hx, hy, s, w, fill, stroke, path)
             else -> Unit
         }
     }

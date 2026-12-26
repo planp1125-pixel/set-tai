@@ -39,6 +39,8 @@ object SwipeTravel {
         GALLOP(1.9f, false, "horse gallop"),
         /** v10.112 Professor: his flask fizzes like a rocket and shoves him there backwards, feet up, then a wobbly landing. */
         FIZZ_JET(1.8f, false, "fizz-jet ride"),
+        /** v10.114 Zoe: her can sprays backwards and slides her there on her sneakers. */
+        SPRAY_JET(1.6f, false, "spray-jet slide"),
     }
 
     /** v10.109 Astro Appu's tour: how long it lasts and how many times he bounces off the screen edges on the way. */
@@ -78,6 +80,7 @@ object SwipeTravel {
         "tara" -> Style.ROPE_HOP   // v10.110 Tara flip-hops along her rope
         "kaaval" -> Style.GALLOP   // v10.111 Kaaval Veeran gallops there on Vellai
         "professor" -> Style.FIZZ_JET   // v10.112 Professor is shoved there by his fizzing flask
+        "zoe" -> Style.SPRAY_JET   // v10.114 Zoe slides there pushed by her spray can
         "armour", "superboy", "rocketgirl" -> null
         else -> if (custom && !com.combo.monkeycompanion.brain.Landings.canArc(id)) Style.RUN else null
     }
@@ -340,7 +343,7 @@ object SwipeTravel {
                     f.puff = maxOf(bell(0f, 0.16f, k), bell(0.86f, 1f, k))
                     f.atTarget = true
                 }
-                Style.FIZZ_JET -> {   // v10.112: the fizz builds, a quick ride just off the floor, a wobbly stop
+                Style.FIZZ_JET, Style.SPRAY_JET -> {   // v10.112: the fizz builds, a quick ride just off the floor, a wobbly stop
                     val e = ss(0.12f, 0.82f, k)
                     f.x = lerpX(e); f.y = lerpY(e) - 10f * u * bell(0.12f, 0.86f, k)
                     if (k >= 1f) { f.x = x1; f.y = y1 }
@@ -468,6 +471,11 @@ object SwipeTravel {
                         com.combo.monkeycompanion.character.KaavalVeeran.ride(p, t, gait, 2.4f, 0.7f)
                         p.kvRear = 0.6f * bell(0.76f, 0.93f, k)
                     }
+                }
+                Style.SPRAY_JET -> {   // v10.114 her can on the trailing side sprays pink mist backwards, she slides on her sneakers
+                    val e = ss(0.04f, 0.14f, k) * (1f - ss(0.8f, 0.9f, k))
+                    com.combo.monkeycompanion.character.Zoe.jet(p, t, e)
+                    p.spinX = -1f
                 }
                 Style.FIZZ_JET -> {   // flask on the trailing side spraying foam (he faces back the way he came), then a wobble
                     val e = ss(0.04f, 0.14f, k) * (1f - ss(0.8f, 0.9f, k))

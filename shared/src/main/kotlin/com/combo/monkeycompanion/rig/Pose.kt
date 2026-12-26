@@ -236,6 +236,18 @@ class Pose {
     var pfPoint by slot(0f)        // 0..1 the left index finger up (a point, "Eureka!", pushing his glasses)
     var pfGone by slot(0f)         // 0..1 he has vanished in his own smoke (only the cloud is drawn)
 
+    // v10.114 Zoe, the spray-paint artist (and her spray can)
+    var spCan by slot(0f)          // 0..1 her spray can in her right hand
+    var spHue by slot(0f)          // the can's paint colour (0 pink, 1 red, 2 yellow, 3 teal, 4 purple; blends between)
+    var spShake by slot(0f)        // 0..1 shaking the can (the rattle)
+    var spSpray by slot(0f)        // 0..1 paint mist coming out of the nozzle
+    var spMask by slot(0f)         // 0..1 her bandana pulled up over her nose (a painter's mask)
+    var spFace by slot(0f)         // 0..1 a splat of paint on her face (the can went off the wrong way)
+    var spPeek by slot(0f)         // 0..1 the can turned round, nozzle to her eye (peeking in: uh oh)
+    var spKneel by slot(0f)        // 0..1 down on one knee (the proposal)
+    var spShades by slot(0f)       // 0..1 her own shades on (cool, after the meme)
+    var spJet by slot(0f)          // 0..1 the can sprays backwards and slides her along (swipe)
+
     fun reset() { System.arraycopy(defaults, 0, v, 0, count) }
     fun set(o: Pose) { System.arraycopy(o.v, 0, v, 0, count) }
 
@@ -244,5 +256,5 @@ class Pose {
         for (i in 0 until count) v[i] += (o.v[i] - v[i]) * a
     }
 
-    companion object { private const val MAX = 192 }
+    companion object { private const val MAX = 224 }
 }

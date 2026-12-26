@@ -268,7 +268,7 @@ class PowerEmitter(val parts: Particles) {
         }
         // ---- v4 show-off powers ----
         when (phase) {
-            PowerPhase.CHARGE -> if (power.id == "genie_wish" || power.id == "laser_scan" || power.id == "bone_dance" || power.id == "peiboo" || power.id == "nightswarm" || power.id == "nightheart" || power.id == "filmistar" || power.id == "raindance" || power.id == "tractor_beam" || power.id == "ufo_disco" || power.id == "kamburang" || power.id == "zerog" || power.id == "ropeshow" || power.id == "guardlight" || power.id == "patrol" || power.id == "karuppu_thunder" || power.id == "experiment" || power.id == "bubblebrew") Unit   // custom full-screen FX draws all of it
+            PowerPhase.CHARGE -> if (power.id == "genie_wish" || power.id == "laser_scan" || power.id == "bone_dance" || power.id == "peiboo" || power.id == "nightswarm" || power.id == "nightheart" || power.id == "filmistar" || power.id == "raindance" || power.id == "tractor_beam" || power.id == "ufo_disco" || power.id == "kamburang" || power.id == "zerog" || power.id == "ropeshow" || power.id == "guardlight" || power.id == "patrol" || power.id == "karuppu_thunder" || power.id == "experiment" || power.id == "bubblebrew" || ZoeFx.isPainting(power.id)) Unit   // custom full-screen FX draws all of it
             else if (power.id == "kolam_bloom") {   // v11.0 Rangu: a few coloured powder puffs from her fingers
                 speedAcc += dt * 8f
                 while (speedAcc >= 1f) { speedAcc -= 1f; hand(rig, false, a)

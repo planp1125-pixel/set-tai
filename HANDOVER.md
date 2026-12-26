@@ -3,6 +3,17 @@
 Updated for **v10.55 (versionCode 143)**, 26 Nov 2026. Owner: Manikandan Gopalakrishnan (COMBO MEALS). He tests on a Motorola Edge 70 Fusion.
 
 
+## v10.114 Zoe, the spray-paint artist
+
+- `character/Zoe.kt` (id `zoe`, aliases spray girl / spray artist / graffiti girl / street artist / painter), `rig/ZoeRenderer.kt` (+ `ZoePeek`), `brain/ZoePowers.kt`, `rig/ZoeFx.kt`. Look: backwards teal cap, dark bob with a pink streak, purple dotted bandana (pulled up as a mask while she sprays), yellow striped tee, paint-splashed denim dungaree shorts, hip pouch with two cans, striped socks, red high-tops. Wardrobe cap / bandana / pouch. `SPRAY_DRAW_SCALE` 0.8.
+- Pose slots `sp*` (spCan, spHue, spShake, spSpray, spMask, spFace, spPeek, spKneel, spShades, spJet); Pose MAX 192 -> 224 (193 slots were in use after v10.113).
+- Powers (CHARGE): `sprayheart` signature (10 s: shake, a heart with a name, thumbs up, the can sputters, she peeks into the nozzle, PSSHT pink face, wipe, giggle), `propose` (13 s: red heart, "Will you / be mine?", two boxes both YES, she kneels and blushes), `spraytag` (8 s, words in bubble letters with a crown), `spraymeme` (9 s, smiley in shades + caption, her shades on).
+- `ZoeFx.wall` paints a painting as spray strokes (halo, core, speckles, drips; text swept on with outline + gradient), `ZoeFx.beam` = mist from her hand to the paint point, `ZoeFx.power` is what ScreenFx calls in CHARGE (`ScreenFx.paintText` = the name / words / caption; "" = YOU / HELLO! / U ROCK!). The paintings are drawn behind the visitor in VisitPowerShow. Particles skip them.
+- Proposal `VisitKind.PROPOSE_SPRAY_HEART` (wire `propose_spray_heart`, any character): VisitGiftEffects draws the proposal painting. worker.mjs has its label (shows after a deploy; the worker accepts unknown kinds by pattern).
+- Signatures: intro = a door sprays itself on the wall and opens, she steps out, it closes and fades (SigFx DOOR_IN / DOOR_SHUT); exit = she sprays a door round herself, steps in, it closes and fades (DOOR_PAINT / DOOR_LEAVE). Swipe = `SwipeTravel.Style.SPRAY_JET` (her can sprays backwards and slides her along).
+- Not yet: a text box so the sender can type the name / words (a Superpower visit only carries the power id; needs a payload field and a worker change).
+- Desktop `d5/ZoePreviewTest` (registration, pink face, paintings draw, window fit).
+
 ## v10.113 Minmini's night-light heart
 
 - `rig/FireflyFx.nightHeart()` (shared): deep night-light dim, 96 red fireflies swarm, then gather into a big heart that beats, then scatter. `heart()` (the green-gold firefly proposal) now calls the same `heartOf()` with its old values.

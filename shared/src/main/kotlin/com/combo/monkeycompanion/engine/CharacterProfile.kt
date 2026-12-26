@@ -77,6 +77,8 @@ const val TIGHTROPE_DRAW_SCALE = 0.8f
 const val NIGHT_GUARD_DRAW_SCALE = 0.74f
 /** v10.112 Professor: a big head and his flask held out at the side. */
 const val PROFESSOR_DRAW_SCALE = 0.78f
+/** v10.114 Zoe: her can arm reaches up high when she paints. */
+const val SPRAY_DRAW_SCALE = 0.8f
 
 object CharacterProfiles {
     val MONKEY = CharacterProfile("monkey", climbsWithIK = true, anim = AnimTuning.MONKEY, body = BodyFeatures(tail = true, ears = true))
@@ -132,6 +134,8 @@ object CharacterProfiles {
     val NIGHT_GUARD = CharacterProfile("kaaval", drawScale = NIGHT_GUARD_DRAW_SCALE, anim = AnimTuning.SURF)
     /** v10.112 Professor: drawn a little smaller so his flask fits the window when he holds it up. */
     val PROFESSOR = CharacterProfile("professor", drawScale = PROFESSOR_DRAW_SCALE, anim = AnimTuning.SURF)
+    /** v10.114 Zoe: walks the floor and paints on the screen. */
+    val SPRAY = CharacterProfile("zoe", drawScale = SPRAY_DRAW_SCALE, anim = AnimTuning.SURF)
     /** Custom photo look-alikes and anything new. */
     val DEFAULT = CharacterProfile("default", anim = AnimTuning.CHIBI)
 
@@ -166,6 +170,7 @@ object CharacterProfiles {
         "tara" -> TIGHTROPE
         "kaaval" -> NIGHT_GUARD
         "professor" -> PROFESSOR
+        "zoe" -> SPRAY
         else -> DEFAULT
     }
 }

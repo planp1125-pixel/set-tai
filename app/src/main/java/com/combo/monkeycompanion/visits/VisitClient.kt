@@ -249,6 +249,9 @@ internal enum class VisitKind(
     // v10.113 Minmini's night-light heart: the screen goes dark, red fireflies swarm, then make one big glowing heart
     PROPOSE_NIGHT_HEART("propose_night_heart", "Night-light heart", "🌙", VisitCategory.GIFT, askBeforeShow = true, fullScreenFx = true,
         defaultPrompt = PROPOSAL_PROMPT, defaultRevealLine = "I lit up the night for you… will you be mine? 💖"),
+    // v10.114 Zoe's spray-paint proposal: a big red heart, "Will you be mine?" and two boxes that both say YES
+    PROPOSE_SPRAY_HEART("propose_spray_heart", "Spray-paint heart", "🎨", VisitCategory.GIFT, askBeforeShow = true, fullScreenFx = true,
+        defaultPrompt = PROPOSAL_PROMPT, defaultRevealLine = "I painted this on your screen… will you be mine? 💖"),
     // Fallback for future server-accepted effects not yet shipped in this app version.
     UNKNOWN("", "New effect", "✨", VisitCategory.UNKNOWN, askBeforeShow = true, fullScreenFx = true,
         defaultPrompt = "I want to show you something new! May I show?", defaultRevealLine = "Update PopPal to see this effect! ✨");

@@ -30,6 +30,8 @@ class ScreenFx {
     var powerId: String? = null
     /** v10.106 the signature intro / exit leg's own effect (brain.SigFx) when the leg borrows no power (powerId "sig_..."). */
     var sigFx = 0
+    /** v10.114 Zoe: the name / words / caption she paints ("" = her defaults). */
+    var paintText = ""
 
     /** Where the Kovam crack starts (screen px); set when SLAM lands. */
     var crackX = 0f; var crackY = 0f
@@ -59,6 +61,7 @@ class ScreenFx {
              /** v10.100: the phone is in dark mode (Minmini's night-light swarm is deeper). Pei Kutti's flicker and Minmini's swarm reuse CHARGE, told apart by [powerId]. */
              dark: Boolean = false) {
         if (powerId?.startsWith("sig_") == true) { SignatureFx.draw(c, sigFx, w, h, k, t, cx, cy, hx, hy, s, facing, fill, stroke, path); return }
+        if (phase == PowerPhase.CHARGE && ZoeFx.isPainting(powerId)) { ZoeFx.power(c, w, h, powerId, k, t, hx, hy, s, paintText, fill, stroke, path); return }   // v10.114
         if (phase == PowerPhase.CHARGE && powerId == "peiboo") { flicker(c, w, h, k, t); return }
         if (phase == PowerPhase.CHARGE && powerId == "nightswarm") { swarm(c, w, h, k, t, cx, cy, s, dark); return }
         if (phase == PowerPhase.CHARGE && powerId == "nightheart") { FireflyFx.nightHeart(c, w, h, k, t, s, fill); return }   // v10.113

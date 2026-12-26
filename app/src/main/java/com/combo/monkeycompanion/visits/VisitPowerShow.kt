@@ -150,7 +150,7 @@ internal class VisitPowerShow private constructor(
         }
         rig.layout(pose, nx, ny, scale, facing)
         // v10.100: Pei Kutti's lights-out, Minmini's night-light, and Zorp's UFO beam/disco draw BEHIND the body
-        val fxBehind = power.id == "peiboo" || power.id == "nightswarm" || power.id == "nightheart" || power.id == "tractor_beam" || power.id == "ufo_disco"
+        val fxBehind = power.id == "peiboo" || power.id == "nightswarm" || power.id == "nightheart" || com.combo.monkeycompanion.rig.ZoeFx.isPainting(power.id) || power.id == "tractor_beam" || power.id == "ufo_disco"
         if (flying && fxBehind && screenFx.wants(flight.phase)) drawFx(canvas, w, h, nx, ny, t, density)
         (renderer as? com.combo.monkeycompanion.rig.MinminiRenderer)?.night = darkMode()
         (renderer as? com.combo.monkeycompanion.rig.SkeletonRenderer)?.night = darkMode()

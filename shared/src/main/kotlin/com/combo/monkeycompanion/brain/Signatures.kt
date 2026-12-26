@@ -30,6 +30,7 @@ object SigPose {
     const val TARA_DROP = 68; const val TARA_LAND = 69; const val TARA_BOUNCE = 70; const val TARA_FLYUP = 71
     const val KAAVAL_GALLOP = 72; const val KAAVAL_REAR = 73; const val KAAVAL_LAND = 74; const val KAAVAL_SALUTE = 75; const val KAAVAL_MOUNT = 76
     const val PROF_POOF_IN = 77; const val PROF_GLASSES = 78; const val PROF_FIZZ = 79; const val PROF_POOF_OUT = 80
+    const val ZOE_WAIT = 81; const val ZOE_STEP_OUT = 82; const val ZOE_PAINT_DOOR = 83; const val ZOE_STEP_IN = 84
 }
 
 /** New screen effects (drawn by rig.SignatureFx in screen-effect legs: CHARGE / BLUR). */
@@ -39,6 +40,8 @@ object SigFx {
     const val SMOKE_TRAIL = 11; const val CHEESE_HOLE = 12; const val BELLS = 13; const val UFO_BEAM = 14
     /** v10.111 Kaaval Veeran: a midnight sky (moon and stars) and hoof dust round him. */
     const val NIGHT = 15
+    /** v10.114 Zoe's painted door: paints itself on and opens / closes behind her / she paints it / she walks in. */
+    const val DOOR_IN = 16; const val DOOR_SHUT = 17; const val DOOR_PAINT = 18; const val DOOR_LEAVE = 19
 }
 
 /**
@@ -195,6 +198,10 @@ object Signatures {
         // Professor: POOF, a cloud of coloured smoke and he is standing in it, coughing and fanning it away; glasses up, hello
         "professor" to { x0, _, _ -> listOf(SigStep(PowerPhase.TELEPORT, 0.06f, fade = SigFade.HIDDEN, tx = x0, ty = 0f),
             SigStep(PowerPhase.POSE, 2.6f, kind = SigPose.PROF_POOF_IN), SigStep(PowerPhase.POSE, 1.3f, kind = SigPose.PROF_GLASSES), hello(0.9f)) },
+        // Zoe: a door sprays itself onto the wall and swings open, she steps out, it closes and the paint fades; a wave
+        "zoe" to { x0, _, _ -> listOf(SigStep(PowerPhase.TELEPORT, 0.06f, fade = SigFade.HIDDEN, tx = x0, ty = 0f),
+            SigStep(PowerPhase.CHARGE, 2.6f, kind = SigPose.ZOE_WAIT, fade = SigFade.HIDDEN, fx = SigFx.DOOR_IN),
+            SigStep(PowerPhase.CHARGE, 1.5f, kind = SigPose.ZOE_STEP_OUT, fade = SigFade.IN_FAST, fx = SigFx.DOOR_SHUT), hello(0.9f)) },
         "kaaval" to { x0, _, e -> listOf(hide(e, 0f),
             SigStep(PowerPhase.BLUR, 2.0f, kind = SigPose.KAAVAL_GALLOP, fade = SigFade.IN_FAST, tx = x0, ty = 0f, fx = SigFx.NIGHT),
             SigStep(PowerPhase.CHARGE, 1.5f, kind = SigPose.KAAVAL_REAR, fx = SigFx.NIGHT),
@@ -267,6 +274,9 @@ object Signatures {
         // Kaaval Veeran: a salute, night falls, Vellai appears in a puff of dust and he gallops off the nearer edge
         // Professor: his flask starts to fizz and rattle, a nervous look, POOF: the cloud swallows him and drifts away
         "professor" to { _, _, _ -> listOf(SigStep(PowerPhase.POSE, 1.6f, kind = SigPose.PROF_FIZZ), SigStep(PowerPhase.POSE, 2.6f, kind = SigPose.PROF_POOF_OUT, fade = SigFade.OUT)) },
+        // Zoe: a wave, she sprays a door round herself, it swings open, she steps in, it closes and the paint fades
+        "zoe" to { _, _, _ -> listOf(bye(0.8f), SigStep(PowerPhase.CHARGE, 2.2f, kind = SigPose.ZOE_PAINT_DOOR, fx = SigFx.DOOR_PAINT),
+            SigStep(PowerPhase.CHARGE, 1.6f, kind = SigPose.ZOE_STEP_IN, fade = SigFade.OUT, fx = SigFx.DOOR_LEAVE)) },
         "kaaval" to { x0, _, _ -> listOf(SigStep(PowerPhase.POSE, 1.4f, kind = SigPose.KAAVAL_SALUTE),
             SigStep(PowerPhase.CHARGE, 0.6f, kind = SigPose.KAAVAL_MOUNT, fx = SigFx.NIGHT),
             SigStep(PowerPhase.BLUR, 1.9f, kind = SigPose.KAAVAL_GALLOP, fade = SigFade.OUT, tx = if (x0 < 0.5f) 0f else 1f, ty = 0f, fx = SigFx.NIGHT)) },
@@ -302,6 +312,7 @@ object Signatures {
         "tara" to listOf("Boing boing… bye! 🤸‍♀️👋", "See you on the rope tomorrow! 🎪"),
         "kaaval" to listOf("Night duty calls! Vellai, let's go! 🐴🏮", "Sleep well, I'm keeping watch 🏮👋"),
         "professor" to listOf("Class dismissed! *poof* 🧪💨", "Oh dear, it's fizzing… goodbye! 💥👋"),
+        "zoe" to listOf("Painting myself a door… bye! 🎨🚪", "See you on the other side of the wall! 👋🎨"),
     )
 
     private val introCache = HashMap<String, SignatureShow>()

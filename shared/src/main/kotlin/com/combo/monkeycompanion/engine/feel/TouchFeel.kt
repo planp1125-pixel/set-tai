@@ -47,6 +47,7 @@ object TouchFeel {
         "tara" -> 0.3f
         "kaaval" -> 0.5f
         "professor" -> 0.45f
+        "zoe" -> 0.6f
         "chittu" -> 0.08f
         else -> if (heavy) 0.9f else 0.5f
     }
