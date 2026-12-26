@@ -278,7 +278,7 @@ internal fun HomeContent(
                                 val handle = peer.profile.handle
                                 FriendInScene(peer, switchedTo = switches[handle]?.let { characterName(peer.profile) },
                                     endsTonight = streakEndsTonight(peer, now), bubble = bubbleFor == handle,
-                                    highlighted = overTile == handle,
+                                    highlighted = overTile == handle, night = part == DayPart.NIGHT,
                                     modifier = Modifier.weight(1f).padding(top = if (index == 1) 0.dp else 34.dp)
                                         .onGloballyPositioned { tiles[handle] = it.boundsInRoot() },
                                     tap = { bubbleFor = if (bubbleFor == handle) null else handle },
@@ -403,11 +403,11 @@ private fun drawScene(part: DayPart, scope: androidx.compose.ui.graphics.drawsco
         val star = Color(0xFFFFF7D6)
         listOf(0.12f to 0.30f, 0.30f to 0.18f, 0.46f to 0.42f, 0.62f to 0.22f, 0.22f to 0.62f, 0.55f to 0.65f, 0.9f to 0.55f)
             .forEach { (x, y) -> drawCircle(star, radius = 3.dp.toPx(), center = Offset(w * x, grassTop * y)) }
-        drawCircle(Color(0xFFFFF3C4), radius = 26.dp.toPx(), center = Offset(w - 62.dp.toPx(), 70.dp.toPx()))
-        drawCircle(skyColors(part)[0], radius = 22.dp.toPx(), center = Offset(w - 50.dp.toPx(), 62.dp.toPx()))
+        drawCircle(Color(0xFFFFF3C4), radius = 24.dp.toPx(), center = Offset(w - 110.dp.toPx(), 96.dp.toPx()))
+        drawCircle(Color(0xFF283066), radius = 20.dp.toPx(), center = Offset(w - 99.dp.toPx(), 88.dp.toPx()))
     } else {
-        val sunY = when (part) { DayPart.MORNING -> 92.dp; DayPart.AFTERNOON -> 58.dp; else -> 104.dp }.toPx()
-        drawCircle(Color(0xFFFFF0A0).copy(alpha = 0.95f), radius = 30.dp.toPx(), center = Offset(w - 66.dp.toPx(), sunY))
+        val sunY = when (part) { DayPart.MORNING -> 104.dp; DayPart.AFTERNOON -> 84.dp; else -> 112.dp }.toPx()
+        drawCircle(Color(0xFFFFF0A0).copy(alpha = 0.95f), radius = 28.dp.toPx(), center = Offset(w - 100.dp.toPx(), sunY))
         val cloud = Color.White.copy(alpha = 0.9f)
         fun cloudAt(x: Float, y: Float, s: Float) {
             drawOval(cloud, topLeft = Offset(x, y), size = Size(64.dp.toPx() * s, 22.dp.toPx() * s))
@@ -437,7 +437,7 @@ private fun drawScene(part: DayPart, scope: androidx.compose.ui.graphics.drawsco
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FriendInScene(
-    peer: VisitPeer, switchedTo: String?, endsTonight: Boolean, bubble: Boolean, highlighted: Boolean, modifier: Modifier,
+    peer: VisitPeer, switchedTo: String?, endsTonight: Boolean, bubble: Boolean, highlighted: Boolean, night: Boolean, modifier: Modifier,
     tap: () -> Unit, longPress: () -> Unit, chat: () -> Unit, surprise: () -> Unit,
 ) {
     val profile = peer.profile
@@ -445,17 +445,17 @@ private fun FriendInScene(
         .combinedClickable(onClick = tap, onLongClick = longPress).padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         // over the head: the Chat / Surprise bubble, else an unread cloud, else "New!", else "ends tonight"
-        Box(Modifier.height(54.dp).fillMaxWidth().padding(horizontal = 2.dp), contentAlignment = Alignment.BottomCenter) {
+        Box(Modifier.height(48.dp).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
             when {
                 bubble -> Surface(shape = RoundedCornerShape(20.dp), color = Color.White, shadowElevation = 3.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = chat, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                            Text("Chat", color = Color(0xFF5B45A8), fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        }
-                        Box(Modifier.width(1.dp).height(22.dp).background(Color(0xFFCAC4D0)))
-                        TextButton(onClick = surprise, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                            Text("Surprise", color = Color(0xFF5B45A8), fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        }
+                        Text("Chat", Modifier.clickable(onClick = chat).padding(start = 10.dp, end = 7.dp, top = 9.dp, bottom = 9.dp),
+                            color = Color(0xFF5B45A8), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                            style = MaterialTheme.typography.labelMedium)
+                        Box(Modifier.width(1.dp).height(20.dp).background(Color(0xFFCAC4D0)))
+                        Text("Surprise", Modifier.clickable(onClick = surprise).padding(start = 7.dp, end = 10.dp, top = 9.dp, bottom = 9.dp),
+                            color = Color(0xFF5B45A8), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                            style = MaterialTheme.typography.labelMedium)
                     }
                 }
                 peer.unread > 0 -> Surface(shape = RoundedCornerShape(18.dp), color = Color.White, shadowElevation = 2.dp) {
@@ -500,7 +500,7 @@ private fun FriendInScene(
             }
         }
         if (profile.status != null) Text(profile.status.label, style = MaterialTheme.typography.labelSmall,
-            color = Color(0xFF3B3346).copy(alpha = 0.8f), maxLines = 1)
+            color = if (night) Color(0xFFE8E6FF) else Color(0xFF2E3B22), maxLines = 1)
     }
 }
 

@@ -756,15 +756,15 @@ internal fun PopPalTopBar(
 internal fun PopPalNavBar(page: Int, pick: (Int) -> Unit) {
     val bar = MaterialTheme.colorScheme.surfaceContainer
     Box(Modifier.fillMaxWidth().background(bar).windowInsetsPadding(NavigationBarDefaults.windowInsets)) {
-        Row(Modifier.fillMaxWidth().height(76.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(84.dp), verticalAlignment = Alignment.CenterVertically) {
             NavSide("Home", Icons.Filled.Home, page == 0, Modifier.weight(1f)) { pick(0) }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Surface(onClick = { pick(3) }, shape = androidx.compose.foundation.shape.CircleShape,
                     color = MaterialTheme.colorScheme.primary, shadowElevation = 6.dp,
-                    border = BorderStroke(4.dp, bar), modifier = Modifier.size(64.dp).semantics { contentDescription = "Play" }) {
+                    border = BorderStroke(3.dp, bar), modifier = Modifier.size(58.dp).semantics { contentDescription = "Play" }) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(36.dp))
+                            modifier = Modifier.size(34.dp))
                     }
                 }
                 Text("Play", style = MaterialTheme.typography.labelMedium, fontWeight = if (page == 3) FontWeight.Bold else FontWeight.Medium,
