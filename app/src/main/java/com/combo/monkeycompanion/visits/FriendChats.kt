@@ -465,6 +465,8 @@ private fun ChatThread(
     var replay by remember { mutableStateOf<VisitMessage?>(null) }
     var replayProgress by remember { mutableFloatStateOf(0f) }
     var surpriseSheetOpen by remember { mutableStateOf(false) }
+    var guestHint by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(guestHint) { if (guestHint != null) { delay(7_000); guestHint = null } }
     var goodMorningOpen by remember { mutableStateOf(false) }
     var goodMorningRev by remember { mutableIntStateOf(0) }
     val messageList = rememberLazyListState()
@@ -675,6 +677,8 @@ private fun ChatThread(
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (actingOnStage(playing, actsForFriend)) StageActor(checkNotNull(playing), peer.displayName, canPlay,
                         Modifier.fillMaxWidth().height(stage), onProgress = { activeFx, p -> replayProgress = if (activeFx) p else 0f }) {
+                        // v10.118: after a guest star you don't have yet, a small card says how close you are to it
+                        playing?.guestId?.takeIf { !Stars.unlocked(context, it) }?.let { guestHint = it }
                         replayProgress = 0f; replay = null
                     }
                     else LivingCharacter(peer, friendState, Modifier.size(stage))
@@ -687,6 +691,18 @@ private fun ChatThread(
                     }
                     else LivingCharacter(own, myState, Modifier.size(stage), me = true)
                     Text("You", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            guestHint?.let { id ->
+                Surface(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("That was ${Stars.nameOf(id)}.", fontWeight = FontWeight.SemiBold)
+                            Text("${Stars.lockLine(context, id) ?: "Unlock"} ${Stars.nameOf(id)}", style = MaterialTheme.typography.bodySmall)
+                        }
+                        TextButton(onClick = { guestHint = null; surpriseSheetOpen = true }) { Text("Send a surprise back") }
+                    }
                 }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically,

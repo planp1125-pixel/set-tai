@@ -76,9 +76,15 @@ internal data class VisitMessage(
 
     val hasUnknownEffect: Boolean get() = kind == VisitKind.UNKNOWN
 
-    val hasUnknownPower: Boolean get() =
-        kind == VisitKind.POWER && !power.isNullOrBlank() &&
-            (hasUnknownCharacter || renderCharacter().let { ch -> ch.powers.none { it.id == power } && ch.hiddenPowers.none { it.id == power } })
+    val hasUnknownPower: Boolean get() {
+        if (kind != VisitKind.POWER || power.isNullOrBlank()) return false
+        // v10.118 a guest star: known when this phone has that character and power
+        GuestPower.decode(power)?.let { (guest, id) ->
+            val ch = CharacterRegistry.all.firstOrNull { it.id == guest } ?: return true
+            return ch.powers.none { it.id == id } && ch.hiddenPowers.none { it.id == id }
+        }
+        return hasUnknownCharacter || renderCharacter().let { ch -> ch.powers.none { it.id == power } && ch.hiddenPowers.none { it.id == power } }
+    }
 
     fun renderCharacter(): Character = renderVisitCharacter(character, appearance)
 
@@ -100,6 +106,7 @@ internal data class VisitMessage(
                 if (charLabel != null) "Update PopPal to see $charLabel's $effectName"
                 else "Update PopPal to see $effectName"
             }
+            hasUnknownPower && GuestPower.decode(power) != null -> "Update PopPal to see this surprise"
             hasUnknownPower -> {
                 val powerName = formatWireEffectName(power!!)
                 if (charLabel != null) "Update PopPal to see $charLabel's $powerName"

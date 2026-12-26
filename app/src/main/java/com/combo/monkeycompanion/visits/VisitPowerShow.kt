@@ -53,7 +53,7 @@ internal class VisitPowerShow private constructor(
         /** How long the reveal lasts for this message, or null when it isn't a real-power show. */
         fun durationMs(message: VisitMessage): Long? {
             if (message.kind != VisitKind.POWER) return null
-            val pw = runCatching { powerFor(message.renderCharacter(), message.power) }.getOrNull() ?: return null
+            val pw = runCatching { powerFor(message.showCharacter(), message.showPowerId()) }.getOrNull() ?: return null
             val secs = planFor(pw, message.id).fold(0f) { a, s -> a + s.secs }
             return (secs * 1000f).toLong().coerceAtLeast(2_000L) + TAIL_MS
         }
@@ -61,9 +61,11 @@ internal class VisitPowerShow private constructor(
         fun of(message: VisitMessage): VisitPowerShow? {
             if (message.kind != VisitKind.POWER) return null
             return runCatching {
-                val ch = message.renderCharacter()
-                val pw = powerFor(ch, message.power) ?: return null
-                val wear = Wear(ch).also { if (message.wardrobe != null) it.decode(message.wardrobe) }
+                // v10.118 guest stars: the sender's character steps aside and the guest plays its own power
+                val guest = GuestPower.decode(message.power) != null
+                val ch = message.showCharacter()
+                val pw = powerFor(ch, message.showPowerId()) ?: return null
+                val wear = Wear(ch).also { if (!guest && message.wardrobe != null) it.decode(message.wardrobe) }
                 VisitPowerShow(ch, wear, pw, planFor(pw, message.id))
             }.getOrNull()
         }
@@ -195,12 +197,43 @@ internal class VisitPowerShow private constructor(
     }
 }
 
+/**
+ * v10.118 guest stars: a power message can name another built-in character's power, carried in the existing power
+ * field as "g__natya__rain" (the server already accepts any short id), so no server change is needed. The sender's
+ * own character still arrives first and asks; then the guest plays its power.
+ */
+internal object GuestPower {
+    private val ID = Regex("^[a-z0-9_]{2,40}$")
+    private const val PREFIX = "g__"
+    /** The wire id for [powerId] of guest [characterId], or null when it would be too long for the field. */
+    fun encode(characterId: String, powerId: String): String? =
+        "$PREFIX${characterId}__$powerId".takeIf { ID.matches(it) && !characterId.contains("__") }
+    /** (guest character id, power id), or null for an ordinary power id. */
+    fun decode(power: String?): Pair<String, String>? {
+        if (power == null || !power.startsWith(PREFIX)) return null
+        val rest = power.removePrefix(PREFIX)
+        val split = rest.indexOf("__")
+        if (split <= 0 || split + 2 >= rest.length) return null
+        return rest.substring(0, split) to rest.substring(split + 2)
+    }
+}
+
+/** The guest's character id when this message brings a guest star. */
+internal val VisitMessage.guestId: String? get() = if (kind == VisitKind.POWER) GuestPower.decode(power)?.first else null
+
+/** Who performs the power: the guest star, or the sender's own character. */
+internal fun VisitMessage.showCharacter(): com.combo.monkeycompanion.character.Character =
+    guestId?.let { com.combo.monkeycompanion.character.CharacterRegistry.all.firstOrNull { c -> c.id == it } } ?: renderCharacter()
+
+/** The power id to play (the guest's own power id for a guest star). */
+internal fun VisitMessage.showPowerId(): String? = GuestPower.decode(power)?.second ?: power
+
 /** v10.116: what a surprise was, once watched: "Natya: Rain dance", or the shared power's own name. */
 internal fun VisitMessage.surpriseTitle(): String {
     if (kind != VisitKind.POWER) return displayActionLabel()
     return runCatching {
-        val ch = renderCharacter()
-        val pw = VisitPowerShow.powerFor(ch, power)
+        val ch = showCharacter()
+        val pw = VisitPowerShow.powerFor(ch, showPowerId())
         if (pw != null) "${ch.name}: ${pw.title}" else displayActionLabel()
     }.getOrDefault(displayActionLabel())
 }

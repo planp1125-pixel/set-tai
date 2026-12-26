@@ -165,8 +165,9 @@ internal class PlaySender(
                     }
                 }
                 if (sentTo.isNotEmpty()) {
-                    if (send.kind == VisitKind.POWER && CharacterRegistry.current.hiddenPowers.any { it.id == send.note })
-                        KaruppuThunderRules.markSent(context)
+                    val powerId = GuestPower.decode(send.note)?.second ?: send.note
+                    val by = GuestPower.decode(send.note)?.first?.let { CharacterRegistry.byId(it) } ?: CharacterRegistry.current
+                    if (send.kind == VisitKind.POWER && by.hiddenPowers.any { it.id == powerId }) KaruppuThunderRules.markSent(context)
                     if (send.kind.isSurprise) {
                         PlayRecent.add(context, RecentPower(send.kind, send.note, send.label))
                         recent = PlayRecent.read(context)
@@ -283,12 +284,15 @@ internal fun CharacterPowersPanel(character: Character) {
     val context = LocalContext.current
     val sender = rememberPlaySender()
     val mine = character.id == CharacterRegistry.current.id
-    val cards = remember(character.id) { powerCards(context, PowerFace.Mine(character)) }
+    val custom = CharacterRegistry.all.none { it.id == character.id }
+    val starRev by Stars.changed.collectAsState()
+    val cards = remember(character.id, starRev) { powerCards(context, if (mine) PowerFace.Mine(character) else PowerFace.Guest(character)) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Send ${character.name}’s powers", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        if (!mine) Hint("Start with ${character.name} to send these to friends. Sending other characters’ powers comes with guest stars.")
+        if (!mine && custom) Hint("Start with ${character.name} to send these to friends.")
+        else if (!mine) Hint("Your ${CharacterRegistry.current.name} brings ${character.name} along as a guest star.")
         cards.forEach { card ->
-            PowerCardRow(card, enabled = mine && !sender.busy, known = sender.known(card.kind, card.note),
+            PowerCardRow(card, enabled = (mine || !custom) && !sender.busy, known = sender.known(card.kind, card.note),
                 justSent = sender.justSent?.takeIf { it.first == PowerSeen.key(card.kind, card.note) }?.second,
                 preview = { sender.preview(card.kind, card.note) },
                 send = { sender.request(PendingSend(card.kind, card.note, "${card.emoji} ${card.title}")) })
@@ -322,10 +326,9 @@ internal fun PlayPowersTab(
 ) {
     val context = LocalContext.current
     var open by remember(openFace) { mutableStateOf(openFace) }
-    var guestNote by remember { mutableStateOf<Character?>(null) }
     val starRev by Stars.changed.collectAsState()
     val stars = remember(starRev) { Stars.total(context) }
-    Hint("Pick a character, then one of its powers. Your character asks “I brought something for you! May I show?” first. You have ⭐ $stars stars.")
+    Hint("Pick a character, then a power. Guest stars come with your character. ⭐ You have $stars stars.")
     if (recent.isNotEmpty()) {
         Text("Recent", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -342,7 +345,7 @@ internal fun PlayPowersTab(
                 val ch = (face as? PowerFace.Mine)?.character ?: (face as? PowerFace.Guest)?.character
                 val goal = ch?.let { if (Stars.unlocked(context, it.id)) null else Stars.goal(context, it.id) }
                 FaceTile(face, Modifier.weight(1f), goal, stars) {
-                    if (face is PowerFace.Guest) guestNote = face.character else open = face
+                    open = face
                 }
             }
             repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
@@ -350,13 +353,6 @@ internal fun PlayPowersTab(
     }
     // v10.116: the popup stays open after a send ("Sent to 3 friends!" on the card), so you can send another
     open?.let { face -> PowersPopup(face, enabled, known, justSent, close = { open = null }, preview = preview, send = send) }
-    guestNote?.let { guest ->
-        AlertDialog(onDismissRequest = { guestNote = null },
-            confirmButton = { TextButton(onClick = { guestNote = null }) { Text("OK") } },
-            title = { Text("${guest.name} as a guest star") },
-            text = { Text("Soon your character can bring ${guest.name} along and send ${guest.name}’s powers as a surprise. " +
-                "For now you can send your own character’s powers and the shared ones.") })
-    }
 }
 
 @Composable
@@ -368,7 +364,7 @@ private fun FaceTile(face: PowerFace, modifier: Modifier, goal: Int?, stars: Int
             PowerFace.Everyone -> MaterialTheme.colorScheme.tertiaryContainer
             else -> MaterialTheme.colorScheme.surfaceContainerHigh
         }) {
-        Column(Modifier.padding(vertical = 8.dp, horizontal = 4.dp).alpha(if (guest) 0.45f else 1f),
+        Column(Modifier.padding(vertical = 8.dp, horizontal = 4.dp).alpha(if (guest && goal != null) 0.5f else 1f),
             horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) {
                 when (face) {
@@ -389,7 +385,7 @@ private fun FaceTile(face: PowerFace, modifier: Modifier, goal: Int?, stars: Int
                 face is PowerFace.Mine -> "You"
                 face == PowerFace.Everyone -> "Shared"
                 goal != null -> "🔒 $goal★"
-                else -> "Soon"
+                else -> "Guest star"
             }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             if (goal != null) LinearProgressIndicator(progress = { (stars.toFloat() / goal).coerceIn(0f, 1f) },
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp).fillMaxWidth().height(4.dp))
@@ -410,7 +406,7 @@ internal fun powerCards(context: Context?, face: PowerFace): List<PowerCard> = w
     PowerFace.Everyone -> VisitKind.powers.filter { it != VisitKind.POWER }.map {
         PowerCard(it, "", it.label, "Any character can send this one", it.emoji)
     }
-    is PowerFace.Guest -> emptyList()
+    is PowerFace.Guest -> characterCards(context, face.character, guest = true)
 }
 
 /**
@@ -418,22 +414,26 @@ internal fun powerCards(context: Context?, face: PowerFace): List<PowerCard> = w
  * previewed ("Free power. Earn 20 stars to send it") and the rest show "Earn 20 stars to unlock"; Karuppu's thunder
  * waits for the last goal. [context] null (tests) = everything unlocked.
  */
-internal fun characterCards(context: Context?, ch: Character): List<PowerCard> {
+internal fun characterCards(context: Context?, ch: Character, guest: Boolean = false): List<PowerCard> {
+    // v10.118 guest stars: another character's power travels as "g__natya__rain"; one that can't is left out
+    fun note(id: String): String? = if (guest) GuestPower.encode(ch.id, id) else id
     val days = context?.let { KaruppuThunderRules.daysLeft(KaruppuThunderRules.nextSendAt(it)) } ?: 0
     val goal = if (Stars.unlocked(context, ch.id)) null else Stars.goal(context, ch.id)
     val free = Stars.freePower(ch)
     val karuppuGoal = if (Stars.unlocked(context, StarRules.KARUPPU)) null else Stars.goal(context, StarRules.KARUPPU)
     val sendable = VisitPowerShow.sendable(ch)
-    return sendable.map { pw ->
+    return sendable.mapNotNull { pw ->
         val isFree = pw.id == free?.id
-        PowerCard(VisitKind.POWER, pw.id, pw.title, pw.blurb, "✨",
+        val id = note(pw.id) ?: return@mapNotNull null
+        PowerCard(VisitKind.POWER, id, pw.title, pw.blurb, "✨",
             lockedLabel = goal?.let { if (isFree) "Free power. Earn $it stars to send it" else "Earn $it stars to unlock" },
             canPreview = goal == null || isFree)
-    } + ch.hiddenPowers.map { pw ->
+    } + ch.hiddenPowers.mapNotNull { pw ->
         val g = goal ?: karuppuGoal
-        PowerCard(VisitKind.POWER, pw.id, pw.title, "${pw.blurb}. Once a week.", "🌩️", days,
+        val id = note(pw.id) ?: return@mapNotNull null
+        PowerCard(VisitKind.POWER, id, pw.title, "${pw.blurb}. Once a week.", "🌩️", days,
             lockedLabel = g?.let { "Earn $it stars to unlock" }, canPreview = g == null)
-    } + (if (sendable.isEmpty()) listOf(PowerCard(VisitKind.POWER, "", VisitKind.POWER.label,
+    } + (if (sendable.isEmpty() && !guest) listOf(PowerCard(VisitKind.POWER, "", VisitKind.POWER.label,
         "Your character’s superpower", VisitKind.POWER.emoji)) else emptyList())
 }
 
@@ -446,10 +446,14 @@ private fun PowersPopup(face: PowerFace, enabled: Boolean, known: (VisitKind, St
         confirmButton = { TextButton(onClick = close) { Text("Close") } },
         title = { Text(when (face) {
             is PowerFace.Mine -> "${face.character.name}’s powers"
+            is PowerFace.Guest -> "${face.character.name} as your guest star"
             else -> "Shared powers"
         }) },
         text = {
             LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (face is PowerFace.Guest) item("guest-hint") {
+                    Hint("Your ${CharacterRegistry.current.name} arrives first and asks, then ${face.character.name} jumps in and does the power.")
+                }
                 items(cards, key = { it.kind.wire + it.note }) { card ->
                     PowerCardRow(card, enabled, known = known(card.kind, card.note),
                         justSent = justSent?.takeIf { it.first == PowerSeen.key(card.kind, card.note) }?.second,

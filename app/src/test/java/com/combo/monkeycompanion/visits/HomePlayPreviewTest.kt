@@ -135,6 +135,28 @@ class HomePlayPreviewTest {
         assertTrue("tests run unlocked", Stars.powerSends(null, natya, free))
     }
 
+    @Test fun guestStarsTravelInThePowerField() {
+        assertEquals("g__natya__rain", GuestPower.encode("natya", "rain"))
+        assertEquals("natya" to "rain", GuestPower.decode("g__natya__rain"))
+        assertEquals(null, GuestPower.decode("rain"))
+        assertEquals(null, GuestPower.encode("natya", "x".repeat(40)))
+        val natya = CharacterRegistry.byId("natya")!!
+        val pw = VisitPowerShow.sendable(natya).first()
+        val m = VisitMessage(5, "anu", "monkey", "✨ Superpower", VisitKind.POWER, power = GuestPower.encode(natya.id, pw.id))
+        assertEquals(natya.id, m.guestId)
+        assertEquals(pw.id, VisitPowerShow.of(m)?.power?.id)
+        assertFalse(m.hasUnknownPower)
+        assertEquals("${natya.name}: ${pw.title}", m.surpriseTitle())
+        val unknown = m.copy(power = "g__someone_new__dance")
+        assertTrue(unknown.hasUnknownPower)
+        assertEquals("Update PopPal to see this surprise", unknown.updateHint())
+        // most guest powers fit the server's 40-character field; the ones that don't are simply not offered
+        val all = CharacterRegistry.all.flatMap { c -> VisitPowerShow.sendable(c).map { c.id to it.id } }
+        val fit = all.count { (c, id) -> GuestPower.encode(c, id) != null }
+        assertTrue("$fit of ${all.size} fit", fit >= all.size * 9 / 10)
+        assertTrue(characterCards(null, natya, guest = true).all { GuestPower.decode(it.note)?.first == natya.id })
+    }
+
     // ---- previews (best effort: a drawing problem never fails the build) ----
 
     private fun id(name: String) = CharacterRegistry.byId(name)!!.id
