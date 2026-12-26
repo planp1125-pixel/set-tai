@@ -62,6 +62,8 @@ object CharacterNames {
     const val TIGHTROPE = "Tightrope Tara"
     /** v10.111 the village night watchman on his white horse, with a glowing lantern (an original guardian, not a deity). */
     const val NIGHT_GUARD = "Kaaval Veeran"
+    /** v10.112 the old-school chemistry professor with his bubbling flask (his experiments go BOOM). */
+    const val PROFESSOR = "Professor"
 }
 
 /** One toggleable part. [options] = styles to pick from (first = default). */
@@ -191,7 +193,7 @@ abstract class Character(val id: String) {
 }
 
 object CharacterRegistry {
-    val all: List<Character> by lazy { listOf(KuttiSatan, Angel, MonkeyCharacter, Superboy, ArmourAnna, MaskMan, Billa, Chittu, Gajju, RocketGirl, HollowMan, SurferGirl, SkaterGirl, Mermaid, Thapaal, Pori, PeiKutti, Minmini, Rangu, Jinu, TinkuBot, Skully, Natya, Zorp, Veera, Appu, Tara, KaavalVeeran) }
+    val all: List<Character> by lazy { listOf(KuttiSatan, Angel, MonkeyCharacter, Superboy, ArmourAnna, MaskMan, Billa, Chittu, Gajju, RocketGirl, HollowMan, SurferGirl, SkaterGirl, Mermaid, Thapaal, Pori, PeiKutti, Minmini, Rangu, Jinu, TinkuBot, Skully, Natya, Zorp, Veera, Appu, Tara, KaavalVeeran, Professor) }
     val allWithCustom: List<Character> get() = all + CustomCompanionRegistry.allCharacters()
     @Volatile var current: Character = MonkeyCharacter; private set   // engine fallback; the app picks AppSettings.characterId (v10.16: Tutty on new installs)
     private val wears = HashMap<String, Wear>()
@@ -224,6 +226,7 @@ object CharacterRegistry {
             "astro", "astro appu", "appu", "astronaut", "little astronaut", "kid astronaut", "spaceman", "space boy", "space kid", "cosmonaut" -> "astro"
             "tara", "tightrope tara", "tightrope", "tightrope girl", "rope girl", "rope walker", "kayiru", "kayiru tara", "acrobat girl" -> "tara"
             "kaaval", "kaaval veeran", "kavalveeran", "kavalkaran", "kaavalkaran", "watchman", "night watchman", "night guard", "guard", "vellai" -> "kaaval"
+            "professor", "prof", "the professor", "chemistry professor", "chemist", "chemistry teacher", "science teacher" -> "professor"
             "veera", "veera kutti", "silambam", "silambam girl", "stick girl", "kambu", "kambu girl", "martial arts girl", "fighter girl" -> "veera"
             else -> id
         }

@@ -102,6 +102,7 @@ class Personality(val characterId: String, val seed: Long, val traits: Traits, v
                 "veera" -> Traits(playfulness = 0.85f, boldness = 0.9f, laziness = 0.15f, curiosity = 0.75f, chattiness = 0.7f, drama = 0.7f)
                 "tara" -> Traits(playfulness = 0.92f, boldness = 0.88f, laziness = 0.25f, curiosity = 0.8f, chattiness = 0.75f, drama = 0.75f)
                 "kaaval" -> Traits(playfulness = 0.6f, boldness = 0.9f, laziness = 0.35f, curiosity = 0.7f, chattiness = 0.7f, drama = 0.7f)
+                "professor" -> Traits(playfulness = 0.6f, boldness = 0.55f, laziness = 0.3f, curiosity = 1f, chattiness = 0.85f, drama = 0.7f)
                 "astro" -> Traits(playfulness = 0.9f, boldness = 0.55f, laziness = 0.4f, curiosity = 0.98f, chattiness = 0.7f, drama = 0.6f)
                 "alien" -> Traits(playfulness = 0.95f, boldness = 0.65f, laziness = 0.25f, curiosity = 0.98f, chattiness = 0.8f, drama = 0.85f)
                 "chittu" -> Traits(playfulness = 0.95f, boldness = 0.8f, laziness = 0.2f, curiosity = 0.9f, chattiness = 0.75f, drama = 0.75f)
@@ -151,6 +152,7 @@ class Personality(val characterId: String, val seed: Long, val traits: Traits, v
             "veera" to listOf("ragi kali", "sundal", "fresh tender coconut"),
             "tara" to listOf("roasted peanuts", "a candy floss", "sugarcane juice"),
             "kaaval" to listOf("a hot cup of tea", "murukku", "a banana for Vellai"),
+            "professor" to listOf("filter coffee in a beaker (a clean one!)", "biscuits", "a slice of cake"),
             "astro" to listOf("space ice cream", "floating cookies", "mango juice in a pouch"),
             "custom_1" to listOf("gulab jamun", "filter coffee", "chocolate ice cream"),
         )

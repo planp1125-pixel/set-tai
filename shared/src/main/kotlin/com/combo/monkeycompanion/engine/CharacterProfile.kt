@@ -75,6 +75,8 @@ const val ASTRO_DRAW_SCALE = 0.69f
 const val TIGHTROPE_DRAW_SCALE = 0.8f
 /** v10.111 Kaaval Veeran: on Vellai he is wide (her tail) and tall, so he is drawn smaller. */
 const val NIGHT_GUARD_DRAW_SCALE = 0.74f
+/** v10.112 Professor: a big head and his flask held out at the side. */
+const val PROFESSOR_DRAW_SCALE = 0.78f
 
 object CharacterProfiles {
     val MONKEY = CharacterProfile("monkey", climbsWithIK = true, anim = AnimTuning.MONKEY, body = BodyFeatures(tail = true, ears = true))
@@ -128,6 +130,8 @@ object CharacterProfiles {
     val TIGHTROPE = CharacterProfile("tara", drawScale = TIGHTROPE_DRAW_SCALE, anim = AnimTuning.SURF)
     /** v10.111 Kaaval Veeran: drawn smaller so he and Vellai fit the window when he rides. */
     val NIGHT_GUARD = CharacterProfile("kaaval", drawScale = NIGHT_GUARD_DRAW_SCALE, anim = AnimTuning.SURF)
+    /** v10.112 Professor: drawn a little smaller so his flask fits the window when he holds it up. */
+    val PROFESSOR = CharacterProfile("professor", drawScale = PROFESSOR_DRAW_SCALE, anim = AnimTuning.SURF)
     /** Custom photo look-alikes and anything new. */
     val DEFAULT = CharacterProfile("default", anim = AnimTuning.CHIBI)
 
@@ -161,6 +165,7 @@ object CharacterProfiles {
         "astro" -> ASTRO
         "tara" -> TIGHTROPE
         "kaaval" -> NIGHT_GUARD
+        "professor" -> PROFESSOR
         else -> DEFAULT
     }
 }

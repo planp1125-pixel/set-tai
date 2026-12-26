@@ -3,6 +3,7 @@ package com.combo.monkeycompanion.rig
 import com.combo.monkeycompanion.brain.SigPose
 import com.combo.monkeycompanion.character.Character
 import com.combo.monkeycompanion.character.KaavalVeeran
+import com.combo.monkeycompanion.character.Professor
 import com.combo.monkeycompanion.character.Natya
 import com.combo.monkeycompanion.character.Veera
 import com.combo.monkeycompanion.character.Tara
@@ -291,6 +292,28 @@ object SignaturePoses {
                 p.puff = if (k < 0.22f) 1.2f * kotlin.math.sin(k / 0.22f * Math.PI.toFloat()) else 0f
             }
             SigPose.KAAVAL_SALUTE -> KaavalVeeran.salute(p, k * 1.4f, 1.4f, t)
+            // v10.112 Professor: appearing out of / vanishing into his own coloured smoke (the body fades in a layer, the cloud stays)
+            SigPose.PROF_POOF_IN -> {
+                Professor.stand(p, t)
+                p.pfSmoke = ss(0f, 0.05f, k) * (1f - ss(0.62f, 0.95f, k)); p.pfSmokeK = (k * 0.95f).coerceIn(0f, 1f)
+                p.pfGone = 1f - ss(0.2f, 0.38f, k); p.shadow *= 1f - p.pfGone
+                val fan = bell(0.35f, 0.9f, k)
+                Veera.arm(p, true, -30f + 10f * fan * sin(t * 14f), -40f - 40f * fan, -1f, p.armStretch)
+                p.eyeOpen = if (k < 0.7f) 0.2f else 1f; p.mouthOpen = if (k in 0.42f..0.66f) 0.5f else 0.1f
+                p.pfCough = bell(0.42f, 0.72f, k)
+            }
+            SigPose.PROF_GLASSES -> Professor.pushGlasses(p, k, t)
+            SigPose.PROF_FIZZ -> {   // the flask starts to fizz and rattle, a nervous look at you
+                Professor.check(p, 0.4f + 0.2f * k, t)
+                p.pfFizz = ss(0f, 0.5f, k); p.pfShake = ss(0.4f, 1f, k); p.pfHue = Professor.PURPLE * ss(0f, 0.3f, k)
+                if (k > 0.45f) { p.pfSquint = 0f; p.lookX = 0f; p.lookY = 0f; p.headRot = 0f; p.eyeOpen = 1.3f; p.mouthSmile = -0.2f; p.mouthOpen = 0f; p.browY = -3f; p.browAngle = -3f }
+            }
+            SigPose.PROF_POOF_OUT -> {
+                Professor.check(p, 0.6f, t)
+                p.pfFizz = 1f; p.pfShake = 1f; p.pfHue = Professor.PURPLE; p.eyeOpen = 1.3f; p.mouthSmile = -0.2f; p.browY = -3f; p.lookX = 0f; p.lookY = 0f; p.pfSquint = 0f
+                p.pfSmoke = ss(0f, 0.06f, k) * (1f - ss(0.6f, 0.95f, k)); p.pfSmokeK = k
+                p.pfGone = ss(0.1f, 0.28f, k); p.shadow *= 1f - p.pfGone
+            }
             SigPose.KAAVAL_MOUNT -> {   // a puff of dust and he is up on Vellai
                 if (k > 0.45f) KaavalVeeran.ride(p, t, 0.4f * k, 2.4f, 0.7f)
                 p.puff = 1.2f * kotlin.math.sin(k.coerceIn(0f, 1f) * Math.PI.toFloat())

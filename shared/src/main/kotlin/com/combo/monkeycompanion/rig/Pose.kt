@@ -201,6 +201,34 @@ class Pose {
     var kvShield by slot(0f)       // 0..1 the golden guard dome round him
     var kvTwirl by slot(0f)        // 0..1 moustache tips curled up high (a proud twirl)
     var kvWhistle by slot(0f)      // 0..1 his brass whistle in his mouth, sound rings
+    // v10.112 Professor, the chemistry professor (and his beaker)
+    var pfBeaker by slot(0f)       // 0..1 his beaker in his right hand
+    var pfHue by slot(0f)          // the solution's colour (0 green, 1 blue, 2 purple, 3 pink, 4 orange; blends between)
+    var pfTilt by slot(0f)         // the beaker's tilt (degrees, swirling)
+    var pfFizz by slot(0f)         // 0..1 the solution bubbles hard and rises
+    var pfShake by slot(0f)        // 0..1 the beaker rattles in his hand (about to go)
+    var pfBroken by slot(0f)       // 0..1 the beaker is blown (only the scorched bottom left)
+    var pfBoom by slot(0f)         // 0..1 the blast flash
+    var pfFire by slot(0f)         // 0..1 flames out of what is left of the beaker
+    var pfHairFire by slot(0f)     // 0..1 little flames on his hair
+    var pfSmoke by slot(0f)        // 0..1 a coloured smoke cloud billows round him
+    var pfSmokeK by slot(0f)       // the cloud's age (0..1: billow out, hang, drift up and clear)
+    var pfSoot by slot(0f)         // 0..1 face and hair blackened (cartoon soot)
+    var pfFrazzle by slot(0f)      // 0..1 hair blown up and frazzled
+    var pfSquint by slot(0f)       // 0..1 one eye squinting at the beaker
+    var pfDropper by slot(0f)      // 0..1 a glass dropper in his left hand
+    var pfDrop by slot(0f)         // 0..1 a drop falling from the dropper into the beaker (-1 none)
+    var pfWipe by slot(0f)         // 0..1 a handkerchief wiping his face
+    var pfBulb by slot(0f)         // 0..1 the "Eureka!" light bulb over his head
+    var pfPour by slot(0f)         // 0..1 pouring from a second flask (left hand) into the beaker
+    var pfBubbles by slot(0f)      // 0..1 big shiny bubbles blown out of the beaker
+    var pfSpecs by slot(0f)        // his glasses askew (degrees)
+    var pfCough by slot(0f)        // 0..1 a cough puff of smoke
+    var pfJet by slot(0f)          // 0..1 the beaker fizzes like a rocket and pulls him along
+    var pfShards by slot(0f)       // 0..1 the blast's age (glass bits flying out, then gone)
+    var pfLensDirt by slot(0f)     // 0..1 his glasses sooty (cleared when he wipes them)
+    var pfPoint by slot(0f)        // 0..1 the left index finger up (a point, "Eureka!", pushing his glasses)
+    var pfGone by slot(0f)         // 0..1 he has vanished in his own smoke (only the cloud is drawn)
 
     fun reset() { System.arraycopy(defaults, 0, v, 0, count) }
     fun set(o: Pose) { System.arraycopy(o.v, 0, v, 0, count) }
@@ -210,5 +238,5 @@ class Pose {
         for (i in 0 until count) v[i] += (o.v[i] - v[i]) * a
     }
 
-    companion object { private const val MAX = 160 }
+    companion object { private const val MAX = 192 }
 }

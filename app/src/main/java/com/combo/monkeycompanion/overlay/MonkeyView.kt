@@ -7392,6 +7392,7 @@ class MonkeyView(
         if ((pinchOn || pinchSpring) && (pinchSx != 1f || pinchSy != 1f)) {
             canvas.scale(pinchSx, pinchSy, ox + boxW / 2f, oy + boxH * 0.55f)
         }
+        com.combo.monkeycompanion.rig.ProfessorRenderer.windowed = true   // v10.112 his blast flash and bubbles are drawn full-screen (ProfessorFx)
         val trip = swipeTrip
         var tripLayer = false
         if (trip != null) {   // v10.24 swipe trip: scale / spin / fade about the feet, props behind

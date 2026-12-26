@@ -37,6 +37,8 @@ object SwipeTravel {
         ROPE_HOP(1.4f, false, "rope flip-hop"),
         /** v10.111 Kaaval Veeran: a puff of dust and Vellai is under him, a gallop to the spot, a little rear, he hops down. */
         GALLOP(1.9f, false, "horse gallop"),
+        /** v10.112 Professor: his flask fizzes like a rocket and shoves him there backwards, feet up, then a wobbly landing. */
+        FIZZ_JET(1.8f, false, "fizz-jet ride"),
     }
 
     /** v10.109 Astro Appu's tour: how long it lasts and how many times he bounces off the screen edges on the way. */
@@ -75,6 +77,7 @@ object SwipeTravel {
         "astro" -> Style.FLOAT   // v10.109 Astro Appu drifts there with no gravity
         "tara" -> Style.ROPE_HOP   // v10.110 Tara flip-hops along her rope
         "kaaval" -> Style.GALLOP   // v10.111 Kaaval Veeran gallops there on Vellai
+        "professor" -> Style.FIZZ_JET   // v10.112 Professor is shoved there by his fizzing flask
         "armour", "superboy", "rocketgirl" -> null
         else -> if (custom && !com.combo.monkeycompanion.brain.Landings.canArc(id)) Style.RUN else null
     }
@@ -337,6 +340,12 @@ object SwipeTravel {
                     f.puff = maxOf(bell(0f, 0.16f, k), bell(0.86f, 1f, k))
                     f.atTarget = true
                 }
+                Style.FIZZ_JET -> {   // v10.112: the fizz builds, a quick ride just off the floor, a wobbly stop
+                    val e = ss(0.12f, 0.82f, k)
+                    f.x = lerpX(e); f.y = lerpY(e) - 10f * u * bell(0.12f, 0.86f, k)
+                    if (k >= 1f) { f.x = x1; f.y = y1 }
+                    f.atTarget = true
+                }
                 Style.ROPE_HOP -> {   // v10.110: a crouch, a high arc over to the target, landing on the rope
                     val e = ss(0.16f, 0.86f, k)
                     f.x = lerpX(e); f.y = lerpY(e) - 110f * u * bell(0.16f, 0.86f, k)
@@ -459,6 +468,12 @@ object SwipeTravel {
                         com.combo.monkeycompanion.character.KaavalVeeran.ride(p, t, gait, 2.4f, 0.7f)
                         p.kvRear = 0.6f * bell(0.76f, 0.93f, k)
                     }
+                }
+                Style.FIZZ_JET -> {   // flask on the trailing side spraying foam (he faces back the way he came), then a wobble
+                    val e = ss(0.04f, 0.14f, k) * (1f - ss(0.8f, 0.9f, k))
+                    com.combo.monkeycompanion.character.Professor.jet(p, e, t)
+                    p.spinX = -1f
+                    if (k > 0.84f) { val w = bell(0.84f, 1f, k); p.bodyRot = 8f * w * sin((k - 0.84f) * 60f); p.eyeOpen = 1.2f; p.mouthOpen = 0.3f * w }
                 }
                 Style.ROPE_HOP -> {   // crouch, spring up with a tucked flip, land in a balance
                     p.shadow = 0f

@@ -268,7 +268,7 @@ class PowerEmitter(val parts: Particles) {
         }
         // ---- v4 show-off powers ----
         when (phase) {
-            PowerPhase.CHARGE -> if (power.id == "genie_wish" || power.id == "laser_scan" || power.id == "bone_dance" || power.id == "peiboo" || power.id == "nightswarm" || power.id == "filmistar" || power.id == "raindance" || power.id == "tractor_beam" || power.id == "ufo_disco" || power.id == "kamburang" || power.id == "zerog" || power.id == "ropeshow" || power.id == "guardlight" || power.id == "patrol") Unit   // custom full-screen FX draws all of it
+            PowerPhase.CHARGE -> if (power.id == "genie_wish" || power.id == "laser_scan" || power.id == "bone_dance" || power.id == "peiboo" || power.id == "nightswarm" || power.id == "filmistar" || power.id == "raindance" || power.id == "tractor_beam" || power.id == "ufo_disco" || power.id == "kamburang" || power.id == "zerog" || power.id == "ropeshow" || power.id == "guardlight" || power.id == "patrol" || power.id == "experiment" || power.id == "bubblebrew") Unit   // custom full-screen FX draws all of it
             else if (power.id == "kolam_bloom") {   // v11.0 Rangu: a few coloured powder puffs from her fingers
                 speedAcc += dt * 8f
                 while (speedAcc >= 1f) { speedAcc -= 1f; hand(rig, false, a)
@@ -318,7 +318,8 @@ class PowerEmitter(val parts: Particles) {
                         val ang = -1.57f + side * (0.2f + rnd.nextFloat() * 0.6f)
                         parts.spawn(Particles.CONFETTI, a[0] + side * 26f * s, a[1] + 40f * s, kotlin.math.cos(ang) * sp, kotlin.math.sin(ang) * sp, 1.6f + rnd.nextFloat() * 0.6f, (6f + rnd.nextFloat() * 4f) * s) } }
             }
-            PowerPhase.BREATH -> if (power.id == DragonFx.FIRE) {
+            PowerPhase.BREATH -> if (power.id == "experiment") Unit   // v10.112 Professor's coloured smoke is all ProfessorFx
+            else if (power.id == DragonFx.FIRE) {
                 // v10.99 Pori: flames and embers out of the mouth (the big fire is ScreenFx), a smoke wisp first
                 if (k > 0.32f && k < 0.88f) {
                     flameAcc += dt * 30f

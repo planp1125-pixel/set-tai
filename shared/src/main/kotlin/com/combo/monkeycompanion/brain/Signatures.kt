@@ -29,6 +29,7 @@ object SigPose {
     const val APPU_DESCEND = 66; const val APPU_ASCEND = 67
     const val TARA_DROP = 68; const val TARA_LAND = 69; const val TARA_BOUNCE = 70; const val TARA_FLYUP = 71
     const val KAAVAL_GALLOP = 72; const val KAAVAL_REAR = 73; const val KAAVAL_LAND = 74; const val KAAVAL_SALUTE = 75; const val KAAVAL_MOUNT = 76
+    const val PROF_POOF_IN = 77; const val PROF_GLASSES = 78; const val PROF_FIZZ = 79; const val PROF_POOF_OUT = 80
 }
 
 /** New screen effects (drawn by rig.SignatureFx in screen-effect legs: CHARGE / BLUR). */
@@ -191,6 +192,9 @@ object Signatures {
             SigStep(PowerPhase.BLUR, 0.85f, kind = SigPose.TARA_DROP, fade = SigFade.IN, tx = x0, ty = 0f),
             SigStep(PowerPhase.POSE, 2.2f, kind = SigPose.TARA_LAND)) },
         // Kaaval Veeran: midnight falls, he gallops in on Vellai, she rears up as his lantern flares, he hops down and salutes
+        // Professor: POOF, a cloud of coloured smoke and he is standing in it, coughing and fanning it away; glasses up, hello
+        "professor" to { x0, _, _ -> listOf(SigStep(PowerPhase.TELEPORT, 0.06f, fade = SigFade.HIDDEN, tx = x0, ty = 0f),
+            SigStep(PowerPhase.POSE, 2.6f, kind = SigPose.PROF_POOF_IN), SigStep(PowerPhase.POSE, 1.3f, kind = SigPose.PROF_GLASSES), hello(0.9f)) },
         "kaaval" to { x0, _, e -> listOf(hide(e, 0f),
             SigStep(PowerPhase.BLUR, 2.0f, kind = SigPose.KAAVAL_GALLOP, fade = SigFade.IN_FAST, tx = x0, ty = 0f, fx = SigFx.NIGHT),
             SigStep(PowerPhase.CHARGE, 1.5f, kind = SigPose.KAAVAL_REAR, fx = SigFx.NIGHT),
@@ -261,6 +265,8 @@ object Signatures {
         "tara" to { x0, _, _ -> listOf(SigStep(PowerPhase.POSE, 1.6f, kind = SigPose.TARA_BOUNCE),
             SigStep(PowerPhase.BLUR, 1.0f, kind = SigPose.TARA_FLYUP, fade = SigFade.OUT, tx = x0, ty = 1f)) },
         // Kaaval Veeran: a salute, night falls, Vellai appears in a puff of dust and he gallops off the nearer edge
+        // Professor: his flask starts to fizz and rattle, a nervous look, POOF: the cloud swallows him and drifts away
+        "professor" to { _, _, _ -> listOf(SigStep(PowerPhase.POSE, 1.6f, kind = SigPose.PROF_FIZZ), SigStep(PowerPhase.POSE, 2.6f, kind = SigPose.PROF_POOF_OUT, fade = SigFade.OUT)) },
         "kaaval" to { x0, _, _ -> listOf(SigStep(PowerPhase.POSE, 1.4f, kind = SigPose.KAAVAL_SALUTE),
             SigStep(PowerPhase.CHARGE, 0.6f, kind = SigPose.KAAVAL_MOUNT, fx = SigFx.NIGHT),
             SigStep(PowerPhase.BLUR, 1.9f, kind = SigPose.KAAVAL_GALLOP, fade = SigFade.OUT, tx = if (x0 < 0.5f) 0f else 1f, ty = 0f, fx = SigFx.NIGHT)) },
@@ -295,6 +301,7 @@ object Signatures {
         "astro" to listOf("Bye! Floating back to space 🧑‍🚀👋", "See you on the next orbit! 🪐"),
         "tara" to listOf("Boing boing… bye! 🤸‍♀️👋", "See you on the rope tomorrow! 🎪"),
         "kaaval" to listOf("Night duty calls! Vellai, let's go! 🐴🏮", "Sleep well, I'm keeping watch 🏮👋"),
+        "professor" to listOf("Class dismissed! *poof* 🧪💨", "Oh dear, it's fizzing… goodbye! 💥👋"),
     )
 
     private val introCache = HashMap<String, SignatureShow>()

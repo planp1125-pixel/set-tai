@@ -400,6 +400,7 @@ class SlingGameView(context: Context, game0: SlingGame) : View(context), Choreog
         "astro" -> Fly.GLOW                          // v10.109 a soft space glow
         "tara" -> Fly.LINES                          // v10.110 speed lines (a gymnast flip)
         "kaaval" -> Fly.LINES                        // v10.111 speed lines (a gallop)
+        "professor" -> Fly.LINES                     // v10.112 speed lines (a fizz-jet ride)
         "gajju" -> Fly.DUST                           // a heavy dust cloud
         else -> Fly.LINES                             // speed lines
     }
@@ -463,6 +464,7 @@ class SlingGameView(context: Context, game0: SlingGame) : View(context), Choreog
             "astro" -> Color.rgb(0x8A, 0x7A, 0xFF) to Color.rgb(0xFF, 0xE6, 0xA0)        // v10.109 a tiny ringed planet
             "tara" -> Color.rgb(0xD9, 0xB7, 0x7E) to Color.rgb(0xD8, 0x22, 0x7E)        // v10.110 a little coil of rope
             "kaaval" -> Color.rgb(0xE2, 0xB0, 0x30) to Color.rgb(0x24, 0x34, 0x5E)       // v10.111 a little brass lantern
+            "professor" -> Color.rgb(0x46, 0xD8, 0x5C) to Color.rgb(0xFC, 0xFC, 0xFA)    // v10.112 a little green flask
             "alien" -> Color.rgb(0x4C, 0xF0, 0xFF) to Color.rgb(0x52, 0xFF, 0xA8)        // v10.107 cyan-mint plasma bolt
             else -> Color.WHITE to Color.rgb(0xFF, 0xF4, 0xB0)                            // a star
         }
