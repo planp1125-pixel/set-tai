@@ -7398,6 +7398,7 @@ class MonkeyView(
             val fr = swipeFrame
             val fx = ox + boxW / 2f; val fy = oy + boxH - groundPad
             swipeFx.puffRed = character.id != "angel"
+            swipeFx.puffDust = character.id == "kaaval"
             swipeFx.drawBehind(canvas, fr, fx, fy, boxH * 0.7f, d, t)
             if (fr.sink > 0f) { canvas.clipRect(-10000f, -10000f, 100000f, fy + 2f * d); canvas.translate(0f, fr.sink) }
             if (fr.rot != 0f) canvas.rotate(fr.rot, fx, fy - boxH * 0.3f)

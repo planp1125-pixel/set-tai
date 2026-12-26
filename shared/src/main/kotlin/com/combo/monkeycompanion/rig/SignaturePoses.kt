@@ -2,6 +2,7 @@ package com.combo.monkeycompanion.rig
 
 import com.combo.monkeycompanion.brain.SigPose
 import com.combo.monkeycompanion.character.Character
+import com.combo.monkeycompanion.character.KaavalVeeran
 import com.combo.monkeycompanion.character.Natya
 import com.combo.monkeycompanion.character.Veera
 import com.combo.monkeycompanion.character.Tara
@@ -275,6 +276,24 @@ object SignaturePoses {
             SigPose.TARA_FLYUP -> {   // shooting up, arms high, toes pointed, waving
                 Tara.hop(p, 0.5f, t, Tara.Bal()); p.bodyY = 0f; p.shadow = 0f
                 com.combo.monkeycompanion.character.Veera.arm(p, false, 32f + 6f * sin(t * 11f), -100f, 1f)
+            }
+            // v10.111 Kaaval Veeran on Vellai
+            SigPose.KAAVAL_GALLOP -> KaavalVeeran.ride(p, t, 1f, 2.4f, 0.7f)
+            SigPose.KAAVAL_REAR -> {   // she slows, rears up with a neigh, the lantern held high flares
+                val q = k.coerceIn(0f, 1f)
+                val e = ((q - 0f) / 0.3f).coerceIn(0f, 1f)
+                KaavalVeeran.ride(p, t, 0.6f * (1f - e * e * (3f - 2f * e)), 2.4f, 1f)
+                p.kvRear = if (q < 0.75f) kotlin.math.sin(q / 0.75f * Math.PI.toFloat()) else 0f
+                p.kvGlow = if (q > 0.4f) kotlin.math.sin((q - 0.4f) / 0.6f * Math.PI.toFloat()) else 0f
+            }
+            SigPose.KAAVAL_LAND -> {   // a puff of dust (Vellai trots off), then his salute
+                KaavalVeeran.salute(p, (k * 1.8f - 0.25f).coerceAtLeast(0f), 1.55f, t)
+                p.puff = if (k < 0.22f) 1.2f * kotlin.math.sin(k / 0.22f * Math.PI.toFloat()) else 0f
+            }
+            SigPose.KAAVAL_SALUTE -> KaavalVeeran.salute(p, k * 1.4f, 1.4f, t)
+            SigPose.KAAVAL_MOUNT -> {   // a puff of dust and he is up on Vellai
+                if (k > 0.45f) KaavalVeeran.ride(p, t, 0.4f * k, 2.4f, 0.7f)
+                p.puff = 1.2f * kotlin.math.sin(k.coerceIn(0f, 1f) * Math.PI.toFloat())
             }
             else -> Unit
         }

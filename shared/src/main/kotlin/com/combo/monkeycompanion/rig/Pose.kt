@@ -191,6 +191,16 @@ class Pose {
     var trWobble by slot(0f)       // 0..1 how hard she is fighting for balance (face, arms)
     var trBike by slot(0f)         // v10.110.1 0..1 riding her little bicycle along the rope
     var trPedal by slot(0f)        // the pedals' / wheels' turn (radians, keeps growing while she rides)
+    // v10.111 Kaaval Veeran, the village night watchman (and his white horse, Vellai)
+    var kvRide by slot(0f)         // 0..1 riding his white horse (the horse is drawn under him)
+    var kvGallop by slot(0f)       // the horse's leg cycle (radians, keeps growing while it gallops)
+    var kvGait by slot(0f)         // 0 standing still .. 1 full gallop (how big the strides are)
+    var kvRear by slot(0f)         // 0..1 the horse rears up on its hind legs
+    var kvLamp by slot(1f)         // 0..1 his brass lantern in his right hand
+    var kvGlow by slot(0f)         // 0..1 the lantern flares bright (the guard light)
+    var kvShield by slot(0f)       // 0..1 the golden guard dome round him
+    var kvTwirl by slot(0f)        // 0..1 moustache tips curled up high (a proud twirl)
+    var kvWhistle by slot(0f)      // 0..1 his brass whistle in his mouth, sound rings
 
     fun reset() { System.arraycopy(defaults, 0, v, 0, count) }
     fun set(o: Pose) { System.arraycopy(o.v, 0, v, 0, count) }

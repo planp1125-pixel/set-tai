@@ -33,7 +33,7 @@ class V1033Test {
     }
 
     @Test fun screamAppliesToEveryBuiltInBody() {
-        assertEquals(27, CharacterRegistry.all.size)   // v10.55 + Meenu, v10.98 + Thapaal, v10.99 + Pori, v10.100 + Pei Kutti and Minmini, v10.101-103 + Rangu, Jinu, Tinku-Bot, Skully, v10.105 + Natya, v10.107 + Zorp, v10.109 + Veera and Astro Appu, v10.110 + Tara
+        assertEquals(28, CharacterRegistry.all.size)   // v10.55 + Meenu, v10.98 + Thapaal, v10.99 + Pori, v10.100 + Pei Kutti and Minmini, v10.101-103 + Rangu, Jinu, Tinku-Bot, Skully, v10.105 + Natya, v10.107 + Zorp, v10.109 + Veera and Astro Appu, v10.110 + Tara, v10.111 + Kaaval Veeran
         for (c in CharacterRegistry.all) {
             val p = Pose(); c.fill(p, MonkeyState.IDLE, 1f, 1f, AnimContext(), CharacterRegistry.wear(c))
             assertTrue(Expressions.apply("scream", p, 0f, 1f))

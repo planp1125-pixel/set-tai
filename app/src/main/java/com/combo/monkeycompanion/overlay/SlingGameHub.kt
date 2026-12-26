@@ -34,7 +34,7 @@ object SlingGameHub {
     fun trickFor(c: com.combo.monkeycompanion.character.Character): SlingGame.Trick = when (c.id) {
         "devil", "angel", "hollowman", "mask", "ghost", "genie" -> SlingGame.Trick.VANISH
         "superboy", "armour", "rocketgirl", "parrot", "dragon", "firefly", "alien", "astro" -> SlingGame.Trick.FLY_UP
-        "chittu", "billa", "skater", "surfer", "mermaid", "rangoli", "robot", "skeleton", "natya", "veera", "tara" -> SlingGame.Trick.DASH
+        "chittu", "billa", "skater", "surfer", "mermaid", "rangoli", "robot", "skeleton", "natya", "veera", "tara", "kaaval" -> SlingGame.Trick.DASH
         "gajju" -> SlingGame.Trick.NONE
         else -> SlingGame.Trick.HOP
     }

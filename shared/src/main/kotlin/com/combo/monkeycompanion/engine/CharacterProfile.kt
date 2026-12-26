@@ -73,6 +73,8 @@ const val SILAMBAM_DRAW_SCALE = 0.78f
 const val ASTRO_DRAW_SCALE = 0.69f
 /** v10.110 Tara: arms out wide for balance and a leg up high in her dance, so she is drawn a little smaller. */
 const val TIGHTROPE_DRAW_SCALE = 0.8f
+/** v10.111 Kaaval Veeran: on Vellai he is wide (her tail) and tall, so he is drawn smaller. */
+const val NIGHT_GUARD_DRAW_SCALE = 0.74f
 
 object CharacterProfiles {
     val MONKEY = CharacterProfile("monkey", climbsWithIK = true, anim = AnimTuning.MONKEY, body = BodyFeatures(tail = true, ears = true))
@@ -124,6 +126,8 @@ object CharacterProfiles {
     val ASTRO = CharacterProfile("astro", airPatrolChance = 0.6f, airDanceChance = 0.15f, drawScale = ASTRO_DRAW_SCALE, anim = AnimTuning.DEVIL)
     /** v10.110 Tara: lives on her rope (walks it, sits and sleeps on it). */
     val TIGHTROPE = CharacterProfile("tara", drawScale = TIGHTROPE_DRAW_SCALE, anim = AnimTuning.SURF)
+    /** v10.111 Kaaval Veeran: drawn smaller so he and Vellai fit the window when he rides. */
+    val NIGHT_GUARD = CharacterProfile("kaaval", drawScale = NIGHT_GUARD_DRAW_SCALE, anim = AnimTuning.SURF)
     /** Custom photo look-alikes and anything new. */
     val DEFAULT = CharacterProfile("default", anim = AnimTuning.CHIBI)
 
@@ -156,6 +160,7 @@ object CharacterProfiles {
         "veera" -> SILAMBAM
         "astro" -> ASTRO
         "tara" -> TIGHTROPE
+        "kaaval" -> NIGHT_GUARD
         else -> DEFAULT
     }
 }

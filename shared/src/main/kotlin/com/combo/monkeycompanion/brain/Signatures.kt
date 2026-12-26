@@ -28,6 +28,7 @@ object SigPose {
     const val VEERA_WALK = 63; const val VEERA_SALUTE = 64; const val VEERA_WHIRL_OUT = 65
     const val APPU_DESCEND = 66; const val APPU_ASCEND = 67
     const val TARA_DROP = 68; const val TARA_LAND = 69; const val TARA_BOUNCE = 70; const val TARA_FLYUP = 71
+    const val KAAVAL_GALLOP = 72; const val KAAVAL_REAR = 73; const val KAAVAL_LAND = 74; const val KAAVAL_SALUTE = 75; const val KAAVAL_MOUNT = 76
 }
 
 /** New screen effects (drawn by rig.SignatureFx in screen-effect legs: CHARGE / BLUR). */
@@ -35,6 +36,8 @@ object SigFx {
     const val NONE = 0; const val SPEED = 1; const val BEAM = 2; const val WAVE = 3; const val BUBBLES = 4; const val PETALS = 5
     const val DUST = 6; const val SPARKLE_TRAIL = 7; const val FREEZE = 8; const val CHEESE = 9; const val HOLE = 10
     const val SMOKE_TRAIL = 11; const val CHEESE_HOLE = 12; const val BELLS = 13; const val UFO_BEAM = 14
+    /** v10.111 Kaaval Veeran: a midnight sky (moon and stars) and hoof dust round him. */
+    const val NIGHT = 15
 }
 
 /**
@@ -187,6 +190,11 @@ object Signatures {
         "tara" to { x0, _, _ -> listOf(hide(x0, 1f),
             SigStep(PowerPhase.BLUR, 0.85f, kind = SigPose.TARA_DROP, fade = SigFade.IN, tx = x0, ty = 0f),
             SigStep(PowerPhase.POSE, 2.2f, kind = SigPose.TARA_LAND)) },
+        // Kaaval Veeran: midnight falls, he gallops in on Vellai, she rears up as his lantern flares, he hops down and salutes
+        "kaaval" to { x0, _, e -> listOf(hide(e, 0f),
+            SigStep(PowerPhase.BLUR, 2.0f, kind = SigPose.KAAVAL_GALLOP, fade = SigFade.IN_FAST, tx = x0, ty = 0f, fx = SigFx.NIGHT),
+            SigStep(PowerPhase.CHARGE, 1.5f, kind = SigPose.KAAVAL_REAR, fx = SigFx.NIGHT),
+            SigStep(PowerPhase.POSE, 1.8f, kind = SigPose.KAAVAL_LAND)) },
     )
 
     private val EXITS: Map<String, (Float, Float, Float) -> List<SigStep>> = mapOf(
@@ -252,6 +260,10 @@ object Signatures {
         // Tara: two bounces on her rope like a trampoline, then a big one that takes her up out of the top of the screen
         "tara" to { x0, _, _ -> listOf(SigStep(PowerPhase.POSE, 1.6f, kind = SigPose.TARA_BOUNCE),
             SigStep(PowerPhase.BLUR, 1.0f, kind = SigPose.TARA_FLYUP, fade = SigFade.OUT, tx = x0, ty = 1f)) },
+        // Kaaval Veeran: a salute, night falls, Vellai appears in a puff of dust and he gallops off the nearer edge
+        "kaaval" to { x0, _, _ -> listOf(SigStep(PowerPhase.POSE, 1.4f, kind = SigPose.KAAVAL_SALUTE),
+            SigStep(PowerPhase.CHARGE, 0.6f, kind = SigPose.KAAVAL_MOUNT, fx = SigFx.NIGHT),
+            SigStep(PowerPhase.BLUR, 1.9f, kind = SigPose.KAAVAL_GALLOP, fade = SigFade.OUT, tx = if (x0 < 0.5f) 0f else 1f, ty = 0f, fx = SigFx.NIGHT)) },
     )
 
     private val BYE: Map<String, List<String>> = mapOf(
@@ -282,6 +294,7 @@ object Signatures {
         "veera" to listOf("Vanakkam! Keep practising! 🙏🥢", "Bye! Watch my spin… whoosh! 🌀"),
         "astro" to listOf("Bye! Floating back to space 🧑‍🚀👋", "See you on the next orbit! 🪐"),
         "tara" to listOf("Boing boing… bye! 🤸‍♀️👋", "See you on the rope tomorrow! 🎪"),
+        "kaaval" to listOf("Night duty calls! Vellai, let's go! 🐴🏮", "Sleep well, I'm keeping watch 🏮👋"),
     )
 
     private val introCache = HashMap<String, SignatureShow>()

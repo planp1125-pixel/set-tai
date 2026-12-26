@@ -40,6 +40,7 @@ object SignatureFx {
             SigFx.SMOKE_TRAIL -> smoke(c, h, k, t, cx, cy, s, fill)
             SigFx.BELLS -> bells(c, t, cx, cy, s, fill)
             SigFx.UFO_BEAM -> ufoBeam(c, h, k, t, cx, cy, s, fill, stroke, path)
+            SigFx.NIGHT -> { KaavalFx.night(c, w, h, 1f, t, s, fill, path); dust(c, (t * 2.4f) % 1f, cx, cy, s, fill) }   // v10.111 Kaaval Veeran's midnight
             else -> Unit
         }
     }

@@ -35,6 +35,8 @@ object SwipeTravel {
         FLOAT(2.6f, true, "zero-gravity drift"),
         /** v10.110 Tara: crouches on her rope, springs off it in a high arc with a tucked flip, and lands back on it there. */
         ROPE_HOP(1.4f, false, "rope flip-hop"),
+        /** v10.111 Kaaval Veeran: a puff of dust and Vellai is under him, a gallop to the spot, a little rear, he hops down. */
+        GALLOP(1.9f, false, "horse gallop"),
     }
 
     /** v10.109 Astro Appu's tour: how long it lasts and how many times he bounces off the screen edges on the way. */
@@ -72,6 +74,7 @@ object SwipeTravel {
         "veera" -> Style.VAULT   // v10.109 Veera pole-vaults there on her kambu
         "astro" -> Style.FLOAT   // v10.109 Astro Appu drifts there with no gravity
         "tara" -> Style.ROPE_HOP   // v10.110 Tara flip-hops along her rope
+        "kaaval" -> Style.GALLOP   // v10.111 Kaaval Veeran gallops there on Vellai
         "armour", "superboy", "rocketgirl" -> null
         else -> if (custom && !com.combo.monkeycompanion.brain.Landings.canArc(id)) Style.RUN else null
     }
@@ -328,6 +331,12 @@ object SwipeTravel {
                     f.atTarget = true
                 }
                 Style.RUN -> { f.x = lerpX(ss(0f, 1f, k)); f.y = lerpY(ss(0f, 0.4f, k)); f.atTarget = true }
+                Style.GALLOP -> {     // v10.111: a dust puff (Vellai appears), a gallop along the floor, a dust puff (he hops down)
+                    f.x = lerpX(ss(0.14f, 0.84f, k)); f.y = lerpY(ss(0.14f, 0.84f, k))
+                    if (k >= 1f) { f.x = x1; f.y = y1 }
+                    f.puff = maxOf(bell(0f, 0.16f, k), bell(0.86f, 1f, k))
+                    f.atTarget = true
+                }
                 Style.ROPE_HOP -> {   // v10.110: a crouch, a high arc over to the target, landing on the rope
                     val e = ss(0.16f, 0.86f, k)
                     f.x = lerpX(e); f.y = lerpY(e) - 110f * u * bell(0.16f, 0.86f, k)
@@ -443,6 +452,13 @@ object SwipeTravel {
                     p.legLSwing = 38f * sin(t * 16f); p.legRSwing = -38f * sin(t * 16f)
                     p.armLRaise = 30f - 30f * sin(t * 16f); p.armRRaise = 30f + 30f * sin(t * 16f); p.bodyRot = 8f
                     p.bodyY += -3f * abs(sin(t * 16f))
+                }
+                Style.GALLOP -> {     // riding Vellai between the two puffs: gallop, then a little rear as she stops
+                    if (k in 0.08f..0.93f) {
+                        val gait = ss(0.08f, 0.2f, k) * (1f - 0.7f * ss(0.72f, 0.84f, k))
+                        com.combo.monkeycompanion.character.KaavalVeeran.ride(p, t, gait, 2.4f, 0.7f)
+                        p.kvRear = 0.6f * bell(0.76f, 0.93f, k)
+                    }
                 }
                 Style.ROPE_HOP -> {   // crouch, spring up with a tucked flip, land in a balance
                     p.shadow = 0f
