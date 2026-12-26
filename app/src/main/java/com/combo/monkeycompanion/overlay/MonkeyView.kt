@@ -3199,6 +3199,7 @@ class MonkeyView(
 
         // Resting behind the edge: a static tab, no frame loop (only a short peek now and then).
         if (hiddenTab && !wp && hideAnim < 0f) {
+            if (taraRope.alpha > 0f) taraRope.reset()   // v10.110.1 Tara hid: her rope goes with her (it comes back when she does)
             if (tabPeekT >= 0f) { tabPeekT += dt; tabIdleT = -1f; if (tabPeekT > TAB_PEEK_SECS) tabPeekT = -1f }
             if (tabIdleT >= 0f) { tabIdleT += dt; if (tabIdleT > tabIdleSecs()) tabIdleT = -1f }
             updateGeometry()
@@ -5979,7 +5980,10 @@ class MonkeyView(
     private val fxDraw: (Canvas) -> Unit = { c ->
         if (taraRope.alpha > 0f) {   // v10.110 Tara's rope across the screen (her own window draws the part inside it)
             c.save()
-            if (!hiddenTab) c.clipOutRect(winX.toFloat(), winY.toFloat(), (winX + winW).toFloat(), (winY + winH).toFloat())
+            // v10.110.1: cut out exactly where her window was last drawn on the screen (not where it was asked to go)
+            val cut = if (taraWinShown[2] > 0) taraWinShown else intArrayOf(winX, winY, winW, winH)
+            System.arraycopy(cut, 0, taraFxCut, 0, 4)
+            if (!hiddenTab) c.clipOutRect(cut[0].toFloat(), cut[1].toFloat(), (cut[0] + cut[2]).toFloat(), (cut[1] + cut[3]).toFloat())
             taraRope.draw(c, rigScale)
             c.restore()
         }
@@ -6071,6 +6075,14 @@ class MonkeyView(
     // ---------------- v10.110 Tightrope Tara's rope (TaraRopeRig) ----------------
     private val taraRope = TaraRopeRig(d)
     private val taraFxWin = IntArray(4)
+    private val taraLoc = IntArray(2)
+    private val taraLastWin = IntArray(2)
+    private var taraStill = 0
+    private val taraInset = IntArray(2)
+    private var taraInsetKnown = false
+    /** Where her window was last drawn on the screen (x, y, w, h), and the cut the effects window last made for it. */
+    private val taraWinShown = IntArray(4)
+    private val taraFxCut = IntArray(4)
     private val taraPowers = setOf("ropeshow", "ropeflip", "ropekambu", "ropedance", "ropehop")
     /** How far her box rides below its floor line: the rope's bounce, a flip off it (px). */
     private fun taraDrop(): Float = if (character.id == "tara" && taraRope.loaded) taraRope.drop else 0f
@@ -6078,7 +6090,7 @@ class MonkeyView(
     private fun taraRopeVisible(): Boolean = character.id == "tara" && host != null && !wp && !hiddenTab && live &&
         surf.kind == SK.FLOOR && !climber.active && controller.state != MonkeyState.HIDDEN && !isEdgeCrashLanding &&
         (!powerOn || (curPower?.id ?: "") in taraPowers || flight.power is com.combo.monkeycompanion.brain.SignatureShow) &&
-        (!dragging || taraRope.pulling) && entKind == EntKind.NONE
+        (!dragging || taraRope.pulling) && entKind == EntKind.NONE && hideAnim < 0f && !exitDone
     /** Her weight is on it: standing / sitting / lying on the rope (not flying, falling or carried). */
     private fun taraOnRope(): Boolean = taraRopeVisible() && !falling && arc == null && impact == null && swipeTrip == null &&
         !marbleOn && !pinchOn && !slingOn && !rocketFlyOn && !exiting && tweenT < 0f && my >= ground() - 2f * d
@@ -6098,7 +6110,8 @@ class MonkeyView(
     /** The effects window needs a redraw for the rope: it moved, or her window (cut out of it) moved. */
     private fun taraFxDirty(): Boolean {
         if (taraRope.alpha <= 0f) return false
-        val moved = taraFxWin[0] != winX || taraFxWin[1] != winY || taraFxWin[2] != winW || taraFxWin[3] != winH
+        val moved = taraFxWin[0] != winX || taraFxWin[1] != winY || taraFxWin[2] != winW || taraFxWin[3] != winH ||
+            taraFxCut[0] != taraWinShown[0] || taraFxCut[1] != taraWinShown[1]
         taraFxWin[0] = winX; taraFxWin[1] = winY; taraFxWin[2] = winW; taraFxWin[3] = winH
         return moved || taraRope.moving()
     }
@@ -6338,7 +6351,7 @@ class MonkeyView(
             com.combo.monkeycompanion.mind.MindHub.breatheBuddy.active ||
             (com.combo.monkeycompanion.mind.MindHub.campfire.active && com.combo.monkeycompanion.mind.MindHub.campfire.manual) ||
             neighbourOverlayVisible()
-        val ropeOnly = !need && taraRope.alpha > 0f   // v10.110 Tara's rope keeps the effects window up
+        val ropeOnly = !need && taraRope.alpha > 0f && !hiddenTab   // v10.110 Tara's rope keeps the effects window up (never while she hides)
         if ((need || ropeOnly) && !fxHosted) fxHosted = h.showFx(fxDraw)
         else if (!need && !ropeOnly && fxHosted) { h.showFx(null); fxHosted = false }
         if (fxHosted && (need || taraFxDirty())) h.invalidateFx()
@@ -6402,8 +6415,18 @@ class MonkeyView(
         if (vineOn) { canvas.save(); canvas.translate(-winX.toFloat(), -winY.toFloat()); drawVine(canvas); canvas.restore() }
         if (v5On && stage.active) { canvas.save(); canvas.translate(-winX.toFloat(), -winY.toFloat()); stage.draw(canvas, front = false); canvas.restore() }
         if (taraRope.alpha > 0f && !wp) {   // v10.110 Tara's rope inside her own window (the effects window draws the rest)
+            // v10.110.1: placed by where this window really is on the screen right now (a window move lands a frame or two
+            // after it is asked for; using the asked-for spot showed a cut in the rope while it bounced or she flipped)
+            getLocationOnScreen(taraLoc)
+            // the screen location and our window coordinates can differ by a fixed inset (status bar, cutout): learn it while
+            // the window stands still, then the window's real spot in our coordinates = its screen location minus that inset
+            if (winX == taraLastWin[0] && winY == taraLastWin[1]) taraStill++ else { taraStill = 0; taraLastWin[0] = winX; taraLastWin[1] = winY }
+            if (taraStill >= 3 || !taraInsetKnown) { taraInset[0] = taraLoc[0] - winX; taraInset[1] = taraLoc[1] - winY; taraInsetKnown = true }
+            val shownX = taraLoc[0] - taraInset[0]; val shownY = taraLoc[1] - taraInset[1]
+            taraWinShown[0] = shownX; taraWinShown[1] = shownY; taraWinShown[2] = width; taraWinShown[3] = height
             if (fxHosted) canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), FX_ALPHA) else canvas.save()
-            canvas.translate(-winX.toFloat(), -winY.toFloat()); taraRope.draw(canvas, rigScale); canvas.restore()
+            canvas.translate(-shownX.toFloat(), -shownY.toFloat()); taraRope.draw(canvas, rigScale); canvas.restore()
+            if (fxHosted && (taraWinShown[0] != taraFxCut[0] || taraWinShown[1] != taraFxCut[1] || taraWinShown[2] != taraFxCut[2] || taraWinShown[3] != taraFxCut[3])) host?.invalidateFx()
         }
         drawLandingBack(canvas)
         drawNeighbours(canvas)
@@ -7544,7 +7567,7 @@ class MonkeyView(
      * reply field and the app. Wallpaper / in-app preview: just a reminder that double-tap chats.
      */
     private val longPress = Runnable {
-        if (tracking && !dragging) {
+        if (tracking && !dragging && fingerDown) {   // v10.110.1: only while the finger is really still down
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             longPressed = true
             BSN.record("you're holding me", BSN.Feeling.HELD)
@@ -7910,7 +7933,7 @@ class MonkeyView(
     private fun pickLine(xs: List<String>): String = xs[(feelLineN++).mod(xs.size)]
 
     /** Long-press (menu opens), then keep holding still: you feel the heartbeat until you lift your finger. */
-    private val heartHold = Runnable { if (tracking && longPressed && !dragging && host != null && !wp) startHeartbeat() }
+    private val heartHold = Runnable { if (tracking && longPressed && !dragging && fingerDown && host != null && !wp) startHeartbeat() }
     private val heartTick = object : Runnable {
         override fun run() {
             if (!heartBeatOn) return
@@ -8390,7 +8413,13 @@ class MonkeyView(
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> { fingerDown = true; fingerDownT = t; gestureDragged = false; attDownX = e.rawX; attDownY = e.rawY }
             MotionEvent.ACTION_MOVE -> if (hypot(e.rawX - attDownX, e.rawY - attDownY) > 10 * d) gestureDragged = true
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { fingerDown = false; if (!gestureDragged && !dragging) attendUntil = t + ATTEND_GRACE }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                fingerDown = false; if (!gestureDragged && !dragging) attendUntil = t + ATTEND_GRACE
+                // v10.110.1: a lifted finger always cancels the hold timers, even when a branch below swallows the UP (a power
+                // that started mid-tap, leaving, ...). Before, such a tap was later taken for a long press: menu + heartbeat.
+                ui.removeCallbacks(longPress); ui.removeCallbacks(heartHold)
+                if ((powerOn && !wp) || exiting) tracking = false
+            }
         }
         // v10.14 eyes follow the user's finger while it is down (visual only, the LivingLayer's own state)
         when (e.actionMasked) {
@@ -8642,10 +8671,12 @@ class MonkeyView(
                     if (sling && dragging) beginSling()
                 }
                 if (dragging && taraRope.pulling && slingOn) taraRope.release()   // hold-then-pull is still the slingshot
+                // v10.110.1 a sideways drag is a swipe (or carrying her), never a rope pull
+                if (dragging && taraRope.pulling && abs(dx) > 24f * d && abs(dx) > abs(dy)) taraRope.release()
                 if (dragging && taraRope.pulling) {
-                    // v10.110 a small drag on Tara pulls her rope (she slides along it); a bigger one lifts her off it
+                    // v10.110 a small up / down drag on Tara pulls her rope; a bigger one lifts her off it
                     if (taraRope.pull(e.rawY)) {
-                        mx = downMx + dx.coerceIn(-90f * d, 90f * d); my = downMy; clampPosition()
+                        mx = downMx; my = downMy
                         lastMoveRawX = e.rawX; lastMoveRawY = e.rawY; lastMoveTime = e.eventTime
                         return true
                     }
