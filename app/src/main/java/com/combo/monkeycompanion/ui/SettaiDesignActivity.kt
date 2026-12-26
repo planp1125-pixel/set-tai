@@ -71,6 +71,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 
 /**
  * Android presentation only. Desktop and shared engines remain independent of Compose.
@@ -357,27 +359,11 @@ class SettaiDesignActivity : ComponentActivity() {
             val muted = MaterialTheme.colorScheme.onSurfaceVariant
             Scaffold(topBar = {
                 Column {
-                    TopAppBar(
-                        title = { Text(when (page) {
-                            1 -> "Characters"
-                            2 -> "Friends"
-                            3 -> "Play"
-                            4 -> "Me"
-                            else -> "PopPal"
-                        }) },
-                        actions = {
-                            IconButton(onClick = { openFriendsSection("activity") }) {
-                                BadgedBox(badge = {
-                                    if (bellCount > 0) Badge(containerColor = MaterialTheme.colorScheme.error) {
-                                        Text(if (bellCount > 99) "99+" else bellCount.toString())
-                                    }
-                                }) {
-                                    Icon(Icons.Filled.Notifications,
-                                        if (bellCount == 0) "Notifications" else "Notifications, $bellCount new")
-                                }
-                            }
-                        },
-                    )
+                    PopPalTopBar(page, requestCount, bellCount, selectedCharacter,
+                        back = { page = 0 },
+                        friends = { page = 2; characterDetails = null; detailPanel = null },
+                        bell = { openFriendsSection("activity") },
+                        me = { page = 4; characterDetails = null; detailPanel = null })
                     banner?.let { peer ->
                         FriendVisitBanner(peer) {
                             banner = null
@@ -387,33 +373,32 @@ class SettaiDesignActivity : ComponentActivity() {
                     }
                 }
             }, bottomBar = {
-                if (characterDetails == null) NavigationBar {
-                    listOf(
-                        0 to ("Home" to Icons.Filled.Home),
-                        2 to ("Friends" to Icons.Filled.AccountBox),
-                        3 to ("Play" to Icons.Filled.PlayArrow),
-                        1 to ("Characters" to Icons.Filled.Face),
-                        4 to ("Me" to Icons.Filled.Person),
-                    ).forEach { (destination, tab) ->
-                        val (label, icon) = tab
-                        NavigationBarItem(selected = page == destination, onClick = {
-                            if (page != destination) {
-                                page = destination
-                                partnerPicker = 0
-                                managingCrew = false
-                                characterDetails = null
-                                detailPanel = null
-                            }
-                        }, icon = {
-                            if (destination == 2 && requestCount > 0) BadgedBox(badge = {
-                                Badge(containerColor = MaterialTheme.colorScheme.error) { Text(requestCount.coerceAtMost(99).toString()) }
-                            }) { Icon(icon, contentDescription = null) } else Icon(icon, contentDescription = null)
-                        },
-                            label = { Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) })
+                // v10.115: Home, a big Play button in the middle, Characters (guest powers plan, step 1)
+                if (characterDetails == null) PopPalNavBar(page) { destination ->
+                    if (page != destination) {
+                        page = destination
+                        partnerPicker = 0
+                        managingCrew = false
+                        characterDetails = null
+                        detailPanel = null
                     }
                 }
             }) { padding ->
-                if (page == 0 || page == 2) {
+                if (page == 3) {
+                    // v10.115: Play = Powers, Gifts, Actions, Proposals and Games (today's Play list)
+                    com.combo.monkeycompanion.visits.PlayHub(Modifier.fillMaxSize().padding(padding).imePadding()) {
+                        PlayAction.available(com.combo.monkeycompanion.brain.Distribution.screenCapture).forEach { action ->
+                            Card(onClick = { pickPlay(action) }, enabled = !overlayBusy || action.setup,
+                                modifier = Modifier.fillMaxWidth()) {
+                                Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                    Icon(action.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Text(action.label, style = MaterialTheme.typography.titleMedium)
+                                }
+                            }
+                        }
+                    }
+                } else if (page == 0 || page == 2) {
                     key(page) {
                         FriendChats(openAi = { open(ChatActivity::class.java) },
                             modifier = Modifier.fillMaxSize().padding(padding).imePadding(),
@@ -616,18 +601,6 @@ class SettaiDesignActivity : ComponentActivity() {
                                 }
                             }
                         }
-                    } else if (page == 3) {
-                        items(PlayAction.available(com.combo.monkeycompanion.brain.Distribution.screenCapture),
-                            key = { it.name }) { action ->
-                            Card(onClick = { pickPlay(action) }, enabled = !overlayBusy || action.setup,
-                                modifier = Modifier.fillMaxWidth()) {
-                                Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(16.dp),
-                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                    Icon(action.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                    Text(action.label, style = MaterialTheme.typography.titleMedium)
-                                }
-                            }
-                        }
                     } else {
                         item {
                             val character = CharacterRegistry.current
@@ -714,6 +687,107 @@ class SettaiDesignActivity : ComponentActivity() {
         Text(value, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = color)
     }
 
+}
+
+/**
+ * v10.115 top bar: the title, a back arrow on Friends and Me, and on the right the people + button (friend requests,
+ * search, Share PopPal: it replaces the Friends tab), the bell, and your own face (Me moved here from the nav bar).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun PopPalTopBar(
+    page: Int, requestCount: Int, bellCount: Int, characterId: String,
+    back: () -> Unit, friends: () -> Unit, bell: () -> Unit, me: () -> Unit,
+) {
+    TopAppBar(
+        title = { Text(when (page) {
+            1 -> "Characters"
+            2 -> "Friends"
+            3 -> "Play"
+            4 -> "Me"
+            else -> "PopPal"
+        }, fontWeight = if (page == 0) FontWeight.Bold else null) },
+        navigationIcon = {
+            if (page == 2 || page == 4) IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+        },
+        actions = {
+            if (page != 2) IconButton(onClick = friends) {
+                BadgedBox(badge = {
+                    if (requestCount > 0) Badge(containerColor = MaterialTheme.colorScheme.error) {
+                        Text(requestCount.coerceAtMost(99).toString())
+                    }
+                }) {
+                    Box(Modifier.size(34.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh,
+                        androidx.compose.foundation.shape.CircleShape).semantics {
+                        contentDescription = if (requestCount == 0) "Friends" else "Friends, $requestCount requests"
+                    }, contentAlignment = Alignment.Center) {
+                        Text("👥", fontSize = 17.sp)
+                        Text("+", Modifier.align(Alignment.BottomEnd).padding(end = 2.dp), fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+            IconButton(onClick = bell) {
+                BadgedBox(badge = {
+                    if (bellCount > 0) Badge(containerColor = MaterialTheme.colorScheme.error) {
+                        Text(if (bellCount > 99) "99+" else bellCount.toString())
+                    }
+                }) {
+                    Icon(Icons.Filled.Notifications, if (bellCount == 0) "Notifications" else "Notifications, $bellCount new")
+                }
+            }
+            if (page != 4) IconButton(onClick = me) {
+                val who = CharacterRegistry.byId(characterId) ?: CharacterRegistry.current
+                Box(Modifier.size(34.dp).background(MaterialTheme.colorScheme.secondaryContainer, androidx.compose.foundation.shape.CircleShape)
+                    .semantics { contentDescription = "Me" }) {
+                    AndroidView(factory = { CharacterPreviewView(it, who, animated = false) },
+                        update = { if (it.who.id != who.id) it.who = who }, modifier = Modifier.fillMaxSize())
+                }
+            }
+        },
+    )
+}
+
+/**
+ * v10.115 nav bar: Home, a big round Play button raised in the middle, Characters. Page numbers stay as before
+ * (0 Home, 3 Play, 1 Characters); Friends (2) and Me (4) open from the top bar.
+ */
+@Composable
+internal fun PopPalNavBar(page: Int, pick: (Int) -> Unit) {
+    val bar = MaterialTheme.colorScheme.surfaceContainer
+    Box(Modifier.fillMaxWidth().background(bar).windowInsetsPadding(NavigationBarDefaults.windowInsets)) {
+        Row(Modifier.fillMaxWidth().height(76.dp), verticalAlignment = Alignment.CenterVertically) {
+            NavSide("Home", Icons.Filled.Home, page == 0, Modifier.weight(1f)) { pick(0) }
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Surface(onClick = { pick(3) }, shape = androidx.compose.foundation.shape.CircleShape,
+                    color = MaterialTheme.colorScheme.primary, shadowElevation = 6.dp,
+                    border = BorderStroke(4.dp, bar), modifier = Modifier.size(64.dp).semantics { contentDescription = "Play" }) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(36.dp))
+                    }
+                }
+                Text("Play", style = MaterialTheme.typography.labelMedium, fontWeight = if (page == 3) FontWeight.Bold else FontWeight.Medium,
+                    color = if (page == 3) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            NavSide("Characters", Icons.Filled.Face, page == 1, Modifier.weight(1f)) { pick(1) }
+        }
+    }
+}
+
+@Composable
+private fun NavSide(label: String, icon: ImageVector, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Column(modifier.fillMaxHeight().clickable(onClick = onClick).semantics { contentDescription = label },
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Box(Modifier.background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+            androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).padding(horizontal = 20.dp, vertical = 4.dp)) {
+            Icon(icon, contentDescription = null,
+                tint = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 @Composable

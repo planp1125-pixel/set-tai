@@ -18,6 +18,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -36,6 +37,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
 import com.combo.monkeycompanion.brain.MonkeyState
@@ -102,7 +104,66 @@ internal fun LivingCharacter(profile: VisitProfile, state: MonkeyState, modifier
 
 private val playgroundActions = listOf(VisitKind.HEART, VisitKind.DANCE, VisitKind.CRACK, VisitKind.NUDGE, VisitKind.SAFE)
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** v10.115: the part of the day that paints Home's sky. */
+internal enum class DayPart(val label: String) { MORNING("Morning"), AFTERNOON("Afternoon"), EVENING("Evening"), NIGHT("Night") }
+
+internal fun dayPart(hour: Int): DayPart = when (hour) {
+    in 5..10 -> DayPart.MORNING
+    in 11..15 -> DayPart.AFTERNOON
+    in 16..18 -> DayPart.EVENING
+    else -> DayPart.NIGHT
+}
+
+/**
+ * v10.115: remembers which character each friend uses, so Home can say "Priya is now Natya!" for a day after a switch.
+ * The first time a friend is seen nothing is announced (that's not a switch).
+ */
+internal object FriendLooks {
+    const val NEW_FOR_MS = 24L * 60 * 60_000L
+    data class Seen(val character: String, val changedAt: Long)
+
+    /** New memory and the friends who switched in the last day (handle -> new character id). Pure, for tests. */
+    fun update(saved: Map<String, Seen>, peers: List<VisitProfile>, now: Long): Pair<Map<String, Seen>, Map<String, String>> {
+        val next = saved.toMutableMap()
+        val fresh = mutableMapOf<String, String>()
+        for (p in peers) {
+            val before = saved[p.handle]
+            val seen = when {
+                before == null -> Seen(p.character, 0L)
+                before.character != p.character -> Seen(p.character, now)
+                else -> before
+            }
+            next[p.handle] = seen
+            if (seen.changedAt > 0 && now - seen.changedAt in 0 until NEW_FOR_MS) fresh[p.handle] = p.character
+        }
+        return next to fresh
+    }
+
+    fun decode(raw: String?): Map<String, Seen> = raw.orEmpty().split('\n').mapNotNull { line ->
+        val parts = line.split('\t')
+        if (parts.size != 3) null else parts[0] to Seen(parts[1], parts[2].toLongOrNull() ?: 0L)
+    }.toMap()
+
+    fun encode(map: Map<String, Seen>): String = map.entries.joinToString("\n") { "${it.key}\t${it.value.character}\t${it.value.changedAt}" }
+
+    fun track(context: android.content.Context, peers: List<VisitProfile>, now: Long = System.currentTimeMillis()): Map<String, String> {
+        val prefs = context.getSharedPreferences("settai_friend_looks", android.content.Context.MODE_PRIVATE)
+        val (next, fresh) = update(decode(prefs.getString("seen", null)), peers, now)
+        prefs.edit().putString("seen", encode(next)).apply()
+        return fresh
+    }
+}
+
+/** The days in a row you played with your character (the heart's streak, kept by Fun5Store); 0 when it broke. */
+internal fun heartStreak(context: android.content.Context, today: java.time.LocalDate = java.time.LocalDate.now()): Int {
+    val f = runCatching { com.combo.monkeycompanion.fun5.Fun5Store.friendship(context) }.getOrNull() ?: return 0
+    return if (f.day == today.toString() || f.day == today.minusDays(1).toString()) f.streak else 0
+}
+
+/** A friend's character name for "Priya is now Natya!". */
+internal fun characterName(profile: VisitProfile): String =
+    CharacterRegistry.byId(profile.character)?.name ?: runCatching { profile.renderCharacter().name }.getOrDefault("a new character")
+
 @Composable
 internal fun Playground(
     home: VisitHome?,
@@ -115,92 +176,158 @@ internal fun Playground(
     setStatus: (VisitStatus) -> Unit,
     invite: () -> Unit,
     safety: (VisitProfile) -> Unit,
+    showList: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val peers = home?.peers.orEmpty()
-    val tiles = remember { mutableStateMapOf<String, Rect>() }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(60_000); now = System.currentTimeMillis() } }
+    val switches = remember(peers.map { it.profile.handle to it.profile.character }) { FriendLooks.track(context, peers.map { it.profile }) }
+    val streak = remember(now / 600_000) { heartStreak(context) }
     var wheelFor by remember { mutableStateOf<VisitProfile?>(null) }
+    HomeContent(
+        peers = peers, me = home?.profile ?: VisitProfile("me", CharacterRegistry.current.id, "You"),
+        heartStreak = streak, part = dayPart(java.time.LocalTime.now().hour), switches = switches, now = now,
+        registered = registered, enabled = enabled, openAi = openAi, changeBrain = changeBrain, open = open,
+        surprise = { wheelFor = it }, quickSend = send, setStatus = setStatus, invite = invite, safety = safety,
+        showList = showList, modifier = modifier,
+    )
+    wheelFor?.let { friend ->
+        SendSurpriseSheet(friend, enabled, compact = false, close = { wheelFor = null }) { kind, note ->
+            wheelFor = null
+            send(friend, kind, note)
+        }
+    }
+}
+
+/**
+ * v10.115 richer Home (guest powers plan, screen 10): a top strip with your heart streak and stars, a living scene
+ * whose sky follows the time of day with your friends standing in it as their chosen characters, and the "You" card.
+ * Tap a friend for Chat or Surprise, long-press for block / report, drag your character onto a friend to send.
+ * Pure (no network), so the preview test can draw it.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun HomeContent(
+    peers: List<VisitPeer>,
+    me: VisitProfile,
+    heartStreak: Int,
+    part: DayPart,
+    switches: Map<String, String>,
+    now: Long,
+    registered: Boolean,
+    enabled: Boolean,
+    openAi: () -> Unit,
+    changeBrain: (() -> Unit)?,
+    open: (VisitProfile) -> Unit,
+    surprise: (VisitProfile) -> Unit,
+    quickSend: (VisitProfile, VisitKind, String) -> Unit,
+    setStatus: (VisitStatus) -> Unit,
+    invite: () -> Unit,
+    safety: (VisitProfile) -> Unit,
+    showList: () -> Unit,
+    modifier: Modifier = Modifier,
+    initialBubble: String? = null,
+) {
+    val tiles = remember { mutableStateMapOf<String, Rect>() }
+    var bubbleFor by remember { mutableStateOf(initialBubble) }
     var quickAction by remember { mutableStateOf<VisitKind?>(null) }
     var dragAt by remember { mutableStateOf<Offset?>(null) }
     var overTile by remember { mutableStateOf<String?>(null) }
     var rootAt by remember { mutableStateOf(Offset.Zero) }
-    var myCardAt by remember { mutableStateOf(Offset.Zero) }   // the "You" character's spot (root coordinates), for the drag
+    var myCardAt by remember { mutableStateOf(Offset.Zero) }
     val density = LocalDensity.current
-    val pad = Color(0xFFFFFFFF).copy(alpha = 0.72f)
 
     Box(modifier.onGloballyPositioned { rootAt = it.positionInRoot() }) {
         Column(Modifier.fillMaxSize()) {
-            // the playground itself: two friends per row, latest conversation first
-            Column(Modifier.weight(1f).fillMaxWidth()
-                .background(androidx.compose.ui.graphics.Brush.verticalGradient(
-                    listOf(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.colorScheme.surfaceContainer)))
-                .verticalScroll(rememberScrollState())) {
-                // your companion's own chat, pinned as a small chip (AI)
-                val companion = CharacterRegistry.current
-                Surface(onClick = openAi, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.secondaryContainer,
-                    modifier = Modifier.padding(start = 16.dp, top = 10.dp)) {
-                    Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("💬", style = MaterialTheme.typography.titleSmall)
-                        Text("Talk to ${companion.name} (AI)", style = MaterialTheme.typography.labelLarge)
-                        AiChatMenu(changeBrain)
-                    }
-                }
-                if (peers.isEmpty()) {
-                    Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(if (registered) "Your playground is empty" else "Make your playground",
-                            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Text("Add friends and their characters live here. Send them hugs, dances and messages.",
-                            textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Button(onClick = invite) { Text("Add friends") }
-                    }
-                }
-                peers.chunked(2).forEach { row ->
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
-                        row.forEach { peer ->
-                            FriendTile(peer, pad, highlighted = overTile == peer.profile.handle,
-                                modifier = Modifier.weight(1f).onGloballyPositioned { tiles[peer.profile.handle] = it.boundsInRoot() },
-                                open = { open(peer.profile) }, actions = { wheelFor = peer.profile }, safety = { safety(peer.profile) })
+            HeartStrip(heartStreak, Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)
+                .clip(RoundedCornerShape(28.dp))) {
+                val viewport = maxHeight
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = viewport)
+                    .drawBehind { drawScene(part, this) }) {
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(part.label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+                            color = if (part == DayPart.NIGHT) Color(0xFFE8E6FF) else Color(0xFF7A4B3A))
+                        Surface(onClick = showList, shape = RoundedCornerShape(50), color = Color.White.copy(alpha = 0.92f)) {
+                            Text("☰ List", Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                                style = MaterialTheme.typography.labelLarge, color = Color(0xFF5B45A8), fontWeight = FontWeight.SemiBold)
                         }
-                        if (row.size == 1) Spacer(Modifier.weight(1f))
                     }
+                    if (peers.isEmpty()) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 70.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Surface(shape = RoundedCornerShape(20.dp), color = Color.White.copy(alpha = 0.92f)) {
+                                Column(Modifier.padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(if (registered) "Your playground is empty" else "Make your playground",
+                                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Color(0xFF1F1B2E))
+                                    Text("Add friends and their characters live here. Send them hugs, dances and powers.",
+                                        textAlign = TextAlign.Center, color = Color(0xFF4A4458))
+                                    Button(onClick = invite) { Text("Add friends") }
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(18.dp))
+                    peers.chunked(3).forEach { row ->
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                            row.forEachIndexed { index, peer ->
+                                val handle = peer.profile.handle
+                                FriendInScene(peer, switchedTo = switches[handle]?.let { characterName(peer.profile) },
+                                    endsTonight = streakEndsTonight(peer, now), bubble = bubbleFor == handle,
+                                    highlighted = overTile == handle,
+                                    modifier = Modifier.weight(1f).padding(top = if (index == 1) 0.dp else 34.dp)
+                                        .onGloballyPositioned { tiles[handle] = it.boundsInRoot() },
+                                    tap = { bubbleFor = if (bubbleFor == handle) null else handle },
+                                    longPress = { bubbleFor = null; safety(peer.profile) },
+                                    chat = { bubbleFor = null; open(peer.profile) },
+                                    surprise = { bubbleFor = null; surprise(peer.profile) })
+                            }
+                            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
                 }
-                Spacer(Modifier.height(12.dp))
             }
 
-            // the "You" card: my character (drag me onto a friend), status, hint
-            Surface(Modifier.fillMaxWidth().padding(12.dp).shadow(6.dp, RoundedCornerShape(28.dp)),
+            // the "You" card: my character (drag me onto a friend), status, AI chat, quick sends
+            Surface(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).shadow(4.dp, RoundedCornerShape(28.dp)),
                 shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surface) {
-                Column(Modifier.padding(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        val me = home?.profile ?: VisitProfile("me", CharacterRegistry.current.id, "You")
-                        Box(Modifier.size(84.dp).pointerInput(peers) {
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(Modifier.size(72.dp).pointerInput(peers) {
                             detectDragGestures(
-                                onDragStart = { start -> dragAt = start },
+                                onDragStart = { start -> dragAt = start; bubbleFor = null },
                                 onDragEnd = {
                                     val target = overTile?.let { h -> peers.firstOrNull { it.profile.handle == h }?.profile }
                                     dragAt = null; overTile = null
-                                    if (target != null) wheelFor = target
+                                    if (target != null) surprise(target)
                                 },
                                 onDragCancel = { dragAt = null; overTile = null },
                                 onDrag = { change, amount ->
                                     change.consume()
-                                    val now = (dragAt ?: Offset.Zero) + amount
-                                    dragAt = now
-                                    val inRoot = now + myCardAt
+                                    val at = (dragAt ?: Offset.Zero) + amount
+                                    dragAt = at
+                                    val inRoot = at + myCardAt
                                     overTile = tiles.entries.firstOrNull { it.value.contains(inRoot) }?.key
                                 })
-                        }.onGloballyPositioned { myCardAt = it.positionInRoot() }) {
+                        }.background(MaterialTheme.colorScheme.secondaryContainer, CircleShape)
+                            .onGloballyPositioned { myCardAt = it.positionInRoot() }) {
                             if (dragAt == null) LivingCharacter(me, MonkeyState.WAVE, Modifier.fillMaxSize(), me = true)
                         }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text("You · ${CharacterRegistry.current.name}", style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(if (peers.isEmpty()) "Your friends will appear above" else "Drag me onto a friend to send",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            StatusChip(home?.profile?.status, enabled && registered, setStatus)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                StatusChip(me.status, enabled && registered, setStatus)
+                                AssistChip(onClick = openAi, label = { Text("💬 Talk", maxLines = 1) })
+                                AiChatMenu(changeBrain)
+                            }
                         }
                     }
                     if (peers.isNotEmpty()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -219,8 +346,7 @@ internal fun Playground(
             val sizePx = with(density) { 84.dp.toPx() }
             val pos = at + myCardAt - rootAt - Offset(sizePx / 2, sizePx / 2)
             Box(Modifier.zIndex(5f).offset { IntOffset(pos.x.roundToInt(), pos.y.roundToInt()) }.size(84.dp)) {
-                LivingCharacter(home?.profile ?: VisitProfile("me", CharacterRegistry.current.id, "You"),
-                    MonkeyState.DRAGGED, Modifier.fillMaxSize(), me = true)
+                LivingCharacter(me, MonkeyState.DRAGGED, Modifier.fillMaxSize(), me = true)
             }
         }
     }
@@ -229,64 +355,152 @@ internal fun Playground(
         AlertDialog(onDismissRequest = { quickAction = null }, title = { Text("Send ${action.label.lowercase()}") },
             text = {
                 LazyColumn(Modifier.heightIn(max = 280.dp)) {
-                    items(peers, key = { it.profile.handle }) { peer ->
+                    items(pickerOrder(peers, now), key = { it.profile.handle }) { peer ->
                         ListItem(headlineContent = { Text(peer.profile.displayName) },
                             leadingContent = { ChatAvatar(peer.profile, Modifier.size(36.dp)) },
-                            modifier = Modifier.clickable { quickAction = null; send(peer.profile, action, "") })
+                            modifier = Modifier.clickable { quickAction = null; quickSend(peer.profile, action, "") })
                     }
                 }
             },
             confirmButton = { TextButton(onClick = { quickAction = null }) { Text("Cancel") } })
     }
+}
 
-    wheelFor?.let { friend ->
-        SendSurpriseSheet(friend, enabled, compact = false, close = { wheelFor = null }) { kind, note ->
-            wheelFor = null
-            send(friend, kind, note)
+/** Your heart streak and (from the next update) your stars and next unlock. */
+@Composable
+internal fun HeartStrip(streak: Int, modifier: Modifier = Modifier) {
+    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                Text(if (streak > 0) "❤️" else "🤍", fontSize = 32.sp)
+                if (streak > 0) Text(if (streak > 99) "99+" else streak.toString(), color = Color.White, fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(bottom = 3.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(if (streak > 0) "$streak-day heart streak" else "Play with your character today",
+                    style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("⭐ Stars come in the next update", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
+    }
+}
+
+private fun skyColors(part: DayPart): List<Color> = when (part) {
+    DayPart.MORNING -> listOf(Color(0xFFA9D8FF), Color(0xFFFFE1C2))
+    DayPart.AFTERNOON -> listOf(Color(0xFF79C3FF), Color(0xFFD3EEFF))
+    DayPart.EVENING -> listOf(Color(0xFFFFBC88), Color(0xFFD49CC8))
+    DayPart.NIGHT -> listOf(Color(0xFF1B2250), Color(0xFF4A3B7C))
+}
+
+/** Sky, sun or moon, clouds or stars, and the grass the friends stand on. */
+private fun drawScene(part: DayPart, scope: androidx.compose.ui.graphics.drawscope.DrawScope) = with(scope) {
+    val grassTop = 168.dp.toPx().coerceAtMost(size.height * 0.6f)
+    drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(skyColors(part), endY = grassTop + 40f))
+    val w = size.width
+    if (part == DayPart.NIGHT) {
+        val star = Color(0xFFFFF7D6)
+        listOf(0.12f to 0.30f, 0.30f to 0.18f, 0.46f to 0.42f, 0.62f to 0.22f, 0.22f to 0.62f, 0.55f to 0.65f, 0.9f to 0.55f)
+            .forEach { (x, y) -> drawCircle(star, radius = 3.dp.toPx(), center = Offset(w * x, grassTop * y)) }
+        drawCircle(Color(0xFFFFF3C4), radius = 26.dp.toPx(), center = Offset(w - 62.dp.toPx(), 70.dp.toPx()))
+        drawCircle(skyColors(part)[0], radius = 22.dp.toPx(), center = Offset(w - 50.dp.toPx(), 62.dp.toPx()))
+    } else {
+        val sunY = when (part) { DayPart.MORNING -> 92.dp; DayPart.AFTERNOON -> 58.dp; else -> 104.dp }.toPx()
+        drawCircle(Color(0xFFFFF0A0).copy(alpha = 0.95f), radius = 30.dp.toPx(), center = Offset(w - 66.dp.toPx(), sunY))
+        val cloud = Color.White.copy(alpha = 0.9f)
+        fun cloudAt(x: Float, y: Float, s: Float) {
+            drawOval(cloud, topLeft = Offset(x, y), size = Size(64.dp.toPx() * s, 22.dp.toPx() * s))
+            drawCircle(cloud, radius = 14.dp.toPx() * s, center = Offset(x + 26.dp.toPx() * s, y + 4.dp.toPx() * s))
+        }
+        cloudAt(w * 0.12f, 52.dp.toPx(), 1f)
+        cloudAt(w * 0.46f, 88.dp.toPx(), 0.75f)
+    }
+    val grass = when (part) { DayPart.NIGHT -> Color(0xFF3E6B48); DayPart.EVENING -> Color(0xFF93C46F); else -> Color(0xFF9BCD78) }
+    val hill = androidx.compose.ui.graphics.Path().apply {
+        moveTo(0f, grassTop + 18f)
+        quadraticTo(w * 0.5f, grassTop - 30f, w, grassTop + 10f)
+        lineTo(w, size.height); lineTo(0f, size.height); close()
+    }
+    drawPath(hill, grass)
+    val flower = if (part == DayPart.NIGHT) Color(0xFF8FA7FF) else Color(0xFFFFC94D)
+    var y = grassTop + 90f
+    var i = 0
+    while (y < size.height - 20f) {
+        val x = w * listOf(0.07f, 0.93f, 0.35f, 0.66f)[i % 4]
+        drawCircle(flower, radius = 5.dp.toPx(), center = Offset(x, y))
+        drawCircle(Color.White.copy(alpha = 0.8f), radius = 2.dp.toPx(), center = Offset(x, y))
+        y += 150f; i++
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FriendTile(peer: VisitPeer, pad: Color, highlighted: Boolean, modifier: Modifier,
-                       open: () -> Unit, actions: () -> Unit, safety: () -> Unit) {
+private fun FriendInScene(
+    peer: VisitPeer, switchedTo: String?, endsTonight: Boolean, bubble: Boolean, highlighted: Boolean, modifier: Modifier,
+    tap: () -> Unit, longPress: () -> Unit, chat: () -> Unit, surprise: () -> Unit,
+) {
     val profile = peer.profile
-    Column(modifier.padding(4.dp).background(
-        if (highlighted) MaterialTheme.colorScheme.primaryContainer else Color.Transparent, RoundedCornerShape(24.dp))
-        .combinedClickable(onClick = open, onLongClick = actions).padding(vertical = 6.dp),
+    Column(modifier.padding(2.dp).background(if (highlighted) Color.White.copy(alpha = 0.55f) else Color.Transparent, RoundedCornerShape(22.dp))
+        .combinedClickable(onClick = tap, onLongClick = longPress).padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
-        // unread: a cloud over the head with the latest text + count
-        Box(Modifier.height(40.dp).fillMaxWidth().padding(horizontal = 6.dp), contentAlignment = Alignment.BottomCenter) {
-            if (peer.unread > 0) {
-                Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
+        // over the head: the Chat / Surprise bubble, else an unread cloud, else "New!", else "ends tonight"
+        Box(Modifier.height(54.dp).fillMaxWidth().padding(horizontal = 2.dp), contentAlignment = Alignment.BottomCenter) {
+            when {
+                bubble -> Surface(shape = RoundedCornerShape(20.dp), color = Color.White, shadowElevation = 3.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = chat, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                            Text("Chat", color = Color(0xFF5B45A8), fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
+                        Box(Modifier.width(1.dp).height(22.dp).background(Color(0xFFCAC4D0)))
+                        TextButton(onClick = surprise, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                            Text("Surprise", color = Color(0xFF5B45A8), fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
+                    }
+                }
+                peer.unread > 0 -> Surface(shape = RoundedCornerShape(18.dp), color = Color.White, shadowElevation = 2.dp) {
                     Row(Modifier.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(peer.unreadPreview ?: "New message", style = MaterialTheme.typography.bodySmall, maxLines = 1,
-                            overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 104.dp))
-                        Box(Modifier.size(20.dp).background(MaterialTheme.colorScheme.error, CircleShape), contentAlignment = Alignment.Center) {
-                            Text(if (peer.unread > 9) "9+" else peer.unread.toString(), color = MaterialTheme.colorScheme.onError,
+                            overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 78.dp), color = Color(0xFF1F1B2E))
+                        Box(Modifier.size(20.dp).background(Color(0xFFD93A3A), CircleShape), contentAlignment = Alignment.Center) {
+                            Text(if (peer.unread > 9) "9+" else peer.unread.toString(), color = Color.White,
                                 style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
+                switchedTo != null -> Surface(shape = RoundedCornerShape(16.dp), color = Color.White, shadowElevation = 2.dp) {
+                    Column(Modifier.padding(horizontal = 8.dp, vertical = 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("✨ New!", style = MaterialTheme.typography.labelSmall, color = Color(0xFFE0561B), fontWeight = FontWeight.Bold)
+                        Text("Now $switchedTo", style = MaterialTheme.typography.labelSmall, color = Color(0xFF1F1B2E),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                endsTonight -> Surface(shape = RoundedCornerShape(50), color = Color(0xFFFFE0B8)) {
+                    Text("👋 ends tonight", Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        style = MaterialTheme.typography.labelSmall, color = Color(0xFFD5530F), fontWeight = FontWeight.Bold)
+                }
             }
         }
-        Box(Modifier.fillMaxWidth().height(118.dp).drawBehind {
-            val w = size.width * 0.78f
-            drawOval(pad, topLeft = Offset((size.width - w) / 2f, size.height - 26f), size = Size(w, 34f))
+        Box(Modifier.fillMaxWidth().height(104.dp).drawBehind {
+            val w = size.width * 0.62f
+            drawOval(Color.Black.copy(alpha = 0.10f), topLeft = Offset((size.width - w) / 2f, size.height - 16f), size = Size(w, 18f))
         }, contentAlignment = Alignment.Center) {
-            LivingCharacter(profile, profile.status.pose(), Modifier.size(110.dp))
-            SmallFloatingActionButton(onClick = actions, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 6.dp).size(32.dp),
-                containerColor = MaterialTheme.colorScheme.primaryContainer) { Text("+", style = MaterialTheme.typography.titleMedium) }
+            LivingCharacter(profile, if (endsTonight && profile.status != VisitStatus.SLEEPING) MonkeyState.WAVE else profile.status.pose(),
+                Modifier.size(100.dp))
+            if (switchedTo != null) Text("✨", Modifier.align(Alignment.TopStart).padding(start = 6.dp), fontSize = 18.sp)
         }
-        Text(profile.displayName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(listOfNotNull(profile.status?.label, peer.streak.takeIf { it > 0 }?.let { "🔥 $it" }).joinToString(" · ")
-            .ifEmpty { " " }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        TextButton(onClick = safety, contentPadding = PaddingValues(0.dp), modifier = Modifier.height(24.dp)) {
-            Text("⋯", style = MaterialTheme.typography.labelLarge)
+        Surface(shape = RoundedCornerShape(50), color = Color.White.copy(alpha = 0.95f), modifier = Modifier.padding(horizontal = 2.dp)) {
+            Row(Modifier.padding(horizontal = 10.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(profile.displayName, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color(0xFF1F1B2E), modifier = Modifier.widthIn(max = 70.dp))
+                if (peer.streak > 0) Text("🔥${peer.streak}", style = MaterialTheme.typography.labelLarge,
+                    color = Color(0xFFE0561B), fontWeight = FontWeight.Bold, maxLines = 1)
+            }
         }
+        if (profile.status != null) Text(profile.status.label, style = MaterialTheme.typography.labelSmall,
+            color = Color(0xFF3B3346).copy(alpha = 0.8f), maxLines = 1)
     }
 }
 

@@ -335,7 +335,6 @@ internal fun FriendChats(
                     if (home != null) Text("This friend is unavailable.") else Text("Loading chat…")
                 }
                 homeStage && !listMode -> Column(Modifier.weight(1f)) {
-                    PlaygroundToggle(listMode) { listMode = it }
                     GettingStarted(home,
                         openStudio = { context.startActivity(android.content.Intent(context, com.combo.monkeycompanion.ui.CompanionStudioActivity::class.java)) },
                         addFriend = { openFriendsTab?.invoke() ?: run { findReturn = ""; screen = "find" } },
@@ -354,7 +353,7 @@ internal fun FriendChats(
                             }
                         },
                         invite = { openFriendsTab?.invoke() ?: run { findReturn = ""; screen = "find" } },
-                        safety = ::openSafety, modifier = Modifier.fillMaxSize())
+                        safety = ::openSafety, showList = { listMode = true }, modifier = Modifier.fillMaxSize())
                 }
                 else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 6.dp)) {
                     if (homeStage) item("toggle") { PlaygroundToggle(listMode) { listMode = it } }
@@ -373,10 +372,11 @@ internal fun FriendChats(
                         }
                     }
                     if (friendsOnly) item("friends-top") {
+                        // v10.115: the Friends page (opened from the people + button on Home): add a friend first
                         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FloatingVisitsQuickCard(client)
                             FriendsTop(client, home, busy, ::attempt, savedName, register = { registerName(it) },
-                                changed = { home = client.syncChats() }, safety = ::openSafety, notice = { notice = it })
+                                changed = { home = client.syncChats() }, safety = ::openSafety, notice = { notice = it },
+                                share = { username -> sharePopPal(context, username) })
                             if (client.registered) Text("My friends (${home?.peers.orEmpty().size})",
                                 style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         }
@@ -387,7 +387,8 @@ internal fun FriendChats(
                     }
                     items(home?.peers.orEmpty(), key = { it.profile.handle }) { peer ->
                         val row = if (friendsOnly) peer.copy(
-                            preview = listOfNotNull(peer.profile.status?.label,
+                            preview = listOfNotNull(characterName(peer.profile), peer.profile.status?.label,
+                                "ends tonight".takeIf { streakEndsTonight(peer) },
                                 peer.streak.takeIf { it > 0 }?.let { "$it-day streak" })
                                 .joinToString(" · ").ifEmpty { null },
                             previewAt = 0,
@@ -396,14 +397,14 @@ internal fun FriendChats(
                     }
                     if (home?.peers.isNullOrEmpty() && (!friendsOnly || client.registered)) item {
                         Text(when {
-                            compact -> "Add friends from the Friends tab in PopPal."
+                            compact -> "Add friends from the people button on PopPal's Home."
                             friendsOnly -> "No friends yet. Search their username above."
-                            else -> "Add a friend from the Friends tab to start chatting."
+                            else -> "Add a friend with the people button at the top to start chatting."
                         }, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (friendsOnly && client.registered) item("invite-link") {
                         TextButton(onClick = { screen = "invite"; notice = null }, modifier = Modifier.padding(horizontal = 8.dp)) {
-                            Text("Friend not on PopPal yet? Send them an invite link")
+                            Text("Have an invite link or code? Paste it here")
                         }
                     }
                 }
@@ -767,7 +768,7 @@ internal fun sendFailureReason(failure: Exception, kind: VisitKind, configured: 
 }
 
 @Composable
-private fun StageActor(
+internal fun StageActor(
     message: VisitMessage,
     name: String,
     allowed: () -> Boolean,

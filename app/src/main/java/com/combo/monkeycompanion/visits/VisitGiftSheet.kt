@@ -329,7 +329,7 @@ private fun CompactSurprisePopupContent(
     }
 }
 
-private val politeProposalLines = listOf(
+internal val politeProposalLines = listOf(
     "Will you be mine? 💖",
     "I really like you. Can I be your special someone? 🌹",
     "You make every day brighter. Will you be my partner? 💍",
@@ -494,7 +494,7 @@ private fun PowersPanel(
 }
 
 @Composable
-private fun KindGrid(
+internal fun KindGrid(
     kinds: List<VisitKind>,
     selected: VisitKind?,
     enabled: Boolean,

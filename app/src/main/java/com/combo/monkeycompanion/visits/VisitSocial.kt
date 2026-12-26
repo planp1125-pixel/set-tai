@@ -346,6 +346,7 @@ internal fun FriendsTop(
     client: VisitClient, home: VisitHome?, busy: Boolean, attempt: (suspend () -> Unit) -> Unit,
     savedName: String?, register: suspend (String) -> Unit,
     changed: suspend () -> Unit, safety: (VisitProfile) -> Unit, notice: (String) -> Unit,
+    share: ((String) -> Unit)? = null,
 ) {
     if (!client.configured) {
         // v10.58.2: a build without the friends server must never show a technical error to the user
@@ -383,7 +384,8 @@ internal fun FriendsTop(
         return
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("You are @${me.username}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+        Text("Add a friend", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text("You are @${me.username}", style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (!me.discoverable) TextButton(enabled = !busy, onClick = {
             attempt { mine = client.discovery(VisitDiscovery(me.username, true)) }
@@ -412,7 +414,7 @@ internal fun FriendsTop(
         runCatching { client.findUser(clean) }.onSuccess { result = it; searchedFor = clean }
     }
     OutlinedTextField(query, { query = it.take(25) }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-        placeholder = { Text("Search username") }, leadingIcon = { Icon(Icons.Filled.Search, null) },
+        placeholder = { Text("Search their username") }, leadingIcon = { Icon(Icons.Filled.Search, null) },
         shape = RoundedCornerShape(28.dp))
     val friends = home?.peers.orEmpty().map { it.profile.handle }.toSet()
     val pending = requests.filter { !it.incoming }.map { it.profile.handle }.toSet() + sent
@@ -434,6 +436,17 @@ internal fun FriendsTop(
     if (clean == me.username) Text("That’s you 🙂", color = MaterialTheme.colorScheme.onSurfaceVariant)
     else if (searchedFor.isNotEmpty() && searchedFor == clean && result == null)
         Text("No one is @$clean. Check the spelling.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+    // v10.115: friends who don't have PopPal yet get the Play Store link and your username (WhatsApp, SMS…)
+    if (share != null) Surface(onClick = { share(me.username) }, shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("📲")
+            Text("Share PopPal", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("WhatsApp · SMS", style = MaterialTheme.typography.bodySmall)
+        }
+    }
 
     // requests right here
     val incoming = requests.filter { it.incoming }

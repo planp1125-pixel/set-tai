@@ -1,0 +1,162 @@
+package com.combo.monkeycompanion.visits
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Looper
+import android.view.View
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.combo.monkeycompanion.TestPaths
+import com.combo.monkeycompanion.character.CharacterRegistry
+import com.combo.monkeycompanion.ui.PopPalNavBar
+import com.combo.monkeycompanion.ui.PopPalTopBar
+import com.combo.monkeycompanion.ui.SettaiDesignTokens
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.Duration
+
+/**
+ * v10.115 (guest powers plan, step 1): the new Home and the Play screen, drawn to build/test-out/peek/ so CI prints
+ * them (phone size, 411 x 891 dp). The rules (day parts, character switches, picker order) are checked too.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp-xhdpi")
+class HomePlayPreviewTest {
+    private val hour = 3_600_000L
+
+    @Test fun dayPartsFollowTheClock() {
+        assertEquals(DayPart.MORNING, dayPart(7))
+        assertEquals(DayPart.AFTERNOON, dayPart(13))
+        assertEquals(DayPart.EVENING, dayPart(17))
+        assertEquals(DayPart.NIGHT, dayPart(22))
+        assertEquals(DayPart.NIGHT, dayPart(3))
+    }
+
+    @Test fun aSwitchedCharacterIsNewForADay() {
+        val now = 1_000_000_000L
+        val priya = VisitProfile("priya", "natya", "Priya")
+        val (first, fresh0) = FriendLooks.update(emptyMap(), listOf(priya), now)
+        assertTrue("first sight is not a switch", fresh0.isEmpty())
+        val (second, fresh1) = FriendLooks.update(first, listOf(priya.copy(character = "zoe")), now + hour)
+        assertEquals("zoe", fresh1["priya"])
+        val (_, fresh2) = FriendLooks.update(second, listOf(priya.copy(character = "zoe")), now + 26 * hour)
+        assertTrue("gone after a day", fresh2.isEmpty())
+        assertEquals(second, FriendLooks.decode(FriendLooks.encode(second)))
+    }
+
+    @Test fun pickerPutsEndingStreaksFirst() {
+        val now = System.currentTimeMillis()
+        val recent = VisitPeer(VisitProfile("a", "monkey"), 0, latest = now, streak = 3, streakEndsAt = now + 30 * hour)
+        val ending = VisitPeer(VisitProfile("b", "monkey"), 0, latest = now - 9 * hour, streak = 5, streakEndsAt = now + 3 * hour)
+        assertEquals(listOf("b", "a"), pickerOrder(listOf(recent, ending), now).map { it.profile.handle })
+        assertTrue(streakEndsTonight(ending, now))
+        assertFalse(streakEndsTonight(recent, now))
+    }
+
+    @Test fun playHasFiveTabsAndPowersStartWithYou() {
+        assertEquals(5, playTabs.size)
+        val me = CharacterRegistry.byId("natya")!!
+        val faces = powerFaces(me)
+        assertEquals(PowerFace.Mine(me), faces[0])
+        assertEquals(PowerFace.Everyone, faces[1])
+        assertTrue(powerCards(null, PowerFace.Everyone).none { it.kind == VisitKind.POWER })
+        assertTrue(powerCards(null, PowerFace.Mine(me)).isNotEmpty())
+    }
+
+    @Test fun shareTextHasStoreLinkAndUsername() {
+        val text = sharePopPalText("mani")
+        assertTrue(text.contains("https://play.google.com/store/apps/details?id=com.planplabs.poppal"))
+        assertTrue(text.contains("@mani"))
+    }
+
+    // ---- previews (best effort: a drawing problem never fails the build) ----
+
+    private fun id(name: String) = CharacterRegistry.byId(name)!!.id
+
+    private fun friends(now: Long) = listOf(
+        VisitPeer(VisitProfile("priya", id("natya"), "Priya"), 0, latest = now, streak = 12, streakEndsAt = now + 20 * hour),
+        VisitPeer(VisitProfile("karthik", id("zoe"), "Karthik"), 0, latest = now - hour, streak = 5, streakEndsAt = now + 3 * hour),
+        VisitPeer(VisitProfile("bala", id("veera"), "Bala", status = VisitStatus.FREE), 2, latest = now - 2 * hour, streak = 30,
+            streakEndsAt = now + 20 * hour, unreadPreview = "Game tonight?"),
+        VisitPeer(VisitProfile("chottu", id("tara"), "Chottu", status = VisitStatus.SLEEPING), 0, latest = now - 5 * hour, streak = 2,
+            streakEndsAt = now + 22 * hour),
+        VisitPeer(VisitProfile("anu", id("professor"), "Anu"), 0, latest = now - 7 * hour, streak = 0),
+    )
+
+    private fun draw(name: String, content: @Composable () -> Unit) {
+        runCatching {
+            val a = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+            a.setContent { MaterialTheme(colorScheme = SettaiDesignTokens.scheme(false)) { content() } }
+            val v = a.window.decorView
+            val w = 822; val h = 1782
+            repeat(3) {
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
+                v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+                v.layout(0, 0, w, h)
+            }
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            v.draw(Canvas(bmp))
+            TestPaths.out("peek/$name").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }.onFailure { println("PREVIEW-FAIL $name: $it") }
+    }
+
+    @Composable
+    private fun home(part: DayPart, bubble: String?) {
+        val now = System.currentTimeMillis()
+        Scaffold(topBar = { PopPalTopBar(0, requestCount = 2, bellCount = 1, characterId = id("appu"), {}, {}, {}, {}) },
+            bottomBar = { PopPalNavBar(0) {} }) { pad ->
+            HomeContent(peers = friends(now), me = VisitProfile("me", id("appu"), "You"), heartStreak = 9, part = part,
+                switches = mapOf("priya" to id("natya")), now = now, registered = true, enabled = true, openAi = {},
+                changeBrain = null, open = {}, surprise = {}, quickSend = { _, _, _ -> }, setStatus = {}, invite = {},
+                safety = {}, showList = {}, modifier = Modifier.fillMaxSize().padding(pad), initialBubble = bubble)
+        }
+    }
+
+    @Test fun homePreviews() {
+        CharacterRegistry.select("appu")
+        draw("home-evening.png") { home(DayPart.EVENING, bubble = "bala") }
+        draw("home-night.png") { home(DayPart.NIGHT, bubble = null) }
+    }
+
+    @Test fun playPreview() {
+        CharacterRegistry.select("natya")
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        PlayRecent.add(ctx, RecentPower(VisitKind.DRAGON_FIRE, "", "🔥 Dragon fire"))
+        PlayRecent.add(ctx, RecentPower(VisitKind.CRACK, "", "⚡ Screen crack"))
+        val recent = PlayRecent.read(ctx)
+        draw("play-powers.png") {
+            Scaffold(topBar = { PopPalTopBar(3, 0, 0, id("natya"), {}, {}, {}, {}) }, bottomBar = { PopPalNavBar(3) {} }) { pad ->
+                Column(Modifier.fillMaxSize().padding(pad)) {
+                    ScrollableTabRow(selectedTabIndex = 0, edgePadding = 12.dp) {
+                        playTabs.forEachIndexed { i, t -> Tab(selected = i == 0, onClick = {}, text = { Text(t) }) }
+                    }
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+                        PlayPowersTab(CharacterRegistry.current, recent, enabled = true, preview = { _, _ -> }, send = {})
+                    }
+                }
+            }
+        }
+    }
+}
