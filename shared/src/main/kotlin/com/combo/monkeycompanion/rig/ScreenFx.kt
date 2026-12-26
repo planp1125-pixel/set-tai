@@ -42,6 +42,17 @@ class ScreenFx {
      * [w],[h] screen size; [cx],[cy] the monkey's feet; [hx],[hy] his raised hand (bolt start);
      * [s] density; [crashed] the comedy variant; [count] for the magician sign (unused here).
      */
+    /** v10.110 Tara's rope show: the screen dims a little and a circus spotlight follows her on her rope. */
+    private fun ropeSpotlight(c: Canvas, w: Float, h: Float, k: Float, cx: Float, cy: Float, s: Float) {
+        val e = (minOf(k / 0.08f, (1f - k) / 0.08f)).coerceIn(0f, 1f)
+        if (e <= 0f) return
+        val r0 = 150f * s
+        fill.shader = android.graphics.RadialGradient(cx, cy - 60f * s, r0, intArrayOf(Color.argb(0, 10, 12, 40), Color.argb(0, 10, 12, 40), Color.argb((110 * e).toInt(), 10, 12, 40)),
+            floatArrayOf(0f, 0.55f, 1f), android.graphics.Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, w, h, fill); fill.shader = null
+        fill.color = Color.argb((40 * e).toInt(), 255, 240, 190); c.drawCircle(cx, cy - 60f * s, r0 * 0.55f, fill)
+    }
+
     fun draw(c: Canvas, w: Float, h: Float, phase: PowerPhase?, k: Float, t: Float, crashed: Boolean,
              cx: Float, cy: Float, hx: Float, hy: Float, s: Float,
              ex: Float = hx, ey: Float = hy, facing: Int = 1, count: Int = -1,
@@ -66,6 +77,7 @@ class ScreenFx {
                 else if (powerId == AlienFx.DISCO) AlienFx.disco(c, w, h, k, t, cx, cy, s, dark, fill, stroke, path)
                 else if (powerId == AstroFx.ZEROG) AstroFx.zeroG(c, w, h, k, t, cx, cy, s, fill, stroke, path)
                 else if (powerId == VeeraFx.BOOMERANG) VeeraFx.boomerang(c, w, h, k, t, cx, cy, s, VeeraRenderer.STICK * 0.66f * s * com.combo.monkeycompanion.engine.SILAMBAM_DRAW_SCALE, fill, stroke, path)
+                else if (powerId == "ropeshow") ropeSpotlight(c, w, h, k, cx, cy, s)
                 else { fill.color = Color.rgb(0x10, 0x18, 0x40); fill.alpha = (70 * k).toInt(); c.drawRect(0f, 0f, w, h, fill) }
             PowerPhase.STRIKE -> strike(c, w, h, k, t, crashed, hx, hy, s)
             PowerPhase.SLAM -> { if (k >= 0.32f) { if (crackSeed == 1 || k < 0.36f) seedCrack(cx, cy) ; crack(c, w, h, s, min(1f, (k - 0.32f) / 0.12f), 1f) }

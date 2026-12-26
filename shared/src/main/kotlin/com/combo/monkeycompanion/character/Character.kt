@@ -58,6 +58,8 @@ object CharacterNames {
     const val SILAMBAM = "Veera"
     /** v10.109 the zero-gravity kid astronaut. */
     const val ASTRONAUT = "Astro Appu"
+    /** v10.110 the rope-walking girl who lives on a springy rope across the screen. */
+    const val TIGHTROPE = "Tightrope Tara"
 }
 
 /** One toggleable part. [options] = styles to pick from (first = default). */
@@ -187,7 +189,7 @@ abstract class Character(val id: String) {
 }
 
 object CharacterRegistry {
-    val all: List<Character> by lazy { listOf(KuttiSatan, Angel, MonkeyCharacter, Superboy, ArmourAnna, MaskMan, Billa, Chittu, Gajju, RocketGirl, HollowMan, SurferGirl, SkaterGirl, Mermaid, Thapaal, Pori, PeiKutti, Minmini, Rangu, Jinu, TinkuBot, Skully, Natya, Zorp, Veera, Appu) }
+    val all: List<Character> by lazy { listOf(KuttiSatan, Angel, MonkeyCharacter, Superboy, ArmourAnna, MaskMan, Billa, Chittu, Gajju, RocketGirl, HollowMan, SurferGirl, SkaterGirl, Mermaid, Thapaal, Pori, PeiKutti, Minmini, Rangu, Jinu, TinkuBot, Skully, Natya, Zorp, Veera, Appu, Tara) }
     val allWithCustom: List<Character> get() = all + CustomCompanionRegistry.allCharacters()
     @Volatile var current: Character = MonkeyCharacter; private set   // engine fallback; the app picks AppSettings.characterId (v10.16: Tutty on new installs)
     private val wears = HashMap<String, Wear>()
@@ -218,6 +220,7 @@ object CharacterRegistry {
             "natya", "nattiya", "natyam", "natya kutti", "dancer girl", "dance girl", "little dancer", "classical dancer", "bharatanatyam", "bharatanatyam girl", "nartaki" -> "natya"
             "alien", "zorp", "ufo", "saucer", "martian", "et", "space alien" -> "alien"
             "astro", "astro appu", "appu", "astronaut", "little astronaut", "kid astronaut", "spaceman", "space boy", "space kid", "cosmonaut" -> "astro"
+            "tara", "tightrope tara", "tightrope", "tightrope girl", "rope girl", "rope walker", "kayiru", "kayiru tara", "acrobat girl" -> "tara"
             "veera", "veera kutti", "silambam", "silambam girl", "stick girl", "kambu", "kambu girl", "martial arts girl", "fighter girl" -> "veera"
             else -> id
         }

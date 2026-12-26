@@ -179,6 +179,16 @@ class Pose {
     var zgPuff by slot(0f)         // 0..1 backpack air puffs (soft white gas, never fire)
     var zgFlag by slot(0f)         // 0..1 the little flag: in his hand (0.5) .. planted and waving (1)
     var zgBubble by slot(0f)       // 0..1 the zero-gravity bubble round him
+    // v10.110 Tightrope Tara on her rope (the rope's shape under her feet, in the rig's ground frame)
+    var trDy by slot(0f)           // where the rope is under her (rig units below the anchor; + = her feet reach down)
+    var trSlope by slot(0f)        // the rope's angle under her (radians, + = runs down to the right)
+    var trCurve by slot(0f)        // the rope's curvature (per rig unit)
+    var trFootL by slot(-7f)       // where each foot stands along the rope (rig units from her centre)
+    var trFootR by slot(7f)
+    var trSit by slot(0f)          // 0..1 sitting on the rope, legs dangling
+    var trLie by slot(0f)          // 0..1 lying along the rope (asleep)
+    var trAir by slot(0f)          // 0..1 in the air (a flip): legs free and tucked
+    var trWobble by slot(0f)       // 0..1 how hard she is fighting for balance (face, arms)
 
     fun reset() { System.arraycopy(defaults, 0, v, 0, count) }
     fun set(o: Pose) { System.arraycopy(o.v, 0, v, 0, count) }

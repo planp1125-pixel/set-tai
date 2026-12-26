@@ -71,6 +71,8 @@ const val ALIEN_DRAW_SCALE = 0.82f
 const val SILAMBAM_DRAW_SCALE = 0.78f
 /** v10.109 Astro Appu: the round bubble helmet and antenna stand tall, and he hovers, so he is drawn a little smaller. */
 const val ASTRO_DRAW_SCALE = 0.69f
+/** v10.110 Tara: arms out wide for balance and a leg up high in her dance, so she is drawn a little smaller. */
+const val TIGHTROPE_DRAW_SCALE = 0.8f
 
 object CharacterProfiles {
     val MONKEY = CharacterProfile("monkey", climbsWithIK = true, anim = AnimTuning.MONKEY, body = BodyFeatures(tail = true, ears = true))
@@ -120,6 +122,8 @@ object CharacterProfiles {
     val SILAMBAM = CharacterProfile("veera", drawScale = SILAMBAM_DRAW_SCALE, anim = AnimTuning.SURF)
     /** v10.109 Astro Appu: no gravity, so he drifts round the screen a lot and tumbles slowly now and then. */
     val ASTRO = CharacterProfile("astro", airPatrolChance = 0.6f, airDanceChance = 0.15f, drawScale = ASTRO_DRAW_SCALE, anim = AnimTuning.DEVIL)
+    /** v10.110 Tara: lives on her rope (walks it, sits and sleeps on it). */
+    val TIGHTROPE = CharacterProfile("tara", drawScale = TIGHTROPE_DRAW_SCALE, anim = AnimTuning.SURF)
     /** Custom photo look-alikes and anything new. */
     val DEFAULT = CharacterProfile("default", anim = AnimTuning.CHIBI)
 
@@ -151,6 +155,7 @@ object CharacterProfiles {
         "alien" -> ALIEN
         "veera" -> SILAMBAM
         "astro" -> ASTRO
+        "tara" -> TIGHTROPE
         else -> DEFAULT
     }
 }

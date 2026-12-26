@@ -4,10 +4,12 @@ import com.combo.monkeycompanion.brain.SigPose
 import com.combo.monkeycompanion.character.Character
 import com.combo.monkeycompanion.character.Natya
 import com.combo.monkeycompanion.character.Veera
+import com.combo.monkeycompanion.character.Tara
 import com.combo.monkeycompanion.character.Appu
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.sin
 
 /**
@@ -259,6 +261,20 @@ object SignaturePoses {
                 Appu.float(p, t, Appu.HOVER + 6f * ss(0f, 0.3f, k))
                 p.zgPuff = 1f
                 p.armRRaise = 150f + 18f * sin(t * 6f); p.armRElbow = -20f; p.eyesHappy = 1f; p.mouthOpen = 0.25f
+            }
+            SigPose.TARA_DROP -> {   // falling in from the top, a somersault on the way
+                Tara.flip(p, Tara.FLIP_UP + (Tara.FLIP_DOWN - Tara.FLIP_UP) * k, t, Tara.Bal())
+                p.bodyY = 0f; p.shadow = 0f
+            }
+            SigPose.TARA_LAND -> {   // landed on the rope: knees take it, a big wobble, then ta-da
+                val b = Tara.Bal().also { it.err = 26f * exp(-k * 4f) * sin(k * 15f); it.lean = it.err; it.effort = (abs(it.err) / 14f).coerceIn(0f, 1f) }
+                if (k < 0.7f) Tara.flip(p, Tara.FLIP_DOWN + (1f - Tara.FLIP_DOWN) * (k / 0.7f), t, b) else Tara.taDa(p, (k - 0.7f) / 0.3f, t, b)
+                p.shadow = 0f
+            }
+            SigPose.TARA_BOUNCE -> { Tara.hop(p, (k * 2f) % 1f, t, Tara.Bal()); p.bodyY *= 0.6f; p.shadow = 0f }
+            SigPose.TARA_FLYUP -> {   // shooting up, arms high, toes pointed, waving
+                Tara.hop(p, 0.5f, t, Tara.Bal()); p.bodyY = 0f; p.shadow = 0f
+                com.combo.monkeycompanion.character.Veera.arm(p, false, 32f + 6f * sin(t * 11f), -100f, 1f)
             }
             else -> Unit
         }

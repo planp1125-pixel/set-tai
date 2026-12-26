@@ -27,6 +27,7 @@ object SigPose {
     const val VANAKKAM = 60; const val NATYA_WALK = 61; const val NATYA_BOW = 62
     const val VEERA_WALK = 63; const val VEERA_SALUTE = 64; const val VEERA_WHIRL_OUT = 65
     const val APPU_DESCEND = 66; const val APPU_ASCEND = 67
+    const val TARA_DROP = 68; const val TARA_LAND = 69; const val TARA_BOUNCE = 70; const val TARA_FLYUP = 71
 }
 
 /** New screen effects (drawn by rig.SignatureFx in screen-effect legs: CHARGE / BLUR). */
@@ -182,6 +183,10 @@ object Signatures {
         "astro" to { x0, _, e -> listOf(hide(e, 0.6f),
             SigStep(PowerPhase.BLUR, 3.0f, kind = SigPose.APPU_DESCEND, fade = SigFade.IN, tx = x0, ty = 0f, bend = 0.15f),
             hello(0.9f)) },
+        // Tara: drops in from the top of the screen with a somersault, lands on her rope (it dips and bounces), wobbles, ta-da
+        "tara" to { x0, _, _ -> listOf(hide(x0, 1f),
+            SigStep(PowerPhase.BLUR, 0.85f, kind = SigPose.TARA_DROP, fade = SigFade.IN, tx = x0, ty = 0f),
+            SigStep(PowerPhase.POSE, 2.2f, kind = SigPose.TARA_LAND)) },
     )
 
     private val EXITS: Map<String, (Float, Float, Float) -> List<SigStep>> = mapOf(
@@ -244,6 +249,9 @@ object Signatures {
         "veera" to { _, _, _ -> listOf(SigStep(PowerPhase.POSE, 1.5f, kind = SigPose.VEERA_SALUTE), SigStep(PowerPhase.POSE, 2f, kind = SigPose.VEERA_WHIRL_OUT, fade = SigFade.OUT)) },
         // Astro Appu: waves bye, then puffs up off the floor and drifts away out of the top of the screen, still waving
         "astro" to { x0, _, _ -> listOf(bye(0.8f), SigStep(PowerPhase.BLUR, 2.2f, kind = SigPose.APPU_ASCEND, fade = SigFade.OUT, tx = x0, ty = 1f)) },
+        // Tara: two bounces on her rope like a trampoline, then a big one that takes her up out of the top of the screen
+        "tara" to { x0, _, _ -> listOf(SigStep(PowerPhase.POSE, 1.6f, kind = SigPose.TARA_BOUNCE),
+            SigStep(PowerPhase.BLUR, 1.0f, kind = SigPose.TARA_FLYUP, fade = SigFade.OUT, tx = x0, ty = 1f)) },
     )
 
     private val BYE: Map<String, List<String>> = mapOf(
@@ -273,6 +281,7 @@ object Signatures {
         "alien" to listOf("Beam me up! Bye, Earthling! 🛸✨", "Back to space for snacks! See you! 🛸💚"),
         "veera" to listOf("Vanakkam! Keep practising! 🙏🥢", "Bye! Watch my spin… whoosh! 🌀"),
         "astro" to listOf("Bye! Floating back to space 🧑‍🚀👋", "See you on the next orbit! 🪐"),
+        "tara" to listOf("Boing boing… bye! 🤸‍♀️👋", "See you on the rope tomorrow! 🎪"),
     )
 
     private val introCache = HashMap<String, SignatureShow>()

@@ -48,6 +48,8 @@ class AnimContext {
     var sig: com.combo.monkeycompanion.brain.SigStep? = null
     var sigK = 0f
     var sigFade = 1f
+    /** v10.110 Tightrope Tara: the live rope under her and her balance (null = she makes up a gentle rope of her own). */
+    var rope: com.combo.monkeycompanion.engine.rope.RopeFeel? = null
     companion object { const val GROUND = 0; const val TOP = 1; const val WALL = 2 }
 }
 

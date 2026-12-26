@@ -202,6 +202,7 @@ class MonkeyView(
         override val character get() = this@MonkeyView.character
         override val wear get() = this@MonkeyView.wear
         override val bodyScale get() = rigScale
+        override fun ropeShake(hard: Boolean) = this@MonkeyView.taraRopeShake(hard)
         override fun screenW() = sw()
         override fun screenH() = (host?.screenHeight() ?: height).toFloat()
         override fun headTop(out: FloatArray) { rig.headTop(out); out[0] += winX + sinkX; out[1] += winY }
@@ -3256,6 +3257,7 @@ class MonkeyView(
 
         val ws = com.combo.monkeycompanion.mind.MindHub.world.state
         controller.worldSpeed = ws.speedMultiplier
+        taraRopeStep(dt)   // v10.110 Tightrope Tara: her rope's physics, before her pose reads it
         character.fill(target, controller.state, t, controller.stateTime, controller.anim, wear)
         if (smoothAnim) {
             animEngine.setTuning(profile.anim)
@@ -3390,7 +3392,8 @@ class MonkeyView(
 
         val st = controller.state
         val calm = (st == MonkeyState.IDLE || st == MonkeyState.HIDDEN || st == MonkeyState.SIT || st == MonkeyState.SLEEP) && !bubbleOn &&
-            chatBtnUntil <= 0f && hintUntil <= 0f && !climber.active && blinkT < 0f && !(v5On && stage.active) && !juggleOn
+            chatBtnUntil <= 0f && hintUntil <= 0f && !climber.active && blinkT < 0f && !(v5On && stage.active) && !juggleOn &&
+            !taraRope.moving()
         invalidate(); if (bubbleHosted) host?.invalidateBubbleWindow(); host?.onFrame()
         EnergyMeter.addFrame(Debug.threadCpuTimeNanos() - cpu0)
         if (!running) return
@@ -3426,7 +3429,7 @@ class MonkeyView(
         val h = host ?: return
         // The rig belongs to the last geometry frame. Carry its captured attachment centers to the current hit.
         val dx = mx - winX - ox
-        val dy = my - typeLift - winY - oy
+        val dy = my - typeLift + taraDrop() - winY - oy
         if (armorScatter.start(rig, winX + dx, winY + dy,
                 android.graphics.RectF(0f, 0f, h.screenWidth().toFloat(), h.screenHeight().toFloat()),
                 ground() + boxH - groundPad)) r.shed = 1f
@@ -4261,7 +4264,7 @@ class MonkeyView(
             dropRestingSpots()
             return
         }
-        val boxY = my - typeLift
+        val boxY = my - typeLift + taraDrop()
         if (moment == PhoneMoments.Moment.CHARGE && chargeTrip && !(wp || ln)) {
             // v6 charger moment: reaches the battery icon for the plug-in bolt (bubble stays in its own window).
             val pad = (24f * d).toInt()
@@ -5974,6 +5977,12 @@ class MonkeyView(
     // ---------------- v4 FX window ----------------
     private var fxHosted = false
     private val fxDraw: (Canvas) -> Unit = { c ->
+        if (taraRope.alpha > 0f) {   // v10.110 Tara's rope across the screen (her own window draws the part inside it)
+            c.save()
+            if (!hiddenTab) c.clipOutRect(winX.toFloat(), winY.toFloat(), (winX + winW).toFloat(), (winY + winH).toFloat())
+            taraRope.draw(c, rigScale)
+            c.restore()
+        }
         if (slingOn) drawSling(c)
         if (fireworks.active || skyActive) {
             c.save()
@@ -6057,6 +6066,48 @@ class MonkeyView(
             }
         }
         ScreenFxHook.draw?.invoke(c)
+    }
+
+    // ---------------- v10.110 Tightrope Tara's rope (TaraRopeRig) ----------------
+    private val taraRope = TaraRopeRig(d)
+    private val taraFxWin = IntArray(4)
+    private val taraPowers = setOf("ropeshow", "ropeflip", "ropekambu", "ropedance", "ropehop")
+    /** How far her box rides below its floor line: the rope's bounce, a flip off it (px). */
+    private fun taraDrop(): Float = if (character.id == "tara" && taraRope.loaded) taraRope.drop else 0f
+    /** The rope is shown: she is on the floor (or flip-hopping along it, or in her intro / exit / powers). */
+    private fun taraRopeVisible(): Boolean = character.id == "tara" && host != null && !wp && !hiddenTab && live &&
+        surf.kind == SK.FLOOR && !climber.active && controller.state != MonkeyState.HIDDEN && !isEdgeCrashLanding &&
+        (!powerOn || (curPower?.id ?: "") in taraPowers || flight.power is com.combo.monkeycompanion.brain.SignatureShow) &&
+        (!dragging || taraRope.pulling) && entKind == EntKind.NONE
+    /** Her weight is on it: standing / sitting / lying on the rope (not flying, falling or carried). */
+    private fun taraOnRope(): Boolean = taraRopeVisible() && !falling && arc == null && impact == null && swipeTrip == null &&
+        !marbleOn && !pinchOn && !slingOn && !rocketFlyOn && !exiting && tweenT < 0f && my >= ground() - 2f * d
+    private fun taraRopeStep(dt: Float) {
+        if (character.id != "tara" || host == null || wp) {
+            if (taraRope.rope != null) taraRope.reset()
+            controller.anim.rope = null
+            return
+        }
+        val feetX = mx + boxW / 2f + sinkX
+        val floorFeetY = ground() + boxH - groundPad
+        val pw = curPower
+        controller.anim.rope = taraRope.step(dt, sw(), feetX, floorFeetY, taraRopeVisible(), taraOnRope(),
+            controller.state, t, controller.stateTime, pw, flight.phase, flight.k, rigScale)
+        (renderer as? com.combo.monkeycompanion.rig.TaraRenderer)?.drawLocalRope = false   // the live rope is drawn across the screen instead
+    }
+    /** The effects window needs a redraw for the rope: it moved, or her window (cut out of it) moved. */
+    private fun taraFxDirty(): Boolean {
+        if (taraRope.alpha <= 0f) return false
+        val moved = taraFxWin[0] != winX || taraFxWin[1] != winY || taraFxWin[2] != winW || taraFxWin[3] != winH
+        taraFxWin[0] = winX; taraFxWin[1] = winY; taraFxWin[2] = winW; taraFxWin[3] = winH
+        return moved || taraRope.moving()
+    }
+    /** v10.110 the phone was shaken: Tara's rope bounces (she keeps her balance). */
+    internal fun taraRopeShake(hard: Boolean): Boolean {
+        if (!taraRope.loaded) return false
+        taraRope.shake(hard)
+        say(if (hard) listOf("Whoa whoa WHOA… still up! 😅🤸‍♀️", "Is that all you've got? 😤🎪").random() else listOf("Wheee, bouncy! 🎪", "Wobble wobble… got it! 😄").random(), 2400L)
+        return true
     }
 
     // ---------------- v4 show-off screen effects ----------------
@@ -6287,9 +6338,10 @@ class MonkeyView(
             com.combo.monkeycompanion.mind.MindHub.breatheBuddy.active ||
             (com.combo.monkeycompanion.mind.MindHub.campfire.active && com.combo.monkeycompanion.mind.MindHub.campfire.manual) ||
             neighbourOverlayVisible()
-        if (need && !fxHosted) fxHosted = h.showFx(fxDraw)
-        else if (!need && fxHosted) { h.showFx(null); fxHosted = false }
-        if (fxHosted) h.invalidateFx()
+        val ropeOnly = !need && taraRope.alpha > 0f   // v10.110 Tara's rope keeps the effects window up
+        if ((need || ropeOnly) && !fxHosted) fxHosted = h.showFx(fxDraw)
+        else if (!need && !ropeOnly && fxHosted) { h.showFx(null); fxHosted = false }
+        if (fxHosted && (need || taraFxDirty())) h.invalidateFx()
     }
 
     val debugFxOn: Boolean get() = fxHosted
@@ -6349,6 +6401,10 @@ class MonkeyView(
         }
         if (vineOn) { canvas.save(); canvas.translate(-winX.toFloat(), -winY.toFloat()); drawVine(canvas); canvas.restore() }
         if (v5On && stage.active) { canvas.save(); canvas.translate(-winX.toFloat(), -winY.toFloat()); stage.draw(canvas, front = false); canvas.restore() }
+        if (taraRope.alpha > 0f && !wp) {   // v10.110 Tara's rope inside her own window (the effects window draws the rest)
+            if (fxHosted) canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), FX_ALPHA) else canvas.save()
+            canvas.translate(-winX.toFloat(), -winY.toFloat()); taraRope.draw(canvas, rigScale); canvas.restore()
+        }
         drawLandingBack(canvas)
         drawNeighbours(canvas)
         drawSkitProp(canvas)
@@ -6388,7 +6444,7 @@ class MonkeyView(
     }
 
     private fun drawSpeechBubble(canvas: Canvas, bLeft: Float, bTop: Float, canvasOriginX: Float, canvasOriginY: Float) {
-        val bodyMidScreenY = my - typeLift + boxH / 2f
+        val bodyMidScreenY = my - typeLift + taraDrop() + boxH / 2f
         if (climber.active) {
             climber.headTop(head); head[0] += sinkX - canvasOriginX; head[1] += sinkY - canvasOriginY
             if (bTop + canvasOriginY > bodyMidScreenY) head[1] = climber.headC.y - canvasOriginY + 34f * rigScale
@@ -7721,6 +7777,12 @@ class MonkeyView(
      * against it; only those two bumps vibrate (Settings › Touch › Tilt vibration).
      */
     fun tiltTick(det: com.combo.monkeycompanion.v5.MotionDetector, dt: Float) {
+        if (character.id == "tara") {   // v10.110 Tara never slides or falls: tilting the phone tilts "upright" and she balances
+            tiltSlideSide = 0; tiltLean = 0f; tiltVx = 0f; tiltVy = 0f; tiltOwnsRoll = false
+            val want = if (canTiltPhysics() && !det.isTableFaceDown()) -Math.toRadians(det.tiltDeg().toDouble()).toFloat().coerceIn(-0.75f, 0.75f) else 0f
+            taraRope.tilt += (want - taraRope.tilt) * (if (dt <= 0f) 1f else min(1f, dt * 6f))
+            return
+        }
         if (!canTiltPhysics()) {
             if (tiltSlideSide != 0 || tiltLean != 0f) { tiltSlideSide = 0; tiltLean = 0f }
             tiltVx = 0f; tiltVy = 0f; tiltOwnsRoll = false; tiltWall = 0; tiltWallN = 0
@@ -8579,6 +8641,16 @@ class MonkeyView(
                     if (host != null && !wp) beginDrag()
                     if (sling && dragging) beginSling()
                 }
+                if (dragging && taraRope.pulling && slingOn) taraRope.release()   // hold-then-pull is still the slingshot
+                if (dragging && taraRope.pulling) {
+                    // v10.110 a small drag on Tara pulls her rope (she slides along it); a bigger one lifts her off it
+                    if (taraRope.pull(e.rawY)) {
+                        mx = downMx + dx.coerceIn(-90f * d, 90f * d); my = downMy; clampPosition()
+                        lastMoveRawX = e.rawX; lastMoveRawY = e.rawY; lastMoveTime = e.eventTime
+                        return true
+                    }
+                    controller.onDragStart()   // lifted off the rope: a normal drag from here
+                }
                 if (dragging) {
                     if (slingOn) {   // v10.27 slingshot: the band only stretches so far; a click for every notch
                         val len = hypot(dx, dy); val maxL = TouchFeel.SLING_MAX_DP * d
@@ -8641,6 +8713,10 @@ class MonkeyView(
                 if (!tracking) return true
                 tracking = false
                 if (dragging && slingOn) { releaseSling(); return true }
+                if (dragging && taraRope.pulling) {   // v10.110 let go of Tara's rope: it twangs, she rides it out
+                    dragging = false; taraRope.release(); controller.onDragEnd(false)
+                    return true
+                }
                 if (dragging && (petting || tickling)) {   // v10.27: let go after petting / tickling: no fling, stays right there
                     dragging = false; endRub(); dragTravel = 0f; upSwipeDown = -1f
                     if (hideAnim < 0f) controller.onDragEnd(settleAfterDrag(0f, 0f))
@@ -8685,6 +8761,7 @@ class MonkeyView(
                 petting = false; tickling = false
                 notifTouchActive = false; notifScrolling = false
                 bubbleSwipe = false; bubbleDragX = 0f
+                if (dragging && taraRope.pulling) { dragging = false; taraRope.release(); controller.onDragEnd(false) }
                 if (dragging) { dragging = false; controller.onDragEnd(settleAfterDrag(0f, 0f)) }
                 tracking = false; dragging = false
             }
@@ -8755,10 +8832,12 @@ class MonkeyView(
         rub.reset(lastMoveRawX / d, lastMoveRawY / d, lastMoveTime / 1000f); dragTickAcc = 0f; feelLastX = lastMoveRawX; feelLastY = lastMoveRawY
         petting = false; tickling = false
         controller.onDragStart()
+        if (taraRope.loaded && !slingOn) taraRope.startPull(lastMoveRawY)   // v10.110 a small drag pulls Tara's rope
         feelTouch(com.combo.monkeycompanion.ai.react.ReactKind.PICKUP, doing = doingBefore)   // v10.18
     }
 
     private fun handleTap(e: MotionEvent) {
+        if (taraRope.loaded) taraRope.poke()   // v10.110 a tap on Tara jiggles her rope
         showFabsAfterTap()   // v10.69.2: one tap on the character brings up chat / mic / friends for a few seconds
         feelPoke(downPart)   // v10.27: squish / boop / tick
         // v10.17 touch strength: a firm press reads as a poke, a light one as a gentle tap

@@ -34,6 +34,7 @@ object ThinkingWords {
         "chittu" to listOf("Sniffing out the answer…", "Nibbling on it…", "Running in my wheel…", "Squeak… thinking…"),
         "gajju" to listOf("Thinking with my big brain…", "Remembering everything…", "Trunk-storming…", "Stomping through ideas…"),
         "veera" to listOf("Spinning it round in my head… 🌀", "Focus, footwork, answer…", "Thinking in figure-eights…", "Steady stance… thinking…"),
+        "tara" to listOf("Balancing that thought… 🤸‍♀️", "Walking it through, step by step… 🎪", "Arms out, thinking…", "Hmm, wobble wobble… thinking…"),
         "astro" to listOf("Floating through ideas… 🫧", "Checking with mission control… 🧑‍🚀", "Orbiting the answer… 🪐", "Zero-gravity thinking…"),
         "alien" to listOf("Scanning Earthling logic… 🛸", "Consulting my three eyes…", "Beaming up an answer… ✨", "Beep-zorp… thinking…"),
     )

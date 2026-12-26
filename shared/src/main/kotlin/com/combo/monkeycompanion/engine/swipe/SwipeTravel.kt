@@ -33,6 +33,8 @@ object SwipeTravel {
         VAULT(1.5f, false, "kambu pole vault"),
         /** v10.109 Astro Appu: no gravity, so he drifts there slowly with a lazy somersault and soft backpack puffs. */
         FLOAT(2.6f, true, "zero-gravity drift"),
+        /** v10.110 Tara: crouches on her rope, springs off it in a high arc with a tucked flip, and lands back on it there. */
+        ROPE_HOP(1.4f, false, "rope flip-hop"),
     }
 
     /** v10.109 Astro Appu's tour: how long it lasts and how many times he bounces off the screen edges on the way. */
@@ -69,6 +71,7 @@ object SwipeTravel {
         "alien" -> Style.WINGS   // v10.107 Zorp glides there in his mini UFO
         "veera" -> Style.VAULT   // v10.109 Veera pole-vaults there on her kambu
         "astro" -> Style.FLOAT   // v10.109 Astro Appu drifts there with no gravity
+        "tara" -> Style.ROPE_HOP   // v10.110 Tara flip-hops along her rope
         "armour", "superboy", "rocketgirl" -> null
         else -> if (custom && !com.combo.monkeycompanion.brain.Landings.canArc(id)) Style.RUN else null
     }
@@ -325,6 +328,12 @@ object SwipeTravel {
                     f.atTarget = true
                 }
                 Style.RUN -> { f.x = lerpX(ss(0f, 1f, k)); f.y = lerpY(ss(0f, 0.4f, k)); f.atTarget = true }
+                Style.ROPE_HOP -> {   // v10.110: a crouch, a high arc over to the target, landing on the rope
+                    val e = ss(0.16f, 0.86f, k)
+                    f.x = lerpX(e); f.y = lerpY(e) - 110f * u * bell(0.16f, 0.86f, k)
+                    if (k >= 1f) { f.x = x1; f.y = y1 }
+                    f.atTarget = true
+                }
                 Style.VAULT -> {      // v10.109: a short run, the stick goes down, a high arc over to the target, landing
                     val e = ss(0.12f, 0.88f, k)
                     f.x = lerpX(0.08f * ss(0f, 0.12f, k) + 0.92f * e); f.y = lerpY(e) - 120f * u * bell(0.14f, 0.88f, k)
@@ -434,6 +443,22 @@ object SwipeTravel {
                     p.legLSwing = 38f * sin(t * 16f); p.legRSwing = -38f * sin(t * 16f)
                     p.armLRaise = 30f - 30f * sin(t * 16f); p.armRRaise = 30f + 30f * sin(t * 16f); p.bodyRot = 8f
                     p.bodyY += -3f * abs(sin(t * 16f))
+                }
+                Style.ROPE_HOP -> {   // crouch, spring up with a tucked flip, land in a balance
+                    p.shadow = 0f
+                    when {
+                        k < 0.16f -> { val c = bell(0f, 0.2f, k); p.bodyY += 10f * c; p.armLRaise = 20f; p.armRRaise = 20f }
+                        k < 0.86f -> {
+                            val q = (k - 0.16f) / 0.7f
+                            val a = -ss(0.1f, 0.9f, q) * 2f * PI.toFloat()
+                            p.flipS = sin(a); p.flipC = cos(a)
+                            p.trAir = 1f; p.legLSwing = -10f; p.legRSwing = -10f; p.legLLift = 16f; p.legRLift = 16f
+                            com.combo.monkeycompanion.character.Veera.arm(p, false, 15f, -22f, 1f); com.combo.monkeycompanion.character.Veera.arm(p, true, -15f, -22f, 1f)
+                            p.eyesHappy = 1f; p.mouthOpen = 0.35f
+                        }
+                        else -> { val b = bell(0.86f, 1f, k); p.flipS = 0f; p.flipC = 1f; p.trAir = 0f; p.bodyY += 8f * b }
+                    }
+                    p.mouthSmile = 1f
                 }
                 Style.VAULT -> {      // run with the stick held forward, both hands on it in the air, a flip, land in stance
                     p.shadow = 1f - 0.7f * bell(0.14f, 0.88f, k)

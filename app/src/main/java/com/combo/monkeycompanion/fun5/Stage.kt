@@ -41,6 +41,8 @@ import kotlin.random.Random
 /** What the v5 stage needs from the overlay (MonkeyView implements it). All coordinates in screen pixels. */
 interface StageHost {
     val ctx: Context
+    /** v10.110 Tightrope Tara: the phone was shaken, so her rope bounces (false = no rope: the usual dizzy shake). */
+    fun ropeShake(hard: Boolean): Boolean = false
     val density: Float
     val character: Character
     val wear: Wear?
@@ -295,6 +297,7 @@ class Stage(private val h: StageHost) : PairHub.Listener {
             MotionDetector.Event.FACE_UP -> if (faceDownMask) { faceDownMask = false; h.sleepNow(false); h.say(listOf("Huh? Morning already? 😴", "Who turned the lights on?!").random(), 2500L) }
             else -> {
                 if (!h.free() || faceDownMask) return
+                if ((e == MotionDetector.Event.SHAKE || e == MotionDetector.Event.HARD_SHAKE) && h.ropeShake(e == MotionDetector.Event.HARD_SHAKE)) return
                 when (e) {
                     MotionDetector.Event.SHAKE -> { dizzyUntil = t + 3.2f; com.combo.monkeycompanion.ai.BodySense.record("you shook the phone", com.combo.monkeycompanion.ai.BodySense.Feeling.DIZZY); h.play(MonkeyState.STARTLED, 1.4f); h.say(shakeLine(false), 2400L); h.wake(); com.combo.monkeycompanion.mind.MindHub.event(com.combo.monkeycompanion.mind.MindEvent.SHAKE) }
                     MotionDetector.Event.HARD_SHAKE -> { dizzyUntil = t + 2f; com.combo.monkeycompanion.ai.BodySense.record("you shook the phone hard", com.combo.monkeycompanion.ai.BodySense.Feeling.DIZZY); h.play(MonkeyState.ANGRY, 2.4f); h.say(shakeLine(true), 2600L); h.wake(); com.combo.monkeycompanion.mind.MindHub.event(com.combo.monkeycompanion.mind.MindEvent.HARD_SHAKE) }
