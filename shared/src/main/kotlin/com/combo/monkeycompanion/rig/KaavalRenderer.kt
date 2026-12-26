@@ -564,11 +564,11 @@ class KaavalRenderer : V1014BodyRenderer() {
     private fun nightLight(c: Canvas, rig: MonkeyRig, p: Pose, e: Float, t: Float) {
         c.save(); c.concat(rig.hips)
         val cx = 6f; val cy = -40f; val r = 112f   // (kept inside his window)
-        fill.shader = RadialGradient(cx, cy, r, intArrayOf(Color.argb((150 * e).toInt(), 0x0C, 0x14, 0x30), Color.argb((135 * e).toInt(), 0x0C, 0x14, 0x30), Color.argb(0, 0x0C, 0x14, 0x30)), floatArrayOf(0f, 0.72f, 1f), Shader.TileMode.CLAMP)
+        fill.shader = RadialGradient(cx, cy, r, intArrayOf(Color.argb((205 * e).toInt(), 0x04, 0x06, 0x10), Color.argb((190 * e).toInt(), 0x04, 0x06, 0x10), Color.argb(0, 0x04, 0x06, 0x10)), floatArrayOf(0f, 0.72f, 1f), Shader.TileMode.CLAMP)
         c.drawCircle(cx, cy, r, fill); fill.shader = null
         if (lampLit) {
-            val fl = 1f + 0.08f * sin(t * 19f) + 0.05f * sin(t * 31f)
-            val gr = 34f * fl
+            val fl = 1f + 0.1f * sin(t * 19f) + 0.08f * sin(t * 31f) + 0.12f * (p.kvGlow - 0.5f)
+            val gr = 30f * fl
             fill.shader = RadialGradient(lampLx, lampLy, gr, intArrayOf(Color.argb((150 * e).toInt(), 0xFF, 0xD8, 0x80), Color.argb((60 * e).toInt(), 0xFF, 0xB0, 0x40), Color.argb(0, 0xFF, 0xA0, 0x30)), floatArrayOf(0f, 0.4f, 1f), Shader.TileMode.CLAMP)
             c.drawCircle(lampLx, lampLy, gr, fill); fill.shader = null
             fill.color = Color.rgb(0xFF, 0xF0, 0xC0); fill.alpha = (230 * e).toInt(); c.drawCircle(lampLx, lampLy, 2.6f * fl, fill); fill.alpha = 255

@@ -22,6 +22,8 @@ object Sfx {
         CLANG(R.raw.sfx_clang), BONK(R.raw.sfx_bonk), SLIDE(R.raw.sfx_slide), POP(R.raw.sfx_pop), WAHWAH(R.raw.sfx_wahwah), TADA(R.raw.sfx_tada),
         // v10.98 Thapaal the postman parrot
         KEEKEE(R.raw.sfx_keekee),
+        // v10.114.1 Karuppu's thunder
+        THUNDER(R.raw.sfx_thunder),
     }
 
     /** v10.21 a show sound by its name in the episode script ("splat", "zip", …), or null. */

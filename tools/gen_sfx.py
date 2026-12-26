@@ -177,6 +177,25 @@ def show_sounds():
     write('sfx_bonk', bonk(), 0.8); write('sfx_slide', slide(), 0.5); write('sfx_pop', pop(), 0.6)
     write('sfx_wahwah', wahwah(), 0.6); write('sfx_tada', tada(), 0.55)
 
+def thunder():        # v10.114.1 Karuppu's thunder: a sharp crack, then a deep rolling rumble
+    r = random.Random(11401)
+    n = int(2.6 * SR)
+    hi = [r.uniform(-1, 1) for _ in range(n)]
+    lo = lp(lp([r.uniform(-1, 1) for _ in range(n)], 0.02), 0.03)
+    mid = lp([r.uniform(-1, 1) for _ in range(n)], 0.12)
+    out = []
+    for i in range(n):
+        u = i / SR
+        crack = hi[i] * math.exp(-u / 0.035) * 0.9
+        snap = mid[i] * math.exp(-u / 0.25) * 1.6
+        roll = 0.6 + 0.4 * math.sin(2 * math.pi * 2.3 * u + 1.0) * math.sin(2 * math.pi * 0.9 * u)
+        rumble = lo[i] * 9.0 * min(1.0, u / 0.06) * math.exp(-u / 0.95) * roll
+        out.append(crack + snap + rumble)
+    return out
+
+def thunder_sounds():
+    write('sfx_thunder', thunder(), 0.95)
+
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     write('sfx_crack', crack()); write('sfx_shatter', shatter()); write('sfx_whoosh', whoosh(), 0.7)
@@ -184,3 +203,4 @@ if __name__ == '__main__':
     write('sfx_whistle', whistle(), 0.6); write('sfx_fizz', fizz(), 0.45)
     show_sounds()
     parrot_sounds()
+    thunder_sounds()

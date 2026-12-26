@@ -96,16 +96,21 @@ class KaavalPreviewTest {
         }
     }
 
-    /** v10.113 the rare thunder scene: kept out of the menus, Karuppasamy only between the two flashes, the window grows for it. */
+    /** v10.113 the rare thunder scene: kept out of the menus, Karuppasamy only in the lightning, the window grows for it. */
     @Test fun theThunderSceneStaysRareAndFits() {
         assertTrue(c.powers.none { it.id == "karuppu_thunder" })
         assertEquals(listOf(KaruppuThunderPower), c.hiddenPowers)
         assertTrue(!KaruppuThunderPower.randomPick)
-        val k0 = KaavalVeeran.FLASH_IN; val k1 = KaavalVeeran.FLASH_OUT
-        assertTrue(pose(MonkeyState.POWER, 2f, power = KaruppuThunderPower, phase = PowerPhase.CHARGE, k = k0 - 0.05f).kvKaruppu < 0.5f)
-        assertTrue(pose(MonkeyState.POWER, 2f, power = KaruppuThunderPower, phase = PowerPhase.CHARGE, k = (k0 + k1) / 2f).kvKaruppu > 0.5f)
-        assertTrue(pose(MonkeyState.POWER, 2f, power = KaruppuThunderPower, phase = PowerPhase.CHARGE, k = k1 + 0.05f).kvKaruppu < 0.5f)
-        assertTrue(pose(MonkeyState.POWER, 2f, power = KaruppuThunderPower, phase = PowerPhase.CHARGE, k = k0 + 0.1f).kvRear > 0.9f)   // front legs high
+        fun at(k: Float) = pose(MonkeyState.POWER, 2f, power = KaruppuThunderPower, phase = PowerPhase.CHARGE, k = k)
+        // v10.114.1 Karuppasamy is seen only in each lightning strike's light; the watchman in the dark between them
+        val s = KaavalVeeran.STRIKES
+        assertEquals(3, s.size)
+        assertTrue(at(s[0] - 0.05f).kvKaruppu < 0.5f)
+        for (a in s) assertTrue("strike at $a", at(a + 0.01f).kvKaruppu > 0.5f)
+        assertTrue(at(s[0] + 0.07f).kvKaruppu < 0.5f)   // dark between the first two strikes
+        assertTrue(at(s[1] + 0.075f).kvKaruppu < 0.5f)
+        assertTrue(at(KaavalVeeran.FLASH_OUT + 0.05f).kvKaruppu < 0.5f)
+        assertTrue(at(s[2] + 0.05f).kvRear > 0.9f)   // front legs high in the last, longest strike
         var k = 0f
         while (k <= 1f) {
             val sp = spill(pose(MonkeyState.POWER, 2f + k, power = KaruppuThunderPower, phase = PowerPhase.CHARGE, k = k), 2f)
