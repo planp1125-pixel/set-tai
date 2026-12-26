@@ -109,6 +109,8 @@ class KaavalRenderer : V1014BodyRenderer() {
     private val riding: Boolean get() = pose.kvRide > 0.5f
     /** v10.113 the rare thunder scene: Karuppasamy on the horse (now black), drawn by his own renderer. */
     private val kmode: Boolean get() = pose.kvKaruppu > 0.5f
+    /** The horse's size: in the thunder scene the black horse is bigger and stronger under Karuppasamy. */
+    private val horseScale: Float get() = if (kmode) HS * 1.22f else HS
     private val karuppu by lazy { KaruppuRenderer() }
     private val blackShader = RadialGradient(-6f, 12f, 40f, intArrayOf(Color.rgb(0x4A, 0x48, 0x5C), Color.rgb(0x24, 0x22, 0x2C), Color.rgb(0x10, 0x0E, 0x14)), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
     // the horse's colours this frame: Vellai (white) or, in the thunder scene, a black horse with a red and gold cloth
@@ -146,12 +148,14 @@ class KaavalRenderer : V1014BodyRenderer() {
         if (reared) {
             c.save()
             rig.hips.invert(hipsInv)
-            c.concat(rig.hips); c.translate(34f * p.kvRear, 0f); c.rotate(-20f * p.kvRear, (HX - 21f) * HS, groundY); c.concat(hipsInv)   // (shifted forward so they stay in the window)
+            val ang = if (kmode) 36f else 20f   // the thunder scene's rear is the big one
+            c.concat(rig.hips); c.translate((if (kmode) 44f else 34f) * p.kvRear, 0f); c.rotate(-ang * p.kvRear + 2.5f * p.kvRear * sin(t * 4.2f) * (if (kmode) 1f else 0f), (HX - 21f) * horseScale, groundY); c.concat(hipsInv)   // (shifted forward so they stay in the window; she balances a little at the top)
         }
         pushBody(c, rig, p)
         palette()
         if (riding) {
-            c.save(); c.concat(rig.hips); c.translate(0f, SADDLE_Y); c.scale(HS, HS); c.translate(HX, -SADDLE_Y)
+            val hs = horseScale
+            c.save(); c.concat(rig.hips); c.translate(0f, SADDLE_Y); c.scale(hs, hs); c.translate(HX, -SADDLE_Y)
             if (kmode) outline.color = Color.rgb(0x9A, 0xA4, 0xC8)   // the black horse, rim-lit by the lightning
             horse(c, rig, p, t, false)
             outline.color = OUTLINE
@@ -177,7 +181,7 @@ class KaavalRenderer : V1014BodyRenderer() {
     // ------------------------------------------------------------------ Vellai the horse
 
     private fun horse(c: Canvas, rig: MonkeyRig, p: Pose, t: Float, front: Boolean) {
-        val g = SADDLE_Y + (groundY - SADDLE_Y) / HS
+        val g = SADDLE_Y + (groundY - SADDLE_Y) / horseScale
         val gait = p.kvGait.coerceIn(0f, 1f)
         val ph = p.kvGallop
         val rear = p.kvRear.coerceIn(0f, 1f)
@@ -193,10 +197,11 @@ class KaavalRenderer : V1014BodyRenderer() {
         stroke.shader = null; stroke.color = hManeShade; stroke.strokeWidth = 1.2f
         tmp.reset(); tmp.moveTo(-36f, cy - 7f); tmp.quadTo(-44f - 7f * sg, cy - 2f - 10f * sg + tw, -43f - 10f * sg, cy + 14f - 14f * sg + tw); c.drawPath(tmp, stroke)
         // far legs (shaded)
-        leg(c, -17f, cy + 6f, g, ph + 0.5f, gait, false, rear, hFar)
-        leg(c, 21f, cy + 6f, g, ph + 2.7f, gait, true, rear, hFar)
+        val coil = p.kvCoil.coerceIn(0f, 1f); val hit = p.kvImpact.coerceIn(0f, 1f)
+        leg(c, -17f, cy + 6f, g, ph + 0.5f, gait, false, rear, hFar, t, 0f, coil, hit)
+        leg(c, 21f, cy + 6f, g, ph + 2.7f, gait, true, rear, hFar, t, 3.1f, coil, hit)
         // neck and head
-        val nod = 2.5f * gait * sin(ph * 2f + 0.6f) + 1.2f * (1f - gait) * sin(t * 1.2f) - 8f * rear
+        val nod = 2.5f * gait * sin(ph * 2f + 0.6f) + 1.2f * (1f - gait) * sin(t * 1.2f) - 16f * rear + 7f * coil + 6f * hit
         tmp.reset(); tmp.moveTo(18f, cy - 10f)
         tmp.cubicTo(24f, cy - 22f, 30f, cy - 34f + nod, 36f, cy - 40f + nod)
         tmp.lineTo(48f, cy - 34f + nod)
@@ -206,6 +211,12 @@ class KaavalRenderer : V1014BodyRenderer() {
         oval.set(-36f, cy - 15f, 36f, cy + 15f)
         fill.shader = hShader; c.drawOval(oval, fill); fill.shader = null
         outline.strokeWidth = OW; c.drawOval(oval, outline)
+        if (kmode) {   // moonlight along the black horse's back and haunch, so her shape reads in the dark
+            stroke.shader = null; stroke.color = Color.rgb(0x7A, 0x88, 0xC0); stroke.strokeWidth = 2.2f; stroke.alpha = 200
+            oval.set(-33f, cy - 12.5f, 33f, cy + 12.5f); c.drawArc(oval, 200f, 120f, false, stroke)
+            oval.set(-34f, cy - 10f, -12f, cy + 8f); c.drawArc(oval, 160f, 90f, false, stroke)
+            stroke.alpha = 255
+        }
         // the saddle cloth: blue with a gold border, gold fringe and two little bells
         tmp.reset(); tmp.moveTo(-15f, cy - 13.5f); tmp.quadTo(0f, cy - 16.5f, 15f, cy - 13.5f)
         tmp.lineTo(17f, cy + 8f); tmp.quadTo(0f, cy + 12f, -17f, cy + 8f); tmp.close()
@@ -235,25 +246,37 @@ class KaavalRenderer : V1014BodyRenderer() {
         outline.strokeWidth = OW
         horseHead(c, 46f, cy - 44f + nod, t, gait, rear)
         // near legs
-        leg(c, -21f, cy + 7f, g, ph, gait, false, rear, hCoat)
-        leg(c, 17f, cy + 7f, g, ph + 2.2f, gait, true, rear, hCoat)
+        leg(c, -21f, cy + 7f, g, ph, gait, false, rear, hCoat, t, 1.6f, coil, hit)
+        leg(c, 17f, cy + 7f, g, ph + 2.2f, gait, true, rear, hCoat, t, 0f, coil, hit)
+        if (hit > 0.02f) landingDust(c, g, hit)
         // the reins up to his left hand
         if (front) Unit
     }
 
     /** One leg: upper and lower segment from the body down to the ground, a dark hoof. Fore legs tuck when she rears. */
-    private fun leg(c: Canvas, x: Float, top: Float, g: Float, ph: Float, gait: Float, fore: Boolean, rear: Float, col: Int) {
+    private fun leg(c: Canvas, x: Float, top: Float, g: Float, ph: Float, gait: Float, fore: Boolean, rear: Float, col: Int,
+                    t: Float = 0f, paw: Float = 0f, coil: Float = 0f, hit: Float = 0f) {
         val reach = (g - top).coerceAtLeast(10f)
         val l1 = reach * 0.5f; val l2 = reach * 0.5f
         var a = gait * 0.5f * sin(ph)
         var b = gait * 1.1f * max(0f, sin(ph + 1.4f))
-        if (fore) { a += rear * 0.9f; b = b * (1f - rear) + rear * 1.9f } else { a -= rear * 0.15f; b *= (1f - rear) }
+        if (fore) {
+            // rearing: the front legs fold up and paw the air in turn; coming down they reach forward to meet the ground
+            val pw = sin(t * 8.5f + paw)
+            a += rear * (0.95f + 0.32f * pw)
+            b = b * (1f - rear) + rear * rear * (1.55f + 0.55f * sin(t * 8.5f + paw + 1.1f))
+            a += 0.18f * hit; b += 0.25f * coil
+        } else {
+            // the hind legs take the weight: hocks bent under her while she rears, and when she gathers herself
+            a += rear * 0.3f + coil * 0.22f
+            b = b * (1f - rear) - rear * 0.75f - coil * 0.5f
+        }
         // lift the hoof by the bend so a straight leg always stands on the ground
         val kx = x + l1 * sin(a); val ky = top + l1 * cos(a)
         val la = a - b
         val hx = kx + l2 * sin(la); val hy = ky + l2 * cos(la)
         stroke.shader = null
-        stroke.color = OUTLINE; stroke.strokeWidth = 9f + 1.6f * OW; c.drawLine(x, top - 2f, kx, ky, stroke)
+        stroke.color = outline.color; stroke.strokeWidth = 9f + 1.6f * OW; c.drawLine(x, top - 2f, kx, ky, stroke)
         stroke.strokeWidth = 7.4f + 1.6f * OW; c.drawLine(kx, ky, hx, hy, stroke)
         stroke.color = col; stroke.strokeWidth = 9f; c.drawLine(x, top - 2f, kx, ky, stroke)
         stroke.strokeWidth = 7.4f; c.drawLine(kx, ky, hx, hy, stroke)
@@ -264,9 +287,23 @@ class KaavalRenderer : V1014BodyRenderer() {
         c.restore()
     }
 
+    /** A burst of dust where her front hooves hit the ground (her own units, under the body). */
+    private fun landingDust(c: Canvas, g: Float, e: Float) {
+        val spread = 1f - e   // e rises and falls; the cloud grows as it fades
+        fill.shader = null
+        for (i in 0 until 9) {
+            val side = if (i % 2 == 0) 1f else -1f
+            val x = 19f + side * (6f + 26f * (0.4f + 0.6f * spread) * (0.5f + 0.5f * ((i * 37) % 10) / 10f))
+            val y = g - 2f - 10f * spread * ((i * 53 % 10) / 10f)
+            fill.color = if (pose.kvKaruppu > 0.5f) Color.rgb(0x8A, 0x86, 0x9A) else Color.rgb(0xC8, 0xBC, 0xAC); fill.alpha = (170 * e).toInt()
+            c.drawCircle(x, y, 4f + 7f * spread, fill)
+        }
+        fill.alpha = 255
+    }
+
     /** Vellai's head: a chibi horse face in profile, big eye with lashes, pink muzzle, ears, forelock, red bridle. */
     private fun horseHead(c: Canvas, hx: Float, hy: Float, t: Float, gait: Float, rear: Float) {
-        c.save(); c.translate(hx, hy); c.rotate(28f + 6f * gait - 14f * rear)
+        c.save(); c.translate(hx, hy); c.rotate(28f + 6f * gait - 26f * rear + 14f * pose.kvCoil + 10f * pose.kvImpact)
         // ears
         for ((ex, k) in arrayOf(-5f to 0f, 1f to 1f)) {
             val flick = 6f * DevilBlinkLite.flick(t + k)
@@ -494,8 +531,8 @@ class KaavalRenderer : V1014BodyRenderer() {
             c.save(); c.concat(rig.hips)
             val g = groundY
             stroke.color = hBridle; stroke.strokeWidth = 1.4f
-            val nod = 2.5f * pose.kvGait * sin(pose.kvGallop * 2f + 0.6f) - 8f * pose.kvRear
-            val mx = (53f + HX) * HS; val my = SADDLE_Y + (19f - 30f + nod - SADDLE_Y) * HS
+            val nod = 2.5f * pose.kvGait * sin(pose.kvGallop * 2f + 0.6f) - 16f * pose.kvRear + 7f * pose.kvCoil + 6f * pose.kvImpact
+            val mx = (53f + HX) * horseScale; val my = SADDLE_Y + (19f - 30f + nod - SADDLE_Y) * horseScale
             tmp.reset(); tmp.moveTo(mx, my); tmp.quadTo(34f, -20f + 0f * g, wrist[0], wrist[1]); c.drawPath(tmp, stroke)
             c.restore()
         }
