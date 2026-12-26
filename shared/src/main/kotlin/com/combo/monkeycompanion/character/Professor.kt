@@ -72,14 +72,24 @@ object Professor : Character("professor") {
     private fun arm(p: Pose, left: Boolean, tx: Float, ty: Float, side: Float) = Veera.arm(p, left, tx, ty, side, p.armStretch)
 
     private fun base(p: Pose, t: Float) {
-        p.bodyX = 0f; p.squashX = 1f; p.squashY = 1f; p.spinX = 1f; p.flipS = 0f; p.flipC = 1f
-        p.bodyY = 0.6f + 0.5f * sin(t * 1.5f)   // breathing, a little round in the middle
+        p.bodyX = 0f; p.squashX = 1f; p.spinX = 1f; p.flipS = 0f; p.flipC = 1f
+        // v10.114.2: he breathes in his round middle (a tiny squash), not by bobbing on his knees, which made them
+        // pump in and out like Natya's dance stance
+        p.bodyY = 0.6f; p.squashY = 1f + 0.012f * sin(t * 1.5f)
         p.legLSwing = 6f; p.legRSwing = 6f; p.legLLift = 0f; p.legRLift = 0f
         p.armStretch = 1.3f
         p.pfBeaker = 1f
     }
 
     /** At rest: the flask held in front of his chest by the neck, a slow swirl, eyes on the solution, left hand behind him. */
+    /** v10.114.2 his own idle legs: feet close together like an old teacher at the blackboard; while he waits he rocks
+     *  up onto his toes and back down once, slowly. [cyc] is seconds into the idle cycle. */
+    fun professorFeet(p: Pose, cyc: Float) {
+        p.legLSwing = 4f; p.legRSwing = 4f
+        val rock = bell(1f, 3f, cyc)
+        p.legLLift += 1.5f * rock; p.legRLift += 1.5f * rock; p.bodyRot -= 1.5f * rock
+    }
+
     fun stand(p: Pose, t: Float) {
         base(p, t)
         val sw = sin(t * 2.2f)
@@ -349,7 +359,7 @@ object Professor : Character("professor") {
                     cyc in 4f..8.5f -> check(p, (cyc - 4f) / 4.5f, t)
                     cyc in 9.5f..11.5f -> pushGlasses(p, (cyc - 9.5f) / 2f, t)
                     cyc in 12f..15.5f -> addDrop(p, (cyc - 12f) / 3.5f, t, GREEN, BLUE)
-                    else -> stand(p, t)
+                    else -> { stand(p, t); professorFeet(p, cyc) }
                 }
                 if (cyc !in 12f..15.5f) p.pfHue = idleHue(cyc)
             }
