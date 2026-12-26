@@ -252,7 +252,7 @@ object Tara : Character("tara") {
         val kk = ss(0f, 1f, k)
         p.trLie = kk; p.trSit = 0f; p.trAir = 0f
         p.bodyRot = lerp(p.bodyRot, -90f + p.trSlope * DEG, kk)
-        p.bodyY = lerp(p.bodyY, 20f, kk); p.bodyX = lerp(p.bodyX, 24f, kk)
+        p.bodyY = lerp(p.bodyY, 9f, kk); p.bodyX = lerp(p.bodyX, 24f, kk)   // v10.110.2: her side rests on top of the rope (it is drawn over her now)
         val br = sin(t * 1.5f)
         p.squashY = 1f + 0.018f * br; p.squashX = 1f - 0.01f * br
         p.headRot = lerp(p.headRot, 40f, kk); p.headY = 1f
