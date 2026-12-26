@@ -6108,7 +6108,6 @@ class MonkeyView(
 
     // ---------------- v10.110 Tightrope Tara's rope (TaraRopeRig) ----------------
     private val taraRope = TaraRopeRig(d)
-    private val taraFxWin = IntArray(4)
     private val taraLoc = IntArray(2)
     private val taraLastWin = IntArray(2)
     private var taraStill = 0
@@ -6144,10 +6143,14 @@ class MonkeyView(
     /** The effects window needs a redraw for the rope: it moved, or her window (cut out of it) moved. */
     private fun taraFxDirty(): Boolean {
         if (taraRope.alpha <= 0f) return false
-        val moved = taraFxWin[0] != winX || taraFxWin[1] != winY || taraFxWin[2] != winW || taraFxWin[3] != winH
-        taraFxWin[0] = winX; taraFxWin[1] = winY; taraFxWin[2] = winW; taraFxWin[3] = winH
-        return moved || taraRope.moving()
+        // v10.114.6: the rope no longer depends on her window, so her window moving (a drag, a swipe) is no reason to
+        // repaint the whole-screen layer; only the rope changing is (it moving, or the dip under her feet moving along)
+        val tx = taraRope.rope?.tx ?: 0f
+        val dipMoved = taraRope.loaded && abs(tx - taraFxTx) > 0.5f
+        if (dipMoved || !taraRope.loaded) taraFxTx = tx
+        return dipMoved || taraRope.moving()
     }
+    private var taraFxTx = 0f
     /** v10.110 the phone was shaken: Tara's rope bounces (she keeps her balance). */
     internal fun taraRopeShake(hard: Boolean): Boolean {
         if (!taraRope.loaded) return false
@@ -8738,16 +8741,17 @@ class MonkeyView(
                 }
                 if (dragging && taraRope.pulling && slingOn) taraRope.release()   // hold-then-pull is still the slingshot
                 // v10.110.1 a sideways drag is a swipe (or carrying her), never a rope pull
-                if (dragging && taraRope.pulling && abs(dx) > 24f * d && abs(dx) > abs(dy)) {
-                    taraRope.release(); downRawX = e.rawX; downRawY = e.rawY   // carried from right where she is: no jump
-                    lastMoveRawX = e.rawX; lastMoveRawY = e.rawY; lastMoveTime = e.eventTime
+                if (dragging && taraRope.pulling && (abs(dx) > 24f * d && abs(dx) > abs(dy))) {
+                    // carried from here: she already follows the finger sideways; up / down picks up from where she is (no jump)
+                    taraRope.release(); downRawY = e.rawY
+                    mx = downMx + dx; my = downMy; clampPosition(); taraDragVel(e)
                     return true
                 }
                 if (dragging && taraRope.pulling) {
-                    // v10.110 a small up / down drag on Tara pulls her rope; a bigger one lifts her off it
+                    // v10.110 a small up / down drag on Tara pulls her rope; a bigger one lifts her off it.
+                    // v10.114.6: she still follows the finger sideways while it pulls (she used to stand frozen until it let go)
                     if (taraRope.pull(e.rawY)) {
-                        mx = downMx; my = downMy
-                        lastMoveRawX = e.rawX; lastMoveRawY = e.rawY; lastMoveTime = e.eventTime
+                        mx = downMx + dx; my = downMy; clampPosition(); taraDragVel(e)
                         return true
                     }
                     controller.onDragStart()   // lifted off the rope: a normal drag from here
@@ -8909,6 +8913,15 @@ class MonkeyView(
         val r = Runnable { tabTapPending = null; unhide() }
         tabTapPending = r
         ui.postDelayed(r, doubleTapTimeout)
+    }
+
+    /** v10.114.6 the finger's speed while it pulls Tara's rope, so a swipe that starts as a pull still flings at its real speed. */
+    private fun taraDragVel(e: MotionEvent) {
+        val dtMs = (e.eventTime - lastMoveTime).coerceAtLeast(1L)
+        vx = vx * 0.5f + 0.5f * ((e.rawX - lastMoveRawX) * 1000f / dtMs)
+        vyDrag = vyDrag * 0.5f + 0.5f * ((e.rawY - lastMoveRawY) * 1000f / dtMs)
+        lastMoveRawX = e.rawX; lastMoveRawY = e.rawY; lastMoveTime = e.eventTime
+        gPush(e.eventTime, e.rawX, e.rawY)
     }
 
     private fun beginDrag() {

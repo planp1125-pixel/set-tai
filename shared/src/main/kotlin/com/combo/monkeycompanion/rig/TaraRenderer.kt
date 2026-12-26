@@ -195,13 +195,16 @@ class TaraRenderer : V1014BodyRenderer() {
     }
 
     /** Draws [path] as a braided rope [w] thick (outline, body, twist marks, a light streak). */
+    private var twist: android.graphics.PathEffect? = null
+    private var twistW = -1f
     fun ropeStroke(c: Canvas, path: Path, w: Float) {
         stroke.shader = null
         stroke.color = OUTLINE; stroke.strokeWidth = w + 2.4f; c.drawPath(path, stroke)
         stroke.color = ROPE; stroke.strokeWidth = w; c.drawPath(path, stroke)
         stroke.color = ROPE_LIGHT; stroke.strokeWidth = w * 0.28f; c.save(); c.translate(0f, -w * 0.22f); c.drawPath(path, stroke); c.restore()
         stroke.color = ROPE_DARK; stroke.strokeWidth = w * 0.95f
-        stroke.pathEffect = android.graphics.DashPathEffect(floatArrayOf(w * 0.32f, w * 0.75f), 0f)
+        if (twistW != w) { twist = android.graphics.DashPathEffect(floatArrayOf(w * 0.32f, w * 0.75f), 0f); twistW = w }   // v10.114.6: made once, not every frame
+        stroke.pathEffect = twist
         c.drawPath(path, stroke); stroke.pathEffect = null
     }
 
@@ -632,6 +635,7 @@ object TaraRopeFx {
     private val r = TaraRenderer()
     private val layer = android.graphics.RectF()
     private val path = Path()
+    private val mtx = android.graphics.Matrix()
     private val fill = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.FILL }
     private val line = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE; strokeCap = android.graphics.Paint.Cap.ROUND; strokeJoin = android.graphics.Paint.Join.ROUND }
 
@@ -652,13 +656,14 @@ object TaraRopeFx {
         }
         c.save(); c.scale(scale, scale)
         val inv = 1f / scale
-        val m = android.graphics.Matrix(); m.setScale(inv, inv)
-        path.transform(m)
+        mtx.setScale(inv, inv)
+        path.transform(mtx)
         r.ropeStroke(c, path, TaraRenderer.ROPE_W)
         c.restore()
         // pegs and knots at the ties
-        for ((x, show) in arrayOf(0f to true, rope.width to (reveal >= 0.999f))) {
-            if (!show) continue
+        for (side in 0..1) {   // v10.114.6: no new objects per frame
+            if (side == 1 && reveal < 0.999f) continue
+            val x = if (side == 0) 0f else rope.width
             val px = if (x == 0f) 6f * scale else x - 6f * scale
             fill.color = Color.rgb(0x8A, 0x5A, 0x2E); c.drawCircle(px, y0, 5.2f * scale, fill)
             line.color = MonkeyRenderer.OUTLINE; line.strokeWidth = 1.6f * scale; c.drawCircle(px, y0, 5.2f * scale, line)

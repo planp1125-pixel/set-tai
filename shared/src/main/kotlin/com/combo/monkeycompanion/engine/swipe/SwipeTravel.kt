@@ -349,9 +349,10 @@ object SwipeTravel {
                     if (k >= 1f) { f.x = x1; f.y = y1 }
                     f.atTarget = true
                 }
-                Style.ROPE_HOP -> {   // v10.110: a crouch, a high arc over to the target, landing on the rope
-                    val e = ss(0.16f, 0.86f, k)
-                    f.x = lerpX(e); f.y = lerpY(e) - 110f * u * bell(0.16f, 0.86f, k)
+                Style.ROPE_HOP -> {   // v10.110: a quick dip, a high arc over to the target, landing on the rope
+                    // v10.114.6: she is on her way the moment you let go (the old 0.22 s crouch on the spot read as stuck)
+                    val e = ss(0.07f, 0.86f, k)
+                    f.x = lerpX(0.06f * ss(0f, 0.07f, k) + 0.94f * e); f.y = lerpY(e) - 110f * u * bell(0.07f, 0.86f, k)
                     if (k >= 1f) { f.x = x1; f.y = y1 }
                     f.atTarget = true
                 }
@@ -486,9 +487,9 @@ object SwipeTravel {
                 Style.ROPE_HOP -> {   // crouch, spring up with a tucked flip, land in a balance
                     p.shadow = 0f
                     when {
-                        k < 0.16f -> { val c = bell(0f, 0.2f, k); p.bodyY += 10f * c; p.armLRaise = 20f; p.armRRaise = 20f }
+                        k < 0.07f -> { val c = bell(0f, 0.09f, k); p.bodyY += 8f * c; p.armLRaise = 20f; p.armRRaise = 20f }
                         k < 0.86f -> {
-                            val q = (k - 0.16f) / 0.7f
+                            val q = (k - 0.07f) / 0.79f
                             val a = -ss(0.1f, 0.9f, q) * 2f * PI.toFloat()
                             p.flipS = sin(a); p.flipC = cos(a)
                             p.trAir = 1f; p.legLSwing = -10f; p.legRSwing = -10f; p.legLLift = 16f; p.legRLift = 16f
