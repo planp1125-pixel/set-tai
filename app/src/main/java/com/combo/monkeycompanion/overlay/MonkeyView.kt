@@ -4097,6 +4097,9 @@ class MonkeyView(
     private val bubbleTouch: (MotionEvent) -> Boolean = { e -> handleBubbleWindowTouch(e) }
 
     private fun closeBubbleWindow() {
+        // v10.110.3: a finger that went down on the bubble window's edge over the character still owns that window: keep it
+        // (drawing nothing) until the finger lifts, or the rest of the gesture would be lost and look like a long press
+        if (bubbleFwd && bubbleHosted) return
         if (bubbleHosted) {
             host?.placeBubbleWindow(0, 0, 0, 0, false, null, null)
             bubbleHosted = false
@@ -4135,11 +4138,31 @@ class MonkeyView(
         bubbleHosted = h.placeBubbleWindow(bubbleWinX, bubbleWinY, bubbleWinW, bubbleWinH, typing, bubbleDraw, bubbleTouch)
     }
 
+    /**
+     * v10.110.3: the bubble window reaches a little over the character's head. A touch there that misses the bubble is
+     * handed on to the character, translated into the character window's coordinates (the raw screen point stays the
+     * same), for the whole gesture. Before, it was dropped, so a grab on the head did nothing or half of a swipe went missing.
+     */
+    private var bubbleFwd = false
+    private fun forwardFromBubble(e: MotionEvent): Boolean {
+        val ev = MotionEvent.obtain(e)
+        ev.offsetLocation((bubbleWinX - winX).toFloat(), (bubbleWinY - winY).toFloat())
+        try { onTouchEvent(ev) } finally { ev.recycle() }
+        if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) bubbleFwd = false
+        return true
+    }
+
     private fun handleBubbleWindowTouch(e: MotionEvent): Boolean {
+        if (bubbleFwd) return forwardFromBubble(e)
+        if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) {
+            // v10.110.3: the bubble may have gone while the finger was on it; the swipe still has to end here
+            if (!bubbleOn || hiddenTab) { bubbleSwipe = false; bubbleDragX = 0f; bubbleScrolled = false; bubbleScrollOnly = false; return true }
+        }
         if (!bubbleOn || hiddenTab) return false
         when (e.actionMasked) {
             MotionEvent.ACTION_OUTSIDE -> { onOutsideOrBack(); return true }
             MotionEvent.ACTION_DOWN -> {
+                bubbleSwipe = false
                 noteInteraction(); chatFab.wake(); micFab.wake(); if (!running && live && !paused) start()
                 if (listenTap && com.combo.monkeycompanion.agent.Voice.listening) {
                     listenTap = false; tracking = false; listenSendSwallow = true
@@ -4148,7 +4171,12 @@ class MonkeyView(
                     return true
                 }
                 val lx = e.x - bubbleWinLocalLeft; val ly = e.y - bubbleWinLocalTop
-                if (lx < 0f || lx > bubble.width || ly < 0f || ly > bubble.height) return false
+                if (lx < 0f || lx > bubble.width || ly < 0f || ly > bubble.height) {
+                    val cx = e.x + bubbleWinX - winX; val cy = e.y + bubbleWinY - winY
+                    if (hitTest(cx, cy) == TouchZone.NONE) return false
+                    bubbleFwd = true
+                    return forwardFromBubble(e)
+                }
                 tracking = false
                 if (!pendingShown && bubble.reportAt(lx, ly)) {
                     aiReply?.let { com.combo.monkeycompanion.agent.ReplyReports.report(context, it) }
@@ -8408,7 +8436,13 @@ class MonkeyView(
             return true
         }
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { fingerDown = true; fingerDownT = t; gestureDragged = false; attDownX = e.rawX; attDownY = e.rawY }
+            MotionEvent.ACTION_DOWN -> {
+                fingerDown = true; fingerDownT = t; gestureDragged = false; attDownX = e.rawX; attDownY = e.rawY
+                // v10.110.3: a new finger here never carries on an old bubble swipe. A swipe that began on the bubble and lost
+                // its end (the bubble closed under the finger) left this set, so the next drag on the character was swallowed
+                // as a bubble swipe: she didn't move and, the finger still down, the long-press menu and heartbeat came.
+                bubbleSwipe = false; bubbleDragX = 0f
+            }
             MotionEvent.ACTION_MOVE -> if (hypot(e.rawX - attDownX, e.rawY - attDownY) > 10 * d) {
                 // v10.110.2: a finger that moved is never a long press, whichever branch below takes the move
                 if (!gestureDragged && !longPressed) { ui.removeCallbacks(longPress); ui.removeCallbacks(heartHold) }
@@ -8508,7 +8542,7 @@ class MonkeyView(
                     com.combo.monkeycompanion.agent.Voice.stopListening()
                     return true
                 }
-                if (bubbleOn && e.x >= bubbleLeft && e.x <= bubbleLeft + bubble.width &&
+                if (bubbleOn && !bubbleHosted && e.x >= bubbleLeft && e.x <= bubbleLeft + bubble.width &&   // v10.110.3 hosted: its window has it
                     e.y >= bubbleTop && e.y <= bubbleTop + bubble.height
                 ) {
                     tracking = false
