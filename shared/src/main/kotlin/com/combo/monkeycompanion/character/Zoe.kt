@@ -362,7 +362,10 @@ object Zoe : Character("zoe") {
             MonkeyState.DANCE -> dance(p, t)
             MonkeyState.WAVE -> hello(p, st, t)
             MonkeyState.POWER -> power(p, t, st, c)
-            MonkeyState.WALK -> { p.legLSwing *= 0.85f; p.legRSwing *= 0.85f; arm(p, false, 24f, -34f, 1f) }
+            MonkeyState.WALK -> {   // v10.114.5: feet stay apart and just step (the shared swing crossed them like a dancer's)
+                p.legLSwing = 7f + 0.3f * p.legLSwing; p.legRSwing = 7f + 0.3f * p.legRSwing
+                arm(p, false, 24f, -34f, 1f)
+            }
             MonkeyState.IDLE -> idle(p, t)
             MonkeyState.TALKING -> talk(p, t)
             MonkeyState.SLEEP, MonkeyState.HIDDEN, MonkeyState.FALLING, MonkeyState.DRAGGED -> p.spCan = 0f

@@ -216,7 +216,7 @@ class ZoeRenderer : V1014BodyRenderer() {
         val ax = ankle[i * 2]; val ay = ankle[i * 2 + 1]
         c.save(); c.translate(ax, ay + 2.5f)
         val kneeling = i == 0 && p.spKneel > 0.5f
-        if (kneeling) { c.scale(0.8f, 0.55f, 0f, 2f); c.rotate(s * 160f, 0f, 0f) } else if (ay < ANKLE_Y - p.bodyY - 2f) c.rotate(s * 40f, 0f, -2f)
+        if (kneeling) { c.scale(0.8f, 0.55f, 0f, 2f); c.rotate(s * 160f, 0f, 0f) } else if (ay < ANKLE_Y - p.bodyY - 2f) c.rotate(s * (if (p.legLSwing + p.legRSwing < 30f) 12f else 40f), 0f, -2f)   // v10.114.5 a step stays flat
         fill.shader = null
         // the high top round the ankle
         fill.color = SHOE; oval.set(-5f, -7f, 5f, 2f); c.drawRoundRect(oval, 3f, 3f, fill)

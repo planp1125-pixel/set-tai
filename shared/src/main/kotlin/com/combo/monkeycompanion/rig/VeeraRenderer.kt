@@ -206,7 +206,7 @@ class VeeraRenderer : V1014BodyRenderer() {
         val kx = knee[i * 2]; val ky = knee[i * 2 + 1]; val ax = ankle[i * 2]; val ay = ankle[i * 2 + 1]
         val ang = Math.toDegrees(atan2((ax - kx).toDouble(), (ay - ky).toDouble())).toFloat()
         c.save(); c.translate(ax, ay + 3f)
-        if (ay < ANKLE_Y - p.bodyY - 2f) c.rotate(s * 55f, 0f, -2f)
+        if (ay < ANKLE_Y - p.bodyY - 2f) c.rotate(s * (if (pose.legLSwing + pose.legRSwing < 30f) 12f else 55f), 0f, -2f)   // v10.114.5 a step stays flat; only a big kick points the toes
         fill.shader = null; fill.color = SKIN
         tmp.reset(); tmp.moveTo(-3.5f * s, -3f); tmp.quadTo(-4.5f * s, 3.4f, 1f * s, 3.4f); tmp.lineTo(7.5f * s, 3.2f)
         tmp.quadTo(10.5f * s, 2.6f, 9f * s, -0.4f); tmp.quadTo(4f * s, -2.4f, 3f * s, -3.4f); tmp.close()

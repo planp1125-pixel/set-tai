@@ -108,9 +108,9 @@ class KaavalPreviewTest {
         assertTrue(at(s[0] - 0.05f).kvKaruppu < 0.5f)
         for (a in s) assertTrue("strike at $a", at(a + 0.01f).kvKaruppu > 0.5f)
         assertTrue(at(s[0] + 0.07f).kvKaruppu < 0.5f)   // dark between the first two strikes
-        assertTrue(at(s[1] + 0.075f).kvKaruppu < 0.5f)
+        assertTrue(at(s[1] + 0.15f).kvKaruppu < 0.5f)   // dark between the second and the third
         assertTrue(at(KaavalVeeran.FLASH_OUT + 0.05f).kvKaruppu < 0.5f)
-        assertTrue(at(s[2] + 0.05f).kvRear > 0.9f)   // front legs high in the last, longest strike
+        assertTrue(at(s[1] + 0.08f).kvRear > 0.9f)   // front legs high in the long, bright second flash
         var k = 0f
         while (k <= 1f) {
             val sp = spill(pose(MonkeyState.POWER, 2f + k, power = KaruppuThunderPower, phase = PowerPhase.CHARGE, k = k), 2f)

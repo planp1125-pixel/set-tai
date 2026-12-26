@@ -243,16 +243,21 @@ object KaavalVeeran : Character("kaaval") {
     /**
      * v10.113 the rare thunder scene (power "karuppu_thunder", CHARGE [k]), made cinematic in v10.114.1: the screen goes
      * almost black and the watchman rides white Vellai, seen only by his flickering lantern. A long quiet pause, a far
-     * rumble, then lightning strikes three times. In each white flash they are seen as Karuppasamy on the black horse,
-     * his lantern his aruval, both a little bigger, and between the flashes only the watchman's lantern in the dark. The
-     * horse rises through the flashes, rears high in the last and longest one and lands as it dies. A beat of near-black,
+     * rumble, then lightning flashes three times: short and soft, long and brightest, short and soft. In each flash they
+     * are seen as Karuppasamy on the black horse, his lantern his aruval, both a little bigger, and between the flashes
+     * only the watchman's lantern in the dark. The horse gathers in the first flash, rears high through the long second
+     * one and lands in the third. A beat of near-black,
      * then the watchman and white Vellai again by lantern light, and the night lifts. Karuppasamy is only ever seen in
      * the lightning's light. Never comic.
      */
     const val THUNDER_SECS = 8.5f
-    /** When each lightning strike lands (k), and how long its light lasts (k). The last is the longest. */
-    val STRIKES = floatArrayOf(0.4f, 0.5f, 0.6f)
-    private val STRIKE_LEN = floatArrayOf(0.045f, 0.05f, 0.105f)
+    /**
+     * When each lightning flash comes (k), how long its light lasts (k) and how bright it is: v10.114.5 the first is short
+     * and softer, the second longer and brightest (the main reveal), the third short and soft again, like a film shot.
+     */
+    val STRIKES = floatArrayOf(0.4f, 0.48f, 0.66f)
+    private val STRIKE_LEN = floatArrayOf(0.035f, 0.13f, 0.035f)
+    private val STRIKE_GLOW = floatArrayOf(0.62f, 1f, 0.62f)
     /** A far rumble in the dark before the first strike (no light on him). */
     const val RUMBLE = 0.27f
     /** The first strike, and when the last one's light dies. */
@@ -270,8 +275,8 @@ object KaavalVeeran : Character("kaaval") {
             val attack = ((k - a) / 0.003f).coerceIn(0f, 1f)
             val decay = 1f - ss(b - 0.006f, b + 0.012f, k)
             // the strike itself is full white, then it flickers (lightning re-strikes in the same channel)
-            val flick = if (k < a + 0.012f) 1f else 0.86f + 0.14f * maxOf(sin(t * 37f + i), sin(t * 23f + 2f * i))
-            best = maxOf(best, attack * decay * flick)
+            val flick = if (k < a + 0.012f) 1f else if (i == 1) 0.95f + 0.05f * sin(t * 37f) else 0.86f + 0.14f * maxOf(sin(t * 37f + i), sin(t * 23f + 2f * i))
+            best = maxOf(best, attack * decay * flick * STRIKE_GLOW[i])
         }
         return best.coerceIn(0f, 1f)
     }
@@ -285,15 +290,15 @@ object KaavalVeeran : Character("kaaval") {
         val light = lightningLight(k, t)
         // each strike lands with a hard white burst over him; after the last, a beat of near-black
         p.kvFlash = 0f
-        for (a in STRIKES) p.kvFlash = maxOf(p.kvFlash, 0.85f * bell(a - 0.002f, a + 0.007f, k))   // one blinding instant, then he is seen
+        for ((i, a) in STRIKES.withIndex()) p.kvFlash = maxOf(p.kvFlash, 0.85f * STRIKE_GLOW[i] * bell(a - 0.002f, a + 0.007f, k))   // one blinding instant, then he is seen
         p.kvDark = ss(FLASH_OUT - 0.006f, FLASH_OUT + 0.01f, k) * (1f - ss(FLASH_OUT + 0.05f, FLASH_OUT + 0.085f, k))
         p.puff = 1.2f * maxOf(bell(0.07f, 0.15f, k), bell(0.87f, 0.95f, k))
         // the horse's rear runs through the strikes (and the dark between them): she gathers in the second flash, surges
         // up between, stands high through the last one and comes down hard as its light dies
-        val coil = bell(STRIKES[1] - 0.02f, STRIKES[1] + 0.05f, k)
-        val up = ss(STRIKES[1] + 0.025f, STRIKES[2] + 0.01f, k); val down = ss(FLASH_OUT - 0.03f, FLASH_OUT + 0.005f, k)
-        val rear = up * (1f - down) + 0.08f * bell(STRIKES[2] - 0.005f, STRIKES[2] + 0.03f, k)
-        val impact = bell(FLASH_OUT - 0.005f, FLASH_OUT + 0.04f, k)
+        val coil = bell(STRIKES[0] - 0.01f, STRIKES[1] + 0.02f, k)
+        val up = ss(STRIKES[1] + 0.005f, STRIKES[1] + 0.05f, k); val down = ss(STRIKES[2] - 0.03f, STRIKES[2] + 0.008f, k)
+        val rear = up * (1f - down) + 0.08f * bell(STRIKES[1] + 0.04f, STRIKES[1] + 0.08f, k)
+        val impact = bell(STRIKES[2] - 0.002f, STRIKES[2] + 0.04f, k)
         when {
             k < 0.11f -> {   // night falls: he lifts his lantern and looks up at the sky
                 stand(p, t); p.lookY = -5f * ss(0f, 0.06f, k); p.headRot = -3f; p.mouthSmile = 0f; p.mouthOpen = 0.15f; p.browY = -2f
@@ -309,7 +314,7 @@ object KaavalVeeran : Character("kaaval") {
                 arm(p, true, -8f, -28f, -1f)   // the reins (toward her head, screen right)
                 p.armStretch = 1.35f
                 arm(p, false, 44f, -72f, -1f, p.armStretch)   // the aruval held up high in his right hand (where the lantern was)
-                p.ksBless = 0f; p.ksHalo = 0.3f * ss(STRIKES[1], STRIKES[2], k)
+                p.ksBless = 0f; p.ksHalo = 0.3f * ss(STRIKES[1], STRIKES[1] + 0.05f, k)
             }
             k < FLASH_OUT + 0.085f -> {   // in the dark: only the watchman's lantern on white Vellai, held up, watching the sky
                 ride(p, t, 0f, 2.4f, 1f)
@@ -343,7 +348,13 @@ object KaavalVeeran : Character("kaaval") {
             MonkeyState.WAVE -> salute(p, st, 1.8f, t)
             MonkeyState.POWER -> power(p, t, st, c)
             MonkeyState.WALK -> {
-                p.legLSwing *= 0.9f; p.legRSwing *= 0.9f
+                // v10.114.5 a watchman's steady march, not a dancer's side-step: feet stay under him a little wide, each foot
+                // lifts in turn and comes down where it was (the shared walk swung the lifted leg out sideways with the knee
+                // turned out, and crossed the other leg under him)
+                val sw = (p.legLSwing / 8f).coerceIn(-1f, 1f)
+                p.legLSwing = 8f - 2.5f * maxOf(0f, sw); p.legRSwing = 8f - 2.5f * maxOf(0f, -sw)
+                p.legLLift = 5f * maxOf(0f, sw); p.legRLift = 5f * maxOf(0f, -sw)
+                p.bodyY = -1.2f * abs(sw); p.bodyRot = 1.5f * sw; p.headRot = -1f * sw
                 arm(p, false, 25f + 3f * sin(t * 6f), -20f, 1f); arm(p, true, -26f - 3f * sin(t * 6f), -22f, 1f)
                 p.mouthSmile = 0.8f
             }

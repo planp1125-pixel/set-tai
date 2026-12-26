@@ -235,7 +235,7 @@ object KaavalFx {
         val light = KaavalVeeran.lightningLight(k, t)
         val sky = maxOf(0.16f * far, light)
         if (sky > 0.01f) {
-            fill.color = Color.rgb(0xF0, 0xF4, 0xFF); fill.alpha = (240 * sky).toInt(); c.drawRect(0f, 0f, w, h, fill)
+            fill.color = Color.rgb(0xF4, 0xF7, 0xFF); fill.alpha = (252 * sky).toInt(); c.drawRect(0f, 0f, w, h, fill)
             fill.alpha = 255
         }
         // each strike's bolt, far off in the sky and never on him, in a different place each time
@@ -243,7 +243,7 @@ object KaavalFx {
         if (far > 0.05f) bolt(c, w * 0.5f - side * w * 0.38f, 0f, w * 0.5f - side * w * 0.42f, h * 0.18f, 6, far * 0.35f, s, stroke, path, 3)
         val xs = floatArrayOf(0.84f, 0.16f, 0.74f)
         for ((i, a) in KaavalVeeran.STRIKES.withIndex()) {
-            val b = bell(a - 0.003f, a + if (i == 2) 0.06f else 0.035f, k)
+            val b = (if (i == 1) 1f else 0.7f) * bell(a - 0.003f, a + if (i == 1) 0.07f else 0.03f, k)
             if (b <= 0.05f) continue
             val x0 = w * 0.5f + side * w * (xs[i] - 0.5f)
             bolt(c, x0, 0f, x0 + side * w * 0.06f, h * (0.3f + 0.08f * i), 9 + i, b, s, stroke, path, 1 + 2 * i)

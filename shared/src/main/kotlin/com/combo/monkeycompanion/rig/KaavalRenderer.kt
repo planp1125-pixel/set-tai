@@ -362,7 +362,7 @@ class KaavalRenderer : V1014BodyRenderer() {
             if (d < 4f) d = 4f
             // v10.114.2: the knees open out less than Natya's dancer turnout (a solid man's nearly straight legs); the rest of the bend
             // goes toward the viewer, so it only shortens the leg
-            val h = 0.35f * sqrt(maxOf(0f, THIGH * THIGH - (d / 2f) * (d / 2f)))
+            val h = 0.2f * sqrt(maxOf(0f, THIGH * THIGH - (d / 2f) * (d / 2f)))   // v10.114.5 straighter still: a lifted foot no longer turns the knee out
             var nx = dy / d; var ny = -dx / d
             if (nx * s < 0f) { nx = -nx; ny = -ny }
             knee[i * 2] = hx + dx / 2f + nx * h; knee[i * 2 + 1] = hy + dy / 2f + ny * h
@@ -409,7 +409,7 @@ class KaavalRenderer : V1014BodyRenderer() {
         val s = if (side) 1f else if (i == 0) -1f else 1f
         val ax = ankle[i * 2]; val ay = ankle[i * 2 + 1]
         c.save(); c.translate(ax, ay + 3f)
-        if (!side && ay < ANKLE_Y - p.bodyY - 2f) c.rotate(s * 50f, 0f, -2f)
+        if (!side && ay < ANKLE_Y - p.bodyY - 2f) c.rotate(s * (if (p.legLSwing + p.legRSwing < 30f) 10f else 50f), 0f, -2f)   // v10.114.5 a step stays flat; only a big kick points the toes
         fill.shader = null; fill.color = LEATHER_DARK
         oval.set(-5f * if (s < 0) 2.2f else 1f, 2.2f, 10f * if (s < 0) 0.5f else 1f, 5f)
         oval.set(if (s < 0) -10.5f else -4.5f, 2.2f, if (s < 0) 4.5f else 10.5f, 5f); c.drawRoundRect(oval, 2f, 2f, fill)
@@ -605,21 +605,33 @@ class KaavalRenderer : V1014BodyRenderer() {
         c.restore()
     }
 
-    /** A hand up at his face (the salute, the twirl, the whistle) is drawn again in front of the head. */
+    /**
+     * A hand up at his face (the salute, shading his eyes, the twirl, the whistle) is drawn again in front of the head,
+     * v10.114.5 with its sleeve, so it is never a loose patch on his forehead with the arm hidden behind his head.
+     */
     private fun handsOverFace(c: Canvas, rig: MonkeyRig, p: Pose) {
-        c.save(); c.concat(rig.hips)
+        val fores = arrayOf(rig.armLFore, rig.armRFore)
         for (i in 0..1) {
             val x = wrist[i * 2]; val y = wrist[i * 2 + 1]
             if (y > -62f || y < -150f || kotlin.math.abs(x) > 50f) continue
             if (((lampAt == 1 && i == 0) || (lampAt == 2 && i == 1)) && p.kvTwirl < 0.3f) continue
-            val flat = y < -92f   // the salute: a flat hand at the turban brim
+            // the sleeve, then its cuff
+            limb(c, fores[i], rig.foreLen, 8.4f, NAVY, true); limb(c, fores[i], rig.foreLen, 8.4f, NAVY, false)
+            c.save(); c.concat(fores[i])
+            stroke.shader = null; stroke.color = NAVY_LIGHT; stroke.strokeWidth = 3f; c.drawLine(-4.2f, rig.foreLen - 1.5f, 4.2f, rig.foreLen - 1.5f, stroke)
+            fill.shader = null; fill.color = BRASS; c.drawCircle(2.6f, rig.foreLen - 1.5f, 1f, fill)
+            c.restore()
+            c.save(); c.concat(rig.hips)
+            val flat = y < -92f   // the salute or shading his eyes: a flat hand at the turban brim
             fill.shader = null; fill.color = SKIN
             if (flat) {
                 c.save(); c.translate(x, y); c.rotate(if (i == 1) -12f else 12f); if (i == 0) c.scale(-1f, 1f)
-                oval.set(-12f, -3.4f, 4f, 3.4f); c.drawRoundRect(oval, 3f, 3f, fill)
-                outline.strokeWidth = 1.5f; c.drawRoundRect(oval, 3f, 3f, outline)
-                stroke.shader = null; stroke.color = SKIN_SHADE; stroke.strokeWidth = 0.8f
-                c.drawLine(-10f, -1f, -2f, -1f, stroke); c.drawLine(-10f, 1.2f, -2f, 1.2f, stroke)
+                // palm and four fingers pointing in toward his brow, the thumb tucked under
+                oval.set(-15f, -4.6f, 5f, 4.6f); c.drawRoundRect(oval, 4.2f, 4.2f, fill)
+                outline.strokeWidth = 1.5f; c.drawRoundRect(oval, 4.2f, 4.2f, outline)
+                oval.set(-3f, 1.5f, 4.5f, 7.5f); c.drawOval(oval, fill); outline.strokeWidth = 1.3f; c.drawOval(oval, outline)
+                stroke.shader = null; stroke.color = SKIN_SHADE; stroke.strokeWidth = 0.9f
+                c.drawLine(-13.5f, -2.2f, -4f, -2.2f, stroke); c.drawLine(-14f, 0f, -4f, 0f, stroke); c.drawLine(-13.5f, 2.2f, -4f, 2.2f, stroke)
                 c.restore()
             } else {
                 oval.set(x - 4.8f, y - 4.2f, x + 4.8f, y + 4.6f); c.drawOval(oval, fill)
@@ -629,9 +641,9 @@ class KaavalRenderer : V1014BodyRenderer() {
                     outline.strokeWidth = 1.2f; c.drawRoundRect(oval, 1.8f, 1.8f, outline)
                 }
             }
+            outline.strokeWidth = OW
+            c.restore()
         }
-        outline.strokeWidth = OW
-        c.restore()
     }
 
     /** The brass hurricane lantern, hanging from his hand (a little pendulum) or standing on the ground. */
@@ -689,6 +701,13 @@ class KaavalRenderer : V1014BodyRenderer() {
         fill.color = BRASS_LIGHT; oval.set(-4.5f, 24.3f, 1f, 25.4f); c.drawRect(oval, fill)
         outline.strokeWidth = OW
         c.restore()
+        if (at == 1 || at == 2) {   // v10.114.5 his fist round the lantern's bail, drawn over it (the hand used to vanish)
+            fill.shader = null; fill.color = SKIN
+            oval.set(x - 4.8f, y - 4.6f, x + 4.8f, y + 4.2f); c.drawOval(oval, fill)
+            outline.strokeWidth = 1.5f; c.drawOval(oval, outline); outline.strokeWidth = OW
+            stroke.shader = null; stroke.color = SKIN_SHADE; stroke.strokeWidth = 0.8f
+            c.drawLine(x - 2.6f, y + 0.6f, x + 2.6f, y + 0.6f, stroke)
+        }
         c.restore()
     }
 

@@ -123,6 +123,12 @@ object Veera : Character("veera") {
         p.legLLift += 4f * bell(3.1f, 3.45f, cyc); p.legRLift += 4f * bell(5.6f, 5.95f, cyc)
     }
 
+    /** v10.114.5 her own walk: the shared walk swings each foot inward past the middle, which on these planted legs
+     *  crossed her feet over like a dancer's cross-step. Her feet now stay apart under her hips and just step. */
+    fun walkFeet(p: Pose) {
+        p.legLSwing = 8f + 0.3f * p.legLSwing; p.legRSwing = 8f + 0.3f * p.legRSwing
+    }
+
     fun standPlanted(p: Pose, t: Float) {
         arm(p, false, 27f, -30f + 0.8f * sin(t * 1.3f), 1f)
         arm(p, true, -27f, -24f, 1f)   // fist on the hip (elbow out)
@@ -304,7 +310,7 @@ object Veera : Character("veera") {
             MonkeyState.DANCE -> routine(p, st, t)
             MonkeyState.WAVE -> salute(p, st)
             MonkeyState.POWER -> power(p, t, st, c)
-            MonkeyState.WALK -> { p.legLSwing *= 0.85f; p.legRSwing *= 0.85f; arm(p, false, 22f, -54f, 1f); stick(p, 0.55f, GRIP_SHOULDER) }
+            MonkeyState.WALK -> { walkFeet(p); arm(p, false, 22f, -54f, 1f); stick(p, 0.55f, GRIP_SHOULDER) }
             MonkeyState.IDLE -> {
                 standPlanted(p, t)
                 readyFeet(p, t)

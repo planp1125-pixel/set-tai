@@ -8328,7 +8328,7 @@ class MonkeyView(
         if (thunderK >= 0f && k > thunderK) {
             for ((i, at) in com.combo.monkeycompanion.character.KaavalVeeran.STRIKES.withIndex())
                 if (thunderK < at && k >= at) runCatching {
-                    com.combo.monkeycompanion.audio.Sfx.play(context, com.combo.monkeycompanion.audio.Sfx.S.THUNDER, if (i == 2) 1f else 0.8f, if (i == 1) 1.08f else 0.94f)
+                    com.combo.monkeycompanion.audio.Sfx.play(context, com.combo.monkeycompanion.audio.Sfx.S.THUNDER, if (i == 1) 1f else 0.7f, if (i == 1) 0.9f else 1.06f)
                 }
             val far = com.combo.monkeycompanion.character.KaavalVeeran.RUMBLE
             if (thunderK < far && k >= far) runCatching { com.combo.monkeycompanion.audio.Sfx.play(context, com.combo.monkeycompanion.audio.Sfx.S.THUNDER, 0.3f, 0.6f) }
