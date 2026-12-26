@@ -242,61 +242,82 @@ object KaavalVeeran : Character("kaaval") {
 
     /**
      * v10.113 the rare thunder scene (power "karuppu_thunder", CHARGE [k]), made cinematic in v10.114.1: the screen goes
-     * to a soft night light and the watchman rides white Vellai, seen dimly by his lantern. Lightning strikes far off, and
-     * in its light they are seen as Karuppasamy on the black horse, his lantern now his aruval, both a little bigger; the
-     * horse rears and lands. When the lightning goes out they are the watchman and white Vellai again under the night
-     * light, then the night lifts. Karuppasamy is only ever seen in the lightning's light. Never comic.
+     * almost black and the watchman rides white Vellai, seen only by his flickering lantern. A long quiet pause, a far
+     * rumble, then lightning strikes three times. In each white flash they are seen as Karuppasamy on the black horse,
+     * his lantern his aruval, both a little bigger, and between the flashes only the watchman's lantern in the dark. The
+     * horse rises through the flashes, rears high in the last and longest one and lands as it dies. A beat of near-black,
+     * then the watchman and white Vellai again by lantern light, and the night lifts. Karuppasamy is only ever seen in
+     * the lightning's light. Never comic.
      */
-    const val THUNDER_SECS = 6.5f
-    const val FLASH_IN = 0.3f
-    const val FLASH_OUT = 0.6f
+    const val THUNDER_SECS = 8.5f
+    /** When each lightning strike lands (k), and how long its light lasts (k). The last is the longest. */
+    val STRIKES = floatArrayOf(0.4f, 0.5f, 0.6f)
+    private val STRIKE_LEN = floatArrayOf(0.045f, 0.05f, 0.105f)
+    /** A far rumble in the dark before the first strike (no light on him). */
+    const val RUMBLE = 0.27f
+    /** The first strike, and when the last one's light dies. */
+    val FLASH_IN = STRIKES[0]
+    val FLASH_OUT = STRIKES[2] + STRIKE_LEN[2]
     /** How much bigger Karuppasamy and the black horse are drawn than the watchman and Vellai. */
     const val KARUPPU_GROW = 1.15f
-    /** The lightning's light over the screen during the scene (0..1): bright with flickers, never dark until it goes out. */
+
+    /** The lightning's light over the screen (0..1): a sudden white strike, a flickering hold, a quick die-away. */
     fun lightningLight(k: Float, t: Float): Float {
-        if (k < FLASH_IN - 0.01f || k > FLASH_OUT + 0.03f) return 0f
-        val on = ss(FLASH_IN - 0.01f, FLASH_IN + 0.01f, k) * (1f - ss(FLASH_OUT - 0.03f, FLASH_OUT, k))
-        val strike = bell(FLASH_IN - 0.01f, FLASH_IN + 0.05f, k)
-        val flick = 0.78f + 0.22f * sin(t * 21f) * sin(t * 6.3f + 1f)
-        return maxOf(strike, on * flick)
+        var best = 0f
+        for (i in STRIKES.indices) {
+            val a = STRIKES[i]; val b = a + STRIKE_LEN[i]
+            if (k < a - 0.002f || k > b + 0.012f) continue
+            val attack = ((k - a) / 0.003f).coerceIn(0f, 1f)
+            val decay = 1f - ss(b - 0.006f, b + 0.012f, k)
+            // the strike itself is full white, then it flickers (lightning re-strikes in the same channel)
+            val flick = if (k < a + 0.012f) 1f else 0.86f + 0.14f * maxOf(sin(t * 37f + i), sin(t * 23f + 2f * i))
+            best = maxOf(best, attack * decay * flick)
+        }
+        return best.coerceIn(0f, 1f)
     }
 
+    /** True while the lightning is bright enough to see him as Karuppasamy. */
+    fun seenAsKaruppu(k: Float, t: Float) = lightningLight(k, t) > 0.32f
+
     fun thunder(p: Pose, k: Float, t: Float) {
-        // the night light comes in, stays through the scene, then lifts
-        p.kvNight = ss(0.02f, 0.1f, k) * (1f - ss(0.84f, 0.92f, k))
-        // the lightning strikes (a white burst hides the change), and when it goes out a moment of dark hides the change back
-        p.kvFlash = bell(FLASH_IN - 0.03f, FLASH_IN + 0.045f, k)
-        p.kvDark = bell(FLASH_OUT - 0.025f, FLASH_OUT + 0.05f, k)
-        p.puff = 1.2f * maxOf(bell(0.07f, 0.15f, k), bell(0.86f, 0.94f, k))
+        // the night comes down almost to black, stays through the scene, then lifts
+        p.kvNight = ss(0.02f, 0.12f, k) * (1f - ss(0.86f, 0.93f, k))
+        val light = lightningLight(k, t)
+        // each strike lands with a hard white burst over him; after the last, a beat of near-black
+        p.kvFlash = 0f
+        for (a in STRIKES) p.kvFlash = maxOf(p.kvFlash, 0.85f * bell(a - 0.002f, a + 0.007f, k))   // one blinding instant, then he is seen
+        p.kvDark = ss(FLASH_OUT - 0.006f, FLASH_OUT + 0.01f, k) * (1f - ss(FLASH_OUT + 0.05f, FLASH_OUT + 0.085f, k))
+        p.puff = 1.2f * maxOf(bell(0.07f, 0.15f, k), bell(0.87f, 0.95f, k))
+        // the horse's rear runs through the strikes (and the dark between them): she gathers in the second flash, surges
+        // up between, stands high through the last one and comes down hard as its light dies
+        val coil = bell(STRIKES[1] - 0.02f, STRIKES[1] + 0.05f, k)
+        val up = ss(STRIKES[1] + 0.025f, STRIKES[2] + 0.01f, k); val down = ss(FLASH_OUT - 0.03f, FLASH_OUT + 0.005f, k)
+        val rear = up * (1f - down) + 0.08f * bell(STRIKES[2] - 0.005f, STRIKES[2] + 0.03f, k)
+        val impact = bell(FLASH_OUT - 0.005f, FLASH_OUT + 0.04f, k)
         when {
             k < 0.11f -> {   // night falls: he lifts his lantern and looks up at the sky
                 stand(p, t); p.lookY = -5f * ss(0f, 0.06f, k); p.headRot = -3f; p.mouthSmile = 0f; p.mouthOpen = 0.15f; p.browY = -2f
                 arm(p, false, 30f, -46f, 1f); p.kvGlow = 0.5f * ss(0f, 0.08f, k)
             }
-            k < FLASH_IN -> {   // on white Vellai under the night light, the lantern held up, watching the sky
-                ride(p, t, 0f, 2.4f, 1f)
-                p.lookY = -5f; p.lookX = 2f * sin(t * 1.3f); p.mouthSmile = 0f; p.mouthOpen = 0.15f; p.browY = -2.5f; p.eyeOpen = 1.12f
-                p.kvGlow = 0.5f
-            }
-            k < FLASH_OUT -> {   // seen in the lightning's light: Karuppasamy on the black horse; she rears and lands
-                val q = (k - FLASH_IN) / (FLASH_OUT - FLASH_IN)
+            k < FLASH_OUT + 0.085f && light > 0.32f -> {   // seen in the lightning: Karuppasamy on the black horse
                 ride(p, t, 0f, 2.4f, 0f)
                 p.kvKaruppu = 1f; p.kvLamp = LAMP_NONE; p.kvNight = 0f
-                // she gathers herself (haunches down, head low), surges up on her hind legs, balances there pawing the air,
-                // then comes down hard on her front hooves (a dip and a burst of dust) as the lightning goes out
-                p.kvCoil = bell(0f, 0.16f, q)
-                val up = ss(0.07f, 0.26f, q); val down = ss(0.7f, 0.86f, q)
-                p.kvRear = up * (1f - down) + 0.08f * bell(0.24f, 0.36f, q)   // a little overshoot as she reaches the top
-                p.kvImpact = bell(0.84f, 1f, q)
-                p.bodyY += 3f * p.kvCoil + 4f * p.kvImpact
+                p.kvCoil = coil; p.kvRear = rear; p.kvImpact = impact
+                p.bodyY += 3f * coil + 4f * impact
                 p.bodyRot = 0f; p.headRot = 0f; p.lookX = 0f; p.lookY = 0.5f; p.browY = 0f; p.browAngle = 0f
-                p.eyeOpen = 0.9f; p.mouthSmile = 0.25f; p.mouthOpen = 0f; p.eyesHappy = 0f; p.wink = 0f; p.blush = 0f
+                p.eyeOpen = 1f; p.mouthSmile = 0.15f; p.mouthOpen = 0f; p.eyesHappy = 0f; p.wink = 0f; p.blush = 0f
                 arm(p, true, -8f, -28f, -1f)   // the reins (toward her head, screen right)
                 p.armStretch = 1.35f
                 arm(p, false, 44f, -72f, -1f, p.armStretch)   // the aruval held up high in his right hand (where the lantern was)
-                p.ksBless = 0f; p.ksHalo = 0.3f * ss(0.05f, 0.3f, q) * (1f - ss(0.8f, 1f, q))
+                p.ksBless = 0f; p.ksHalo = 0.3f * ss(STRIKES[1], STRIKES[2], k)
             }
-            k < 0.9f -> {   // the watchman and white Vellai again, under the night light: in awe, his hand on his heart
+            k < FLASH_OUT + 0.085f -> {   // in the dark: only the watchman's lantern on white Vellai, held up, watching the sky
+                ride(p, t, 0f, 2.4f, 1f)
+                p.kvCoil = coil; p.kvRear = rear * 0.55f; p.kvImpact = impact
+                p.lookY = -5f; p.lookX = 2f * sin(t * 1.3f); p.mouthSmile = 0f; p.mouthOpen = 0.15f; p.browY = -2.5f; p.eyeOpen = 1.12f
+                p.kvGlow = 0.35f + 0.25f * sin(t * 13f) * sin(t * 5f)   // the lantern flickers in the wind
+            }
+            k < 0.9f -> {   // the watchman and white Vellai again by lantern light: in awe, his hand on his heart
                 ride(p, t, 0f, 2.4f, 0.75f)
                 p.kvGlow = 0.5f
                 arm(p, true, 6f, -40f, -1f, p.armStretch)

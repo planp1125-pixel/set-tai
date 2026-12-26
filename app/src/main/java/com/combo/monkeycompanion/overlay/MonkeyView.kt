@@ -8321,6 +8321,21 @@ class MonkeyView(
     }
 
     /** One flight frame: move along the plan, steer the pose, say the lines. False = not flying. */
+    /** v10.114.1 Karuppu's thunder: a thunder crack and rumble at each lightning strike (k crossing a strike). */
+    private var thunderK = -1f
+    private fun thunderSound(id: String, ph: PowerPhase?, k: Float) {
+        if (id != "karuppu_thunder" || ph != PowerPhase.CHARGE) { thunderK = -1f; return }
+        if (thunderK >= 0f && k > thunderK) {
+            for ((i, at) in com.combo.monkeycompanion.character.KaavalVeeran.STRIKES.withIndex())
+                if (thunderK < at && k >= at) runCatching {
+                    com.combo.monkeycompanion.audio.Sfx.play(context, com.combo.monkeycompanion.audio.Sfx.S.THUNDER, if (i == 2) 1f else 0.8f, if (i == 1) 1.08f else 0.94f)
+                }
+            val far = com.combo.monkeycompanion.character.KaavalVeeran.RUMBLE
+            if (thunderK < far && k >= far) runCatching { com.combo.monkeycompanion.audio.Sfx.play(context, com.combo.monkeycompanion.audio.Sfx.S.THUNDER, 0.3f, 0.6f) }
+        }
+        thunderK = k
+    }
+
     private fun stepPower(dt: Float): Boolean {
         if (autoPowerGap > 0f) autoPowerGap -= dt
         if (!powerOn) return false
@@ -8336,6 +8351,7 @@ class MonkeyView(
         val a = controller.anim
         val ph = flight.phase; val k = flight.k
         a.powerPhase = ph; a.powerK = k; a.crashed = flight.crashed
+        thunderSound(pw.id, ph, k)
         // v10.106 a signature intro / exit: each leg borrows its own power's pose and effect (part of it) and fades the body
         val sigShow = pw as? com.combo.monkeycompanion.brain.SignatureShow
         val leg = sigShow?.stepAt(flight.index)

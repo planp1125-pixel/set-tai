@@ -225,31 +225,29 @@ object KaavalFx {
      * bolt from the sky down beside him at each of the two flashes, with the whole sky lighting up.
      */
     fun thunder(c: Canvas, w: Float, h: Float, k: Float, t: Float, cx: Float, cy: Float, s: Float, fill: Paint, stroke: Paint, path: Path) {
-        // v10.114.1 a soft night light (the same deep night-light dark as Minmini's), not a storm
-        val e = ss(0.02f, 0.1f, k) * (1f - ss(0.84f, 0.92f, k))
+        // v10.114.1 the night comes down almost to black: the only real light is the white lightning
+        val e = ss(0.02f, 0.12f, k) * (1f - ss(0.86f, 0.93f, k))
         if (e <= 0.01f) return
         fill.shader = null; fill.style = Paint.Style.FILL
-        fill.color = Color.rgb(0x0C, 0x14, 0x30); fill.alpha = (175 * e).toInt(); c.drawRect(0f, 0f, w, h, fill); fill.alpha = 255
-        // a far rumble lights the clouds once before
-        val far = bell(0.19f, 0.24f, k)
-        // the lightning's light: Karuppasamy is seen only in it
+        fill.color = Color.rgb(0x04, 0x06, 0x10); fill.alpha = (238 * e).toInt(); c.drawRect(0f, 0f, w, h, fill); fill.alpha = 255
+        // a far rumble faintly lights the clouds in the dark before the first strike
+        val far = bell(KaavalVeeran.RUMBLE - 0.01f, KaavalVeeran.RUMBLE + 0.04f, k)
         val light = KaavalVeeran.lightningLight(k, t)
-        val sky = maxOf(0.3f * far, light)
+        val sky = maxOf(0.16f * far, light)
         if (sky > 0.01f) {
-            fill.color = Color.rgb(0xDE, 0xE6, 0xFF); fill.alpha = (205 * sky).toInt(); c.drawRect(0f, 0f, w, h, fill)
-            // a little brighter round him, the way lightning catches a figure
-            fill.shader = RadialGradient(cx, cy - 70f * s, 170f * s, intArrayOf(Color.argb((90 * sky).toInt(), 255, 255, 255), Color.argb(0, 255, 255, 255)), null, Shader.TileMode.CLAMP)
-            c.drawCircle(cx, cy - 70f * s, 170f * s, fill); fill.shader = null
+            fill.color = Color.rgb(0xF0, 0xF4, 0xFF); fill.alpha = (240 * sky).toInt(); c.drawRect(0f, 0f, w, h, fill)
             fill.alpha = 255
         }
-        // the bolts strike far off in the sky, away from him
+        // each strike's bolt, far off in the sky and never on him, in a different place each time
         val side = if (cx < w / 2f) 1f else -1f
-        val bx = if (side > 0f) w * 0.82f else w * 0.18f
-        if (far > 0.05f) bolt(c, w - bx, 0f, w - bx - side * w * 0.06f, h * 0.3f, 7, far * 0.6f, s, stroke, path, 3)
-        val strike = bell(KaavalVeeran.FLASH_IN - 0.015f, KaavalVeeran.FLASH_IN + 0.07f, k)
-        if (strike > 0.05f) bolt(c, bx, 0f, bx + side * w * 0.05f, h * 0.42f, 11, strike, s, stroke, path, 1)
-        val again = bell(KaavalVeeran.FLASH_IN + 0.12f, KaavalVeeran.FLASH_IN + 0.16f, k)
-        if (again > 0.05f) bolt(c, bx - side * w * 0.1f, 0f, bx - side * w * 0.03f, h * 0.34f, 8, again, s, stroke, path, 5)
+        if (far > 0.05f) bolt(c, w * 0.5f - side * w * 0.38f, 0f, w * 0.5f - side * w * 0.42f, h * 0.18f, 6, far * 0.35f, s, stroke, path, 3)
+        val xs = floatArrayOf(0.84f, 0.16f, 0.74f)
+        for ((i, a) in KaavalVeeran.STRIKES.withIndex()) {
+            val b = bell(a - 0.003f, a + if (i == 2) 0.06f else 0.035f, k)
+            if (b <= 0.05f) continue
+            val x0 = w * 0.5f + side * w * (xs[i] - 0.5f)
+            bolt(c, x0, 0f, x0 + side * w * 0.06f, h * (0.3f + 0.08f * i), 9 + i, b, s, stroke, path, 1 + 2 * i)
+        }
         stroke.alpha = 255
     }
 
