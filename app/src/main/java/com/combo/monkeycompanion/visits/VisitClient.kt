@@ -173,6 +173,12 @@ internal data class VisitAppearance(val character: String, val custom: String? =
 internal enum class VisitCategory { QUICK, GIFT, POWER, ACTION, UNKNOWN }
 
 internal const val GIFT_NOTE_MAX_CHARS = 80
+
+/** v10.116: every power arrives as a surprise; nothing names it (or a guest) until they watch it. */
+internal const val SURPRISE_PROMPT = "I brought something for you! May I show?"
+
+/** v10.116: a power counts as a surprise (screen crack, dragon fire, UFO beam and every character's superpowers). */
+internal val VisitKind.isSurprise: Boolean get() = category == VisitCategory.POWER
 internal const val PROPOSAL_PROMPT = "I have something very special to ask you… May I?"
 internal const val PROPOSAL_REVEAL_MS = 10_000L
 /** The three answers to a proposal, sent back to the proposer as an ordinary chat line. */
@@ -208,13 +214,13 @@ internal enum class VisitKind(
     SMILE("smile", "Smile", category = VisitCategory.QUICK),
     DANCE("dance", "Dance", "💃", VisitCategory.ACTION),
     CRACK("crack", "Screen crack", "⚡", VisitCategory.POWER, askBeforeShow = true, fullScreenFx = true,
-        defaultPrompt = "Watch out! I want to show you something… May I show?", defaultRevealLine = "Gotcha! ⚡"),
+        defaultPrompt = SURPRISE_PROMPT, defaultRevealLine = "Gotcha! ⚡"),
     HUG("hug", "Hug", "🤗", VisitCategory.ACTION),
     KISS("kiss", "Kiss", "💋", VisitCategory.ACTION),
     PARTY("party", "Party", "🎉", VisitCategory.ACTION),
     SPLASH("splash", "Splash", "💦", VisitCategory.ACTION),
     POWER("power", "Superpower", "✨", VisitCategory.POWER, askBeforeShow = true, fullScreenFx = true,
-        defaultPrompt = "I want to show you my power! May I show?", defaultRevealLine = "Power up! ✨"),
+        defaultPrompt = SURPRISE_PROMPT, defaultRevealLine = "Power up! ✨"),
     SLEEP("sleep", "Sleep", "💤", VisitCategory.ACTION),
     NUDGE("nudge", "Nudge", "👋", VisitCategory.ACTION),
     FLOWER_SHOWER("flower_shower", "Flower shower", "🌸", VisitCategory.GIFT, askBeforeShow = true, fullScreenFx = true,
@@ -229,9 +235,9 @@ internal enum class VisitKind(
     FIREFLIES("fireflies", "Firefly lights", "🌟", VisitCategory.GIFT, askBeforeShow = true, fullScreenFx = true,
         defaultPrompt = "I brought some little lights! May I show?", defaultRevealLine = "Fireflies for you! ✨"),
     DRAGON_FIRE("dragon_fire", "Dragon fire", "🔥", VisitCategory.POWER, askBeforeShow = true, fullScreenFx = true,
-        defaultPrompt = "Stand back! May I show you something hot?", defaultRevealLine = "Rawr! 🔥"),
+        defaultPrompt = SURPRISE_PROMPT, defaultRevealLine = "Rawr! 🔥"),
     UFO_BEAM("ufo_beam", "UFO beam", "🛸", VisitCategory.POWER, askBeforeShow = true, fullScreenFx = true,
-        defaultPrompt = "Beep-zorp! May I beam something onto your screen?", defaultRevealLine = "UFO beam incoming! 🛸✨"),
+        defaultPrompt = SURPRISE_PROMPT, defaultRevealLine = "UFO beam incoming! 🛸✨"),
     // v10.82 proposals: the visitor kneels and asks politely; the friend answers Yes / Let's stay friends / Not now.
     PROPOSE_RING("propose_ring", "Ring", "💍", VisitCategory.GIFT, askBeforeShow = true, fullScreenFx = true,
         defaultPrompt = PROPOSAL_PROMPT, defaultRevealLine = "Will you be mine? 💍"),

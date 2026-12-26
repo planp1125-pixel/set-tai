@@ -37,7 +37,7 @@ internal fun orderChats(peers: List<VisitPeer>): List<VisitPeer> = peers.sortedW
 
 internal fun updateChatRow(peer: VisitPeer, latest: VisitMessage?, unread: Int): VisitPeer =
     peer.copy(unread = unread, latest = latest?.id ?: 0, previewAt = latest?.sent ?: 0,
-        preview = latest?.let { if (it.kind.isAction) it.displayActionLabel() else it.text })
+        preview = latest?.let { if (it.kind.isSurprise) "🎁 A surprise" else if (it.kind.isAction) it.displayActionLabel() else it.text })
 
 /** The local archive has its own retention window, independent of server cleanup. */
 internal class VisitChatStore(context: Context, path: String, private val now: () -> Long = System::currentTimeMillis) :
@@ -173,6 +173,7 @@ internal class VisitChatStore(context: Context, path: String, private val now: (
                     val kind = VisitKind.fromWire(wire)
                     when {
                         kind == VisitKind.UNKNOWN && wire.isNotBlank() -> "✨ ${formatWireEffectTitle(wire)}"
+                        kind.isSurprise -> "🎁 A surprise for you"
                         kind.isAction -> kind.actionLabel
                         else -> it.getString(1)
                     }

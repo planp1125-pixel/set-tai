@@ -194,3 +194,13 @@ internal class VisitPowerShow private constructor(
         }
     }
 }
+
+/** v10.116: what a surprise was, once watched: "Natya: Rain dance", or the shared power's own name. */
+internal fun VisitMessage.surpriseTitle(): String {
+    if (kind != VisitKind.POWER) return displayActionLabel()
+    return runCatching {
+        val ch = renderCharacter()
+        val pw = VisitPowerShow.powerFor(ch, power)
+        if (pw != null) "${ch.name}: ${pw.title}" else displayActionLabel()
+    }.getOrDefault(displayActionLabel())
+}

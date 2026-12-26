@@ -91,6 +91,21 @@ class HomePlayPreviewTest {
         assertTrue(text.contains("@mani"))
     }
 
+    @Test fun sendingToSeveralFriendsReadsPlainly() {
+        assertEquals("Sent to Priya!", sentSummary(listOf("Priya"), emptyList()))
+        assertEquals("Sent to Priya and Bala!", sentSummary(listOf("Priya", "Bala"), emptyList()))
+        assertEquals("Sent to 3 friends! (not to Anu)", sentSummary(listOf("A", "B", "C"), listOf("Anu")))
+        assertTrue(VisitKind.POWER.isSurprise && VisitKind.CRACK.isSurprise && !VisitKind.CAKE.isSurprise)
+        assertEquals(SURPRISE_PROMPT, VisitKind.DRAGON_FIRE.defaultPrompt)
+    }
+
+    @Test fun aWatchedPowerSaysWhatItWas() {
+        val natya = CharacterRegistry.byId("natya")!!
+        val pw = VisitPowerShow.sendable(natya).first()
+        val m = VisitMessage(1, "priya", natya.id, "✨ Superpower", VisitKind.POWER, power = pw.id)
+        assertEquals("${natya.name}: ${pw.title}", m.surpriseTitle())
+    }
+
     // ---- previews (best effort: a drawing problem never fails the build) ----
 
     private fun id(name: String) = CharacterRegistry.byId(name)!!.id
@@ -138,6 +153,25 @@ class HomePlayPreviewTest {
         CharacterRegistry.select("appu")
         draw("home-evening.png") { home(DayPart.EVENING, bubble = "bala") }
         draw("home-night.png") { home(DayPart.NIGHT, bubble = null) }
+    }
+
+    @Test fun powerCardsPreview() {
+        CharacterRegistry.select("natya")
+        val natya = CharacterRegistry.current
+        val cards = powerCards(null, PowerFace.Mine(natya))
+        draw("play-power-cards.png") {
+            Scaffold(topBar = { PopPalTopBar(3, 0, 0, natya.id, {}, {}, {}, {}) }, bottomBar = { PopPalNavBar(3) {} }) { pad ->
+                Column(Modifier.fillMaxSize().padding(pad).padding(16.dp)) {
+                    Text("${natya.name}’s powers", style = MaterialTheme.typography.titleLarge)
+                    cards.take(4).forEachIndexed { i, card ->
+                        Column(Modifier.padding(vertical = 5.dp)) {
+                            PowerCardRow(card, enabled = true, known = i != 0, justSent = if (i == 1) "Sent to 3 friends!" else null,
+                                preview = {}, send = {})
+                        }
+                    }
+                }
+            }
+        }
     }
 
     @Test fun playPreview() {

@@ -595,6 +595,8 @@ class SettaiDesignActivity : ComponentActivity() {
                                                 if (com.combo.monkeycompanion.brain.Distribution.aiFeatures) DestinationRow("Skills") { open(SkillsActivity::class.java) }
                                                 DestinationRow("Power settings") { settings("superpowers") }
                                                 DestinationRow("Use superpower") { pickPlay(PlayAction.POWER) }
+                                                // v10.116: the same power cards as Play, with Preview and Send, then the friend picker
+                                                com.combo.monkeycompanion.visits.CharacterPowersPanel(selected)
                                             }
                                         }
                                     }

@@ -627,8 +627,12 @@ private fun ChatThread(
                                 else if (message.kind.isAction) MaterialTheme.colorScheme.tertiaryContainer
                                 else if (incoming) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.primaryContainer) {
                             Column(Modifier.padding(horizontal = 12.dp, vertical = 7.dp)) {
+                                // v10.116: a power stays a surprise until it is watched, then says what it was ("Natya: Rain dance")
+                                val unopened = message.kind.isSurprise && incoming && message.delivery.canPlayOnStage
                                 Text(
-                                    if (message.kind.isAction) "${if (incoming) peer.displayName else "You"} sent ${message.displayActionLabel()}"
+                                    if (unopened) "🎁 A surprise from ${peer.displayName}"
+                                    else if (message.kind.isSurprise) "${if (incoming) "" else "You sent "}${message.surpriseTitle()}"
+                                    else if (message.kind.isAction) "${if (incoming) peer.displayName else "You"} sent ${message.displayActionLabel()}"
                                     else message.text,
                                     fontWeight = if (message.kind.isGift || message.kind == VisitKind.UNKNOWN) FontWeight.SemiBold else FontWeight.Normal,
                                 )
@@ -694,7 +698,7 @@ private fun ChatThread(
                 }
                 FilledTonalButton(onClick = { surpriseSheetOpen = true }, enabled = !busy,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
-                    Text("🎁 Surprises")
+                    Text("🎁 Surprise")
                 }
                 // v10.108 the daily good-morning visit to this friend
                 FilledTonalButton(onClick = { goodMorningOpen = true }, enabled = !busy,
@@ -729,7 +733,11 @@ private fun ChatThread(
             goodMorningOpen = false
             if (changed) goodMorningRev++
         }
-        if (surpriseSheetOpen) {
+        // v10.116: in the app the Surprise button opens the same tabs as Play with this friend chosen; the floating
+        // popup keeps its compact sheet
+        if (surpriseSheetOpen && !compact) {
+            SurpriseSheet(peer, enabled = !busy, close = { surpriseSheetOpen = false }) { kind, note -> sendKind(kind, note) }
+        } else if (surpriseSheetOpen) {
             SendSurpriseSheet(
                 friend = peer,
                 enabled = !busy,

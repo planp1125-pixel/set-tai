@@ -13,6 +13,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -72,101 +74,227 @@ internal sealed class PowerFace {
     data class Guest(val character: Character) : PowerFace()
 }
 
-@Composable
-internal fun PlayHub(
-    modifier: Modifier = Modifier,
-    initialTab: Int = 0,
-    games: @Composable ColumnScope.() -> Unit,
-) {
-    val context = LocalContext.current
-    val client = remember(context) { VisitClient(context) }
-    val scope = rememberCoroutineScope()
-    var tab by rememberSaveable { mutableIntStateOf(initialTab) }
-    var home by remember { mutableStateOf<VisitHome?>(null) }
-    var pending by remember { mutableStateOf<PendingSend?>(null) }
-    var preview by remember { mutableStateOf<VisitMessage?>(null) }
-    var recent by remember { mutableStateOf(PlayRecent.read(context)) }
-    var busy by remember { mutableStateOf(false) }
-    LaunchedEffect(client) {
-        if (!client.registered) return@LaunchedEffect
-        home = client.cachedChats() ?: home
-        runCatching { client.syncChats() }.onSuccess { home = it }
+/** v10.116: powers you have already seen (previewed or sent): they send straight away, the rest need one preview first. */
+internal object PowerSeen {
+    private fun prefs(c: Context) = c.getSharedPreferences("settai_play", Context.MODE_PRIVATE)
+    fun key(kind: VisitKind, note: String) = "${kind.wire}:$note"
+    fun all(c: Context): Set<String> = prefs(c).getStringSet("seen_powers", emptySet()).orEmpty()
+    fun mark(c: Context, kind: VisitKind, note: String) {
+        if (!kind.isSurprise) return
+        prefs(c).edit().putStringSet("seen_powers", all(c) + key(kind, note)).apply()
     }
+}
 
-    fun previewOf(kind: VisitKind, note: String) {
+/** What a send to several friends came to, in plain words. */
+internal fun sentSummary(sent: List<String>, failed: List<String>): String = when {
+    sent.isEmpty() -> "Not sent"
+    sent.size == 1 -> "Sent to ${sent[0]}!"
+    sent.size == 2 -> "Sent to ${sent[0]} and ${sent[1]}!"
+    else -> "Sent to ${sent.size} friends!"
+} + if (failed.isNotEmpty() && sent.isNotEmpty()) " (not to ${failed.joinToString()})" else ""
+
+/**
+ * v10.116: one sender for every way in (the Play button, a character's page, the Surprise button in a chat):
+ * the friend picker (several friends at once), the preview stage, the proposal wait, Recent and "Sent!" feedback.
+ * With [friend] set (a chat or a friend on Home) there is no picker and [sendDirect] sends it the chat's way.
+ */
+internal class PlaySender(
+    private val context: Context,
+    private val client: VisitClient,
+    private val scope: kotlinx.coroutines.CoroutineScope,
+    val friend: VisitProfile?,
+    private val sendDirect: ((VisitKind, String) -> Unit)?,
+) {
+    var home by mutableStateOf<VisitHome?>(null)
+    var pending by mutableStateOf<PendingSend?>(null)
+    var previewing by mutableStateOf<VisitMessage?>(null)
+    var recent by mutableStateOf(PlayRecent.read(context))
+    var seen by mutableStateOf(PowerSeen.all(context))
+    var busy by mutableStateOf(false)
+    /** The card that was just sent (its key) and the line to show on it for a moment. */
+    var justSent by mutableStateOf<Pair<String, String>?>(null)
+
+    fun known(kind: VisitKind, note: String): Boolean = !kind.isSurprise || PowerSeen.key(kind, note) in seen
+
+    fun preview(kind: VisitKind, note: String) {
         val look = runCatching { client.selectedAppearance() }.getOrNull()
         val power = if (kind == VisitKind.POWER) VisitPowerShow.cleanId(note) else null
-        preview = VisitMessage(-System.currentTimeMillis(), "me", look?.character ?: CharacterRegistry.current.id,
+        previewing = VisitMessage(-System.currentTimeMillis(), "me", look?.character ?: CharacterRegistry.current.id,
             if (power != null) kind.actionLabel else note.ifEmpty { kind.actionLabel }, kind,
             appearance = look?.custom, wardrobe = look?.wardrobe, sent = System.currentTimeMillis(), power = power)
+        PowerSeen.mark(context, kind, note)
     }
 
-    fun deliver(send: PendingSend, friend: VisitProfile) {
-        if (busy) return
+    fun previewClosed() { previewing = null; seen = PowerSeen.all(context) }
+
+    /** Send button: straight to the chat's friend, or open the picker. */
+    fun request(send: PendingSend) {
+        if (friend != null) deliver(send, listOf(friend)) else pending = send
+    }
+
+    private fun proposalDaysLeft(friend: VisitProfile, thread: List<VisitMessage>): Int {
+        val (sent, friendsAt) = ProposalRules.fromThread(thread, friend.handle)
+        return if (ProposalRules.ENFORCE_WAIT) ProposalRules.daysLeft(ProposalRules.nextAllowedAt(
+            maxOf(sent, ProposalRules.savedSentAt(context, friend.handle)), friendsAt)) else 0
+    }
+
+    fun deliver(send: PendingSend, friends: List<VisitProfile>) {
+        if (busy || friends.isEmpty()) return
         busy = true
         scope.launch {
+            val sentTo = mutableListOf<String>()
+            val failed = mutableListOf<String>()
+            var reason: String? = null
             try {
-                if (send.kind.isProposal) {
-                    val thread = runCatching { client.cachedThread(friend.handle) }.getOrDefault(emptyList())
-                    val (sent, friendsAt) = ProposalRules.fromThread(thread, friend.handle)
-                    val days = if (ProposalRules.ENFORCE_WAIT) ProposalRules.daysLeft(ProposalRules.nextAllowedAt(
-                        maxOf(sent, ProposalRules.savedSentAt(context, friend.handle)), friendsAt)) else 0
-                    if (days > 0) {
-                        toast(context, "You can propose to ${friend.displayName} again in $days ${if (days == 1) "day" else "days"}.")
-                        return@launch
+                for (f in friends) {
+                    if (send.kind.isProposal) {
+                        val thread = runCatching { client.cachedThread(f.handle) }.getOrDefault(emptyList())
+                        val days = proposalDaysLeft(f, thread)
+                        if (days > 0) { failed += f.displayName; reason = "you can propose to ${f.displayName} again in $days ${if (days == 1) "day" else "days"}"; continue }
+                    }
+                    try {
+                        if (sendDirect != null && f.handle == friend?.handle) sendDirect.invoke(send.kind, send.note)
+                        else client.send(f.handle, send.note, UUID.randomUUID().toString(), send.kind)
+                        sentTo += f.displayName
+                        if (send.kind.isProposal) ProposalRules.markSent(context, f.handle)
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (failure: Exception) {
+                        failed += f.displayName
+                        reason = sendFailureReason(failure, send.kind, client.configured)
                     }
                 }
-                client.send(friend.handle, send.note, UUID.randomUUID().toString(), send.kind)
-                if (send.kind.isProposal) ProposalRules.markSent(context, friend.handle)
-                if (send.kind == VisitKind.POWER && CharacterRegistry.current.hiddenPowers.any { it.id == send.note })
-                    KaruppuThunderRules.markSent(context)
-                if (send.kind.category == VisitCategory.POWER) {
-                    PlayRecent.add(context, RecentPower(send.kind, send.note, send.label))
-                    recent = PlayRecent.read(context)
+                if (sentTo.isNotEmpty()) {
+                    if (send.kind == VisitKind.POWER && CharacterRegistry.current.hiddenPowers.any { it.id == send.note })
+                        KaruppuThunderRules.markSent(context)
+                    if (send.kind.isSurprise) {
+                        PlayRecent.add(context, RecentPower(send.kind, send.note, send.label))
+                        recent = PlayRecent.read(context)
+                        PowerSeen.mark(context, send.kind, send.note)
+                        seen = PowerSeen.all(context)
+                    }
+                    context.getSharedPreferences("settai_v3", Context.MODE_PRIVATE).edit().putBoolean("sent_first_visit", true).apply()
                 }
-                context.getSharedPreferences("settai_v3", Context.MODE_PRIVATE).edit().putBoolean("sent_first_visit", true).apply()
-                toast(context, "${send.label} sent to ${friend.displayName}")
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (failure: Exception) {
-                toast(context, "Not sent: " + sendFailureReason(failure, send.kind, client.configured))
+                val line = sentSummary(sentTo, failed)
+                justSent = PowerSeen.key(send.kind, send.note) to line
+                toast(context, if (sentTo.isEmpty()) "Not sent: ${reason ?: "try again"}" else "${send.label}: $line")
             } finally {
                 busy = false
             }
         }
     }
+}
 
+@Composable
+internal fun rememberPlaySender(friend: VisitProfile? = null, sendDirect: ((VisitKind, String) -> Unit)? = null): PlaySender {
+    val context = LocalContext.current
+    val client = remember(context) { VisitClient(context) }
+    val scope = rememberCoroutineScope()
+    val sender = remember(friend?.handle) { PlaySender(context, client, scope, friend, sendDirect) }
+    LaunchedEffect(sender) {
+        if (friend != null || !client.registered) return@LaunchedEffect
+        sender.home = client.cachedChats() ?: sender.home
+        runCatching { client.syncChats() }.onSuccess { sender.home = it }
+    }
+    LaunchedEffect(sender.justSent) { if (sender.justSent != null) { kotlinx.coroutines.delay(2_500); sender.justSent = null } }
+    return sender
+}
+
+/** The picker and the preview stage for a [PlaySender] (draw once, after the screen). */
+@Composable
+internal fun PlaySenderDialogs(sender: PlaySender) {
+    sender.pending?.let { send ->
+        FriendPicker(sender.home?.peers.orEmpty(), send.label, registered = VisitClient(LocalContext.current).registered,
+            multi = !send.kind.isProposal, close = { sender.pending = null }) { friends ->
+            sender.pending = null
+            sender.deliver(send, friends)
+        }
+    }
+    sender.previewing?.let { message -> PreviewStage(message) { sender.previewClosed() } }
+}
+
+@Composable
+internal fun PlayHub(
+    modifier: Modifier = Modifier,
+    initialTab: Int = 0,
+    friend: VisitProfile? = null,
+    sendDirect: ((VisitKind, String) -> Unit)? = null,
+    enabled: Boolean = true,
+    games: (@Composable ColumnScope.() -> Unit)? = null,
+) {
+    val sender = rememberPlaySender(friend, sendDirect)
+    var tab by rememberSaveable { mutableIntStateOf(initialTab) }
+    val tabs = if (games != null) playTabs else playTabs.dropLast(1)
+    val on = enabled && !sender.busy
     Column(modifier) {
-        ScrollableTabRow(selectedTabIndex = tab, edgePadding = 12.dp) {
-            playTabs.forEachIndexed { index, title ->
-                Tab(selected = tab == index, onClick = { tab = index },
-                    text = { Text(title, maxLines = 1, softWrap = false) })
+        ScrollableTabRow(selectedTabIndex = tab.coerceAtMost(tabs.lastIndex), edgePadding = 12.dp) {
+            tabs.forEachIndexed { index, title ->
+                Tab(selected = tab == index, onClick = { tab = index }, text = { Text(title, maxLines = 1, softWrap = false) })
             }
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (tab) {
-                0 -> PlayPowersTab(CharacterRegistry.current, recent, enabled = !busy,
-                    preview = ::previewOf, send = { pending = it })
-                1 -> PlayGiftsTab(enabled = !busy, preview = ::previewOf, send = { pending = it })
+                0 -> PlayPowersTab(CharacterRegistry.current, sender.recent, enabled = on, preview = sender::preview,
+                    send = sender::request, known = sender::known, justSent = sender.justSent)
+                1 -> PlayGiftsTab(enabled = on, preview = sender::preview, send = sender::request,
+                    sendLabel = if (friend != null) "Send" else "Choose friends")
                 2 -> {
-                    Hint("Tap one, then pick a friend. It plays right on their screen.")
-                    KindGrid(kinds = VisitKind.emotes + listOf(VisitKind.HEART, VisitKind.SAFE), selected = null, enabled = !busy,
-                        onPick = { pending = PendingSend(it, "", it.actionLabel) })
+                    Hint(if (friend != null) "Tap one. It plays right on ${friend.displayName}’s screen."
+                        else "Tap one, then pick friends. It plays right on their screen.")
+                    KindGrid(kinds = VisitKind.emotes + listOf(VisitKind.HEART, VisitKind.SAFE), selected = null, enabled = on,
+                        onPick = { sender.request(PendingSend(it, "", it.actionLabel)) })
                 }
-                3 -> PlayProposalsTab(enabled = !busy, preview = ::previewOf, send = { pending = it })
-                else -> games()
+                3 -> PlayProposalsTab(enabled = on, preview = sender::preview, send = sender::request, chooseLabel = if (friend != null) "Propose" else "Choose who")
+                else -> games?.invoke(this)
             }
         }
     }
+    PlaySenderDialogs(sender)
+}
 
-    pending?.let { send ->
-        FriendPicker(home?.peers.orEmpty(), send.label, registered = client.registered, close = { pending = null }) { friend ->
-            pending = null
-            deliver(send, friend)
+/**
+ * v10.116 the Surprise button in a chat (and on a friend's bubble on Home): the same tabs as Play, with that
+ * friend already chosen, full screen. It stays open after a send so you can send another.
+ */
+@Composable
+internal fun SurpriseSheet(friend: VisitProfile, enabled: Boolean, close: () -> Unit, send: (VisitKind, String) -> Unit) {
+    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("🎁 Surprise for ${friend.displayName}", style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("They only find out what it is when they watch it", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                PlayHub(Modifier.weight(1f).fillMaxWidth(), friend = friend, sendDirect = send, enabled = enabled)
+            }
         }
     }
-    preview?.let { message -> PreviewStage(message) { preview = null } }
+}
+
+/** v10.116: a character's page, Powers: the same power cards with Preview and Send, then the friend picker. */
+@Composable
+internal fun CharacterPowersPanel(character: Character) {
+    val context = LocalContext.current
+    val sender = rememberPlaySender()
+    val mine = character.id == CharacterRegistry.current.id
+    val cards = remember(character.id) { powerCards(context, PowerFace.Mine(character)) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Send ${character.name}’s powers", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        if (!mine) Hint("Start with ${character.name} to send these to friends. Sending other characters’ powers comes with guest stars.")
+        cards.forEach { card ->
+            PowerCardRow(card, enabled = mine && !sender.busy, known = sender.known(card.kind, card.note),
+                justSent = sender.justSent?.takeIf { it.first == PowerSeen.key(card.kind, card.note) }?.second,
+                preview = { sender.preview(card.kind, card.note) },
+                send = { sender.request(PendingSend(card.kind, card.note, "${card.emoji} ${card.title}")) })
+        }
+    }
+    PlaySenderDialogs(sender)
 }
 
 private fun toast(context: Context, text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
@@ -189,6 +317,8 @@ internal fun PlayPowersTab(
     preview: (VisitKind, String) -> Unit,
     send: (PendingSend) -> Unit,
     openFace: PowerFace? = null,
+    known: (VisitKind, String) -> Boolean = { _, _ -> true },
+    justSent: Pair<String, String>? = null,
 ) {
     var open by remember(openFace) { mutableStateOf(openFace) }
     var guestNote by remember { mutableStateOf<Character?>(null) }
@@ -213,7 +343,8 @@ internal fun PlayPowersTab(
             repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
-    open?.let { face -> PowersPopup(face, enabled, close = { open = null }, preview = preview, send = { open = null; send(it) }) }
+    // v10.116: the popup stays open after a send ("Sent to 3 friends!" on the card), so you can send another
+    open?.let { face -> PowersPopup(face, enabled, known, justSent, close = { open = null }, preview = preview, send = send) }
     guestNote?.let { guest ->
         AlertDialog(onDismissRequest = { guestNote = null },
             confirmButton = { TextButton(onClick = { guestNote = null }) { Text("OK") } },
@@ -259,7 +390,11 @@ private fun FaceTile(face: PowerFace, modifier: Modifier, onClick: () -> Unit) {
 
 /** A power card in the popup: name, one line, Preview and Send. */
 internal data class PowerCard(val kind: VisitKind, val note: String, val title: String, val blurb: String,
-                              val emoji: String, val lockedDays: Int = 0)
+                              val emoji: String, val lockedDays: Int = 0,
+                              /** v10.116 stars: why it can't be sent yet ("Earn 20 stars to unlock"), null = it can. */
+                              val lockedLabel: String? = null,
+                              /** A locked character's one free power can still be previewed. */
+                              val canPreview: Boolean = false)
 
 internal fun powerCards(context: Context?, face: PowerFace): List<PowerCard> = when (face) {
     is PowerFace.Mine -> {
@@ -277,8 +412,8 @@ internal fun powerCards(context: Context?, face: PowerFace): List<PowerCard> = w
 }
 
 @Composable
-private fun PowersPopup(face: PowerFace, enabled: Boolean, close: () -> Unit,
-                        preview: (VisitKind, String) -> Unit, send: (PendingSend) -> Unit) {
+private fun PowersPopup(face: PowerFace, enabled: Boolean, known: (VisitKind, String) -> Boolean, justSent: Pair<String, String>?,
+                        close: () -> Unit, preview: (VisitKind, String) -> Unit, send: (PendingSend) -> Unit) {
     val context = LocalContext.current
     val cards = remember(face) { powerCards(context, face) }
     AlertDialog(onDismissRequest = close,
@@ -290,33 +425,56 @@ private fun PowersPopup(face: PowerFace, enabled: Boolean, close: () -> Unit,
         text = {
             LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(cards, key = { it.kind.wire + it.note }) { card ->
-                    PowerCardRow(card, enabled,
-                        preview = { close(); preview(card.kind, card.note) },
+                    PowerCardRow(card, enabled, known = known(card.kind, card.note),
+                        justSent = justSent?.takeIf { it.first == PowerSeen.key(card.kind, card.note) }?.second,
+                        preview = { preview(card.kind, card.note) },
                         send = { send(PendingSend(card.kind, card.note, "${card.emoji} ${card.title}")) })
                 }
             }
         })
 }
 
+/**
+ * v10.116 one power card: a power you have never seen shows "New" and only Preview (the preview plays exactly as
+ * your friend will see it, then Send appears); after that Send is the main button with a small Preview beside it.
+ */
 @Composable
-internal fun PowerCardRow(card: PowerCard, enabled: Boolean, preview: () -> Unit, send: () -> Unit) {
+internal fun PowerCardRow(card: PowerCard, enabled: Boolean, known: Boolean = true, justSent: String? = null,
+                          preview: () -> Unit, send: () -> Unit) {
     Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("${card.emoji} ${card.title}", fontWeight = FontWeight.SemiBold)
-            Text(if (card.lockedDays > 0) "You can send it again in ${card.lockedDays} ${if (card.lockedDays == 1) "day" else "days"}."
-                else card.blurb, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = preview, contentPadding = PaddingValues(horizontal = 14.dp)) { Text("👀 Preview") }
-                Button(onClick = send, enabled = enabled && card.lockedDays == 0,
-                    contentPadding = PaddingValues(horizontal = 18.dp)) { Text("Send") }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("${card.emoji} ${card.title}", Modifier.weight(1f, fill = false), fontWeight = FontWeight.SemiBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (!known && card.lockedLabel == null) Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.tertiaryContainer) {
+                    Text("New", Modifier.padding(horizontal = 8.dp, vertical = 1.dp), style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold)
+                }
+            }
+            Text(when {
+                justSent != null -> justSent
+                card.lockedLabel != null -> "🔒 ${card.lockedLabel}"
+                card.lockedDays > 0 -> "You can send it again in ${card.lockedDays} ${if (card.lockedDays == 1) "day" else "days"}."
+                else -> card.blurb
+            }, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                color = if (justSent != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                fontWeight = if (justSent != null) FontWeight.Bold else null)
+            if (card.lockedLabel == null || card.canPreview) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!known || card.lockedLabel != null) {
+                    Button(onClick = preview, contentPadding = PaddingValues(horizontal = 18.dp)) { Text("👀 Preview") }
+                } else {
+                    Button(onClick = send, enabled = enabled && card.lockedDays == 0,
+                        contentPadding = PaddingValues(horizontal = 22.dp)) { Text("Send") }
+                    OutlinedButton(onClick = preview, contentPadding = PaddingValues(horizontal = 14.dp)) { Text("Preview") }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun PlayGiftsTab(enabled: Boolean, preview: (VisitKind, String) -> Unit, send: (PendingSend) -> Unit) {
+private fun PlayGiftsTab(enabled: Boolean, preview: (VisitKind, String) -> Unit, send: (PendingSend) -> Unit, sendLabel: String = "Choose friends") {
     var gift by remember { mutableStateOf(VisitKind.gifts.firstOrNull()) }
     var note by remember { mutableStateOf("") }
     Hint("Pick a gift, add a line if you like, then choose who gets it.")
@@ -329,12 +487,12 @@ private fun PlayGiftsTab(enabled: Boolean, preview: (VisitKind, String) -> Unit,
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = { preview(picked, sanitizeGiftNote(note)) }) { Text("👀 Preview") }
         Button(onClick = { send(PendingSend(picked, sanitizeGiftNote(note), picked.actionLabel)) }, enabled = enabled,
-            modifier = Modifier.weight(1f)) { Text("Choose a friend") }
+            modifier = Modifier.weight(1f)) { Text(sendLabel) }
     }
 }
 
 @Composable
-private fun PlayProposalsTab(enabled: Boolean, preview: (VisitKind, String) -> Unit, send: (PendingSend) -> Unit) {
+private fun PlayProposalsTab(enabled: Boolean, preview: (VisitKind, String) -> Unit, send: (PendingSend) -> Unit, chooseLabel: String = "Choose who") {
     var picked by remember { mutableStateOf(VisitKind.PROPOSE_RING) }
     var line by remember { mutableStateOf("") }
     val myCharacter = runCatching { com.combo.monkeycompanion.ai.ChatHub.settings.characterId }.getOrDefault("")
@@ -357,7 +515,7 @@ private fun PlayProposalsTab(enabled: Boolean, preview: (VisitKind, String) -> U
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = { preview(picked, sanitizeGiftNote(line)) }) { Text("👀 Preview") }
         Button(onClick = { send(PendingSend(picked, sanitizeGiftNote(line), picked.actionLabel)) },
-            enabled = enabled && lookOk, modifier = Modifier.weight(1f)) { Text("Choose who") }
+            enabled = enabled && lookOk, modifier = Modifier.weight(1f)) { Text(chooseLabel) }
     }
 }
 
@@ -372,17 +530,33 @@ internal fun streakEndsTonight(peer: VisitPeer, now: Long = System.currentTimeMi
     return endsAt - now in 1..(12 * 60 * 60_000L)
 }
 
+/** v10.116: at most this many friends in one send (the server lets one person send 60 messages a minute). */
+internal const val MAX_FRIENDS_PER_SEND = 10
+
+/**
+ * The friend picker: your friends with their fire streaks, those whose streak ends soon first. With [multi] you tick
+ * several (up to [MAX_FRIENDS_PER_SEND]) and send to all at once; a proposal goes to one friend.
+ */
 @Composable
-internal fun FriendPicker(peers: List<VisitPeer>, label: String, registered: Boolean, close: () -> Unit, pick: (VisitProfile) -> Unit) {
+internal fun FriendPicker(peers: List<VisitPeer>, label: String, registered: Boolean, multi: Boolean = true,
+                          close: () -> Unit, pick: (List<VisitProfile>) -> Unit) {
     val ordered = remember(peers) { pickerOrder(peers) }
+    var ticked by remember { mutableStateOf(setOf<String>()) }
     AlertDialog(onDismissRequest = close,
-        confirmButton = { TextButton(onClick = close) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = close) { Text("Cancel") } },
+        confirmButton = {
+            if (multi && ordered.isNotEmpty()) Button(enabled = ticked.isNotEmpty(), onClick = {
+                pick(ordered.map { it.profile }.filter { it.handle in ticked })
+            }) { Text(if (ticked.size <= 1) "Send" else "Send to ${ticked.size}") }
+        },
         title = { Text("Send $label to…") },
         text = {
             if (ordered.isEmpty()) Text(if (registered) "No friends yet. Tap the people button on Home to add one."
                 else "Pick your username first: tap the people button on Home.")
-            else LazyColumn(Modifier.heightIn(max = 360.dp)) {
+            else LazyColumn(Modifier.heightIn(max = 380.dp)) {
                 items(ordered, key = { it.profile.handle }) { peer ->
+                    val handle = peer.profile.handle
+                    val on = handle in ticked
                     ListItem(headlineContent = { Text(peer.profile.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         supportingContent = {
                             val bits = listOfNotNull(peer.streak.takeIf { it > 0 }?.let { "🔥 $it" },
@@ -390,7 +564,11 @@ internal fun FriendPicker(peers: List<VisitPeer>, label: String, registered: Boo
                             if (bits.isNotEmpty()) Text(bits.joinToString(" · "))
                         },
                         leadingContent = { ChatAvatar(peer.profile, Modifier.size(40.dp)) },
-                        modifier = Modifier.clickable { pick(peer.profile) })
+                        trailingContent = if (multi) ({ Checkbox(checked = on, onCheckedChange = null) }) else null,
+                        modifier = Modifier.clickable {
+                            if (!multi) pick(listOf(peer.profile))
+                            else ticked = if (on) ticked - handle else if (ticked.size < MAX_FRIENDS_PER_SEND) ticked + handle else ticked
+                        })
                 }
             }
         })

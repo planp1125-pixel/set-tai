@@ -194,10 +194,7 @@ internal fun Playground(
         showList = showList, modifier = modifier,
     )
     wheelFor?.let { friend ->
-        SendSurpriseSheet(friend, enabled, compact = false, close = { wheelFor = null }) { kind, note ->
-            wheelFor = null
-            send(friend, kind, note)
-        }
+        SurpriseSheet(friend, enabled, close = { wheelFor = null }) { kind, note -> send(friend, kind, note) }
     }
 }
 
