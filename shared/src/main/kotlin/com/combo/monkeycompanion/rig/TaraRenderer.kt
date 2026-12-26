@@ -113,6 +113,7 @@ class TaraRenderer : V1014BodyRenderer() {
 
     override fun drawBehind(c: Canvas, rig: MonkeyRig, p: Pose, t: Float) {
         if (drawLocalRope) localRope(c, rig, p, t)
+        if (p.trBike > 0.5f) bike(c, rig, p)
         pushBody(c, rig, p)
         c.save(); c.concat(rig.head); c.translate(0f, HEAD_DROP); c.scale(HEAD_SCALE, HEAD_SCALE)
         fill.shader = null; fill.color = HAIR
@@ -121,6 +122,65 @@ class TaraRenderer : V1014BodyRenderer() {
         c.restore()
         wristsNow(rig)
         if (grip == 1 || p.kbBehind > 0.5f) drawStick(c, rig, t)
+    }
+
+    /** A bike point (ground frame, before the rope's slope) in hips space (the same transform as Tara.groundInHips). */
+    private fun bikeHips(p: Pose, gx0: Float, gy0: Float, out: FloatArray) {
+        val a = p.trSlope
+        val gx = gx0 * cos(a) - gy0 * sin(a); val gy = gx0 * sin(a) + gy0 * cos(a) + p.trDy
+        val hx = gx - p.bodyX; val hy = gy - (MonkeyRig.HIP_Y + p.bodyY)
+        val r = Math.toRadians(-p.bodyRot.toDouble()).toFloat()
+        out[0] = hx * cos(r) - hy * sin(r); out[1] = hx * sin(r) + hy * cos(r)
+    }
+
+    /** v10.110.1 her little rope bicycle: grooved wheels riding on the rope, a magenta frame, a bell and a flower basket. */
+    private fun bike(c: Canvas, rig: MonkeyRig, p: Pose) {
+        val R = com.combo.monkeycompanion.character.Tara.BIKE_R; val wx = com.combo.monkeycompanion.character.Tara.BIKE_WX
+        val seatY = com.combo.monkeycompanion.character.Tara.BIKE_SEAT_Y; val bbY = com.combo.monkeycompanion.character.Tara.BIKE_BB_Y
+        val barX = com.combo.monkeycompanion.character.Tara.BIKE_BAR_X; val barY = com.combo.monkeycompanion.character.Tara.BIKE_BAR_Y
+        val crank = com.combo.monkeycompanion.character.Tara.BIKE_CRANK
+        c.save(); c.concat(rig.root); c.translate(0f, p.trDy); c.rotate(Math.toDegrees(p.trSlope.toDouble()).toFloat())
+        val spin = p.trPedal * 1.6f
+        // wheels: tyre with a groove for the rope, rim, turning spokes
+        for (s in intArrayOf(-1, 1)) {
+            val cx = s * wx; val cy = -R
+            stroke.shader = null
+            stroke.color = OUTLINE; stroke.strokeWidth = 5.2f; c.drawCircle(cx, cy, R - 1.5f, stroke)
+            stroke.color = Color.rgb(0x3A, 0x3A, 0x44); stroke.strokeWidth = 3.4f; c.drawCircle(cx, cy, R - 1.5f, stroke)
+            stroke.color = SILVER; stroke.strokeWidth = 1.2f; c.drawCircle(cx, cy, R - 4.2f, stroke)
+            stroke.color = SILVER_DARK; stroke.strokeWidth = 0.8f
+            for (k in 0 until 6) { val a = spin + k * (Math.PI.toFloat() / 3f); c.drawLine(cx, cy, cx + (R - 4.5f) * cos(a), cy + (R - 4.5f) * sin(a), stroke) }
+            fill.shader = null; fill.color = SILVER; c.drawCircle(cx, cy, 1.8f, fill); outline.strokeWidth = 0.9f; c.drawCircle(cx, cy, 1.8f, outline); outline.strokeWidth = OW
+        }
+        // frame
+        val seatX = -6f; val headX = barX - 7f; val headY = -47f
+        fun tube(x0: Float, y0: Float, x1: Float, y1: Float, w: Float = 3.4f) {
+            stroke.color = OUTLINE; stroke.strokeWidth = w + 2f; c.drawLine(x0, y0, x1, y1, stroke)
+            stroke.color = TOP; stroke.strokeWidth = w; c.drawLine(x0, y0, x1, y1, stroke)
+        }
+        tube(-wx, -R, 0f, bbY); tube(-wx, -R, seatX, seatY + 5f); tube(0f, bbY, seatX, seatY + 5f)
+        tube(seatX, seatY + 9f, headX, headY); tube(0f, bbY, headX, headY + 4f); tube(headX, headY + 4f, wx, -R, 2.2f)
+        tube(headX, headY, barX - 1f, barY + 3f, 2f)
+        // handlebar with white grips, and a little bell
+        stroke.color = OUTLINE; stroke.strokeWidth = 4f; c.drawLine(barX - 4f, barY + 2f, barX + 5f, barY - 1f, stroke)
+        stroke.color = SILVER; stroke.strokeWidth = 2.2f; c.drawLine(barX - 4f, barY + 2f, barX + 5f, barY - 1f, stroke)
+        fill.color = GOLD; c.drawCircle(barX - 1f, barY - 2.2f, 2.2f, fill); outline.strokeWidth = 0.9f; c.drawCircle(barX - 1f, barY - 2.2f, 2.2f, outline)
+        // a front basket with a flower
+        fill.color = Color.rgb(0xC8, 0x92, 0x52)
+        oval.set(headX + 3f, headY - 5f, headX + 15f, headY + 4f); c.drawRoundRect(oval, 2f, 2f, fill); c.drawRoundRect(oval, 2f, 2f, outline)
+        stroke.color = Color.rgb(0x9C, 0x6A, 0x32); stroke.strokeWidth = 0.7f
+        for (k in 1..3) c.drawLine(headX + 3f + k * 3f, headY - 5f, headX + 3f + k * 3f, headY + 4f, stroke)
+        star(c, headX + 9f, headY - 6.5f, 3.4f, Color.rgb(0xFF, 0x7A, 0xB0), true)
+        // saddle
+        fill.color = Color.rgb(0x22, 0x1A, 0x22)
+        tmp.reset(); tmp.moveTo(seatX - 7f, seatY + 1f); tmp.quadTo(seatX - 6f, seatY - 2.5f, seatX + 1f, seatY - 1.5f); tmp.lineTo(seatX + 6f, seatY); tmp.quadTo(seatX, seatY + 3f, seatX - 7f, seatY + 1f); tmp.close()
+        c.drawPath(tmp, fill); c.drawPath(tmp, outline)
+        // chainring and the far crank
+        stroke.color = OUTLINE; stroke.strokeWidth = 1.6f; c.drawCircle(0f, bbY, 4.2f, stroke)
+        fill.color = SILVER; c.drawCircle(0f, bbY, 3.6f, fill)
+        stroke.color = SILVER_DARK; stroke.strokeWidth = 0.9f; c.drawLine(-wx, -R - 2.5f, 0f, bbY - 3.6f, stroke); c.drawLine(-wx, -R + 2.5f, 0f, bbY + 3.6f, stroke)
+        outline.strokeWidth = OW
+        c.restore()
     }
 
     /** A piece of rope of her own, in the ground frame (it bends with the rope's shape under her). */
@@ -201,9 +261,16 @@ class TaraRenderer : V1014BodyRenderer() {
             val hx = s * HIP_JX; val hy = -2f
             val reach = THIGH + SHIN
             val lift = if (i == 0) p.legLLift else p.legRLift
-            // on the rope: the ankle just above the rope point under this foot
-            ropeHips(p, if (i == 0) p.trFootL else p.trFootR, rp)
-            val px = rp[0]; val py = rp[1] - ANKLE_UP - lift
+            // on the rope: the ankle just above the rope point under this foot (on the bike: on its pedal)
+            val px: Float; val py: Float
+            if (p.trBike > 0.5f) {
+                val a = p.trPedal + (if (i == 0) 0f else Math.PI.toFloat())
+                bikeHips(p, com.combo.monkeycompanion.character.Tara.BIKE_CRANK * cos(a), com.combo.monkeycompanion.character.Tara.BIKE_BB_Y + com.combo.monkeycompanion.character.Tara.BIKE_CRANK * sin(a) - 4f, rp)
+                px = rp[0]; py = rp[1]
+            } else {
+                ropeHips(p, if (i == 0) p.trFootL else p.trFootR, rp)
+                px = rp[0]; py = rp[1] - ANKLE_UP - lift
+            }
             // free: swinging from the hip
             val swing = Math.toRadians((if (i == 0) p.legLSwing else p.legRSwing).toDouble()).toFloat()
             val fx = hx + s * reach * sin(swing); val fy = hy + reach * cos(swing) - lift
@@ -270,7 +337,7 @@ class TaraRenderer : V1014BodyRenderer() {
         val lift = if (i == 0) p.legLLift else p.legRLift
         // along the rope: its angle in hips space; free / lifted: pointed toes
         val ropeAng = Math.toDegrees(p.trSlope.toDouble()).toFloat() - p.bodyRot
-        val pointed = maxOf(free, (lift / 8f).coerceIn(0f, 1f))
+        val pointed = if (p.trBike > 0.5f) 0f else maxOf(free, (lift / 8f).coerceIn(0f, 1f))
         val ang = ropeAng * (1f - pointed) + s * 40f * pointed
         c.save(); c.translate(ax, ay); c.rotate(ang)
         fill.shader = null; fill.color = SKIN

@@ -96,7 +96,12 @@ class TaraPreviewTest {
 
     @Test fun herStatesOnTheRope() {
         assertEquals(Tara.GRIP_BACK, pose(MonkeyState.IDLE, 3f).kbGrip)
+        val chance = Tara.bikeChance
+        Tara.bikeChance = 0f
         assertEquals(Tara.GRIP_BOTH, pose(MonkeyState.WALK, 3f).kbGrip)   // the kambu held level as a pole
+        Tara.bikeChance = 1f
+        assertTrue(pose(MonkeyState.WALK, 3f).trBike > 0.9f)               // some walks are bike rides
+        Tara.bikeChance = chance
         assertTrue(pose(MonkeyState.IDLE, 15f).trSit > 0.9f)              // sitting, legs dangling
         assertTrue(pose(MonkeyState.SLEEP, 4f).trLie > 0.9f)              // lying along the rope
         val air = pose(MonkeyState.POWER, 3f, power = com.combo.monkeycompanion.brain.RopeFlipPower, k = 0.33f)

@@ -189,6 +189,8 @@ class Pose {
     var trLie by slot(0f)          // 0..1 lying along the rope (asleep)
     var trAir by slot(0f)          // 0..1 in the air (a flip): legs free and tucked
     var trWobble by slot(0f)       // 0..1 how hard she is fighting for balance (face, arms)
+    var trBike by slot(0f)         // v10.110.1 0..1 riding her little bicycle along the rope
+    var trPedal by slot(0f)        // the pedals' / wheels' turn (radians, keeps growing while she rides)
 
     fun reset() { System.arraycopy(defaults, 0, v, 0, count) }
     fun set(o: Pose) { System.arraycopy(o.v, 0, v, 0, count) }

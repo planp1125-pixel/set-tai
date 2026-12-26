@@ -183,6 +183,47 @@ object Tara : Character("tara") {
         p.lookY = 1f; p.lookX = 3f
     }
 
+    // ---- v10.110.1 her little rope bicycle ----
+    /** Some walks are bike rides (the same ride all through one walk). 0..1; a preview can set 1. */
+    @Volatile var bikeChance = 0.4f
+    /** Does the walk that started at [t] - [st] ride the bicycle? */
+    fun rides(t: Float, st: Float): Boolean {
+        val start = ((t - st) * 4f).toInt()
+        val h = sin(start * 12.9898f + 4.1f) * 43758.547f
+        return (h - kotlin.math.floor(h)) < bikeChance
+    }
+    /** The bike's geometry in the rig's ground frame (rig units): wheel radius, wheel x, seat, bottom bracket, handlebar. */
+    const val BIKE_R = 17f
+    const val BIKE_WX = 27f
+    const val BIKE_SEAT_Y = -48f
+    const val BIKE_BB_Y = -22f
+    const val BIKE_CRANK = 7f
+    const val BIKE_BAR_X = 31f
+    const val BIKE_BAR_Y = -64f
+    /** A point of the bike (ground frame, before the rope's slope) into hips space. */
+    fun groundInHips(p: Pose, gx0: Float, gy0: Float, out: FloatArray) {
+        val a = p.trSlope
+        val gx = gx0 * cos(a) - gy0 * sin(a); val gy = gx0 * sin(a) + gy0 * cos(a) + p.trDy
+        val hx = gx - p.bodyX; val hy = gy - (MonkeyRig.HIP_Y + p.bodyY)
+        val r = -p.bodyRot / DEG
+        out[0] = hx * cos(r) - hy * sin(r); out[1] = hx * sin(r) + hy * cos(r)
+    }
+    /** Riding her bicycle along the rope: on the seat, pedalling, hands on the handlebar, leaning a little forward. */
+    fun bike(p: Pose, t: Float, b: Bal = bal) {
+        onRope(p)
+        p.trBike = 1f; p.trPedal = t * 5.5f
+        p.bodyY = BIKE_SEAT_Y + 34f + 2f + 0.8f * sin(p.trPedal * 2f)   // hips on the seat, a little bounce each stroke
+        p.bodyRot += 9f + b.lean * 0.6f
+        p.bodyX = 1f - 0.2f * b.err
+        p.headRot += -6f - 0.5f * b.lean
+        p.trWobble = b.effort * 0.7f
+        p.legLLift = 0f; p.legRLift = 0f; p.legLSwing = 0f; p.legRSwing = 0f
+        for (s in intArrayOf(-1, 1)) { groundInHips(p, BIKE_BAR_X + s * 2f, BIKE_BAR_Y + s * 1.5f, tmp2); Veera.arm(p, s < 0, tmp2[0], tmp2[1], 1f) }
+        stick(p, 0.45f, GRIP_BACK)
+        p.mouthSmile = 1f; p.mouthOpen = 0.12f; p.lookX = 4f; p.lookY = 1f
+        if (b.effort < 0.3f && sin(t * 0.9f) > 0.7f) p.eyesHappy = 1f
+    }
+
     /** Sitting on the rope, hands holding it beside her, legs dangling and swinging. [k] 0..1 = how far down she is. */
     fun sit(p: Pose, t: Float, k: Float = 1f, b: Bal = bal) {
         val kk = ss(0f, 1f, k)
@@ -422,6 +463,7 @@ object Tara : Character("tara") {
         when (s) {
             MonkeyState.SLEEP -> { out.spread = 34f * s1; out.rock = 0.08f }
             MonkeyState.IDLE -> { val c = ((t % IDLE_SECS) + IDLE_SECS) % IDLE_SECS; if (c in 9.8f..23.2f) out.spread = 8f * s1 }
+            MonkeyState.WALK -> if (rides(t, secs)) out.spread = BIKE_WX * s1   // her weight on the two wheels
             MonkeyState.POWER -> when (power?.id) {
                 "ropeshow" -> if (phase == PowerPhase.CHARGE) { val r = k * SHOW_SECS; if (r in 4.4f..(4.4f + FLIP_SECS)) flipBeat((r - 4.4f) / FLIP_SECS) }
                 "ropeflip" -> flipBeat(k)
@@ -437,7 +479,7 @@ object Tara : Character("tara") {
         p.cape = 0f; p.jets = 0f; p.staffGlow = 0f; p.frizz = 0f; p.visor = 0f; p.wand = 0f; p.rabbit = 0f; p.hat = 0f; p.staff = 0f
         p.dvSpell = 0f; p.dvAura = 0f; p.dvSmoke = 0f; p.dvPortal = 0f; p.dvClone = 0f; p.surfSpray = 0f; p.dvFire = 0f; p.hmHatTip = 0f; p.clones = 0f
         p.kbBlur = 0f; p.kbFire = 0f; p.kbLen = 1f; p.kbBehind = 0f; p.armStretch = 1f
-        p.shadow = 0f; p.bodyRot = 0f; p.bodyX = 0f; p.headRot = 0f; p.flipS = 0f; p.flipC = 1f; p.spinX = 1f
+        p.shadow = 0f; p.bodyRot = 0f; p.bodyX = 0f; p.headRot = 0f; p.flipS = 0f; p.flipC = 1f; p.spinX = 1f; p.trBike = 0f
         stick(p, 0.45f, if (w.has("kambu")) GRIP_BACK else GRIP_NONE)
         // the rope and her balance: live from the physics, or a gentle made-up one
         val f: RopeFeel? = c.rope
@@ -456,7 +498,7 @@ object Tara : Character("tara") {
         val st2 = if ((s == MonkeyState.DRAGGED) && b.live) MonkeyState.IDLE else s
         when (st2) {
             MonkeyState.IDLE -> idle(p, t, b)
-            MonkeyState.WALK -> walk(p, t, b, pole = w.has("kambu"))
+            MonkeyState.WALK -> if (rides(t, st)) bike(p, t, b) else walk(p, t, b, pole = w.has("kambu"))
             MonkeyState.DANCE -> dance(p, st, t, b)
             MonkeyState.WAVE -> {
                 stand(p, t, b)
