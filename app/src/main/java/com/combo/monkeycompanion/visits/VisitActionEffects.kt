@@ -22,7 +22,7 @@ internal class VisitActionEffects(private val kind: VisitKind, character: String
         VisitKind.POWER -> MonkeyState.POWER
         VisitKind.SLEEP -> MonkeyState.SLEEP
         VisitKind.PROPOSE_RING, VisitKind.PROPOSE_ROSE, VisitKind.PROPOSE_BOUQUET,
-        VisitKind.PROPOSE_FIREWORKS, VisitKind.PROPOSE_BALLOON, VisitKind.PROPOSE_FIREFLIES -> MonkeyState.IDLE   // the kneel pose is applied on top
+        VisitKind.PROPOSE_FIREWORKS, VisitKind.PROPOSE_BALLOON, VisitKind.PROPOSE_FIREFLIES, VisitKind.PROPOSE_NIGHT_HEART -> MonkeyState.IDLE   // the kneel pose is applied on top
         else -> MonkeyState.WAVE
     }
 

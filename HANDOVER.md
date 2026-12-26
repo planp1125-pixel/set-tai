@@ -2,6 +2,14 @@
 
 Updated for **v10.55 (versionCode 143)**, 26 Nov 2026. Owner: Manikandan Gopalakrishnan (COMBO MEALS). He tests on a Motorola Edge 70 Fusion.
 
+
+## v10.113 Minmini's night-light heart
+
+- `rig/FireflyFx.nightHeart()` (shared): deep night-light dim, 96 red fireflies swarm, then gather into a big heart that beats, then scatter. `heart()` (the green-gold firefly proposal) now calls the same `heartOf()` with its old values.
+- Proposal `VisitKind.PROPOSE_NIGHT_HEART` (wire `propose_night_heart`, any character): `VisitGiftEffects.drawProposal` draws `nightHeart` (no petals). worker.mjs has its label (the worker already accepts unknown kinds by pattern; the label shows after a deploy).
+- Minmini power `NightHeartPower` "nightheart" (CHARGE 6.5 s): ScreenFx draws `nightHeart`; sendable as a Superpower visit (drawn behind the visitor).
+- Desktop `d5/NightHeartPreviewTest` writes `power-nightheart-preview.png`.
+
 ## v10.51 Human pace
 
 - `shared/.../speech/SpeechPacer.kt`: `SpeechPacer` (feed / step(dt) / mouth() / gate / skip; pure, no Random), `Spoken.gesture()` / `Spoken.body()` / `Spoken.plain()`, `TalkGesture`.

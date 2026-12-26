@@ -61,6 +61,7 @@ class ScreenFx {
         if (powerId?.startsWith("sig_") == true) { SignatureFx.draw(c, sigFx, w, h, k, t, cx, cy, hx, hy, s, facing, fill, stroke, path); return }
         if (phase == PowerPhase.CHARGE && powerId == "peiboo") { flicker(c, w, h, k, t); return }
         if (phase == PowerPhase.CHARGE && powerId == "nightswarm") { swarm(c, w, h, k, t, cx, cy, s, dark); return }
+        if (phase == PowerPhase.CHARGE && powerId == "nightheart") { FireflyFx.nightHeart(c, w, h, k, t, s, fill); return }   // v10.113
         when (phase) {
             PowerPhase.LASER -> laser(c, w, h, k, t, ex, ey, facing, s)
             PowerPhase.BREATH -> if (powerId == ProfessorFx.EXPERIMENT) ProfessorFx.blast(c, w, h, k, t, hx, hy, s, true, fill, stroke, path)

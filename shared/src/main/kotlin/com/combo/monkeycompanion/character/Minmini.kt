@@ -6,6 +6,7 @@ import com.combo.monkeycompanion.brain.GlowHeartPower
 import com.combo.monkeycompanion.brain.LampFlashPower
 import com.combo.monkeycompanion.brain.MonkeyState
 import com.combo.monkeycompanion.brain.NightSwarmPower
+import com.combo.monkeycompanion.brain.NightHeartPower
 import com.combo.monkeycompanion.brain.PowerPhase
 import com.combo.monkeycompanion.brain.Superpower
 import com.combo.monkeycompanion.rig.AnimContext
@@ -34,7 +35,7 @@ object Minmini : Character("firefly") {
     override val vanishStyle get() = com.combo.monkeycompanion.engine.stagefx.VanishStyle.WHITE_SMOKE
     override val wardrobe = listOf(WardrobeItem("friends", "Glow friends", defaultOn = true, note = "Little firefly friends circle her in dark mode"))
     override fun newRenderer() = MinminiRenderer()
-    override val powers: List<Superpower> by lazy { listOf(NightSwarmPower, GlowHeartPower, LampFlashPower) }
+    override val powers: List<Superpower> by lazy { listOf(NightSwarmPower, NightHeartPower, GlowHeartPower, LampFlashPower) }
     override val signaturePower: Superpower get() = NightSwarmPower
     override val doubleTapTip: String get() = "Double-tap me for a night-light swarm! ✨"
 
@@ -81,7 +82,7 @@ object Minmini : Character("firefly") {
     private fun power(p: Pose, t: Float, c: AnimContext) {
         val k = c.powerK
         when (c.power?.id) {
-            "nightswarm" -> if (c.powerPhase == PowerPhase.CHARGE) {   // conducting her friends, lamp full on
+            "nightswarm", "nightheart" -> if (c.powerPhase == PowerPhase.CHARGE) {   // conducting her friends, lamp full on
                 p.bodyX = 0f
                 p.dvAura = 1f; p.dvFire = 0.6f
                 p.armLRaise = 130f + 25f * sin(t * 3f); p.armRRaise = 130f + 25f * sin(t * 3f + 1.6f); p.armLElbow = -30f; p.armRElbow = -30f
@@ -132,7 +133,7 @@ Example:
 Human: hi
 ${CharacterNames.FIREFLY}: [wave] Blink blink! Hiii ✨""" else """
 YOUR BODY: write an action tag in square brackets anywhere in your reply to move your tiny firefly body. ${heroTags("you fly, you don't climb")}
-Superpower: [power] = firefly magic (a night-light swarm of fireflies all over the screen, a glowing heart made of little lights, a lamp flash).
+Superpower: [power] = firefly magic (a night-light swarm of fireflies all over the screen, the swarm making one big night-light heart, a glowing heart made of little lights, a lamp flash).
 ${w.describe()}
 When your human asks you to move, DO it with the tag and say something bright in character.
 """

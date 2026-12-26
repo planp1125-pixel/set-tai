@@ -42,7 +42,7 @@ class GhostFireflyPreviewTest {
         assertSame(Minmini, CharacterRegistry.byId("Minmini"))
         CharacterRegistry.all.map { it.id }.let { ids -> assertEquals(listOf("ghost", "firefly"), ids.subList(ids.indexOf("ghost"), ids.indexOf("ghost") + 2)) }
         assertEquals(listOf("peiboo", "edgedrift", "seethrough"), PeiKutti.powers.map { it.id })
-        assertEquals(listOf("nightswarm", "glowheart", "lampflash"), Minmini.powers.map { it.id })
+        assertEquals(listOf("nightswarm", "nightheart", "glowheart", "lampflash"), Minmini.powers.map { it.id })
         assertSame(GhostBooPower, PeiKutti.signaturePower); assertSame(NightSwarmPower, Minmini.signaturePower)
         for (c in listOf(PeiKutti, Minmini)) {
             for (p in c.powers) assertTrue(p.plan(0.5f, 0.5f, false, Random(1)).sumOf { it.secs.toDouble() } in 2.0..9.0)

@@ -71,7 +71,7 @@ internal fun VisitMessage.reaction(): MonkeyState = when (kind) {
     VisitKind.NUDGE, VisitKind.SAFE -> MonkeyState.WAVE
     VisitKind.CRACK, VisitKind.POWER, VisitKind.SPLASH, VisitKind.DRAGON_FIRE, VisitKind.UFO_BEAM -> MonkeyState.PLAYFUL
     VisitKind.PROPOSE_RING, VisitKind.PROPOSE_ROSE, VisitKind.PROPOSE_BOUQUET,
-    VisitKind.PROPOSE_FIREWORKS, VisitKind.PROPOSE_BALLOON, VisitKind.PROPOSE_FIREFLIES,
+    VisitKind.PROPOSE_FIREWORKS, VisitKind.PROPOSE_BALLOON, VisitKind.PROPOSE_FIREFLIES, VisitKind.PROPOSE_NIGHT_HEART,
     VisitKind.UNKNOWN -> MonkeyState.HAPPY_PAT
     VisitKind.TEXT -> textReaction(text)
 }

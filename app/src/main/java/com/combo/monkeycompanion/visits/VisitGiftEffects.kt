@@ -478,6 +478,10 @@ internal class VisitFullScreenEffects(private val kind: VisitKind, characterId: 
         // soft rosy evening tint
         fill.color = Color.argb((34 * env).toInt(), 0x88, 0x0E, 0x4F)
         c.drawRect(0f, 0f, w, h, fill)
+        if (kind == VisitKind.PROPOSE_NIGHT_HEART) {   // v10.113 Minmini's night-light heart (no rosy petals: it's night)
+            com.combo.monkeycompanion.rig.FireflyFx.nightHeart(c, w, h, p, p * PROPOSAL_REVEAL_MS / 1000f, d, fill)
+            return
+        }
         if (kind == VisitKind.PROPOSE_FIREFLIES) {   // v11.0: fireflies gather into a glowing heart
             com.combo.monkeycompanion.rig.FireflyFx.heart(c, w, h, p, p * PROPOSAL_REVEAL_MS / 1000f, d, fill)
             drawRisingHearts(c, w, h, p, env, d, count = 6, speed = 0.45f)
