@@ -3,6 +3,7 @@ package com.combo.monkeycompanion.character
 import com.combo.monkeycompanion.ai.BodyAction
 import com.combo.monkeycompanion.brain.Gag
 import com.combo.monkeycompanion.brain.GuardLightPower
+import com.combo.monkeycompanion.brain.KaruppuThunderPower
 import com.combo.monkeycompanion.brain.MonkeyState
 import com.combo.monkeycompanion.brain.NightPatrolPower
 import com.combo.monkeycompanion.brain.NightRidePower
@@ -44,6 +45,8 @@ object KaavalVeeran : Character("kaaval") {
     override fun newRenderer() = KaavalRenderer()
     override val powers: List<Superpower> by lazy { listOf(GuardLightPower, NightPatrolPower, WatchWhistlePower, NightRidePower) }
     override val signaturePower: Superpower get() = GuardLightPower
+    /** v10.113 the rare thunder scene: kept out of the menus and the random double-tap pick (MonkeyView plays it rarely). */
+    override val hiddenPowers: List<Superpower> by lazy { listOf(KaruppuThunderPower) }
     override val doubleTapTip: String get() = "Double-tap me… my guard light keeps your screen safe! 🏮🛡️"
 
     private val HELLO = listOf("Vanakkam! Kaaval Veeran on duty 🏮", "All is safe tonight! *twirls moustache* 😎", "Vanakkam! Vellai and I are watching over you 🐴🏮")
@@ -222,6 +225,49 @@ object KaavalVeeran : Character("kaaval") {
         p.eyesHappy = if (sin(st * 2.2f) > 0.6f) 1f else 0f
     }
 
+    /**
+     * v10.113 the rare thunder scene (power "karuppu_thunder", CHARGE [k]): midnight falls and a storm comes, Vellai comes
+     * in a puff of dust, lightning strikes and in its flash the white horse turns black, the watchman becomes Karuppasamy
+     * and his lantern becomes Karuppasamy's aruval, both a little bigger. The horse rears with her front legs high while
+     * the thunder fades, and as her front legs land they are the watchman and white Vellai again. Never comic.
+     */
+    const val THUNDER_SECS = 6.5f
+    const val FLASH_IN = 0.3f
+    const val FLASH_OUT = 0.6f
+    /** How much bigger Karuppasamy and the black horse are drawn than the watchman and Vellai. */
+    const val KARUPPU_GROW = 1.15f
+    fun thunder(p: Pose, k: Float, t: Float) {
+        p.kvFlash = maxOf(bell(FLASH_IN - 0.035f, FLASH_IN + 0.05f, k), 0.75f * bell(FLASH_OUT - 0.03f, FLASH_OUT + 0.05f, k))
+        p.puff = 1.2f * maxOf(bell(0.08f, 0.16f, k), bell(0.86f, 0.94f, k)) + 0.8f * bell(FLASH_OUT - 0.01f, FLASH_OUT + 0.06f, k)
+        when {
+            k < 0.12f -> {   // night falls: he looks up at the sky, the lantern lifted a little
+                stand(p, t); p.lookY = -5f * ss(0f, 0.06f, k); p.headRot = -3f; p.mouthSmile = 0f; p.mouthOpen = 0.15f; p.browY = -2f
+                arm(p, false, 30f, -46f, 1f)
+            }
+            k < FLASH_IN || (k >= FLASH_OUT && k < 0.9f) -> {   // on Vellai under the storm
+                ride(p, t, 0f, 2.4f, 1f)
+                p.lookY = -5f; p.mouthSmile = 0f; p.mouthOpen = 0.2f; p.browY = -2.5f; p.eyeOpen = 1.15f
+                if (k >= FLASH_OUT) {   // after: in awe, his hand on his heart
+                    arm(p, true, -6f, -40f, -1f, p.armStretch)
+                    p.lookY = -2f; p.lookX = -3f * sin(t * 1.5f); p.mouthOpen = 0.25f; p.eyeOpen = 1.2f
+                }
+            }
+            k < FLASH_OUT -> {   // Karuppasamy on the black horse: she rears, front legs high, and lands
+                val q = (k - FLASH_IN) / (FLASH_OUT - FLASH_IN)
+                ride(p, t, 0f, 2.4f, 0f)
+                p.kvKaruppu = 1f; p.kvLamp = LAMP_NONE
+                p.kvRear = ss(0f, 0.18f, q) * (1f - ss(0.78f, 0.98f, q))
+                p.bodyRot = 0f; p.headRot = 0f; p.lookX = 0f; p.lookY = 0.5f; p.browY = 0f; p.browAngle = 0f
+                p.eyeOpen = 0.9f; p.mouthSmile = 0.25f; p.mouthOpen = 0f; p.eyesHappy = 0f; p.wink = 0f; p.blush = 0f
+                arm(p, true, 8f, -28f, -1f)   // the reins
+                p.armStretch = 1.35f
+                arm(p, false, 44f, -72f, -1f, p.armStretch)   // the aruval held up high (where the lantern was)
+                p.ksBless = 0f; p.ksHalo = 0.3f * ss(0.05f, 0.3f, q) * (1f - ss(0.8f, 1f, q))
+            }
+            else -> stand(p, t)
+        }
+    }
+
     const val IDLE_SECS = 16f
     override fun adapt(p: Pose, s: MonkeyState, t: Float, st: Float, c: AnimContext, w: Wear) {
         p.backView = 0f; p.tailRot = 0f; p.tailSway = 0f; p.earWiggle = 0f; p.surf = 0f; p.skate = 0f
@@ -230,6 +276,7 @@ object KaavalVeeran : Character("kaaval") {
         p.kbGrip = 0f; p.armStretch = 1f
         p.kvRide = 0f; p.kvGait = 0f; p.kvRear = 0f; p.kvGlow = 0f; p.kvShield = 0f; p.kvTwirl = 0f; p.kvWhistle = 0f
         p.kvLamp = LAMP_RIGHT; p.kvGallop = t * 0.6f
+        p.kvKaruppu = 0f; p.kvFlash = 0f; p.ksBless = 0f; p.ksHalo = 0f; p.ksPetals = 0f
         val shut = DevilBlink.closed(t + 0.4f)
         if (shut > 0f && p.eyesHappy < 0.5f) p.eyeOpen = minOf(p.eyeOpen, 1f - shut)
         when (s) {
@@ -263,6 +310,7 @@ object KaavalVeeran : Character("kaaval") {
             "guardlight" -> if (c.powerPhase == PowerPhase.CHARGE) guardLight(p, k, t) else salute(p, 0.45f + k * 1.35f, 1.8f, t)
             "patrol" -> patrol(p, k, t)
             "whistle" -> whistle(p, k, t)
+            "karuppu_thunder" -> if (c.powerPhase == PowerPhase.CHARGE) thunder(p, k, t) else salute(p, 0.45f + k * 1.35f, 1.8f, t)
             "nightride" -> { ride(p, t, ss(0f, 0.15f, k) * (1f - ss(0.85f, 1f, k)), 2.2f); p.kvRear = bell(0.4f, 0.6f, k) }
             else -> Unit
         }

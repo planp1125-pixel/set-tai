@@ -458,9 +458,30 @@ private fun PowersPanel(
                     }
                 }
             }
-            val chosen = powers.firstOrNull { it.id == picked } ?: powers.first()
+            // v10.113 rare powers (Kaaval Veeran's thunder scene with Karuppasamy): once a week, out of respect
+            val context = androidx.compose.ui.platform.LocalContext.current
+            for (pw in me.hiddenPowers) {
+                val on = pw.id == picked
+                val days = KaruppuThunderRules.daysLeft(KaruppuThunderRules.nextSendAt(context))
+                Surface(
+                    onClick = { picked = pw.id },
+                    enabled = enabled && days == 0,
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = if (on) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        Text("🌩️ ${pw.title}", fontWeight = FontWeight.SemiBold)
+                        Text(if (days == 0) "${pw.blurb}. Once a week." else "You can send it again in $days ${if (days == 1) "day" else "days"}.",
+                            style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            val hiddenPick = me.hiddenPowers.firstOrNull { it.id == picked && KaruppuThunderRules.daysLeft(KaruppuThunderRules.nextSendAt(context)) == 0 }
+            val chosen = hiddenPick ?: powers.firstOrNull { it.id == picked } ?: powers.first()
             Button(
-                onClick = { send(VisitKind.POWER, chosen.id); close() },
+                onClick = { send(VisitKind.POWER, chosen.id); if (chosen === hiddenPick) KaruppuThunderRules.markSent(context); close() },
                 enabled = enabled,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Send ${chosen.title}") }

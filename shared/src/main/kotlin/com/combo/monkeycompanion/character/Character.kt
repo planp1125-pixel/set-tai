@@ -150,6 +150,8 @@ abstract class Character(val id: String) {
     abstract val powers: List<Superpower>
     /** v10.10: the power this body is known for: the first double-tap always plays it, and the picker favours it. */
     open val signaturePower: Superpower? get() = powers.firstOrNull()
+    /** v10.113 rare or limited powers kept out of the menus, the AI and the random double-tap pick (Kaaval Veeran's thunder scene). */
+    open val hiddenPowers: List<Superpower> get() = emptyList()
     /** v10.10: the one-time tip the first time this body is picked (with double-tap power on). */
     open val doubleTapTip: String get() = signaturePower?.let { "Double-tap me for my ${it.title}! ⚡ Tap 💬 to chat." } ?: "Double-tap me for a power! ⚡"
     open val voice: LineVoice? get() = null

@@ -45,7 +45,7 @@ internal class VisitPowerShow private constructor(
         fun cleanId(raw: String?): String? = raw?.trim()?.takeIf { ID.matches(it) }
 
         fun powerFor(character: Character, id: String?): Superpower? =
-            character.powers.firstOrNull { it.id == id } ?: sendable(character).firstOrNull()
+            character.powers.firstOrNull { it.id == id } ?: character.hiddenPowers.firstOrNull { it.id == id } ?: sendable(character).firstOrNull()
 
         private fun planFor(power: Superpower, seed: Long): List<PowerStep> =
             power.plan(START_X, 0f, false, Random(seed))

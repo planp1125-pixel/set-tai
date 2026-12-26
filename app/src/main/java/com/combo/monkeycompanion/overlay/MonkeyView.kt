@@ -4360,6 +4360,15 @@ class MonkeyView(
             winX = mx.toInt().coerceIn(0, max(0, sw - winW))
             winY = boxY.toInt().coerceIn(0, max(0, sh - winH))
             ox = mx - winX; oy = boxY - winY
+            if (powerOn && curPower?.id == "karuppu_thunder") {
+                // v10.113 Kaaval Veeran's thunder scene: Karuppasamy and the rearing black horse are drawn bigger, so the
+                // window grows round them (up and to the sides) for the scene
+                val side = (30f * d).toInt(); val up = (110f * d).toInt()
+                val l = (winX - side).coerceAtLeast(0); val r = (winX + winW + side).coerceAtMost(sw)
+                val tp = (winY - up).coerceAtLeast(0)
+                ox += winX - l; oy += winY - tp
+                winW = r - l; winH = winY + winH - tp; winX = l; winY = tp
+            }
         } else {
             winX = mx.toInt(); winY = boxY.toInt(); winW = boxW; winH = boxH
             ox = 0f; oy = 0f
@@ -8470,7 +8479,8 @@ class MonkeyView(
         if (exiting) return true   // leaving: hands off
         if (powerOn && !wp) {
             // flying: the (small, opaque) window ignores touches until landing, except v10.9's double-tap = the next power
-            if (dtPowerOn()) when (e.actionMasked) {
+            // (v10.113 not during Kaaval Veeran's thunder scene: nothing interrupts it)
+            if (dtPowerOn() && curPower?.id != "karuppu_thunder") when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> powerTapDownAt = e.eventTime
                 MotionEvent.ACTION_UP -> if (e.eventTime - powerTapDownAt < 300L) {
                     val now = SystemClock.uptimeMillis()
@@ -8984,12 +8994,21 @@ class MonkeyView(
     /** The power the last double-tap fired (tests). */
     var debugLastShortcut: Superpower? = null; private set
 
+    /** v10.113 Kaaval Veeran: now and then (or every time with the test switch) a double-tap brings the thunder scene. */
+    private var thunderRoll = 0
+    private fun rareThunder(): Superpower? {
+        if (character.id != "kaaval" || !signatureSeen()) return null
+        val pw = character.hiddenPowers.firstOrNull { it.id == "karuppu_thunder" } ?: return null
+        thunderRoll += 7 + (SystemClock.uptimeMillis() % 11L).toInt()   // not the frame-loop Random
+        return pw.takeIf { com.combo.monkeycompanion.visits.KaruppuThunderRules.rollOnDoubleTap(context, thunderRoll) }
+    }
+
     /** Double-tap: a random one of this character's powers (never the same twice in a row), no cooldown. */
     private fun doubleTapPower() {
         onbGesture(com.combo.monkeycompanion.brain.Onboarding.Gesture.DOUBLE_TAP)
         // v10.13: double-tap Billa = the Tom-and-Jerry chase show with Chittu (spawned for the show if needed).
         if ((character.id == "billa" || character.id == "chittu") && host != null && !wp) { startChaseShow(); return }
-        val pw = powerShortcut.pick(com.combo.monkeycompanion.brain.PowerPrefs.enabled(character), character.signaturePower, signatureSeen()) ?: return
+        val pw = rareThunder() ?: powerShortcut.pick(com.combo.monkeycompanion.brain.PowerPrefs.enabled(character), character.signaturePower, signatureSeen()) ?: return
         markSignatureSeen()
         feelTouch(com.combo.monkeycompanion.ai.react.ReactKind.POWER, extra = "about to use ${pw.title}")   // v10.18
         debugLastShortcut = pw

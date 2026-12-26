@@ -894,6 +894,13 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
             } else if (com.combo.monkeycompanion.brain.PowerPrefs.choosable(who)) SSecondary("Choose ${who.name}'s powers") {
                 startActivity(Intent(this@SettingsActivity, PowerChoiceActivity::class.java).putExtra("id", who.id))
             }
+            if (who.id == "kaaval") {   // v10.113 test switch for the rare thunder scene
+                val ctx = this@SettingsActivity
+                SSwitch("Test: Karuppu's thunder on every double-tap", com.combo.monkeycompanion.visits.KaruppuThunderRules.testEveryTime(ctx),
+                    "Normally it comes rarely and can be sent to a friend once a week. On: every double-tap plays it and the weekly limit is lifted.") { on ->
+                    com.combo.monkeycompanion.visits.KaruppuThunderRules.setTestEveryTime(ctx, on); bump()
+                }
+            }
         }
     }
 

@@ -82,6 +82,7 @@ class ScreenFx {
                 else if (powerId == "ropeshow") ropeSpotlight(c, w, h, k, cx, cy, s)
                 else if (powerId == KaavalFx.GUARD) KaavalFx.guard(c, w, h, k, t, hx, hy + 12f * s, s, fill, stroke, path)
                 else if (powerId == KaavalFx.PATROL) KaavalFx.patrol(c, w, h, k, t, hx, hy + 12f * s, s, fill, path)
+                else if (powerId == KaavalFx.THUNDER) KaavalFx.thunder(c, w, h, k, t, cx, cy, s, fill, stroke, path)
                 else if (powerId == ProfessorFx.EXPERIMENT) ProfessorFx.blast(c, w, h, k, t, hx, hy, s, false, fill, stroke, path)
                 else if (powerId == ProfessorFx.BUBBLES) ProfessorFx.bubbles(c, w, h, k, t, hx, hy, s, fill, stroke)
                 else { fill.color = Color.rgb(0x10, 0x18, 0x40); fill.alpha = (70 * k).toInt(); c.drawRect(0f, 0f, w, h, fill) }

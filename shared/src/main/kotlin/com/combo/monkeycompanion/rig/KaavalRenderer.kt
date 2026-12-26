@@ -104,8 +104,27 @@ class KaavalRenderer : V1014BodyRenderer() {
     private val hipJ = FloatArray(4)
     private val wrist = FloatArray(4)
     private var reared = false
+    private var grown = false
 
     private val riding: Boolean get() = pose.kvRide > 0.5f
+    /** v10.113 the rare thunder scene: Karuppasamy on the horse (now black), drawn by his own renderer. */
+    private val kmode: Boolean get() = pose.kvKaruppu > 0.5f
+    private val karuppu by lazy { KaruppuRenderer() }
+    private val blackShader = RadialGradient(-6f, 12f, 40f, intArrayOf(Color.rgb(0x4A, 0x48, 0x5C), Color.rgb(0x24, 0x22, 0x2C), Color.rgb(0x10, 0x0E, 0x14)), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+    // the horse's colours this frame: Vellai (white) or, in the thunder scene, a black horse with a red and gold cloth
+    private var hCoat = HORSE; private var hShade = HORSE_SHADE; private var hFar = HORSE_FAR; private var hMane = MANE; private var hManeShade = MANE_SHADE
+    private var hMuzzle = MUZZLE; private var hHoof = HOOF; private var hCloth = CLOTH; private var hClothDark = CLOTH_DARK; private var hBridle = BRIDLE
+    private var hShader: Shader = horseShader
+    private fun palette() {
+        if (kmode) {
+            hCoat = Color.rgb(0x24, 0x22, 0x2C); hShade = Color.rgb(0x16, 0x14, 0x1C); hFar = Color.rgb(0x0E, 0x0C, 0x12); hMane = Color.rgb(0x10, 0x0E, 0x14)
+            hManeShade = Color.rgb(0x5A, 0x5C, 0x7A); hMuzzle = Color.rgb(0x3A, 0x32, 0x40); hHoof = Color.rgb(0xA8, 0xA8, 0xB8)
+            hCloth = Color.rgb(0xC0, 0x1A, 0x22); hClothDark = Color.rgb(0x86, 0x0E, 0x16); hBridle = GOLD; hShader = blackShader
+        } else {
+            hCoat = HORSE; hShade = HORSE_SHADE; hFar = HORSE_FAR; hMane = MANE; hManeShade = MANE_SHADE
+            hMuzzle = MUZZLE; hHoof = HOOF; hCloth = CLOTH; hClothDark = CLOTH_DARK; hBridle = BRIDLE; hShader = horseShader
+        }
+    }
     /** The ground in hips space (where the feet / hooves stand). */
     private val groundY: Float get() = ANKLE_Y + 3f - pose.bodyY
     private val lampAt: Int get() = if (!on("lantern")) 0 else (pose.kvLamp + 0.5f).toInt()
@@ -121,6 +140,8 @@ class KaavalRenderer : V1014BodyRenderer() {
     }
 
     override fun drawBehind(c: Canvas, rig: MonkeyRig, p: Pose, t: Float) {
+        grown = kmode
+        if (grown) { c.save(); c.scale(KaavalVeeran.KARUPPU_GROW, KaavalVeeran.KARUPPU_GROW, rig.anchorX, rig.anchorY) }   // a little bigger in the thunder scene
         reared = riding && p.kvRear > 0.01f
         if (reared) {
             c.save()
@@ -128,7 +149,15 @@ class KaavalRenderer : V1014BodyRenderer() {
             c.concat(rig.hips); c.translate(34f * p.kvRear, 0f); c.rotate(-20f * p.kvRear, (HX - 21f) * HS, groundY); c.concat(hipsInv)   // (shifted forward so they stay in the window)
         }
         pushBody(c, rig, p)
-        if (riding) { c.save(); c.concat(rig.hips); c.translate(0f, SADDLE_Y); c.scale(HS, HS); c.translate(HX, -SADDLE_Y); horse(c, rig, p, t, false); c.restore() }
+        palette()
+        if (riding) {
+            c.save(); c.concat(rig.hips); c.translate(0f, SADDLE_Y); c.scale(HS, HS); c.translate(HX, -SADDLE_Y)
+            if (kmode) outline.color = Color.rgb(0x9A, 0xA4, 0xC8)   // the black horse, rim-lit by the lightning
+            horse(c, rig, p, t, false)
+            outline.color = OUTLINE
+            c.restore()
+        }
+        if (kmode) { karuppu.draw(c, rig, p, t); return }   // he is drawn whole by his own renderer; the watchman's parts below stay out
         // the turban's loose tail, hanging behind his head
         if (on("turban")) {
             c.save(); c.concat(rig.head); c.translate(0f, HEAD_DROP); c.scale(HEAD_SCALE, HEAD_SCALE)
@@ -159,31 +188,31 @@ class KaavalRenderer : V1014BodyRenderer() {
         val sg = gait * (1f - 0.6f * rear)   // the tail streams back in a gallop (less when she rears: it hangs down)
         tmp.cubicTo(-42f - 6f * sg, cy - 14f - 8f * sg + tw, -48f - 9f * sg, cy + 2f - 14f * sg + tw, -45f - 12f * sg, cy + 22f - 18f * sg + tw * 1.4f)
         tmp.cubicTo(-41f - 8f * sg, cy + 14f - 10f * sg + tw, -38f, cy + 2f, -31f, cy - 2f); tmp.close()
-        fill.shader = null; fill.color = MANE; c.drawPath(tmp, fill)
+        fill.shader = null; fill.color = hMane; c.drawPath(tmp, fill)
         outline.strokeWidth = 1.6f; c.drawPath(tmp, outline)
-        stroke.shader = null; stroke.color = MANE_SHADE; stroke.strokeWidth = 1.2f
+        stroke.shader = null; stroke.color = hManeShade; stroke.strokeWidth = 1.2f
         tmp.reset(); tmp.moveTo(-36f, cy - 7f); tmp.quadTo(-44f - 7f * sg, cy - 2f - 10f * sg + tw, -43f - 10f * sg, cy + 14f - 14f * sg + tw); c.drawPath(tmp, stroke)
         // far legs (shaded)
-        leg(c, -17f, cy + 6f, g, ph + 0.5f, gait, false, rear, HORSE_FAR)
-        leg(c, 21f, cy + 6f, g, ph + 2.7f, gait, true, rear, HORSE_FAR)
+        leg(c, -17f, cy + 6f, g, ph + 0.5f, gait, false, rear, hFar)
+        leg(c, 21f, cy + 6f, g, ph + 2.7f, gait, true, rear, hFar)
         // neck and head
         val nod = 2.5f * gait * sin(ph * 2f + 0.6f) + 1.2f * (1f - gait) * sin(t * 1.2f) - 8f * rear
         tmp.reset(); tmp.moveTo(18f, cy - 10f)
         tmp.cubicTo(24f, cy - 22f, 30f, cy - 34f + nod, 36f, cy - 40f + nod)
         tmp.lineTo(48f, cy - 34f + nod)
         tmp.cubicTo(42f, cy - 22f, 38f, cy - 8f, 32f, cy + 4f); tmp.close()
-        fill.shader = null; fill.color = HORSE; c.drawPath(tmp, fill); c.drawPath(tmp, outline)
+        fill.shader = null; fill.color = hCoat; c.drawPath(tmp, fill); c.drawPath(tmp, outline)
         // body
         oval.set(-36f, cy - 15f, 36f, cy + 15f)
-        fill.shader = horseShader; c.drawOval(oval, fill); fill.shader = null
+        fill.shader = hShader; c.drawOval(oval, fill); fill.shader = null
         outline.strokeWidth = OW; c.drawOval(oval, outline)
         // the saddle cloth: blue with a gold border, gold fringe and two little bells
         tmp.reset(); tmp.moveTo(-15f, cy - 13.5f); tmp.quadTo(0f, cy - 16.5f, 15f, cy - 13.5f)
         tmp.lineTo(17f, cy + 8f); tmp.quadTo(0f, cy + 12f, -17f, cy + 8f); tmp.close()
-        fill.color = CLOTH; c.drawPath(tmp, fill); outline.strokeWidth = 1.5f; c.drawPath(tmp, outline)
+        fill.color = hCloth; c.drawPath(tmp, fill); outline.strokeWidth = 1.5f; c.drawPath(tmp, outline)
         stroke.color = GOLD; stroke.strokeWidth = 1.6f
         tmp.reset(); tmp.moveTo(-14f, cy + 5f); tmp.quadTo(0f, cy + 9f, 14f, cy + 5f); c.drawPath(tmp, stroke)
-        fill.color = CLOTH_DARK; for ((x, y) in arrayOf(-7f to -4f, 7f to -4f, 0f to 0f)) c.drawCircle(x, cy + y, 1.3f, fill)
+        fill.color = hClothDark; for ((x, y) in arrayOf(-7f to -4f, 7f to -4f, 0f to 0f)) c.drawCircle(x, cy + y, 1.3f, fill)
         stroke.color = GOLD; stroke.strokeWidth = 1.1f
         for (i in 0..8) { val x = -15f + i * 3.75f; val yb = cy + 8f + 4f * (1f - (x / 17f) * (x / 17f)) - 0.5f; c.drawLine(x, yb, x + 0.3f * sin(t * 6f + i), yb + 3.4f, stroke) }
         for (s in floatArrayOf(-1f, 1f)) {
@@ -200,14 +229,14 @@ class KaavalRenderer : V1014BodyRenderer() {
         tmp.quadTo(20f - mf * 0.3f, cy - 16f, 16f - mf * 0.8f, cy - 10f)
         tmp.quadTo(20f, cy - 14f, 22f, cy - 18f)
         tmp.cubicTo(26f, cy - 26f, 32f, cy - 36f + nod, 40f, cy - 38f + nod); tmp.close()
-        fill.color = MANE; c.drawPath(tmp, fill); outline.strokeWidth = 1.5f; c.drawPath(tmp, outline)
-        stroke.color = MANE_SHADE; stroke.strokeWidth = 1.1f
+        fill.color = hMane; c.drawPath(tmp, fill); outline.strokeWidth = 1.5f; c.drawPath(tmp, outline)
+        stroke.color = hManeShade; stroke.strokeWidth = 1.1f
         tmp.reset(); tmp.moveTo(34f, cy - 38f + nod); tmp.quadTo(27f - mf * 0.6f, cy - 30f + nod * 0.6f, 21f - mf * 0.8f, cy - 18f); c.drawPath(tmp, stroke)
         outline.strokeWidth = OW
         horseHead(c, 46f, cy - 44f + nod, t, gait, rear)
         // near legs
-        leg(c, -21f, cy + 7f, g, ph, gait, false, rear, HORSE)
-        leg(c, 17f, cy + 7f, g, ph + 2.2f, gait, true, rear, HORSE)
+        leg(c, -21f, cy + 7f, g, ph, gait, false, rear, hCoat)
+        leg(c, 17f, cy + 7f, g, ph + 2.2f, gait, true, rear, hCoat)
         // the reins up to his left hand
         if (front) Unit
     }
@@ -230,7 +259,7 @@ class KaavalRenderer : V1014BodyRenderer() {
         stroke.strokeWidth = 7.4f; c.drawLine(kx, ky, hx, hy, stroke)
         fill.shader = null; fill.color = col; c.drawCircle(kx, ky, 4.3f, fill)
         c.save(); c.translate(hx, hy); c.rotate(-Math.toDegrees(la.toDouble()).toFloat())
-        fill.color = HOOF; oval.set(-5f, -2.5f, 5f, 3.4f); c.drawRoundRect(oval, 1.6f, 1.6f, fill)
+        fill.color = hHoof; oval.set(-5f, -2.5f, 5f, 3.4f); c.drawRoundRect(oval, 1.6f, 1.6f, fill)
         outline.strokeWidth = 1.3f; c.drawRoundRect(oval, 1.6f, 1.6f, outline); outline.strokeWidth = OW
         c.restore()
     }
@@ -242,7 +271,7 @@ class KaavalRenderer : V1014BodyRenderer() {
         for ((ex, k) in arrayOf(-5f to 0f, 1f to 1f)) {
             val flick = 6f * DevilBlinkLite.flick(t + k)
             tmp.reset(); tmp.moveTo(ex - 3f, -9f); tmp.quadTo(ex - 2f - flick * 0.2f, -20f, ex + 1f - flick * 0.3f, -21f); tmp.quadTo(ex + 3f, -15f, ex + 3.5f, -8f); tmp.close()
-            fill.shader = null; fill.color = if (k == 0f) HORSE_SHADE else HORSE; c.drawPath(tmp, fill)
+            fill.shader = null; fill.color = if (k == 0f) hShade else hCoat; c.drawPath(tmp, fill)
             outline.strokeWidth = 1.4f; c.drawPath(tmp, outline)
         }
         // head + long muzzle
@@ -251,8 +280,8 @@ class KaavalRenderer : V1014BodyRenderer() {
         tmp.cubicTo(13f, -2f, 16f, 8f, 16f, 15f)
         tmp.cubicTo(16f, 22f, 6f, 24f, 2f, 20f)
         tmp.cubicTo(-2f, 14f, -9f, 6f, -10f, -6f); tmp.close()
-        fill.color = HORSE; c.drawPath(tmp, fill); outline.strokeWidth = 1.8f; c.drawPath(tmp, outline)
-        oval.set(1.5f, 10f, 16.5f, 22f); fill.color = MUZZLE; c.drawOval(oval, fill)
+        fill.color = hCoat; c.drawPath(tmp, fill); outline.strokeWidth = 1.8f; c.drawPath(tmp, outline)
+        oval.set(1.5f, 10f, 16.5f, 22f); fill.color = hMuzzle; c.drawOval(oval, fill)
         fill.color = Color.rgb(0x9A, 0x6A, 0x70); c.drawCircle(11f, 15f, 1.3f, fill)   // nostril
         stroke.shader = null; stroke.color = Color.rgb(0x9A, 0x6A, 0x70); stroke.strokeWidth = 1.1f
         tmp.reset(); tmp.moveTo(5f, 19.5f); tmp.quadTo(8f, 21.5f, 11f, 20f); c.drawPath(tmp, stroke)
@@ -269,9 +298,9 @@ class KaavalRenderer : V1014BodyRenderer() {
         }
         // forelock
         tmp.reset(); tmp.moveTo(-6f, -11f); tmp.quadTo(-1f, -15f, 4f, -10f); tmp.quadTo(1f, -6f, 3f, -2f); tmp.quadTo(-3f, -6f, -6f, -11f); tmp.close()
-        fill.color = MANE; c.drawPath(tmp, fill); outline.strokeWidth = 1.2f; c.drawPath(tmp, outline)
+        fill.color = hMane; c.drawPath(tmp, fill); outline.strokeWidth = 1.2f; c.drawPath(tmp, outline)
         // red bridle with a gold rosette
-        stroke.color = BRIDLE; stroke.strokeWidth = 2.2f
+        stroke.color = hBridle; stroke.strokeWidth = 2.2f
         c.drawLine(-8f, -2f, 14f, 9f, stroke); c.drawLine(4f, -12f, 4f, 4f, stroke)
         fill.color = GOLD; c.drawCircle(4f, 4f, 2.4f, fill); outline.strokeWidth = 1f; c.drawCircle(4f, 4f, 2.4f, outline)
         outline.strokeWidth = OW
@@ -304,6 +333,7 @@ class KaavalRenderer : V1014BodyRenderer() {
     }
 
     override fun drawLegs(c: Canvas, rig: MonkeyRig) {
+        if (kmode) return
         c.save(); c.concat(rig.hips)
         if (riding) {
             // seated on Vellai: the near leg over her flank, bent at the knee, sandal in a little stirrup
@@ -358,6 +388,7 @@ class KaavalRenderer : V1014BodyRenderer() {
     // ------------------------------------------------------------------ torso
 
     override fun drawTorso(c: Canvas, rig: MonkeyRig) {
+        if (kmode) return
         c.save(); c.concat(rig.hips)
         veshti(c)
         c.save(); c.scale(0.86f, 1f)
@@ -436,6 +467,7 @@ class KaavalRenderer : V1014BodyRenderer() {
     // ------------------------------------------------------------------ arms
 
     override fun drawArms(c: Canvas, rig: MonkeyRig) {
+        if (kmode) return
         for (pass in arrayOf(true, false)) {
             limb(c, rig.armLUpper, rig.upperLen, 9f, NAVY, pass); limb(c, rig.armLFore, rig.foreLen, 8.4f, NAVY, pass)
             limb(c, rig.armRUpper, rig.upperLen, 9f, NAVY, pass); limb(c, rig.armRFore, rig.foreLen, 8.4f, NAVY, pass)
@@ -461,7 +493,7 @@ class KaavalRenderer : V1014BodyRenderer() {
         if (riding) {
             c.save(); c.concat(rig.hips)
             val g = groundY
-            stroke.color = BRIDLE; stroke.strokeWidth = 1.4f
+            stroke.color = hBridle; stroke.strokeWidth = 1.4f
             val nod = 2.5f * pose.kvGait * sin(pose.kvGallop * 2f + 0.6f) - 8f * pose.kvRear
             val mx = (53f + HX) * HS; val my = SADDLE_Y + (19f - 30f + nod - SADDLE_Y) * HS
             tmp.reset(); tmp.moveTo(mx, my); tmp.quadTo(34f, -20f + 0f * g, wrist[0], wrist[1]); c.drawPath(tmp, stroke)
@@ -472,11 +504,33 @@ class KaavalRenderer : V1014BodyRenderer() {
     // ------------------------------------------------------------------ lantern, dome, whistle rings
 
     override fun drawFront(c: Canvas, rig: MonkeyRig, p: Pose, t: Float) {
-        handsOverFace(c, rig, p)
-        lantern(c, rig, p, t)
-        if (p.kvShield > 0.02f) dome(c, rig, p.kvShield.coerceIn(0f, 1f), t)
+        if (!kmode) {
+            handsOverFace(c, rig, p)
+            lantern(c, rig, p, t)
+            if (p.kvShield > 0.02f) dome(c, rig, p.kvShield.coerceIn(0f, 1f), t)
+        }
+        if (p.kvFlash > 0.02f) flash(c, rig, p.kvFlash.coerceIn(0f, 1f), t)
         popBody(c)
         if (reared) { c.restore(); reared = false }
+        if (grown) { c.restore(); grown = false }
+    }
+
+    /** v10.113 a lightning flash bursting over him: white-blue light and a few crackling sparks (covers the change). */
+    private fun flash(c: Canvas, rig: MonkeyRig, e: Float, t: Float) {
+        c.save(); c.concat(rig.hips)
+        val cy = -78f; val r = 96f   // (kept inside his window)
+        fill.shader = RadialGradient(0f, cy, r, intArrayOf(Color.argb((255 * e).toInt(), 0xFF, 0xFF, 0xFF), Color.argb((245 * e).toInt(), 0xEC, 0xF2, 0xFF), Color.argb(0, 0xC8, 0xD8, 0xFF)), floatArrayOf(0f, 0.72f, 1f), Shader.TileMode.CLAMP)
+        c.drawCircle(0f, cy, r, fill); fill.shader = null
+        stroke.shader = null; stroke.color = Color.rgb(0xE8, 0xF2, 0xFF); stroke.strokeWidth = 2.4f; stroke.alpha = (230 * e).toInt()
+        for (i in 0 until 6) {
+            val a = i * 1.047f + 0.4f
+            var x = cos(a) * 30f; var y = cy + sin(a) * 40f
+            tmp.reset(); tmp.moveTo(x, y)
+            for (j in 1..3) { x += cos(a) * 11f + (if ((i + j) % 2 == 0) 6f else -6f); y += sin(a) * 14f; tmp.lineTo(x, y) }
+            c.drawPath(tmp, stroke)
+        }
+        stroke.alpha = 255
+        c.restore()
     }
 
     /** A hand up at his face (the salute, the twirl, the whistle) is drawn again in front of the head. */
@@ -596,6 +650,7 @@ class KaavalRenderer : V1014BodyRenderer() {
     // ------------------------------------------------------------------ head
 
     override fun drawHeadBase(c: Canvas, p: Pose, t: Float) {
+        if (kmode) return
         fill.shader = null; fill.color = SKIN_SHADE
         oval.set(-6f, -14f, 6f, 5f); c.drawRoundRect(oval, 4f, 4f, fill)
         fill.color = SKIN; oval.set(-5.4f, -14f, 5.4f, 3.5f); c.drawRoundRect(oval, 4f, 4f, fill)
@@ -621,6 +676,7 @@ class KaavalRenderer : V1014BodyRenderer() {
 
     /** The watchman's turban: cream wraps with an indigo stripe, a knot at the front left. */
     override fun drawHeadExtras(c: Canvas, p: Pose, t: Float) {
+        if (kmode) return
         if (!on("turban")) return
         tmp.reset(); tmp.moveTo(-29f, -46f)
         tmp.cubicTo(-33f, -66f, -24f, -86f, 0f, -87f)
@@ -642,6 +698,7 @@ class KaavalRenderer : V1014BodyRenderer() {
     }
 
     override fun drawCheeks(c: Canvas, p: Pose) {
+        if (kmode) return
         val a = (40 + 140 * p.blush.coerceIn(0f, 1f)).toInt()
         fill.shader = null; fill.color = Color.rgb(0xE0, 0x6A, 0x5A); fill.alpha = a
         oval.set(-23f, -28f, -13f, -22f); c.drawOval(oval, fill); oval.set(13f, -28f, 23f, -22f); c.drawOval(oval, fill)
@@ -655,6 +712,7 @@ class KaavalRenderer : V1014BodyRenderer() {
 
     /** Thick, bushy black brows. */
     override fun drawBrows(c: Canvas, p: Pose) {
+        if (kmode) return
         fill.shader = null; fill.color = HAIR
         for (s in intArrayOf(-1, 1)) {
             c.save(); c.translate(s * 10.5f + p.lookX * 0.6f, -44f + p.browY * 0.7f); c.rotate(-s * (p.browAngle * 0.8f + 3f))
@@ -666,6 +724,7 @@ class KaavalRenderer : V1014BodyRenderer() {
 
     /** Big, round, friendly boy's eyes: dark iris, two catch-lights, a strong upper lid, no lashes. */
     override fun drawEyes(c: Canvas, p: Pose) {
+        if (kmode) return
         for (s in intArrayOf(-1, 1)) {
             val ex = s * 10.5f + p.lookX * 0.8f
             val ey = -34f + p.lookY * 0.8f
@@ -694,6 +753,7 @@ class KaavalRenderer : V1014BodyRenderer() {
     }
 
     override fun drawNose(c: Canvas, p: Pose) {
+        if (kmode) return
         stroke.shader = null; stroke.color = SKIN_SHADE; stroke.strokeWidth = 1.7f
         tmp.reset(); tmp.moveTo(p.lookX * 0.5f - 1.5f, -28f); tmp.quadTo(p.lookX * 0.5f + 2.6f, -25.5f, p.lookX * 0.5f + 0.5f, -24.2f)
         c.drawPath(tmp, stroke)
@@ -701,6 +761,7 @@ class KaavalRenderer : V1014BodyRenderer() {
 
     /** His mouth (a wide grin), then the big handlebar moustache over it, then the whistle when he blows. */
     override fun drawMouth(c: Canvas, p: Pose) {
+        if (kmode) return
         val mx = p.lookX * 0.5f; val my = -14.5f
         val smile = p.mouthSmile.coerceIn(-1f, 1f)
         if (p.kvWhistle < 0.2f) {

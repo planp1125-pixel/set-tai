@@ -45,3 +45,20 @@ object NightRidePower : Superpower("nightride", "Night ride", "Vellai the white 
     override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 4f))
 }
 
+
+/**
+ * v10.113 Karuppu's thunder, the rare scene: midnight, a storm, and in a flash of lightning Kaaval Veeran's white horse
+ * turns black and Karuppasamy rides her for a moment, calm, blessing, then the watchman is back on Vellai. Kept out of
+ * the menus and random picks (Character.hiddenPowers): it comes rarely on a double-tap, and can be sent to a friend once
+ * a week.
+ */
+object KaruppuThunderPower : Superpower("karuppu_thunder", "Karuppu's thunder", "Rare: at midnight, in a flash of lightning, Karuppasamy rides past on a black horse", emptySet()) {
+    override val startLines get() = listOf("The night is changing… 🌩️", "Hush… listen to the thunder 🌩️")
+    override val landLines get() = listOf("Did you see that? 🙏", "Karuppa… 🙏", "I felt it too 🙏")
+    override val crashChance get() = 0f
+    override val randomPick get() = false
+    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(
+        PowerStep(PowerPhase.CHARGE, KaavalVeeran.THUNDER_SECS),
+        PowerStep(PowerPhase.POSE, 1.2f),   // the salute
+    )
+}

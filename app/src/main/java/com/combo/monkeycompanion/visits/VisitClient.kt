@@ -78,7 +78,7 @@ internal data class VisitMessage(
 
     val hasUnknownPower: Boolean get() =
         kind == VisitKind.POWER && !power.isNullOrBlank() &&
-            (hasUnknownCharacter || renderCharacter().powers.none { it.id == power })
+            (hasUnknownCharacter || renderCharacter().let { ch -> ch.powers.none { it.id == power } && ch.hiddenPowers.none { it.id == power } })
 
     fun renderCharacter(): Character = renderVisitCharacter(character, appearance)
 

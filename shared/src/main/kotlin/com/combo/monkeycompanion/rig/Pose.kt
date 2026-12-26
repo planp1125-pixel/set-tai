@@ -201,6 +201,12 @@ class Pose {
     var kvShield by slot(0f)       // 0..1 the golden guard dome round him
     var kvTwirl by slot(0f)        // 0..1 moustache tips curled up high (a proud twirl)
     var kvWhistle by slot(0f)      // 0..1 his brass whistle in his mouth, sound rings
+    var kvKaruppu by slot(0f)      // v10.113 >0.5: the rare thunder scene: Karuppasamy rides the horse, now black (drawn by KaruppuRenderer)
+    var kvFlash by slot(0f)        // 0..1 a lightning flash bursting over him (hides the change in and out of the scene)
+    // v10.113 Karuppasamy in that scene (kept respectful: calm, blessing, never comic)
+    var ksBless by slot(0f)        // 0..1 the right hand raised in blessing (palm out)
+    var ksHalo by slot(0f)         // 0..1 the soft golden light behind him
+    var ksPetals by slot(0f)       // 0..1 flower petals drifting down
     // v10.112 Professor, the chemistry professor (and his beaker)
     var pfBeaker by slot(0f)       // 0..1 his beaker in his right hand
     var pfHue by slot(0f)          // the solution's colour (0 green, 1 blue, 2 purple, 3 pink, 4 orange; blends between)

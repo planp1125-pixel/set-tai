@@ -2,6 +2,7 @@ package d5
 
 import android.graphics.Canvas
 import com.combo.monkeycompanion.brain.GuardLightPower
+import com.combo.monkeycompanion.brain.KaruppuThunderPower
 import com.combo.monkeycompanion.brain.MonkeyState
 import com.combo.monkeycompanion.brain.NightRidePower
 import com.combo.monkeycompanion.brain.PowerPhase
@@ -92,6 +93,25 @@ class KaavalPreviewTest {
         for ((label, p) in shots) {
             val s = spill(p, 2f)
             assertTrue("kaaval $label spills ${s.toList()}", s[0] <= 2f && s[1] <= 2f && s[2] <= 2f)
+        }
+    }
+
+    /** v10.113 the rare thunder scene: kept out of the menus, Karuppasamy only between the two flashes, the window grows for it. */
+    @Test fun theThunderSceneStaysRareAndFits() {
+        assertTrue(c.powers.none { it.id == "karuppu_thunder" })
+        assertEquals(listOf(KaruppuThunderPower), c.hiddenPowers)
+        assertTrue(!KaruppuThunderPower.randomPick)
+        val k0 = KaavalVeeran.FLASH_IN; val k1 = KaavalVeeran.FLASH_OUT
+        assertTrue(pose(MonkeyState.POWER, 2f, power = KaruppuThunderPower, phase = PowerPhase.CHARGE, k = k0 - 0.05f).kvKaruppu < 0.5f)
+        assertTrue(pose(MonkeyState.POWER, 2f, power = KaruppuThunderPower, phase = PowerPhase.CHARGE, k = (k0 + k1) / 2f).kvKaruppu > 0.5f)
+        assertTrue(pose(MonkeyState.POWER, 2f, power = KaruppuThunderPower, phase = PowerPhase.CHARGE, k = k1 + 0.05f).kvKaruppu < 0.5f)
+        assertTrue(pose(MonkeyState.POWER, 2f, power = KaruppuThunderPower, phase = PowerPhase.CHARGE, k = k0 + 0.1f).kvRear > 0.9f)   // front legs high
+        var k = 0f
+        while (k <= 1f) {
+            val sp = spill(pose(MonkeyState.POWER, 2f + k, power = KaruppuThunderPower, phase = PowerPhase.CHARGE, k = k), 2f)
+            // MonkeyView grows the window by 30 dp on each side and 110 dp up for this scene
+            assertTrue("thunder@$k spills ${sp.toList()}", sp[0] <= 30f && sp[1] <= 110f && sp[2] <= 30f)
+            k += 0.05f
         }
     }
 }

@@ -25,6 +25,7 @@ import kotlin.math.sqrt
 object KaavalFx {
     const val GUARD = "guardlight"
     const val PATROL = "patrol"
+    const val THUNDER = "karuppu_thunder"
 
     private fun ss(e0: Float, e1: Float, x: Float): Float { val k = ((x - e0) / (e1 - e0)).coerceIn(0f, 1f); return k * k * (3f - 2f * k) }
     private fun bell(a: Float, b: Float, x: Float): Float = if (x <= a || x >= b) 0f else sin((x - a) / (b - a) * PI.toFloat())
@@ -217,5 +218,56 @@ object KaavalFx {
             c.drawCircle(x, y, (1f + (i % 3) * 0.5f) * s, fill)
         }
         fill.alpha = 255
+    }
+
+    /**
+     * v10.113 Karuppu's thunder: a stormy midnight (darker than [night]), slanting rain, a far flicker, and a lightning
+     * bolt from the sky down beside him at each of the two flashes, with the whole sky lighting up.
+     */
+    fun thunder(c: Canvas, w: Float, h: Float, k: Float, t: Float, cx: Float, cy: Float, s: Float, fill: Paint, stroke: Paint, path: Path) {
+        val e = ss(0f, 0.08f, k) * (1f - ss(0.88f, 1f, k))
+        if (e <= 0.01f) return
+        night(c, w, h, e, t, s, fill, path)
+        fill.shader = null; fill.style = Paint.Style.FILL
+        fill.color = Color.rgb(0x06, 0x08, 0x18); fill.alpha = (70 * e).toInt(); c.drawRect(0f, 0f, w, h, fill)   // storm clouds over the moon
+        fill.alpha = 255
+        // rain
+        stroke.shader = null; stroke.style = Paint.Style.STROKE; stroke.color = Color.rgb(0xB8, 0xC8, 0xE8); stroke.strokeWidth = 1.3f * s
+        val rain = e * ss(0.1f, 0.2f, k) * (1f - 0.7f * ss(KaavalVeeran.FLASH_OUT - 0.1f, KaavalVeeran.FLASH_OUT, k))
+        for (i in 0 until 46) {
+            val x0 = ((i * 97.3f) % w)
+            val ph = ((t * (1.6f + 0.3f * (i % 3)) + i * 0.137f) % 1f)
+            val y = -20f * s + (h + 40f * s) * ph
+            val x = x0 - 0.25f * y
+            stroke.alpha = (120 * rain).toInt()
+            c.drawLine(x, y, x - 4f * s, y + 16f * s, stroke)
+        }
+        // the sky lights up at each flash, and once far away before
+        val far = bell(0.18f, 0.23f, k)
+        val f1 = bell(KaavalVeeran.FLASH_IN - 0.04f, KaavalVeeran.FLASH_IN + 0.06f, k)
+        val f2 = 0.3f * bell(KaavalVeeran.FLASH_OUT - 0.03f, KaavalVeeran.FLASH_OUT + 0.05f, k)   // the landing: a soft light, no bolt
+        val inScene = k > KaavalVeeran.FLASH_IN && k < KaavalVeeran.FLASH_IN + 0.7f * (KaavalVeeran.FLASH_OUT - KaavalVeeran.FLASH_IN)   // the thunder fades before she lands
+        val flicker = if (inScene) 0.25f * maxOf(0f, sin(t * 23f) * sin(t * 7f)) else 0f
+        val sky = maxOf(0.35f * far, f1, f2, flicker)
+        if (sky > 0.01f) { fill.color = Color.rgb(0xE0, 0xE8, 0xFF); fill.alpha = (170 * sky).toInt(); c.drawRect(0f, 0f, w, h, fill); fill.alpha = 255 }
+        if (far > 0.05f) bolt(c, w * 0.18f, 0f, w * 0.1f, h * 0.35f, 7, far * 0.6f, s, stroke, path, 3)
+        if (f1 > 0.05f) bolt(c, cx + 60f * s, 0f, cx + 8f * s, cy - 40f * s, 11, f1, s, stroke, path, 1)
+        if (flicker > 0.05f) bolt(c, w * 0.82f, 0f, w * 0.9f, h * 0.3f, 6, flicker * 2f, s, stroke, path, 4 + ((t * 3f).toInt() % 3))
+        stroke.alpha = 255
+    }
+
+    /** A jagged lightning bolt from (x0, y0) to (x1, y1), [n] kinks, a glow and a white core (the same shape for a [seed]). */
+    private fun bolt(c: Canvas, x0: Float, y0: Float, x1: Float, y1: Float, n: Int, e: Float, s: Float, stroke: Paint, path: Path, seed: Int) {
+        path.reset(); path.moveTo(x0, y0)
+        for (i in 1 until n) {
+            val f = i / n.toFloat()
+            val j = (((i * 73 + seed * 151) % 97) / 97f - 0.5f) * 46f * s
+            path.lineTo(x0 + (x1 - x0) * f + j, y0 + (y1 - y0) * f)
+        }
+        path.lineTo(x1, y1)
+        stroke.shader = null; stroke.style = Paint.Style.STROKE
+        stroke.color = Color.rgb(0x9A, 0xB8, 0xFF); stroke.strokeWidth = 9f * s; stroke.alpha = (90 * e).toInt().coerceIn(0, 255); c.drawPath(path, stroke)
+        stroke.color = Color.rgb(0xD8, 0xE6, 0xFF); stroke.strokeWidth = 4f * s; stroke.alpha = (200 * e).toInt().coerceIn(0, 255); c.drawPath(path, stroke)
+        stroke.color = Color.WHITE; stroke.strokeWidth = 1.8f * s; stroke.alpha = (255 * e).toInt().coerceIn(0, 255); c.drawPath(path, stroke)
     }
 }
