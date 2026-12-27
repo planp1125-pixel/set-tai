@@ -160,7 +160,8 @@ internal object Stars {
     /** The powers you unlocked with picks, as "character:power". */
     fun picked(c: Context): Set<String> = p(c).getStringSet("picked", emptySet()).orEmpty()
     /** The stars you can spend now. */
-    fun balance(c: Context): Int = StarRules.balance(total(c), picked(c).size)
+    fun balance(c: Context): Int =
+        if (com.combo.monkeycompanion.DemoBuild.ON) com.combo.monkeycompanion.DemoBuild.STARS else StarRules.balance(total(c), picked(c).size)
 
     /** v10.120.4 the daily gift: [StarRules.DAILY_GIFT] stars for every day since the last gift. Safe to call often. */
     @Synchronized fun dailyCheck(c: Context, today: LocalDate = LocalDate.now(), installedAt: LocalDate? = null): Boolean {
@@ -201,7 +202,7 @@ internal object Stars {
 
     /** May [pw] play on your screen and be sent to friends? [c] null (tests) = all open. */
     fun powerOpen(c: Context?, ch: Character, pw: Superpower): Boolean =
-        !lockable(ch, pw) || c == null || "${ch.id}:${pw.id}" in picked(c)
+        com.combo.monkeycompanion.DemoBuild.ON || !lockable(ch, pw) || c == null || "${ch.id}:${pw.id}" in picked(c)
 
     fun powerPlays(c: Context?, ch: Character, pw: Superpower) = powerOpen(c, ch, pw)
     fun powerSends(c: Context?, ch: Character, pw: Superpower) = powerOpen(c, ch, pw)
