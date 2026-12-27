@@ -376,6 +376,9 @@ internal fun CharacterPowersPanel(character: Character) {
     val cards = remember(character.id, starRev) { powerCards(context, if (mine) PowerFace.Mine(character) else PowerFace.Guest(character)) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Send ${character.name}’s powers", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        val (openNow, allNow) = remember(character.id, starRev) { Stars.openCount(context, character) }
+        if (!custom && allNow > 0) Hint(if (openNow >= allNow) "All ${allNow} powers are open."
+            else "$openNow of $allNow powers open. Stars open the rest one by one, each shows its count below.")
         if (!mine && custom) Hint("Start with ${character.name} to send these to friends.")
         else if (!mine) Hint("Your ${CharacterRegistry.current.name} brings ${character.name} along as a guest star.")
         cards.forEach { card ->
@@ -722,7 +725,11 @@ internal fun UnlockCelebration(characterId: String, powerId: String, close: () -
     AlertDialog(onDismissRequest = close,
         confirmButton = { Button(onClick = send) { Text("Send it to a friend") } },
         dismissButton = { TextButton(onClick = close) { Text("Later") } },
-        title = { Text("🎉 You unlocked $name!", textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
+        title = {
+            val title = ch?.let { c -> (c.powers + c.hiddenPowers).firstOrNull { it.id == powerId }?.title }
+            Text(if (ch != null && title != null) "🎉 ${ch.name} learned $title!" else "🎉 You unlocked $name!",
+                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        },
         text = {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (ch != null) AndroidView(factory = { CharacterPreviewView(it, ch).also { v -> v.state = com.combo.monkeycompanion.brain.MonkeyState.DANCE } },

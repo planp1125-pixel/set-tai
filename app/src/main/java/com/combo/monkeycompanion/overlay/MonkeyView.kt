@@ -2751,6 +2751,7 @@ class MonkeyView(
         ChatHub.addListener(this)
         if (host != null && !wp) com.combo.monkeycompanion.agent.Proactive.canShow = { canShowPipe() }
         com.combo.monkeycompanion.agent.ScreenAgent.addListener(drivingListener)
+        if (host != null && !wp) com.combo.monkeycompanion.visits.Stars.unlockListeners.add(unlockListener)
         ChatHub.bodyState = { bodyState() }
         controller.quipRequester = { requestQuip() }
         refreshQuipSettings()
@@ -2976,6 +2977,7 @@ class MonkeyView(
         }
         ChatHub.removeListener(this)
         com.combo.monkeycompanion.agent.ScreenAgent.removeListener(drivingListener)
+        com.combo.monkeycompanion.visits.Stars.unlockListeners.remove(unlockListener)
         if (v5On) { stage.stop(); ChatHub.localIntent = null }
         if (host != null && !wp) {
             com.combo.monkeycompanion.fun5.Stage.onImeChanged = null
@@ -8296,14 +8298,39 @@ class MonkeyView(
     private fun pxX(f: Float) = f * max(0f, sw() - boxW)
     private fun pxY(f: Float) = ground() - f * max(0f, ground() - topY())
 
+    /** v10.119.3 a locked power playing as a one-second peek, then it stops with its lock and star count. */
+    private var teasing: Superpower? = null
+    private var lastPowerBegun: Superpower? = null
+    private var doubleTaps = 0
+    private val teaserStop = Runnable {
+        val pw = teasing ?: return@Runnable
+        teasing = null
+        if (powerOn && lastPowerBegun == pw) { lastPowerBegun = null; endPower() }
+        val line = runCatching { com.combo.monkeycompanion.visits.Stars.powerLockLine(context, character, pw) }.getOrNull()
+        say("🔒 That was a peek at ${pw.title}. ${line ?: "Earn more stars to unlock it"}!", 4500L)
+    }
+    private val unlockListener: (String, String) -> Unit = { charId, powerId ->
+        ui.post {
+            val ch = com.combo.monkeycompanion.character.CharacterRegistry.byId(charId) ?: return@post
+            val title = (ch.powers + ch.hiddenPowers).firstOrNull { it.id == powerId }?.title ?: return@post
+            if (hiddenTab || exiting || host == null || wp) return@post
+            say(com.combo.monkeycompanion.visits.StarRules.learnedLine(ch.name, title, ch.id == character.id), 5000L)
+        }
+    }
+
     private fun beginPower(pw: Superpower) {
         if (powerOn || exiting || host == null) return
-        // v10.119.2 stars: a power not yet opened with stars does not play (every character has its first power open)
-        if (!com.combo.monkeycompanion.brain.PowerPrefs.allowed(character, pw)) {
+        // v10.119.2 stars: a power not yet opened with stars does not play (every character has its first power open).
+        // v10.119.3: it plays for one second as a peek, then stops with its lock; Karuppu's thunder stays a mystery.
+        val locked = !com.combo.monkeycompanion.brain.PowerPrefs.allowed(character, pw)
+        ui.removeCallbacks(teaserStop); teasing = null
+        if (locked && pw in character.hiddenPowers) {
             val line = runCatching { com.combo.monkeycompanion.visits.Stars.powerLockLine(context, character, pw) }.getOrNull()
             say("🔒 ${pw.title}: ${line ?: "earn more stars to unlock"}", 3500L)
             return
         }
+        if (locked) { teasing = pw; ui.postDelayed(teaserStop, 1_200L) }
+        lastPowerBegun = pw
         val crash = Random.nextFloat() < pw.crashChance
         com.combo.monkeycompanion.ai.BodySense.record("I used my power " + pw.title, com.combo.monkeycompanion.ai.BodySense.Feeling.PUFFED)
         val x0 = fracX(mx); val y0 = fracY(my)
@@ -8410,6 +8437,13 @@ class MonkeyView(
     private fun endPower() {
         powerOn = false
         flight.cancel()
+        // v10.119.3 the first few times, after an open power: "I know 3 more tricks! ⭐ Earn 8 stars for the next one."
+        val done = lastPowerBegun; lastPowerBegun = null
+        if (done != null && teasing == null && host != null && !wp && !exiting && !sigExiting) {
+            runCatching { com.combo.monkeycompanion.visits.Stars.moreTricksLine(context, character) }.getOrNull()?.let { line ->
+                ui.postDelayed({ if (!powerOn && !exiting && !hiddenTab) say(line, 4500L) }, 900L)
+            }
+        }
         particles.clear()
         controller.anim.sig = null; controller.anim.sigFade = 1f
         if (sigExiting) { sigExiting = false; finishExit(); return }
@@ -9043,7 +9077,10 @@ class MonkeyView(
         onbGesture(com.combo.monkeycompanion.brain.Onboarding.Gesture.DOUBLE_TAP)
         // v10.13: double-tap Billa = the Tom-and-Jerry chase show with Chittu (spawned for the show if needed).
         if ((character.id == "billa" || character.id == "chittu") && host != null && !wp) { startChaseShow(); return }
-        val pw = rareThunder() ?: powerShortcut.pick(com.combo.monkeycompanion.brain.PowerPrefs.enabled(character), character.signaturePower, signatureSeen()) ?: return
+        doubleTaps++
+        val pw = rareThunder()
+            ?: runCatching { com.combo.monkeycompanion.visits.Stars.teaserFor(context, character, doubleTaps) }.getOrNull()
+            ?: powerShortcut.pick(com.combo.monkeycompanion.brain.PowerPrefs.enabled(character), character.signaturePower, signatureSeen()) ?: return
         markSignatureSeen()
         feelTouch(com.combo.monkeycompanion.ai.react.ReactKind.POWER, extra = "about to use ${pw.title}")   // v10.18
         debugLastShortcut = pw

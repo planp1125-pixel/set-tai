@@ -126,6 +126,16 @@ class HomePlayPreviewTest {
         assertEquals("Not sent", going.copy(failed = listOf("Asha", "Ravi"), done = true).headline)
     }
 
+    @Test fun newUsersHearAboutTheLockedPowers() {
+        assertEquals("I know 3 more tricks! ⭐ Earn 8 stars for the next one.", StarRules.moreTricks(3, 8))
+        assertEquals("I know 1 more trick! ⭐ Earn 20 stars for the next one.", StarRules.moreTricks(1, 20))
+        assertFalse(StarRules.teaseNow(1, 0)); assertFalse(StarRules.teaseNow(2, 0))
+        assertTrue(StarRules.teaseNow(3, 0)); assertTrue(StarRules.teaseNow(6, 4))
+        assertFalse("peeks stop after a few", StarRules.teaseNow(9, StarRules.TEASE_MAX))
+        assertEquals("🎉 I learned Colour show! Double-tap me to see it.", StarRules.learnedLine("Professor", "Colour show", mine = true))
+        assertEquals("🎉 Natya learned Rain dance! Find it in Play.", StarRules.learnedLine("Natya", "Rain dance", mine = false))
+    }
+
     @Test fun sendNoticePreview() {
         val ok = SendNotice("✨ Zoom’s Heat vision", listOf("Asha", "Ravi", "Meena"), sent = listOf("Asha", "Ravi", "Meena"), done = true)
         val part = ok.copy(sent = listOf("Asha", "Ravi"), failed = listOf("Meena"), reason = "Couldn't reach PopPal. Check your internet.")

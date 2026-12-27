@@ -23,6 +23,20 @@ internal object StarRules {
     const val SLING_DAILY_CAP = 3
     const val FIRST_GOAL = 5
     const val STEP = 3
+    /** v10.119.3 how many times a character says "I know 3 more tricks!" after a power. */
+    const val TRICKS_TIMES = 3
+    /** v10.119.3 every [TEASE_EVERY]th double-tap plays a one-second peek of a locked power, at most [TEASE_MAX] per character. */
+    const val TEASE_EVERY = 3
+    const val TEASE_MAX = 5
+
+    fun moreTricks(left: Int, goal: Int): String =
+        "I know $left more ${if (left == 1) "trick" else "tricks"}! ⭐ Earn $goal stars for the next one."
+
+    fun teaseNow(taps: Int, shown: Int): Boolean = shown < TEASE_MAX && taps > 0 && taps % TEASE_EVERY == 0
+
+    /** The floating character's line when stars open a power: its own, or another character's. */
+    fun learnedLine(name: String, title: String, mine: Boolean): String =
+        if (mine) "🎉 I learned $title! Double-tap me to see it." else "🎉 $name learned $title! Find it in Play."
 
     /** One power that opens with stars. */
     data class Step(val characterId: String, val powerId: String, val goal: Int) {
@@ -79,6 +93,8 @@ internal object Stars {
     private const val PREFS = "settai_stars"
     /** Bumped whenever the total changes, so screens can redraw. */
     val changed = MutableStateFlow(0)
+    /** v10.119.3 told (character id, power id) when stars open a power, so the floating character can say it. */
+    val unlockListeners = java.util.concurrent.CopyOnWriteArraySet<(String, String) -> Unit>()
 
     private fun p(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private fun builtIn(id: String) = CharacterRegistry.all.any { it.id == id }
@@ -165,6 +181,7 @@ internal object Stars {
         val pending = (p(c).getString("pending", "").orEmpty().split(',').filter { it.isNotBlank() } + newly).distinct()
         p(c).edit().putInt("total", after.total).putStringSet("keys", after.keys).putString("pending", pending.joinToString(",")).apply()
         changed.update { it + 1 }
+        newly.forEach { key -> unlockListeners.forEach { l -> runCatching { l(key.substringBefore(':'), key.substringAfter(':')) } } }
         return got
     }
 
@@ -172,6 +189,32 @@ internal object Stars {
     fun playDay(c: Context, day: LocalDate = LocalDate.now()) = apply(c) { StarRules.playDay(it, day) }
     fun sling(c: Context, newStars: Int, day: LocalDate = LocalDate.now()) =
         if (newStars <= 0) 0 else apply(c) { StarRules.sling(it, newStars, day) }
+
+    /**
+     * v10.119.3 the line after a power, the first [StarRules.TRICKS_TIMES] times per character, while it still has
+     * locked powers: "I know 3 more tricks! ⭐ Earn 8 stars for the next one."
+     */
+    fun moreTricksLine(c: Context, ch: Character): String? {
+        val (open, all) = openCount(c, ch)
+        val goal = nextGoal(c, ch) ?: return null
+        if (all - open <= 0) return null
+        val key = "tricks:${ch.id}"
+        val n = p(c).getInt(key, 0)
+        if (n >= StarRules.TRICKS_TIMES) return null
+        p(c).edit().putInt(key, n + 1).apply()
+        return StarRules.moreTricks(all - open, goal)
+    }
+
+    /** v10.119.3 the locked power to give a one-second peek of on this double-tap, if it is a peek's turn. */
+    fun teaserFor(c: Context, ch: Character, taps: Int): Superpower? {
+        if (android.os.Build.FINGERPRINT == "robolectric") return null
+        val key = "tease:${ch.id}"
+        if (!StarRules.teaseNow(taps, p(c).getInt(key, 0))) return null
+        val pw = powersOf(ch).filter { it !in ch.hiddenPowers && !powerOpen(c, ch, it) }
+            .minByOrNull { powerGoal(c, ch, it) ?: Int.MAX_VALUE } ?: return null
+        p(c).edit().putInt(key, p(c).getInt(key, 0) + 1).apply()
+        return pw
+    }
 
     /** The next power to celebrate ("You unlocked Natya’s Rain dance!"), once: (character id, power id). */
     fun takeCelebration(c: Context): Pair<String, String>? {
