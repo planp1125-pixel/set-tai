@@ -56,8 +56,9 @@ internal object StarRules {
             else starsToNextPick(total, used).let { "⭐ $it more ${if (it == 1) "star" else "stars"} to open the next." }
 
     /** Days of gift owed: today on the first open, then every day since the last gift (none if the clock went back). */
-    fun giftDays(lastDay: LocalDate?, today: LocalDate): Int =
-        if (lastDay == null) 1 else java.time.temporal.ChronoUnit.DAYS.between(lastDay, today).toInt().coerceAtLeast(0)
+    fun giftDays(lastDay: LocalDate?, today: LocalDate, installDay: LocalDate? = null): Int =
+        if (lastDay == null) (java.time.temporal.ChronoUnit.DAYS.between(installDay ?: today, today).toInt() + 1).coerceAtLeast(1)
+        else java.time.temporal.ChronoUnit.DAYS.between(lastDay, today).toInt().coerceAtLeast(0)
 
     fun giftReason(days: Int) = if (days == 1) "Your daily gift" else "Daily gifts for $days days"
 
@@ -163,7 +164,12 @@ internal object Stars {
     @Synchronized fun dailyCheck(c: Context): Boolean {
         val today = LocalDate.now()
         val last = p(c).getString("gift_day", null)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-        val days = StarRules.giftDays(last, today)
+        // v10.120.7 the first gift counts every day since PopPal was installed, so people already using it don't start behind
+        val installed = runCatching {
+            val t = c.packageManager.getPackageInfo(c.packageName, 0).firstInstallTime
+            java.time.Instant.ofEpochMilli(t).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+        }.getOrNull()?.takeIf { it.year >= 2025 && !it.isAfter(today) }   // no install time (tests) or a strange one = start today
+        val days = StarRules.giftDays(last, today, installed)
         if (days <= 0) return false
         p(c).edit().putString("gift_day", today.toString()).apply()
         apply(c, StarRules.giftReason(days)) { l -> StarRules.Ledger(l.total + days * StarRules.DAILY_GIFT, l.keys) to days * StarRules.DAILY_GIFT }

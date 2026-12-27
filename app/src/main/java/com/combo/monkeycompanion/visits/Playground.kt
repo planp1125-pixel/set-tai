@@ -244,7 +244,8 @@ internal fun HomeContent(
 
     Box(modifier.onGloballyPositioned { rootAt = it.positionInRoot() }) {
         Column(Modifier.fillMaxSize()) {
-            HeartStrip(heartStreak, Modifier.padding(horizontal = 12.dp, vertical = 6.dp), stars, nextUnlock)
+            // v10.120.7 stars show on Play and the character page, not on Home, so Home stays a calm place
+            Spacer(Modifier.height(6.dp))
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)
                 .clip(RoundedCornerShape(28.dp))) {
                 val viewport = maxHeight

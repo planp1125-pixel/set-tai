@@ -377,6 +377,8 @@ internal fun CharacterPowersPanel(character: Character) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Send ${character.name}’s powers", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         val (openNow, allNow) = remember(character.id, starRev) { Stars.openCount(context, character) }
+        if (!custom) Text("⭐ You have ${remember(starRev) { Stars.balance(context) }} stars", style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
         if (!custom && allNow > 0) Hint(if (openNow >= allNow) "All ${allNow} powers are open."
             else "$openNow of $allNow powers open. Open any other one for ${StarRules.POWER_COST} ⭐. You get ${StarRules.DAILY_GIFT} ⭐ free every day.")
         if (!mine && custom) Hint("Start with ${character.name} to send these to friends.")
@@ -417,7 +419,10 @@ internal fun PlayPowersTab(
     var open by remember(openFace) { mutableStateOf(openFace) }
     val starRev by Stars.changed.collectAsState()
     val stars = remember(starRev) { Stars.balance(context) }
-    Hint("Pick a character, then a power. Every character has one power open; open any other for ${StarRules.POWER_COST} ⭐ (a daily gift brings ${StarRules.DAILY_GIFT}). ⭐ You have $stars stars.")
+    // v10.120.7 the star strip lives here (and on the character page), not on Home
+    val anyLocked = remember(starRev) { Stars.lockedPowers(context).isNotEmpty() }
+    HeartStrip(0, stars = stars, nextUnlock = ("your next power" to stars + Stars.starsToNextPick(context)).takeIf { anyLocked })
+    Hint("Pick a character, then a power. Every character has one power open; open any other for ${StarRules.POWER_COST} ⭐. Proposals, gifts, actions and games are always free.")
     if (recent.isNotEmpty()) {
         Text("Recent", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
