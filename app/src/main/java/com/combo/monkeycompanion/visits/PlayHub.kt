@@ -281,11 +281,11 @@ internal fun SendNoticeBox(notice: SendNotice, close: () -> Unit) {
 }
 
 @Composable
-internal fun SendNoticeCard(notice: SendNotice, close: () -> Unit) {
+internal fun SendNoticeCard(notice: SendNotice, spinner: Boolean = true, close: () -> Unit) {
     Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, tonalElevation = 6.dp) {
         Column(Modifier.padding(24.dp).widthIn(min = 260.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (!notice.done) CircularProgressIndicator(Modifier.size(40.dp))
+            if (!notice.done) { if (spinner) CircularProgressIndicator(Modifier.size(40.dp)) else Text("⏳", fontSize = 38.sp) }
             else Text(if (notice.ok) "✅" else "⚠️", fontSize = 38.sp)
             Text(notice.headline, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             Text(notice.label, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)

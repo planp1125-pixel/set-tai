@@ -141,7 +141,7 @@ class HomePlayPreviewTest {
         val part = ok.copy(sent = listOf("Asha", "Ravi"), failed = listOf("Meena"), reason = "Couldn't reach PopPal. Check your internet.")
         draw("play-sent-box.png") {
             Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                SendNoticeCard(ok.copy(done = false, sent = emptyList())) {}
+                SendNoticeCard(ok.copy(done = false, sent = emptyList()), spinner = false) {}   // an endless spinner never lets the test go idle
                 SendNoticeCard(ok) {}
                 SendNoticeCard(part) {}
             }
