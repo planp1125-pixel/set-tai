@@ -35,7 +35,7 @@ class ClipRendererTest {
     @Test fun everyCharacterRendersMovingFrames() {
         assertEquals(0, ClipScript.W % 16); assertEquals(0, ClipScript.H % 16)
         for (ch in CharacterRegistry.all) {
-            val r = ClipRenderer(ch, Wear(ch), ClipScript.Bit.DANCE)
+            val r = ClipRenderer(ch, Wear(ch), ClipLines.pool(ch.id).first())
             val f0 = r.frame(10); val f1 = r.frame(40); val f2 = r.frame(80)
             assertEquals(ClipScript.W, f0.width); assertEquals(ClipScript.H, f0.height)
             assertTrue("${ch.id} frame is busy", distinct(f1) > 40)
@@ -58,7 +58,7 @@ class ClipRendererTest {
         if (System.getProperty("clip.frames").isNullOrEmpty()) return
         val dir = com.combo.monkeycompanion.TestPaths.out("clipframes").apply { deleteRecursively(); mkdirs() }
         val ch = CharacterRegistry.all.first()
-        val r = ClipRenderer(ch, Wear(ch).apply { set("shades", true) }, ClipScript.Bit.DANCE)
+        val r = ClipRenderer(ch, Wear(ch).apply { set("shades", true) }, ClipLines.pool(ch.id).first())
         for (i in 0 until ClipScript.FRAMES) FileOutputStream(File(dir, "f%03d.png".format(i))).use { r.frame(i).compress(Bitmap.CompressFormat.PNG, 100, it) }
         println("CLIP_FRAMES_WRITTEN ${dir.absolutePath}")
     }

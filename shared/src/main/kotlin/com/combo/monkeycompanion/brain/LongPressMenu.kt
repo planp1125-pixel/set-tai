@@ -23,7 +23,7 @@ object LongPressMenu {
         FUNNY("funny", "😂", "Funny", true, "Do something funny"),
         GAMES("games", "🎮", "Games", true, "Mini games: catch bananas, staring contest, rock-paper-scissors"),
         SMASH("smash", "💥", "Smash", true, "Screen Smash game: your character smashes a pretend copy of the screen"),
-        CLIP("clip", "🎬", "Clip", true, "Make a 5-second funny clip to share"),
+        CLIP("clip", "🎬", "Clip", true, "Make a short funny clip to share"),
         CONTEXT("context", "💡", "App tip", true, "A tip for the current app (Worth it? / Cheaper? / How long?)"),
         QUIT("quit", "✕", "Quit", true, "Quit PopPal (asks first)"),
         SETTINGS("settings", "⚙️", "Settings", false, "Open PopPal settings"),
