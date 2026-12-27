@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import worker, { Visits } from "./worker.mjs";
@@ -428,7 +428,7 @@ test("owner stats protect counts, separate actions, and status and streak stay b
   assert.equal(response.headers.get("Cache-Control"), "no-store");
   const { users_per_college_code: college, ...counts } = await response.json();
   assert.deepEqual(counts, {
-    users_total: 3, users_today: 1, users_with_google: 0, active_today: 3, active_this_week: 3, messages_today: 2, actions_today: 1,
+    users_total: 3, users_today: 1, users_with_google: 0, users_with_phone: 0, active_today: 3, active_this_week: 3, messages_today: 2, actions_today: 1,
     requests_sent: 1, requests_accepted: 1, invites_today: 1, invites_used: 1, reports_today: 1
   });
   assert.deepEqual(college.map(group => group.users), [2]);
@@ -648,4 +648,67 @@ test("a watched surprise counts as the sender's part of the streak day", async (
   await maya("messages/anu/read", { id: sent.id });
   assert.equal((await anu("home")).peers[0].streak, 1, "watched: both showed up today");
   assert.equal((await maya("messages/anu")).messages.find(m => m.id === sent.id).power, "g__natya__rain");
+});
+
+// v10.121 phone numbers and contact matching
+const numberHash = (n) => createHash("sha256").update(n).digest("hex");
+
+test("a saved mobile number lets contacts find you, without the server keeping numbers or contact lists", async (t) => {
+  const { anu, maya, ravi, guest, runAlarm } = setup(t, { PHONE_PEPPER: "test-pepper-0123456789" });
+  for (const [handle, phone] of [["anu", anu], ["maya", maya], ["ravi", ravi]]) await phone("register", { handle, character: "monkey" });
+  assert.deepEqual(await maya("phone"), { phone: false, verified: false, findable: true });
+  await maya("phone", { hash: "+919876543210" }, 400);
+  assert.deepEqual(await maya("phone", { hash: numberHash("+919876543210") }), { phone: true, verified: false, findable: true });
+  await ravi("phone", { hash: numberHash("+919811111111"), findable: false });
+
+  // anu's contacts: maya, ravi (not findable), a stranger, and anu herself
+  await anu("phone", { hash: numberHash("+919800000000") });
+  const contacts = ["+919876543210", "+919811111111", "+919822222222", "+919800000000"].map(numberHash);
+  const { matches } = await anu("contacts/match", { hashes: contacts });
+  assert.deepEqual(matches.map((m) => [m.hash, m.profile.handle]), [[contacts[0], "maya"]]);
+  assert.deepEqual(Object.keys(matches[0].profile).sort(), ["appearance", "character", "display_name", "handle", "username"]);
+
+  // maya never turned on username search, but a contact match may still send her a request
+  await ravi("requests", { peer: "maya" }, 404);
+  assert.equal((await anu("requests", { peer: "maya" })).incoming, false);
+
+  // turning "find me by my number" off hides her; removing the number too
+  await maya("phone", { findable: false });
+  assert.deepEqual((await anu("contacts/match", { hashes: contacts })).matches, []);
+  await maya("phone", { findable: true });
+  assert.equal((await anu("contacts/match", { hashes: contacts })).matches.length, 1);
+  await maya("phone", { hash: null });
+  assert.deepEqual((await anu("contacts/match", { hashes: contacts })).matches, []);
+
+  // the server keeps only a keyed hash of each saved number, and no contact list
+  await guest("contacts/match", { hashes: contacts }, 401);
+  await anu("contacts/match", { hashes: ["nope"] }, 400);
+  await anu("contacts/match", { hashes: Array.from({ length: 201 }, (_, i) => numberHash("+9190000" + i)) }, 400);
+  await runAlarm();
+});
+
+test("contact matching shows everyone who claimed a number, hides blocked accounts and is rate limited", async (t) => {
+  const { anu, maya, ravi, device } = setup(t, { PHONE_PEPPER: "test-pepper-0123456789" });
+  for (const [handle, phone] of [["anu", anu], ["maya", maya], ["ravi", ravi]]) await phone("register", { handle, character: "monkey" });
+  const shared = numberHash("+919876543210");
+  await maya("phone", { hash: shared });
+  await ravi("phone", { hash: shared });   // someone typed maya's number as theirs
+  assert.deepEqual((await anu("contacts/match", { hashes: [shared] })).matches.map((m) => m.profile.handle).sort(), ["maya", "ravi"]);
+  await anu("friends/ravi/block", {});
+  assert.deepEqual((await anu("contacts/match", { hashes: [shared] })).matches.map((m) => m.profile.handle), ["maya"]);
+
+  // a big contact list counts every number against the daily allowance
+  const other = device("e");
+  await other("register", { handle: "eela", character: "monkey" });
+  const many = Array.from({ length: 200 }, (_, i) => numberHash("+91912345" + String(i).padStart(4, "0")));
+  for (let i = 0; i < 15; i++) await other("contacts/match", { hashes: many });
+  await other("contacts/match", { hashes: many.slice(0, 1) }, 429);
+});
+
+test("phone numbers wait for the server secret before they are accepted", async (t) => {
+  const { anu } = setup(t);
+  await anu("register", { handle: "anu", character: "monkey" });
+  await anu("phone", { hash: numberHash("+919876543210") }, 503);
+  await anu("contacts/match", { hashes: [numberHash("+919876543210")] }, 503);
+  assert.deepEqual((await anu("contacts/match", { hashes: [] })).matches, []);
 });

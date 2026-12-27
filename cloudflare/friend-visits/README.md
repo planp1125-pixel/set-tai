@@ -84,3 +84,23 @@ then links the account to Google's stable account id (`sub`). No email or profil
 
 Routes: `POST /v1/google/link` (signed-in phone links its account) and `POST /v1/google/restore` (a new phone takes
 over the linked account; the old phone is signed out). `GET /v1/home` returns `google: true|false`.
+
+### Mobile number and friends from contacts (v10.121)
+
+People can add their mobile number after signing in. The phone turns the number into E.164 form (`+919876543210`)
+and sends only its SHA-256 (hex). The Worker keeps `HMAC-SHA256(PHONE_PEPPER, that hash)` in `phone_numbers`, so
+the table alone can't be turned back into numbers by guessing. Numbers are not checked by SMS yet (`verified = 0`);
+when Firebase phone codes are added, a verified row hides unverified claims of the same number.
+
+With the contacts permission, the app hashes each contact number the same way and posts them to
+`POST /v1/contacts/match` (at most 200 per call, 3,000 per account per UTC day, 30 calls a day). The answer lists the
+PopPal accounts whose number matched and who left "People who have my number can find me" on, at most 3 per number,
+without blocked accounts. The list is not stored; only which accounts matched (handles) is kept for 30 days in
+`contact_matches`, so a friend request to a match is allowed even if that person's username search is off.
+
+Routes: `GET /v1/phone` → `{ phone, verified, findable }`; `POST /v1/phone` with `{ hash }` to save, `{ hash: null }`
+to remove, `{ findable }` to switch. Until the secret is set these return 503.
+
+```sh
+npx wrangler@4.158.0 secret put PHONE_PEPPER   # a random value of 32+ characters; never change it later
+```

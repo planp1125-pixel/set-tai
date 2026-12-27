@@ -46,6 +46,12 @@ function formatEffectLabel(kind) {
 const stages = new Set(["in_class", "exam", "free", "sleeping", "eating"]);
 const campusPattern = /^[a-z0-9-]{8,32}$/;
 const dayAt = (time = Date.now()) => Math.floor(time / dayMs);
+// v10.121 contacts: the phone sends SHA-256 (hex) of each number in E.164 form, never the number itself.
+const phoneHashPattern = /^[a-f0-9]{64}$/;
+const contactBatchMax = 200; // fits the 16 KB request limit; the app sends a big list in parts
+const contactDailyHashes = 3000;
+const contactMatchLifetime = 30 * dayMs;
+const accountsPerNumber = 3;
 const ownerStatsRoute = "/v1/owner/stats";
 
 function htmlPage(body) {
@@ -77,6 +83,8 @@ const privacyPolicyPage = `<!doctype html><html lang="en"><head><meta charset="u
 <ul>
   <li><strong>Account info:</strong> Display name, optional @username, optional Google Sign-In ID (if you choose to link Google), and your cartoon avatar settings.</li>
   <li><strong>Friend Visits &amp; Messages:</strong> Friend connections, messages, gifts/actions, and delivery/read receipts so your friends can visit your screen.</li>
+  <li><strong>Mobile number (optional):</strong> If you add your number, we keep only a scrambled code made from it (a keyed hash), not the number itself, so friends who saved your number can find you. You can turn &ldquo;People who have my number can find me&rdquo; off or remove the number in Settings.</li>
+  <li><strong>Contacts (only if you allow it):</strong> To show which of your contacts already use PopPal, the app turns each number into a scrambled code on your phone and sends only those codes. Names and numbers never leave your phone. We check the codes and do not store them; we keep only which PopPal accounts matched, for 30 days, so you can send them a friend request.</li>
   <li><strong>Push Notification Token:</strong> A Firebase Cloud Messaging (FCM) device token used solely to wake your phone when a friend sends a message or friend request. Message text is never sent through Firebase.</li>
 </ul>
 <h2>3. How We Use &amp; Protect Data</h2>
@@ -99,7 +107,8 @@ const deleteAccountPage = `<!doctype html><html lang="en"><head><meta charset="u
 </div>
 <h2>What Gets Deleted</h2>
 <ul>
-  <li>Your account profile (display name, @username, Google link, and cartoon avatar data)</li>
+  <li>Your account profile (display name, @username, Google link, scrambled mobile number, and cartoon avatar data)</li>
+  <li>Contact matches made from your account</li>
   <li>All friend connections and pending friend requests</li>
   <li>All stored messages, gifts/visits, and push notification tokens</li>
 </ul>
@@ -241,6 +250,9 @@ export class Visits {
     this.googleClientIds = String(env.GOOGLE_CLIENT_ID ?? "").split(",").map((v) => v.trim()).filter(Boolean);
     this.verifyGoogle = env.verifyGoogle ?? ((token) => verifyGoogleIdToken(token, this.googleClientIds));
     this.sendPush = env.sendPush ?? createFcmSender(env.FCM_SERVICE_ACCOUNT);
+    // v10.121 phone numbers: PHONE_PEPPER is a Worker secret. The phone sends SHA-256 of the number; the server keeps only
+    // HMAC(PHONE_PEPPER, that hash), so a copy of the database alone can't be turned back into numbers by guessing.
+    this.phonePepper = typeof env.PHONE_PEPPER === "string" && env.PHONE_PEPPER.length >= 16 ? env.PHONE_PEPPER : null;
     this.waitUntil = typeof state.waitUntil === "function" ? state.waitUntil.bind(state) : null;
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS profiles (
@@ -296,6 +308,14 @@ export class Visits {
       );
       CREATE TABLE IF NOT EXISTS push_tokens (
         handle TEXT PRIMARY KEY, token TEXT NOT NULL, updated INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS phone_numbers (
+        handle TEXT PRIMARY KEY, phone_key TEXT NOT NULL, verified INTEGER NOT NULL DEFAULT 0,
+        findable INTEGER NOT NULL DEFAULT 1, updated INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS phone_lookup ON phone_numbers(phone_key, findable);
+      CREATE TABLE IF NOT EXISTS contact_matches (
+        owner TEXT NOT NULL, peer TEXT NOT NULL, matched INTEGER NOT NULL, PRIMARY KEY(owner, peer)
       );
     `);
     // Existing visits have a read cursor but no timestamp. Give those messages seven days from migration.
@@ -357,6 +377,7 @@ export class Visits {
       this.sql.exec("DELETE FROM messages WHERE read_at <= ?", now - retention);
     });
     this.sql.exec("DELETE FROM invites WHERE expires <= ?", now);
+    this.sql.exec("DELETE FROM contact_matches WHERE matched <= ?", now - contactMatchLifetime);
     await this.scheduleCleanup();
   }
 
@@ -372,6 +393,16 @@ export class Visits {
           slot = excluded.slot RETURNING count
     `, scope, subject, slot);
     requireValue(row.count <= max, 429, "Too many attempts. Try again later.");
+  }
+
+  /** Like [limit], but one call can use [amount] of the allowance (contacts count every number sent). */
+  limitBy(scope, subject, amount, max, period) {
+    const slot = Math.floor(Date.now() / period);
+    const [current] = this.rows("SELECT slot, count FROM limits WHERE scope = ? AND subject = ?", scope, subject);
+    const used = current && current.slot === slot ? current.count : 0;
+    requireValue(used + amount <= max, 429, "You've checked a lot of contacts today. Try again tomorrow.");
+    this.sql.exec(`INSERT INTO limits VALUES (?, ?, ?, ?) ON CONFLICT(scope, subject) DO UPDATE
+      SET count = excluded.count, slot = excluded.slot`, scope, subject, slot, used + amount);
   }
 
   profile(handle) {
@@ -433,6 +464,96 @@ export class Visits {
     this.sql.exec("UPDATE profiles SET token_hash = ?, active_at = ? WHERE handle = ?", hash, Date.now(), link.handle);
     this.sql.exec("DELETE FROM push_tokens WHERE handle = ?", link.handle);
     return { profile: this.profile(link.handle), google: true };
+  }
+
+  // ---- v10.121 phone numbers and contact matching ----
+  async phoneKey(hash) {
+    requireValue(this.phonePepper, 503, "Phone numbers aren't set up on this server yet.");
+    if (!this.phoneHmac) {
+      this.phoneHmac = await crypto.subtle.importKey("raw", new TextEncoder().encode(this.phonePepper),
+        { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    }
+    const mac = await crypto.subtle.sign("HMAC", this.phoneHmac, new TextEncoder().encode(hash));
+    return Array.from(new Uint8Array(mac), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  }
+
+  phoneSettings(me) {
+    const [row] = this.rows("SELECT verified, findable FROM phone_numbers WHERE handle = ?", me);
+    return { phone: row != null, verified: row?.verified === 1, findable: row ? row.findable === 1 : true };
+  }
+
+  /** {hash} saves the number (unverified for now; SMS codes can set verified later), {hash: null} removes it,
+   *  {findable} turns "people who have my number can find me" on or off. */
+  async savePhone(me, body) {
+    const findable = body.findable === undefined ? undefined : body.findable;
+    requireValue(findable === undefined || typeof findable === "boolean", 400, "Choose whether people can find you by number.");
+    if (body.hash === null) {
+      this.sql.exec("DELETE FROM phone_numbers WHERE handle = ?", me);
+      return this.phoneSettings(me);
+    }
+    if (body.hash !== undefined) {
+      requireValue(typeof body.hash === "string" && phoneHashPattern.test(body.hash), 400, "Invalid phone number.");
+      this.limit("phone-change", me, 5, dayMs);
+      const key = await this.phoneKey(body.hash);
+      const [current] = this.rows("SELECT phone_key, findable FROM phone_numbers WHERE handle = ?", me);
+      if (current?.phone_key !== key) {
+        this.sql.exec(`INSERT INTO phone_numbers (handle, phone_key, verified, findable, updated) VALUES (?, ?, 0, ?, ?)
+          ON CONFLICT(handle) DO UPDATE SET phone_key = excluded.phone_key, verified = 0, findable = excluded.findable,
+          updated = excluded.updated`, me, key, (findable ?? (current ? current.findable === 1 : true)) ? 1 : 0, Date.now());
+        return this.phoneSettings(me);
+      }
+    }
+    if (findable !== undefined) {
+      this.sql.exec("UPDATE phone_numbers SET findable = ?, updated = ? WHERE handle = ?", findable ? 1 : 0, Date.now(), me);
+    }
+    return this.phoneSettings(me);
+  }
+
+  /** The phone sends hashed contact numbers; the answer says which belong to PopPal accounts. The list itself is not kept:
+   *  only who matched whom (handles), for 30 days, so a friend request to a match is allowed. */
+  async matchContacts(me, body) {
+    const hashes = Array.isArray(body.hashes) ? [...new Set(body.hashes)] : null;
+    requireValue(hashes && hashes.length <= contactBatchMax && hashes.every((h) => typeof h === "string" && phoneHashPattern.test(h)),
+      400, `Send up to ${contactBatchMax} contact numbers at a time.`);
+    if (!hashes.length) return { matches: [] };
+    requireValue(this.phonePepper, 503, "Phone numbers aren't set up on this server yet.");
+    this.limit("contacts-match", me, 30, dayMs);
+    this.limitBy("contacts-hashes", me, hashes.length, contactDailyHashes, dayMs);
+    const byKey = new Map();
+    for (const hash of hashes) byKey.set(await this.phoneKey(hash), hash);
+    const keys = [...byKey.keys()];
+    const found = [];
+    for (let i = 0; i < keys.length; i += 100) {
+      const part = keys.slice(i, i + 100);
+      found.push(...this.rows(`SELECT handle, phone_key, verified FROM phone_numbers
+        WHERE findable = 1 AND handle <> ? AND phone_key IN (${part.map(() => "?").join(", ")})`, me, ...part));
+    }
+    const perKey = new Map();
+    for (const row of found) {
+      if (this.blocked(me, row.handle)) continue;
+      const list = perKey.get(row.phone_key) ?? [];
+      list.push(row);
+      perKey.set(row.phone_key, list);
+    }
+    const now = Date.now();
+    const matches = [];
+    for (const [key, list] of perKey) {
+      // once someone has proved the number with an SMS code, only they show for it
+      const trusted = list.some((r) => r.verified === 1) ? list.filter((r) => r.verified === 1) : list;
+      for (const row of trusted.slice(0, accountsPerNumber)) {
+        const profile = this.publicProfile(row.handle);
+        if (!profile) continue;
+        this.sql.exec(`INSERT INTO contact_matches (owner, peer, matched) VALUES (?, ?, ?)
+          ON CONFLICT(owner, peer) DO UPDATE SET matched = excluded.matched`, me, row.handle, now);
+        matches.push({ hash: byKey.get(key), verified: row.verified === 1, profile });
+      }
+    }
+    return { matches };
+  }
+
+  contactMatched(me, peer) {
+    return this.rows("SELECT 1 FROM contact_matches WHERE owner = ? AND peer = ? AND matched > ?",
+      me, peer, Date.now() - contactMatchLifetime).length > 0;
   }
 
   savePushToken(me, body) {
@@ -604,7 +725,9 @@ export class Visits {
   requestFriend(me, peer) {
     requireValue(typeof peer === "string" && handlePattern.test(peer) && peer !== me, 400, "Choose another account.");
     const [target] = this.rows("SELECT discoverable FROM profiles WHERE handle = ?", peer);
-    requireValue(target?.discoverable && !this.blocked(me, peer), 404, "This account is unavailable for requests.");
+    // v10.121: someone found in your contacts can get a request even if their username search is off
+    requireValue(target && (target.discoverable || this.contactMatched(me, peer)) && !this.blocked(me, peer), 404,
+      "This account is unavailable for requests.");
     if (this.link(me, peer)?.accepted === 1) return { connected: true };
     const [pending] = this.rows(`SELECT id, sender FROM friend_requests WHERE state = 'pending'
       AND ((sender = ? AND recipient = ?) OR (sender = ? AND recipient = ?))`, me, peer, peer, me);
@@ -731,9 +854,10 @@ export class Visits {
       COALESCE(SUM(used), 0) AS invites_used FROM invite_counts`, day);
     const [reports] = this.rows("SELECT COUNT(*) AS reports_today FROM reports WHERE day = ?", day);
     const [google] = this.rows("SELECT COUNT(*) AS users_with_google FROM google_accounts");
+    const [phones] = this.rows("SELECT COUNT(*) AS users_with_phone FROM phone_numbers");
     const colleges = this.rows(`SELECT SUBSTR(college, 1, 16) AS college_id, COUNT(*) AS users FROM profiles
       WHERE college IS NOT NULL GROUP BY college ORDER BY college_id`);
-    return { ...users, ...traffic, ...requests, ...invites, ...reports, ...google, users_per_college_code: colleges };
+    return { ...users, ...traffic, ...requests, ...invites, ...reports, ...google, ...phones, users_per_college_code: colleges };
   }
 
   async createInvite(me) {
@@ -967,6 +1091,11 @@ export class Visits {
       }
       if (method === "POST" && path === "/v1/google/link") return json(await this.linkGoogle(me, body));
       if (method === "POST" && path === "/v1/push/register") return json(this.savePushToken(me, body));
+      if (path === "/v1/phone") {
+        if (method === "GET") return json(this.phoneSettings(me));
+        if (method === "POST") return json(await this.savePhone(me, body));
+      }
+      if (method === "POST" && path === "/v1/contacts/match") return json(await this.matchContacts(me, body));
       if (method === "GET" && path === "/v1/home") {
         await this.scheduleCleanup();
         return json({ profile: this.profile(me), peers: this.peers(me), google: this.googleLinked(me) });
