@@ -8316,16 +8316,14 @@ class MonkeyView(
             val ch = com.combo.monkeycompanion.character.CharacterRegistry.byId(charId) ?: return@post
             val title = (ch.powers + ch.hiddenPowers).firstOrNull { it.id == powerId }?.title ?: return@post
             if (hiddenTab || exiting || host == null || wp) return@post
-            val daily = runCatching { com.combo.monkeycompanion.visits.Stars.isDaily(context, charId, powerId) }.getOrDefault(false)
-            val line = com.combo.monkeycompanion.visits.StarRules.learnedLine(ch.name, title, ch.id == character.id)
-            say(if (daily) "🎁 Today's free power! $line" else line, 5000L)
+            say(com.combo.monkeycompanion.visits.StarRules.learnedLine(ch.name, title, ch.id == character.id), 5000L)
         }
     }
     /** v10.120.4 the small "+1 ⭐ what earned it" note on the floating character. */
     private val earnListener: (com.combo.monkeycompanion.visits.StarEarn) -> Unit = { e ->
         ui.post {
             if (hiddenTab || exiting || host == null || wp) return@post
-            sayInfo("+${e.amount} ⭐ ${e.reason}" + if (e.pickReady) "\n🎁 You can pick a power to unlock in PopPal!" else "", 3500L)
+            sayInfo("+${e.amount} ⭐ ${e.reason}" + if (e.pickReady) "\n🎁 You have enough to open a power in PopPal!" else "", 3500L)
         }
     }
 

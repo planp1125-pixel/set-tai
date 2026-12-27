@@ -565,7 +565,7 @@ class SettaiDesignActivity : ComponentActivity() {
                                                     (com.combo.monkeycompanion.visits.Stars.freePower(selected)?.title ?: "its first") +
                                                     " is free). 🔒 " + (com.combo.monkeycompanion.visits.Stars.powersOf(selected)
                                                         .firstNotNullOfOrNull { com.combo.monkeycompanion.visits.Stars.powerLockLine(this@SettaiDesignActivity, selected, it) } ?: "") +
-                                                    ". One power also opens free every day.",
+                                                    ".",
                                                     color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall,
                                                     textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                             }

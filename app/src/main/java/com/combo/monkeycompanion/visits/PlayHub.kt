@@ -378,7 +378,7 @@ internal fun CharacterPowersPanel(character: Character) {
         Text("Send ${character.name}’s powers", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         val (openNow, allNow) = remember(character.id, starRev) { Stars.openCount(context, character) }
         if (!custom && allNow > 0) Hint(if (openNow >= allNow) "All ${allNow} powers are open."
-            else "$openNow of $allNow powers open. One power opens free every day, and every ${StarRules.PICK_EVERY} stars let you pick one.")
+            else "$openNow of $allNow powers open. Open any other one for ${StarRules.POWER_COST} ⭐. You get ${StarRules.DAILY_GIFT} ⭐ free every day.")
         if (!mine && custom) Hint("Start with ${character.name} to send these to friends.")
         else if (!mine) Hint("Your ${CharacterRegistry.current.name} brings ${character.name} along as a guest star.")
         cards.forEach { card ->
@@ -416,8 +416,8 @@ internal fun PlayPowersTab(
     val context = LocalContext.current
     var open by remember(openFace) { mutableStateOf(openFace) }
     val starRev by Stars.changed.collectAsState()
-    val stars = remember(starRev) { Stars.total(context) }
-    Hint("Pick a character, then a power. Every character has one power open, one more opens free each day, and every ${StarRules.PICK_EVERY} stars let you pick one. ⭐ You have $stars stars.")
+    val stars = remember(starRev) { Stars.balance(context) }
+    Hint("Pick a character, then a power. Every character has one power open; open any other for ${StarRules.POWER_COST} ⭐ (a daily gift brings ${StarRules.DAILY_GIFT}). ⭐ You have $stars stars.")
     if (recent.isNotEmpty()) {
         Text("Recent", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -579,7 +579,7 @@ internal fun PowerCardRow(card: PowerCard, enabled: Boolean, known: Boolean = tr
             // v10.120.4 a pick is ready: open this power now
             card.unlockKey?.let { key ->
                 val context = LocalContext.current
-                Button(onClick = { Stars.pickKey(context, key) }, contentPadding = PaddingValues(horizontal = 18.dp)) { Text("🔓 Unlock with a pick") }
+                Button(onClick = { Stars.pickKey(context, key) }, contentPadding = PaddingValues(horizontal = 18.dp)) { Text("🔓 Open for ${StarRules.POWER_COST} ⭐") }
             }
             if (card.lockedLabel == null || card.canPreview) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!known || card.lockedLabel != null) {
@@ -736,8 +736,7 @@ internal fun UnlockCelebration(characterId: String, powerId: String, close: () -
         dismissButton = { TextButton(onClick = close) { Text("Later") } },
         title = {
             val title = ch?.let { c -> (c.powers + c.hiddenPowers).firstOrNull { it.id == powerId }?.title }
-            val daily = remember(characterId, powerId) { Stars.isDaily(context, characterId, powerId) }
-            Text((if (daily) "🎁 Today's free power!\n" else "") + if (ch != null && title != null) "🎉 ${ch.name} learned $title!" else "🎉 You unlocked $name!",
+            Text(if (ch != null && title != null) "🎉 ${ch.name} learned $title!" else "🎉 You unlocked $name!",
                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         },
         text = {

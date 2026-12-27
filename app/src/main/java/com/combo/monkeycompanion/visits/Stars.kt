@@ -9,58 +9,53 @@ import kotlinx.coroutines.flow.update
 import java.time.LocalDate
 
 /**
- * v10.117 stars, v10.120.4 the plan Manikandan approved: stars only go up, and every 10 stars give one pick that opens
- * any character's locked power, your choice. Every character starts with its first power open (play and send).
- * Stars come from:
+ * v10.117 stars, v10.120.4 the plan Manikandan approved: every day since install brings a gift of [StarRules.DAILY_GIFT]
+ * stars, whether or not the app was opened (missed days pile up and are added on the next open). You spend
+ * [StarRules.POWER_COST] stars to open any character's locked power, your choice; nothing opens by itself. Every
+ * character starts with its first power open (play and send). More stars come from:
  * - your first play with your character each day: 1 star;
  * - a friend watching a surprise you sent: 1 star, one per friend, at most [StarRules.WATCHED_DAILY_CAP] a day;
  * - you and a friend both sending something that day: 1 star per friend;
  * - each new Slingshot star you win on a level: 1 star, at most [StarRules.SLING_DAILY_CAP] a day.
  * Custom characters are never locked. All counts live in [StarRules] so they are easy to change.
- * v10.120.4 also: one locked power opens free every day, no stars needed ("Today's new power"), one per day with no
- * catching up on missed days; the order spreads across characters ([StarRules.dailyOrder]). Stars stay the faster way.
+ * The gift uses the phone's clock; a server check would be needed to stop someone moving the clock forward.
  */
 internal object StarRules {
     const val SLING_DAILY_CAP = 3
     /** v10.120.4 a friend watching your surprise earns at most this many stars a day. */
     const val WATCHED_DAILY_CAP = 5
-    /** v10.120.4 every [PICK_EVERY] stars give one pick: open any character's locked power. */
-    const val PICK_EVERY = 10
+    /** v10.120.4 opening a locked power costs this many stars. */
+    const val POWER_COST = 10
+    const val PICK_EVERY = POWER_COST
+    /** v10.120.4 the daily gift: worth one power, added for every day since install. */
+    const val DAILY_GIFT = 10
     /** v10.119.3 how many times a character says "I know 3 more tricks!" after a power. */
     const val TRICKS_TIMES = 3
     /** v10.119.3 every [TEASE_EVERY]th double-tap plays a one-second peek of a locked power, at most [TEASE_MAX] per character. */
     const val TEASE_EVERY = 3
     const val TEASE_MAX = 5
 
-    /** Picks earned by [total] stars, and the stars still needed for the next one. */
-    fun picksEarned(total: Int) = total / PICK_EVERY
-    fun starsToNextPick(total: Int) = PICK_EVERY - total % PICK_EVERY
-    fun picksLeft(total: Int, used: Int) = (picksEarned(total) - used).coerceAtLeast(0)
+    /** The stars you can spend: all earned ([total]) minus [used] powers opened. */
+    fun balance(total: Int, used: Int) = (total - used * POWER_COST).coerceAtLeast(0)
+    /** How many powers the balance can open now, and the stars still needed for the next one. */
+    fun picksLeft(total: Int, used: Int) = balance(total, used) / POWER_COST
+    fun starsToNextPick(total: Int, used: Int = 0) = POWER_COST - balance(total, used) % POWER_COST
 
-    /** "4 more stars to your next power", or the pick that is waiting. */
+    /** "Open it for 10 ⭐", or "4 more stars to open it". */
     fun lockLine(total: Int, used: Int): String =
-        if (picksLeft(total, used) > 0) "You have a pick ready: tap Unlock"
-        else starsToNextPick(total).let { "$it more ${if (it == 1) "star" else "stars"} to your next power" }
+        if (picksLeft(total, used) > 0) "Open it for $POWER_COST ⭐"
+        else starsToNextPick(total, used).let { "$it more ${if (it == 1) "star" else "stars"} to open it" }
 
     fun moreTricks(left: Int, total: Int, used: Int): String =
         "I know $left more ${if (left == 1) "trick" else "tricks"}! " +
-            if (picksLeft(total, used) > 0) "🎁 You have a pick ready: open PopPal to unlock one."
-            else starsToNextPick(total).let { "⭐ $it more ${if (it == 1) "star" else "stars"} to your next power." }
+            if (picksLeft(total, used) > 0) "⭐ You have $POWER_COST stars: open PopPal to unlock one."
+            else starsToNextPick(total, used).let { "⭐ $it more ${if (it == 1) "star" else "stars"} to open the next." }
 
-    /**
-     * The free daily order: every character's second power first (character by character), then every third, and so on,
-     * so the days spread across characters; hidden powers (Karuppasamy's thunder) last. [characters] = (id, powers, hidden).
-     */
-    fun dailyOrder(characters: List<Triple<String, List<String>, List<String>>>): List<String> {
-        val most = characters.maxOfOrNull { it.second.size } ?: 0
-        val main = (1 until most).flatMap { i -> characters.mapNotNull { (id, powers, _) -> powers.getOrNull(i)?.let { "$id:$it" } } }
-        val hidden = characters.flatMap { (id, _, h) -> h.map { "$id:$it" } }
-        return (main + hidden).distinct()
-    }
+    /** Days of gift owed: today on the first open, then every day since the last gift (none if the clock went back). */
+    fun giftDays(lastDay: LocalDate?, today: LocalDate): Int =
+        if (lastDay == null) 1 else java.time.temporal.ChronoUnit.DAYS.between(lastDay, today).toInt().coerceAtLeast(0)
 
-    /** The next key to open today, or null when today's was already given or nothing is left. */
-    fun dailyNext(order: List<String>, open: Set<String>, lastDay: String?, today: LocalDate): String? =
-        if (lastDay == today.toString()) null else order.firstOrNull { it !in open }
+    fun giftReason(days: Int) = if (days == 1) "Your daily gift" else "Daily gifts for $days days"
 
     fun teaseNow(taps: Int, shown: Int): Boolean = shown < TEASE_MAX && taps > 0 && taps % TEASE_EVERY == 0
 
@@ -146,31 +141,21 @@ internal object Stars {
 
     /** The powers you unlocked with picks, as "character:power". */
     fun picked(c: Context): Set<String> = p(c).getStringSet("picked", emptySet()).orEmpty()
-    /** v10.120.4 the powers opened free, one a day. */
-    fun daily(c: Context): Set<String> = p(c).getStringSet("daily", emptySet()).orEmpty()
-    fun isDaily(c: Context, characterId: String, powerId: String) = "$characterId:$powerId" in daily(c)
+    /** The stars you can spend now. */
+    fun balance(c: Context): Int = StarRules.balance(total(c), picked(c).size)
 
-    private val dailyOrder: List<String> by lazy {
-        StarRules.dailyOrder(CharacterRegistry.all.filter { it.id != "chittu" }.map { ch ->
-            val all = powersOf(ch)
-            Triple(ch.id, all.filter { it !in ch.hiddenPowers }.map { it.id }, ch.hiddenPowers.map { it.id })
-        })
-    }
-
-    /** v10.120.4 today's free power: opens the next one in the daily order once per day. Safe to call often. */
+    /** v10.120.4 the daily gift: [StarRules.DAILY_GIFT] stars for every day since the last gift. Safe to call often. */
     @Synchronized fun dailyCheck(c: Context): Boolean {
         val today = LocalDate.now()
-        val key = StarRules.dailyNext(dailyOrder, picked(c) + daily(c), p(c).getString("daily_day", null), today)
-        if (key == null) { if (p(c).getString("daily_day", null) != today.toString()) p(c).edit().putString("daily_day", today.toString()).apply(); return false }
-        val pending = (p(c).getString("pending", "").orEmpty().split(',').filter { it.isNotBlank() } + key).distinct()
-        p(c).edit().putStringSet("daily", daily(c) + key).putString("daily_day", today.toString())
-            .putString("pending", pending.joinToString(",")).apply()
-        changed.update { it + 1 }
-        unlockListeners.forEach { l -> runCatching { l(key.substringBefore(':'), key.substringAfter(':')) } }
+        val last = p(c).getString("gift_day", null)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val days = StarRules.giftDays(last, today)
+        if (days <= 0) return false
+        p(c).edit().putString("gift_day", today.toString()).apply()
+        apply(c, StarRules.giftReason(days)) { l -> StarRules.Ledger(l.total + days * StarRules.DAILY_GIFT, l.keys) to days * StarRules.DAILY_GIFT }
         return true
     }
     fun picksLeft(c: Context): Int = StarRules.picksLeft(total(c), picked(c).size)
-    fun starsToNextPick(c: Context): Int = StarRules.starsToNextPick(total(c))
+    fun starsToNextPick(c: Context): Int = StarRules.starsToNextPick(total(c), picked(c).size)
 
     /** Called once from App: gates own-screen powers on real phones. */
     fun init(c: Context) {
@@ -192,7 +177,7 @@ internal object Stars {
 
     /** May [pw] play on your screen and be sent to friends? [c] null (tests) = all open. */
     fun powerOpen(c: Context?, ch: Character, pw: Superpower): Boolean =
-        !lockable(ch, pw) || c == null || "${ch.id}:${pw.id}".let { it in picked(c) || it in daily(c) }
+        !lockable(ch, pw) || c == null || "${ch.id}:${pw.id}" in picked(c)
 
     fun powerPlays(c: Context?, ch: Character, pw: Superpower) = powerOpen(c, ch, pw)
     fun powerSends(c: Context?, ch: Character, pw: Superpower) = powerOpen(c, ch, pw)
@@ -213,15 +198,15 @@ internal object Stars {
     /** The star total of your next pick when [ch] still has locked powers, else null. */
     fun nextGoal(c: Context?, ch: Character): Int? {
         if (c == null || powersOf(ch).all { powerOpen(c, ch, it) }) return null
-        val t = total(c)
-        return t + StarRules.starsToNextPick(t)
+        val b = balance(c)
+        return b + starsToNextPick(c)
     }
 
     /** Every locked power you could pick now, character by character. */
     fun lockedPowers(c: Context): List<Pair<Character, Superpower>> =
         CharacterRegistry.all.filter { it.id != "chittu" }.flatMap { ch -> powersOf(ch).filter { !powerOpen(c, ch, it) }.map { ch to it } }
 
-    /** Use one pick on [ch]'s [pw]. False when no pick is left or it is already open. */
+    /** Spend [StarRules.POWER_COST] stars on [ch]'s [pw]. False when the balance is short or it is already open. */
     @Synchronized fun pick(c: Context, ch: Character, pw: Superpower): Boolean {
         if (powerOpen(c, ch, pw) || picksLeft(c) <= 0) return false
         val key = "${ch.id}:${pw.id}"
@@ -256,7 +241,8 @@ internal object Stars {
         val after = StarRules.pruned(after0, LocalDate.now())
         p(c).edit().putInt("total", after.total).putStringSet("keys", after.keys).apply()
         changed.update { it + 1 }
-        val earn = StarEarn(got, reason, pickReady = StarRules.picksEarned(after.total) > StarRules.picksEarned(before.total))
+        val used = picked(c).size
+        val earn = StarEarn(got, reason, pickReady = StarRules.picksLeft(after.total, used) > StarRules.picksLeft(before.total, used))
         lastEarn.value = earn
         earnListeners.forEach { l -> runCatching { l(earn) } }
         return got

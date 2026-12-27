@@ -127,8 +127,8 @@ class HomePlayPreviewTest {
     }
 
     @Test fun newUsersHearAboutTheLockedPowers() {
-        assertEquals("I know 3 more tricks! ⭐ 8 more stars to your next power.", StarRules.moreTricks(3, 12, 1))
-        assertEquals("I know 1 more trick! 🎁 You have a pick ready: open PopPal to unlock one.", StarRules.moreTricks(1, 12, 0))
+        assertEquals("I know 3 more tricks! ⭐ 8 more stars to open the next.", StarRules.moreTricks(3, 12, 1))
+        assertEquals("I know 1 more trick! ⭐ You have 10 stars: open PopPal to unlock one.", StarRules.moreTricks(1, 12, 0))
         assertFalse(StarRules.teaseNow(1, 0)); assertFalse(StarRules.teaseNow(2, 0))
         assertTrue(StarRules.teaseNow(3, 0)); assertTrue(StarRules.teaseNow(6, 4))
         assertFalse("peeks stop after a few", StarRules.teaseNow(9, StarRules.TEASE_MAX))
@@ -185,33 +185,32 @@ class HomePlayPreviewTest {
         assertTrue(later.keys.isEmpty())
     }
 
-    @Test fun everyTenStarsGiveAPickAndOnePowerOpensFreeEachDay() {
-        assertEquals(1, StarRules.picksEarned(12)); assertEquals(8, StarRules.starsToNextPick(12))
-        assertEquals(0, StarRules.picksLeft(12, 1))
-        assertEquals("8 more stars to your next power", StarRules.lockLine(12, 1))
-        assertEquals("You have a pick ready: tap Unlock", StarRules.lockLine(12, 0))
-        // the free daily order spreads across characters: everyone's second power before anyone's third, the thunder last
-        val order = StarRules.dailyOrder(listOf(Triple("a", listOf("a1", "a2", "a3"), emptyList()),
-            Triple("b", listOf("b1", "b2"), emptyList()), Triple("k", listOf("k1", "k2"), listOf("thunder"))))
-        assertEquals(listOf("a:a2", "b:b2", "k:k2", "a:a3", "k:thunder"), order)
+    @Test fun aDailyGiftPilesUpAndTenStarsOpenAnyPower() {
+        assertEquals(12, StarRules.balance(12, 0)); assertEquals(2, StarRules.balance(12, 1))
+        assertEquals(1, StarRules.picksLeft(12, 0)); assertEquals(0, StarRules.picksLeft(12, 1))
+        assertEquals(8, StarRules.starsToNextPick(12, 1))
+        assertEquals("8 more stars to open it", StarRules.lockLine(12, 1))
+        assertEquals("Open it for 10 ⭐", StarRules.lockLine(12, 0))
         val day = java.time.LocalDate.of(2026, 12, 27)
-        assertEquals("a:a2", StarRules.dailyNext(order, emptySet(), null, day))
-        assertEquals("b:b2", StarRules.dailyNext(order, setOf("a:a2"), "2026-12-26", day))
-        assertEquals("one a day", null, StarRules.dailyNext(order, setOf("a:a2"), "2026-12-27", day))
+        assertEquals("the first open gives today's gift", 1, StarRules.giftDays(null, day))
+        assertEquals("missed days pile up", 3, StarRules.giftDays(day.minusDays(3), day))
+        assertEquals("once a day", 0, StarRules.giftDays(day, day))
+        assertEquals("a clock moved back gives nothing", 0, StarRules.giftDays(day.plusDays(2), day))
+        assertEquals("Daily gifts for 3 days", StarRules.giftReason(3))
 
         val ctx = org.robolectric.RuntimeEnvironment.getApplication()
-        ctx.getSharedPreferences("settai_stars", 0).edit().clear().putInt("total", 10).commit()
+        ctx.getSharedPreferences("settai_stars", 0).edit().clear().commit()
+        assertTrue(Stars.dailyCheck(ctx))
+        assertFalse("one gift a day", Stars.dailyCheck(ctx))
+        assertEquals(StarRules.DAILY_GIFT, Stars.balance(ctx))
         val natya = CharacterRegistry.byId("natya")!!
         val second = Stars.powersOf(natya)[1]
         assertTrue("the first power is open", Stars.powerOpen(ctx, natya, Stars.freePower(natya)!!))
         assertFalse(Stars.powerOpen(ctx, natya, second))
-        assertEquals(1, Stars.picksLeft(ctx))
         assertTrue(Stars.pick(ctx, natya, second))
         assertTrue(Stars.powerOpen(ctx, natya, second))
-        assertEquals(0, Stars.picksLeft(ctx))
-        assertFalse("no pick left", Stars.pick(ctx, natya, Stars.powersOf(natya).last()))
-        assertTrue(Stars.dailyCheck(ctx))
-        assertFalse("only one free power a day", Stars.dailyCheck(ctx))
+        assertEquals("spent", 0, Stars.balance(ctx))
+        assertFalse("not enough stars", Stars.pick(ctx, natya, Stars.powersOf(natya).last()))
         assertTrue("tests without a phone run unlocked", Stars.powerSends(null, natya, Stars.powersOf(natya).last()))
     }
 

@@ -186,7 +186,7 @@ internal fun Playground(
     val switches = remember(peers.map { it.profile.handle to it.profile.character }) { FriendLooks.track(context, peers.map { it.profile }) }
     val starRev by Stars.changed.collectAsState()
     val streak = remember(now / 600_000, starRev) { heartStreak(context) }
-    val stars = remember(starRev) { Stars.total(context) }
+    val stars = remember(starRev) { Stars.balance(context) }
     val toNext = remember(starRev) { Stars.starsToNextPick(context) }
     var wheelFor by remember { mutableStateOf<VisitProfile?>(null) }
     HomeContent(
@@ -394,7 +394,7 @@ internal fun HeartStrip(@Suppress("UNUSED_PARAMETER") streak: Int, modifier: Mod
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (picks > 0 && nextUnlock != null) Button(onClick = { picking = true }, contentPadding = PaddingValues(horizontal = 14.dp)) {
-                    Text(if (picks == 1) "🎁 Pick a power" else "🎁 Pick ($picks)")
+                    Text("🔓 Open a power")
                 } else if (nextUnlock != null) Column(Modifier.width(150.dp), horizontalAlignment = Alignment.End) {
                     val (_, goal) = nextUnlock
                     val have = stars ?: 0
@@ -426,7 +426,7 @@ internal fun StarsHowCard(close: () -> Unit) {
                 "You and a friend both send something that day: +1 for each friend",
                 "A new Slingshot star: +1 each, up to ${StarRules.SLING_DAILY_CAP} a day",
             ).forEach { Text("⭐ $it", style = MaterialTheme.typography.bodySmall) }
-            Text("Every ${StarRules.PICK_EVERY} stars, you pick any locked power to open. One power also opens free every day.",
+            Text("You also get a daily gift of ${StarRules.DAILY_GIFT} ⭐, even on days you don’t open PopPal. Open any locked power for ${StarRules.POWER_COST} ⭐.",
                 style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
             TextButton(onClick = close, modifier = Modifier.align(Alignment.End)) { Text("Got it") }
         }
@@ -443,10 +443,10 @@ internal fun PickPowerSheet(close: () -> Unit) {
     LaunchedEffect(picks) { if (picks <= 0) close() }
     AlertDialog(onDismissRequest = close,
         confirmButton = { TextButton(onClick = close) { Text("Later") } },
-        title = { Text("🎁 Pick a power to unlock") },
+        title = { Text("🔓 Open a power for ${StarRules.POWER_COST} ⭐") },
         text = {
             androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                item { Text(if (picks == 1) "You have 1 pick. Choose any power below." else "You have $picks picks.",
+                item { Text("You have ${Stars.balance(context)} ⭐, enough for $picks. Choose any power below.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 locked.forEach { (ch, list) ->
                     item(ch.id) { Text(ch.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
@@ -459,7 +459,7 @@ internal fun PickPowerSheet(close: () -> Unit) {
                                     Text(pw.blurb, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                TextButton(onClick = { Stars.pick(context, ch, pw) }, enabled = picks > 0) { Text("Unlock") }
+                                TextButton(onClick = { Stars.pick(context, ch, pw) }, enabled = picks > 0) { Text("Open") }
                             }
                         }
                     }
@@ -487,7 +487,7 @@ internal fun StarEarnChip(e: StarEarn, modifier: Modifier = Modifier) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("+${e.amount} ⭐", fontWeight = FontWeight.Bold, color = Color(0xFF8A5A00))
-            Text(e.reason + if (e.pickReady) " · 🎁 Pick a power!" else "", style = MaterialTheme.typography.bodySmall,
+            Text(e.reason + if (e.pickReady) " · 🔓 Open a power!" else "", style = MaterialTheme.typography.bodySmall,
                 color = Color(0xFF3A2A00), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }

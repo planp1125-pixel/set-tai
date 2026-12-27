@@ -704,7 +704,7 @@ private fun ChatThread(
                             Text("That was ${Stars.powerName(id, powerId)}.", fontWeight = FontWeight.SemiBold)
                             val ch = com.combo.monkeycompanion.character.CharacterRegistry.byId(id)
                             val pw = ch?.let { c -> Stars.powersOf(c).firstOrNull { it.id == powerId } }
-                            Text((if (ch != null && pw != null) Stars.powerLockLine(context, ch, pw) else null)?.let { "Locked for you: $it. One power also opens free every day." }
+                            Text((if (ch != null && pw != null) Stars.powerLockLine(context, ch, pw) else null)?.let { "Locked for you: $it." }
                                 ?: "Send one back!", style = MaterialTheme.typography.bodySmall)
                         }
                         TextButton(onClick = { guestHint = null; surpriseSheetOpen = true }) { Text("Send a surprise back") }
