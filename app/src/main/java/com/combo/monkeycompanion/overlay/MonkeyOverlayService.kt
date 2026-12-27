@@ -146,7 +146,7 @@ class MonkeyOverlayService : Service(), OverlayHost {
             showFx(null)
             removeBubble()
         }
-        private fun removeBubble() {
+        fun removeBubble() {
             slotBubbleView?.let { it.drawer = null; it.touchHandler = null }
             slotBubbleRoot?.let { r -> runCatching { if (r.isAttachedToWindow) wm.removeView(r) } }
             slotBubbleRoot = null; slotBubbleView = null; slotBubbleParams = null
@@ -454,6 +454,8 @@ class MonkeyOverlayService : Service(), OverlayHost {
         val vis = if (hidden) View.INVISIBLE else View.VISIBLE
         root?.visibility = vis; view?.setPaused(hidden)
         for (s in secondarySlots) { s.slotRoot?.visibility = vis; s.slotView?.setPaused(hidden) }
+        // v10.120.3: a speech bubble has its own window; left up during Slingshot it sat over the sling and took the touches
+        if (hidden) { removeBubbleWindow(); for (s in secondarySlots) s.removeBubble() }
     }
 
     private fun attachImeProbe() {

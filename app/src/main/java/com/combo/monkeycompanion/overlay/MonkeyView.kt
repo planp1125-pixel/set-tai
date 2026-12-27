@@ -4111,7 +4111,8 @@ class MonkeyView(
 
     private fun syncBubbleWindow(sw: Int, sh: Int, boxY: Float) {
         val h = host ?: return
-        if (!bubbleOn || hiddenTab || notifCardOpen || wp || ln) {
+        // v10.120.3: no bubble window while Slingshot or a show has the screen (it covered the sling and took the touches)
+        if (!bubbleOn || hiddenTab || notifCardOpen || wp || ln || SlingGameHub.running || ScriptShowHub.running) {
             closeBubbleWindow()
             return
         }
@@ -8170,6 +8171,7 @@ class MonkeyView(
         debugSlingGameError = err
         if (err != null) { say(err, 2600L); return }   // can't play right now: it stays a plain slingshot
         slingOn = false; dragging = false; slingGameLive = true
+        bubbleOn = false; heldLines.clear(); closeBubbleWindow()   // v10.120.3: nothing of ours stays over the sling
         mx = downMx; my = downMy; clampPosition(); syncFx()
         if (hideAnim < 0f) controller.onDragEnd(settleAfterDrag(0f, 0f))
         SlingGameView.current?.externalPull(lastMoveRawX - downRawX, lastMoveRawY - downRawY)
