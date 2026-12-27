@@ -277,7 +277,7 @@ internal fun PlaySenderDialogs(sender: PlaySender) {
 /** v10.119.3 the box after Send: a spinner while it goes, then a tick with who got it, or what failed and why. */
 @Composable
 internal fun SendNoticeBox(notice: SendNotice, close: () -> Unit) {
-    Dialog(onDismissRequest = { if (notice.done) close() }) { SendNoticeCard(notice, close) }
+    Dialog(onDismissRequest = { if (notice.done) close() }) { SendNoticeCard(notice, close = close) }
 }
 
 @Composable
