@@ -198,6 +198,7 @@ class HomePlayPreviewTest {
         val day = java.time.LocalDate.of(2026, 12, 27)
         assertEquals("the first open gives today's gift", 1, StarRules.giftDays(null, day))
         assertEquals("people already using it get every day since install", 5, StarRules.giftDays(null, day, day.minusDays(4)))
+        assertEquals("but at most 30 days", 30, StarRules.giftDays(null, day, day.minusDays(200)))
         assertEquals("missed days pile up", 3, StarRules.giftDays(day.minusDays(3), day))
         assertEquals("once a day", 0, StarRules.giftDays(day, day))
         assertEquals("a clock moved back gives nothing", 0, StarRules.giftDays(day.plusDays(2), day))
