@@ -322,10 +322,15 @@ internal class VisitChatStore(context: Context, path: String, private val now: (
         )
     }
 
-    fun finishOverlay(ids: List<Long>, missed: Boolean, attached: Boolean) {
+    /** Returns true when [missed] marks at least one visit missed for the first time. */
+    fun finishOverlay(ids: List<Long>, missed: Boolean, attached: Boolean): Boolean {
         val db = writableDatabase
+        var fresh = false
         db.beginTransaction()
         try {
+            if (missed && attached) for (id in ids) db.rawQuery("SELECT missed FROM messages WHERE id = ?", arrayOf(id.toString())).use {
+                if (it.moveToFirst() && it.getInt(0) == 0) fresh = true
+            }
             for (id in ids) {
                 if (attached) {
                     if (missed) db.execSQL("UPDATE messages SET missed = 1 WHERE id = ?", arrayOf(id))
@@ -339,6 +344,7 @@ internal class VisitChatStore(context: Context, path: String, private val now: (
         } finally {
             db.endTransaction()
         }
+        return fresh
     }
 
     fun pendingReturns(): List<Long> = readableDatabase.rawQuery(

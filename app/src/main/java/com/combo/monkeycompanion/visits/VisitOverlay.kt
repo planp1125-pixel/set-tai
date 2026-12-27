@@ -64,6 +64,8 @@ internal class VisitOverlay(
     private var window: View? = null
     private var presentation = VisitPresentation.HIDDEN
     private var declinedActive = false
+    /** v10.119.1: the friend watched the surprise (Show) or did something with the visit (reply, heart, swipe away). */
+    private var actedActive = false
     private var lastRequestCheck = 0L
     private var nextPollAt = 0L
     private var checking = false
@@ -289,6 +291,7 @@ internal class VisitOverlay(
         val first = delivery.first()
         showNothing()
         declinedActive = false
+        actedActive = false
         val joined = if (delivery.size == 1) first.message else first.message.copy(
             text = delivery.joinToString("\n") { it.message.text }
         )
@@ -307,6 +310,7 @@ internal class VisitOverlay(
             onDeparted = { if (active === delivery) finishVisit(delivery) },
             onAccepted = {
                 if (active === delivery) {
+                    actedActive = true
                     playRevealFeedback(message.kind)
                     if (message.kind.fullScreenFx) attachFullScreenFx(message)
                 }
@@ -330,9 +334,9 @@ internal class VisitOverlay(
             onProposalReply = if (message.kind.isProposal) { answer -> sendProposalAnswer(delivery, answer) } else null,
         )
         visitor.setActions(
-            reply = { leaveVisit(delivery) { openChat(message.sender) } },
-            heart = { sendQuickReply(delivery, VisitKind.HEART, leaveAfter = true) },
-            dismiss = { leaveVisit(delivery) }
+            reply = { actedActive = true; leaveVisit(delivery) { openChat(message.sender) } },
+            heart = { actedActive = true; sendQuickReply(delivery, VisitKind.HEART, leaveAfter = true) },
+            dismiss = { actedActive = true; leaveVisit(delivery) }
         )
         frame.addView(visitor, FrameLayout.LayoutParams(-1, -1))
         // v10.56: no floating × / ⋯ beside the visitor (they looked detached): swipe it away to dismiss,
@@ -450,10 +454,18 @@ internal class VisitOverlay(
 
     private fun finishVisit(delivery: List<FloatingVisit>) {
         val after = afterDeparture
-        val missed = after == null || declinedActive
+        // v10.119.1: a visit that played to the end, or that the friend watched or answered, is seen: it no longer counts
+        // as missed (that re-posted the "new message" notification after every visit, and its "Show on screen" then
+        // replayed every unseen visit again, round and round). Only "Later", or an ask nobody answered, is missed, and its
+        // notification comes once.
+        val askStyle = delivery.first().message.kind.askBeforeShow
+        val missed = declinedActive || (askStyle && !actedActive && after == null)
+        val ids = delivery.map { it.message.id }
+        val sender = delivery.first().message.sender
         scope.launch {
-            client.finishOverlay(delivery.map { it.message.id }, missed = missed)
-            if (missed) runCatching { client.notifyMissedVisit(delivery.first().message.sender) }
+            val newlyMissed = client.finishOverlay(ids, missed = missed)
+            if (missed && newlyMissed) runCatching { client.notifyMissedVisit(sender) }
+            if (!missed) runCatching { client.markChatRead(sender, ids) }
         }
         active = null
         actor = null

@@ -625,7 +625,7 @@ internal class VisitClient(
             }
         }
         chatsChanged.update { it + 1 }
-        flushReadReceipts()
+        try { flushReadReceipts() } catch (_: IOException) { /* the read stays in the outbox and goes with the next sync */ }
         tryFlushReturns()
     }
 
@@ -755,7 +755,8 @@ internal class VisitClient(
         withContext(Dispatchers.IO) { VisitNotifications.post(app, peer) }
     }
 
-    suspend fun finishOverlay(ids: List<Long>, missed: Boolean, attached: Boolean = true) = withContext(Dispatchers.IO) {
+    /** Returns true when a visit is missed for the first time (so its notification is posted once). */
+    suspend fun finishOverlay(ids: List<Long>, missed: Boolean, attached: Boolean = true): Boolean = withContext(Dispatchers.IO) {
         archive.finishOverlay(ids, missed, attached)
     }
 
