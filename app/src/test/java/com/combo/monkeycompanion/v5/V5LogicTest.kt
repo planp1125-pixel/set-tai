@@ -233,11 +233,35 @@ class PairProtocolTest {
 
 class ClipScriptTest {
     @Test fun timeline() {
-        assertEquals(120, ClipScript.frames)
+        assertEquals(144, ClipScript.frames)
         val f0 = ClipScript.frame(0); val fl = ClipScript.frame(ClipScript.frames - 1)
         assertTrue(f0.walkX < 0f && f0.captionAlpha == 0f && !f0.showLogo)
         assertTrue(fl.walkX == 0f && fl.captionAlpha == 1f && fl.showLogo)
-        assertEquals(ClipScript.Bit.SLIP, ClipScript.pick("banana slip please"))
+        assertTrue(ClipScript.pick("banana slip please", "monkey").text.contains("Monday"))
         assertTrue(ClipScript.wants("Make a clip da"))
+    }
+
+    @Test fun everyCharacterHasItsOwnLines() {
+        val all = com.combo.monkeycompanion.character.CharacterRegistry.all
+        val seen = HashMap<String, String>()
+        for (ch in all) {
+            val pool = ClipLines.pool(ch.id)
+            assertTrue("${ch.id} has its own pool", ClipLines.pools.containsKey(ch.id))
+            assertTrue("${ch.id} has at least 6 lines", pool.size >= 6)
+            for (l in pool) {
+                assertTrue("${ch.id}: '${l.text}' is shared with ${seen[l.text]}", seen.put(l.text, ch.id) == null)
+                assertTrue("${ch.id}: '${l.text}' has a reaction", l.moves.isNotEmpty())
+            }
+            if (ch.id != "monkey") assertTrue("${ch.id} has no banana juggling", pool.none { l -> l.moves.any { it.gag == com.combo.monkeycompanion.brain.Gag.JUGGLE } })
+        }
+        // never the same line twice in a row
+        var last = ""; repeat(30) { val l = ClipLines.pick("kaaval").text; assertTrue(l != last); last = l }
+        assertTrue(ClipLines.pick("kaaval", "make a sleepy tired clip").text.contains("holiday"))
+    }
+
+    @Test fun captionWraps() {
+        val lines = ClipScript.wrap("Guarding your phone all night, King 👑 Now I need a holiday 😴", 200f) { it.length * 10f }
+        assertTrue(lines.size in 2..4)
+        assertTrue(lines.none { l -> l.none { it.isLetterOrDigit() } })
     }
 }

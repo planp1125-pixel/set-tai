@@ -311,13 +311,13 @@ class MonkeyView(
     }
 
     private var clipBusy = false
-    /** v5: render a ~5 s clip offscreen and open the share sheet. */
+    /** v5: render a ~6 s clip offscreen (the character's own line, reaction and place) and open the share sheet. */
     private fun makeClip(hint: String) {
         if (clipBusy) return
         clipBusy = true
-        val bit = com.combo.monkeycompanion.v5.ClipScript.pick(hint)
-        sayInfo("🎬 Lights, camera… ${bit.title}! Making a 5 s clip…", 3000L)
-        val r = com.combo.monkeycompanion.fun5.ClipRenderer(character, wear, bit)
+        val line = com.combo.monkeycompanion.v5.ClipScript.pick(hint, character.id)
+        sayInfo("🎬 Lights, camera, action! Making a short clip…", 3000L)
+        val r = com.combo.monkeycompanion.fun5.ClipRenderer(character, wear, line)
         Thread {
             val res = runCatching { com.combo.monkeycompanion.fun5.ClipMaker.encode(context, r) }
             ui.post {
@@ -325,8 +325,8 @@ class MonkeyView(
                 res.onSuccess { f ->
                     stage.xp(com.combo.monkeycompanion.v5.Friendship.Source.CLIP)
                     sayInfo("Clip ready! Pick WhatsApp status or anyone 📤 (you press post)", 3500L)
-                    runCatching { com.combo.monkeycompanion.fun5.ClipMaker.share(context, f, com.combo.monkeycompanion.v5.ClipScript.caption(bit, character.name)) }
-                    stageHost.log("Clip: ${bit.title}", "${f.length() / 1024} KB, share sheet opened")
+                    runCatching { com.combo.monkeycompanion.fun5.ClipMaker.share(context, f, com.combo.monkeycompanion.v5.ClipScript.caption(line, character.name)) }
+                    stageHost.log("Clip: ${line.text}", "${f.length() / 1024} KB, share sheet opened")
                 }.onFailure { e -> sayInfo("Camera jammed 🎬😵 (${e.message?.take(40)})", 3500L); stageHost.log("Clip failed", "${e.message}") }
             }
         }.start()

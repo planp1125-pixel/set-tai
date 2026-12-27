@@ -38,15 +38,15 @@ object PreviewV5 {
         val big = Paint(head).apply { textSize = 40f; textAlign = Paint.Align.CENTER }
         c.drawText("Settai v5.0 · fun pack (every character, its own way)", W / 2f, 56f, big)
         var y = 90f
-        c.drawText("🎬 Share a clip: 5 s, rendered offscreen from the rig (frames from each character)", 20f, y + 26f, head); y += 44f
-        val bits = listOf(ClipScript.Bit.DANCE, ClipScript.Bit.AIR_GUITAR, ClipScript.Bit.SLIP, ClipScript.Bit.SNEEZE)
+        c.drawText("🎬 Share a clip: 6 s, rendered offscreen from the rig (frames from each character)", 20f, y + 26f, head); y += 44f
         chars.take(4).forEachIndexed { i, ch ->
-            val r = ClipRenderer(ch, Wear(ch), bits[i % bits.size])
+            val line = com.combo.monkeycompanion.v5.ClipLines.pool(ch.id).first()
+            val r = ClipRenderer(ch, Wear(ch), line)
             val f = r.frame(60)
             val sc = clipH.toFloat() / f.height
             val dst = RectF(20f + i * cw + (cw - f.width * sc) / 2f, y, 20f + i * cw + (cw + f.width * sc) / 2f, y + clipH)
             c.drawBitmap(f, null, dst, null)
-            c.drawText("${ch.name}: ${bits[i % bits.size].title}", 20f + i * cw + cw / 2f, y + clipH + 22f, sub)
+            c.drawText(ch.name, 20f + i * cw + cw / 2f, y + clipH + 22f, sub)
         }
         y += clipH + 40f
 
