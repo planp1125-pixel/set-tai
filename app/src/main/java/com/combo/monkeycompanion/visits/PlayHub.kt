@@ -1,7 +1,6 @@
 package com.combo.monkeycompanion.visits
 
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -93,6 +92,54 @@ internal fun sentSummary(sent: List<String>, failed: List<String>): String = whe
     else -> "Sent to ${sent.size} friends!"
 } + if (failed.isNotEmpty() && sent.isNotEmpty()) " (not to ${failed.joinToString()})" else ""
 
+/** v10.119.3 names in plain words: "Asha", "Asha and Ravi", "Asha, Ravi and Meena", "Asha, Ravi, Meena and 4 more". */
+internal fun namesLine(names: List<String>, show: Int = 3): String = when {
+    names.isEmpty() -> ""
+    names.size == 1 -> names[0]
+    names.size <= show -> names.dropLast(1).joinToString(", ") + " and " + names.last()
+    else -> names.take(show).joinToString(", ") + " and ${names.size - show} more"
+}
+
+/**
+ * v10.119.3 what the last send from Play came to, shown in a box on top of everything right after the send
+ * (and while it goes), so you always see whether it went and who got it.
+ */
+internal data class SendNotice(
+    val label: String,
+    val to: List<String>,
+    val sent: List<String> = emptyList(),
+    val failed: List<String> = emptyList(),
+    val reason: String? = null,
+    val done: Boolean = false,
+) {
+    val ok get() = done && failed.isEmpty() && sent.isNotEmpty()
+    val headline get() = when {
+        !done -> if (to.size == 1) "Sending to ${to[0]}…" else "Sending to ${to.size} friends…"
+        sent.isEmpty() -> "Not sent"
+        failed.isEmpty() -> if (sent.size == 1) "Sent to ${sent[0]}" else "Sent to ${sent.size} friends"
+        else -> "Sent to ${sent.size} of ${sent.size + failed.size}"
+    }
+    /** The line under the headline: who got it, then who didn't and why. */
+    val details get() = listOfNotNull(
+        if (done && sent.size > 1) "$label went to ${namesLine(sent, 5)}." else if (done && sent.size == 1) "$label is on its way." else null,
+        if (failed.isNotEmpty()) "Not sent to ${namesLine(failed, 5)}${reason?.let { ": $it" } ?: "."}" else null,
+    ).joinToString("\n")
+}
+
+/** v10.119.3 the last send, kept so Play can say "Last sent: … to Asha and Ravi". */
+internal object PlayLastSent {
+    private const val PREFS = "settai_play_last"
+    fun save(context: Context, label: String, to: List<String>) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("line", "$label to ${namesLine(to)}").putLong("at", System.currentTimeMillis()).apply()
+    }
+    fun read(context: Context): Pair<String, Long>? {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val line = prefs.getString("line", null) ?: return null
+        return line to prefs.getLong("at", 0L)
+    }
+}
+
 /**
  * v10.116: one sender for every way in (the Play button, a character's page, the Surprise button in a chat):
  * the friend picker (several friends at once), the preview stage, the proposal wait, Recent and "Sent!" feedback.
@@ -113,6 +160,9 @@ internal class PlaySender(
     var busy by mutableStateOf(false)
     /** The card that was just sent (its key) and the line to show on it for a moment. */
     var justSent by mutableStateOf<Pair<String, String>?>(null)
+    /** v10.119.3 the box that says it is going, then whether it went and to whom. */
+    var notice by mutableStateOf<SendNotice?>(null)
+    var last by mutableStateOf(PlayLastSent.read(context))
 
     fun known(kind: VisitKind, note: String): Boolean = !kind.isSurprise || PowerSeen.key(kind, note) in seen
 
@@ -141,6 +191,7 @@ internal class PlaySender(
     fun deliver(send: PendingSend, friends: List<VisitProfile>) {
         if (busy || friends.isEmpty()) return
         busy = true
+        notice = SendNotice(send.label, friends.map { it.displayName })
         scope.launch {
             val sentTo = mutableListOf<String>()
             val failed = mutableListOf<String>()
@@ -178,7 +229,13 @@ internal class PlaySender(
                 }
                 val line = sentSummary(sentTo, failed)
                 justSent = PowerSeen.key(send.kind, send.note) to line
-                toast(context, if (sentTo.isEmpty()) "Not sent: ${reason ?: "try again"}" else "${send.label}: $line")
+                if (sentTo.isNotEmpty()) { PlayLastSent.save(context, send.label, sentTo); last = PlayLastSent.read(context) }
+                notice = SendNotice(send.label, friends.map { it.displayName }, sentTo, failed, reason ?: "try again", done = true)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: Exception) {
+                notice = SendNotice(send.label, friends.map { it.displayName }, sentTo,
+                    friends.map { it.displayName } - sentTo.toSet(), sendFailureReason(failure, send.kind, client.configured), done = true)
             } finally {
                 busy = false
             }
@@ -197,7 +254,9 @@ internal fun rememberPlaySender(friend: VisitProfile? = null, sendDirect: ((Visi
         sender.home = client.cachedChats() ?: sender.home
         runCatching { client.syncChats() }.onSuccess { sender.home = it }
     }
-    LaunchedEffect(sender.justSent) { if (sender.justSent != null) { kotlinx.coroutines.delay(2_500); sender.justSent = null } }
+    LaunchedEffect(sender.justSent) { if (sender.justSent != null) { kotlinx.coroutines.delay(8_000); sender.justSent = null } }
+    // a send that fully went closes its box by itself; one that failed (even in part) waits for OK
+    LaunchedEffect(sender.notice) { val n = sender.notice; if (n != null && n.ok) { kotlinx.coroutines.delay(4_000); if (sender.notice == n) sender.notice = null } }
     return sender
 }
 
@@ -212,6 +271,29 @@ internal fun PlaySenderDialogs(sender: PlaySender) {
         }
     }
     sender.previewing?.let { message -> PreviewStage(message) { sender.previewClosed() } }
+    sender.notice?.let { notice -> SendNoticeBox(notice) { sender.notice = null } }
+}
+
+/** v10.119.3 the box after Send: a spinner while it goes, then a tick with who got it, or what failed and why. */
+@Composable
+internal fun SendNoticeBox(notice: SendNotice, close: () -> Unit) {
+    Dialog(onDismissRequest = { if (notice.done) close() }) { SendNoticeCard(notice, close) }
+}
+
+@Composable
+internal fun SendNoticeCard(notice: SendNotice, close: () -> Unit) {
+    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, tonalElevation = 6.dp) {
+        Column(Modifier.padding(24.dp).widthIn(min = 260.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!notice.done) CircularProgressIndicator(Modifier.size(40.dp))
+            else Text(if (notice.ok) "✅" else "⚠️", fontSize = 38.sp)
+            Text(notice.headline, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Text(notice.label, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            if (notice.details.isNotEmpty()) Text(notice.details, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
+                color = if (notice.failed.isNotEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            if (notice.done) TextButton(onClick = close, modifier = Modifier.align(Alignment.End)) { Text("OK") }
+        }
+    }
 }
 
 @Composable
@@ -235,6 +317,11 @@ internal fun PlayHub(
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            sender.last?.takeIf { friend == null }?.let { (line, at) ->
+                Text("✅ Last sent: $line · ${android.text.format.DateUtils.getRelativeTimeSpanString(at, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS)}",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
             when (tab) {
                 0 -> PlayPowersTab(CharacterRegistry.current, sender.recent, enabled = on, preview = sender::preview,
                     send = sender::request, known = sender::known, justSent = sender.justSent)
@@ -301,7 +388,6 @@ internal fun CharacterPowersPanel(character: Character) {
     PlaySenderDialogs(sender)
 }
 
-private fun toast(context: Context, text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
 
 @Composable
 private fun Hint(text: String) {

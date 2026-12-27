@@ -6,6 +6,7 @@ import android.os.Looper
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -107,6 +108,34 @@ class HomePlayPreviewTest {
         assertEquals("Sent to 3 friends! (not to Anu)", sentSummary(listOf("A", "B", "C"), listOf("Anu")))
         assertTrue(VisitKind.POWER.isSurprise && VisitKind.CRACK.isSurprise && !VisitKind.CAKE.isSurprise)
         assertEquals(SURPRISE_PROMPT, VisitKind.DRAGON_FIRE.defaultPrompt)
+    }
+
+    @Test fun aSendSaysWhoGotIt() {
+        assertEquals("Asha, Ravi and Meena", namesLine(listOf("Asha", "Ravi", "Meena")))
+        assertEquals("Asha, Ravi, Meena and 2 more", namesLine(listOf("Asha", "Ravi", "Meena", "Bala", "Anu")))
+        val going = SendNotice("🔥 Heat vision", listOf("Asha", "Ravi"))
+        assertEquals("Sending to 2 friends…", going.headline)
+        val done = going.copy(sent = listOf("Asha", "Ravi"), done = true)
+        assertTrue(done.ok)
+        assertEquals("Sent to 2 friends", done.headline)
+        assertEquals("🔥 Heat vision went to Asha and Ravi.", done.details)
+        val part = going.copy(sent = listOf("Asha"), failed = listOf("Ravi"), reason = "Couldn't reach PopPal. Check your internet.", done = true)
+        assertFalse(part.ok)
+        assertEquals("Sent to 1 of 2", part.headline)
+        assertTrue(part.details.contains("Not sent to Ravi: Couldn't reach PopPal"))
+        assertEquals("Not sent", going.copy(failed = listOf("Asha", "Ravi"), done = true).headline)
+    }
+
+    @Test fun sendNoticePreview() {
+        val ok = SendNotice("✨ Zoom’s Heat vision", listOf("Asha", "Ravi", "Meena"), sent = listOf("Asha", "Ravi", "Meena"), done = true)
+        val part = ok.copy(sent = listOf("Asha", "Ravi"), failed = listOf("Meena"), reason = "Couldn't reach PopPal. Check your internet.")
+        draw("play-sent-box.png") {
+            Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                SendNoticeCard(ok.copy(done = false, sent = emptyList())) {}
+                SendNoticeCard(ok) {}
+                SendNoticeCard(part) {}
+            }
+        }
     }
 
     @Test fun aWatchedPowerSaysWhatItWas() {
