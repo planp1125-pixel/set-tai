@@ -220,6 +220,35 @@ class HomePlayPreviewTest {
         assertTrue("tests without a phone run unlocked", Stars.powerSends(null, natya, Stars.powersOf(natya).last()))
     }
 
+    @Test fun theThirtyDayCapNeverTouchesActiveUsers() {
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        val prefs = ctx.getSharedPreferences("settai_stars", 0)
+        val natya = CharacterRegistry.byId("natya")!!
+        val opened = Stars.powersOf(natya)[1]
+        val day = java.time.LocalDate.of(2026, 12, 27)
+
+        // a new install of this build, installed 200 days ago: the one-time first gift stops at 30 days
+        prefs.edit().clear().commit()
+        assertTrue(Stars.dailyCheck(ctx, day, installedAt = day.minusDays(200)))
+        assertEquals(300, Stars.total(ctx))
+
+        // someone who already got an uncapped first gift (v10.120.7) and opened a power keeps every star and the power
+        prefs.edit().clear().putInt("total", 2000).putString("gift_day", day.minusDays(1).toString())
+            .putStringSet("picked", setOf("natya:${opened.id}")).commit()
+        assertTrue(Stars.powerOpen(ctx, natya, opened))
+        assertTrue(Stars.dailyCheck(ctx, day, installedAt = day.minusDays(200)))
+        assertEquals("their stars stay, plus today's normal gift", 2010, Stars.total(ctx))
+        assertEquals("spent stars stay spent", 2000, Stars.balance(ctx))
+        assertTrue("the opened power stays open", Stars.powerOpen(ctx, natya, opened))
+
+        // an active user away for 45 days still gets all 45 days: the cap is for the first gift only
+        prefs.edit().clear().putInt("total", 50).putString("gift_day", day.minusDays(45).toString()).commit()
+        assertTrue(Stars.dailyCheck(ctx, day, installedAt = day.minusDays(400)))
+        assertEquals(50 + 450, Stars.total(ctx))
+        assertFalse("still one gift a day", Stars.dailyCheck(ctx, day))
+        assertEquals(500, Stars.total(ctx))
+    }
+
     @Test fun aFriendWatchingEarnsAtMostFiveADay() {
         val day = java.time.LocalDate.of(2026, 12, 27)
         var l = StarRules.Ledger()

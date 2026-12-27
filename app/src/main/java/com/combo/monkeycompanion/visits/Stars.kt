@@ -163,11 +163,12 @@ internal object Stars {
     fun balance(c: Context): Int = StarRules.balance(total(c), picked(c).size)
 
     /** v10.120.4 the daily gift: [StarRules.DAILY_GIFT] stars for every day since the last gift. Safe to call often. */
-    @Synchronized fun dailyCheck(c: Context): Boolean {
-        val today = LocalDate.now()
+    @Synchronized fun dailyCheck(c: Context, today: LocalDate = LocalDate.now(), installedAt: LocalDate? = null): Boolean {
         val last = p(c).getString("gift_day", null)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         // v10.120.7 the first gift counts every day since PopPal was installed, so people already using it don't start behind
-        val installed = runCatching {
+        // v10.120.8 the 30-day cap only touches this one-time first gift: stars already earned or spent, opened powers,
+        // and the 10-a-day gift with missed days piling up after it never change
+        val installed = installedAt ?: runCatching {
             val t = c.packageManager.getPackageInfo(c.packageName, 0).firstInstallTime
             java.time.Instant.ofEpochMilli(t).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
         }.getOrNull()?.takeIf { it.year >= 2025 && !it.isAfter(today) }   // no install time (tests) or a strange one = start today
