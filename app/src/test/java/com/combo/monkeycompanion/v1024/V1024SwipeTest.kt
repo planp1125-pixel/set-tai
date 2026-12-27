@@ -221,6 +221,59 @@ class V1024SwipeTest {
         assertTrue("superboy swoops", s.debugFalling || s.debugArc != null)
     }
 
+    @Test fun customHeroFlyersFlyArcsOnSwipesWhileWalkersRun() {
+        CustomCompanionRegistry.register(
+            CustomCompanionSpec(
+                id = "custom_superboy_test",
+                name = "Super Custom",
+                flightStyle = FlightStyle.SUPERBOY_CAPE_FLY,
+                selectedPowers = setOf("superboy_flight"),
+            )
+        )
+        CustomCompanionRegistry.register(
+            CustomCompanionSpec(
+                id = "custom_bolt_test",
+                name = "Bolt Custom",
+                flightStyle = FlightStyle.IRONBOY_JET_FLY,
+                selectedPowers = setOf("ironboy_flight"),
+            )
+        )
+        CustomCompanionRegistry.register(
+            CustomCompanionSpec(
+                id = "custom_walk_test",
+                name = "Walker Custom",
+                flightStyle = FlightStyle.WALK_AND_HOP,
+                selectedPowers = setOf("ninja"),
+            )
+        )
+        assertTrue(Landings.canArc("custom_superboy_test"))
+        assertNull(SwipeTravel.styleFor("custom_superboy_test", true))
+        assertTrue(Landings.pool("custom_superboy_test", false).any { it.first == Landings.Style.ROCKET_ARC })
+        assertEquals(LandingFlight.Finish.FIST, LandingFlight.finish("custom_superboy_test"))
+
+        val sb = view("custom_superboy_test"); sb.debugPlace(300f, onFloor = false, y = 900f)
+        sb.debugSwipeDown(3000f)
+        assertNull("custom superboy must not fall back to RUN swipe", sb.debugSwipeTrip)
+        assertNotNull("custom superboy swipe-down flies a curved rocket arc", sb.debugArc)
+
+        val sbSide = view("custom_superboy_test"); sbSide.debugPlace(300f, onFloor = false, y = 900f)
+        sbSide.debugRelease(2200f, -200f)
+        assertNull("custom superboy side swipe uses hero flight", sbSide.debugSwipeTrip)
+        assertNotNull("custom superboy side swipe launches curved flight arc", sbSide.debugArc)
+
+        assertTrue(Landings.canArc("custom_bolt_test"))
+        assertNull(SwipeTravel.styleFor("custom_bolt_test", true))
+        assertEquals(LandingFlight.Finish.HOVER_THUD, LandingFlight.finish("custom_bolt_test"))
+        val bolt = view("custom_bolt_test"); bolt.debugPlace(300f, onFloor = false, y = 900f)
+        bolt.debugSwipeDown(3000f)
+        assertNull(bolt.debugSwipeTrip)
+        assertNotNull("custom bolt swipe-down flies a curved jet arc", bolt.debugArc)
+
+        assertFalse(Landings.canArc("custom_walk_test"))
+        assertEquals(SwipeTravel.Style.RUN, SwipeTravel.styleFor("custom_walk_test", true))
+        assertTrue(Landings.pool("custom_walk_test", false).none { it.first == Landings.Style.ROCKET_ARC || it.first == Landings.Style.JETS })
+    }
+
     @Test fun gajjuStrugglesAndAngelSparkles() {
         val g = SwipeTravel.Trip(SwipeTravel.Style.EAR_FLAP, 100f, 1500f, 800f, 1500f, 3f)
         val mid = g.also { it.seek(0.52f) }.frame()

@@ -17,6 +17,7 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Debug
 import android.os.PowerManager
+import android.os.Looper
 import android.os.SystemClock
 import android.content.BroadcastReceiver
 import android.app.NotificationManager
@@ -99,6 +100,8 @@ interface OverlayHost {
     fun screenHeight(): Int
     fun placeWindow(x: Int, y: Int, w: Int, h: Int)
     fun openChat() {}
+    /** v10.56: the friends chat icon on the character was tapped (the service opens the friend chats popup). */
+    fun openFriendChats() {}
     /** Status-bar / navigation-bar heights, so Settai hangs below the status bar and walks above the nav bar. */
     fun topInset(): Int = 0
     fun bottomInset(): Int = 0
@@ -110,12 +113,34 @@ interface OverlayHost {
      */
     fun setTouchThrough(on: Boolean) {}
     /**
+     * v10.75: while resting, [spots] (screen px) become the only touchable parts of the character: the drawing window
+     * turns untouchable (and slightly see-through on Android 12+) and small invisible windows cover the body.
+     * null = back to the normal touchable window. Returns false when the host can't do this.
+     */
+    fun setRestingSpots(spots: List<android.graphics.Rect>?, onTouch: ((MotionEvent) -> Boolean)?): Boolean = false
+    /** True while a finger that started on a resting spot is still down. */
+    fun restingSpotGesture(): Boolean = false
+    /**
      * v4: a separate full-screen, untouchable effects window (particles, screen FX) drawn by [draw], or null to remove it.
      * Android caps its alpha at 0.8 (touch pass-through rule) — fine for effects, never used for Settai's body.
      * Returns false when the host has none (the wallpaper draws effects itself).
      */
     fun showFx(draw: ((Canvas) -> Unit)?): Boolean = false
     fun invalidateFx() {}
+    /**
+     * Separate small touchable overlay window strictly for the speech bubble while it is visible,
+     * removed immediately when the bubble hides so the character window stays tight to the body.
+     * Returns false when the host draws the bubble inline (wallpaper / launcher / in-app preview).
+     */
+    fun placeBubbleWindow(
+        x: Int, y: Int, w: Int, h: Int,
+        focusable: Boolean,
+        draw: ((Canvas) -> Unit)?,
+        onTouch: ((MotionEvent) -> Boolean)?,
+    ): Boolean = false
+    fun invalidateBubbleWindow() {}
+    /** True when a full-screen video or game app is in front, so the character tucks to the edge. */
+    fun isFullscreenOrGame(): Boolean = false
     /** Live wallpaper: the view covers the whole screen, there is no window to move and no dragging. */
     val wallpaper: Boolean get() = false
     /** v7.0 Settai Launcher home screen: full-screen with live widget/icon spots, dual Z-layers (behind/front), dragging & Mind/World. */
@@ -124,7 +149,7 @@ interface OverlayHost {
     fun spots(): List<RectF> = emptyList()
     /** Called after every frame (the wallpaper redraws its surface). */
     fun onFrame() {}
-    /** v3.2: the user chose "Quit Settai" and the exit animation finished: remove Settai for good. */
+    /** v3.2: the user chose "Quit PopPal" and the exit animation finished: remove Settai for good. */
     fun quitSettai() {}
 }
 
@@ -234,7 +259,9 @@ class MonkeyView(
         }
     }
     private val stage by lazy { com.combo.monkeycompanion.fun5.Stage(stageHost) }
-    private val v5On get() = host != null && !wp
+    internal var skitGuestOnly = false
+    private val v5On get() = host != null && !wp && !skitGuestOnly
+    internal fun isPlayingOverlayGame() = v5On && stage.playing
 
     /** v5: games / clip from the app or chat. */
     fun v5Command(cmd: String) {
@@ -255,7 +282,7 @@ class MonkeyView(
             }
             cmd == "eye_break" -> {
                 com.combo.monkeycompanion.agent.DailyUtilityEngine.triggerEyeBreakNow(20f)
-                sayInfo("🧘 20-20-20 Eye & Neck Break! Look 20ft away for 20 seconds, machan 👀🌿", 4500L)
+                sayInfo("🧘 20-20-20 Eye & Neck Break! Look 20ft away for 20 seconds 👀🌿", 4500L)
                 invalidate()
             }
             cmd == "breathe" -> startBreatheBuddy()
@@ -448,6 +475,41 @@ class MonkeyView(
             }
         }
     }
+
+    /** Auto-tuck to the screen edge while a full-screen video or game is in front; never overrides userHidden. */
+    var fullscreenHidden = false; private set
+    private var fullscreenDismissed = false
+    private var fullscreenCheckAt = 0L
+    private val fullscreenPoll = Runnable { syncFullscreenDodge(force = true) }
+
+    fun syncFullscreenDodge(force: Boolean = false) {
+        val h = host ?: return
+        if (wp || ln) return
+        val now = SystemClock.uptimeMillis()
+        if (!force && now - fullscreenCheckAt < 500L) return
+        fullscreenCheckAt = now
+        val full = h.isFullscreenOrGame()
+        if (full) {
+            if (!fullscreenHidden && !fullscreenDismissed && !hiddenTab && hideAnim < 0f && !dragging && !exiting && !typing) {
+                fullscreenHidden = true
+                val side = if (mx + boxW / 2f < sw() / 2f) -1 else 1
+                hideToEdge(side, rest = true)
+                ui.removeCallbacks(fullscreenPoll)
+                ui.postDelayed(fullscreenPoll, 1000L)
+            } else if (fullscreenHidden) {
+                ui.removeCallbacks(fullscreenPoll)
+                ui.postDelayed(fullscreenPoll, 1000L)
+            }
+        } else {
+            fullscreenDismissed = false
+            ui.removeCallbacks(fullscreenPoll)
+            if (fullscreenHidden) {
+                fullscreenHidden = false
+                if (!hiddenTab && hideAnim >= 0f) stepHide(0.43f)
+                if (hiddenTab && !userHidden) autoUnhide()
+            }
+        }
+    }
     private fun topY(): Float = (host?.topInset() ?: 0).toFloat()
     private fun sw(): Float = (host?.screenWidth() ?: boxW).toFloat()
     private fun wallMinY(): Float = topY() + 2 * d
@@ -579,7 +641,7 @@ class MonkeyView(
         override fun startFall() {
             if (chargeTrip) return            // v6: perched under the battery icon for the charger moment
             when {
-                hovers && selfLand -> { selfLand = false; beginSmartFall(false, if (character.id in Landings.ARC_IDS) Landings.Style.ROCKET_ARC else null, "long idle: lands by itself") }
+                hovers && selfLand -> { selfLand = false; beginSmartFall(false, if (Landings.canArc(character.id)) Landings.Style.ROCKET_ARC else null, "long idle: lands by itself") }
                 hovers -> patrolFlight()          // v5: flying heroes don't drop, they float somewhere else
                 else -> beginSmartFall(byUser = false)   // v4.5: its own drops get smart landings too
             }
@@ -669,6 +731,7 @@ class MonkeyView(
 
     /** Hidden behind a screen edge with only the tab showing (overlay). Persists. */
     private var hiddenTab = false
+    private var friendTrip = false
     /** -1 left, 1 right, 2 bottom. */
     private var hideSide = 1
     /** Tab centre along its edge (y for sides, x for the bottom), screen px. */
@@ -707,6 +770,9 @@ class MonkeyView(
     /** Tab peek (just the eyes, maybe binoculars) time in s; -1 = none. */
     private var tabPeekT = -1f
     private var tabPeekBino = false
+    /** v10.97.24: a little move while resting behind the edge (-1 = none): 0 blink, 1 look around, 2 duck and pop up. */
+    private var tabIdleT = -1f
+    private var tabIdleKind = 0
     /** Double-tapped the tab: open the bubble chat when the entrance finishes. */
     private var chatAfterEntrance = false
     private var screenOffAt = 0L
@@ -1439,7 +1505,7 @@ class MonkeyView(
             "notif_card_demo" -> openNotifSummaryCard(useDemoIfEmpty = true)
             "perm_notifs" -> runCatching {
                 context.startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                sayInfo("Switch on 'Set-Tai' in Notification Access, then tap me again! 📬", 4800L)
+                sayInfo("Switch on 'PopPal' in Notification Access, then tap me again! 📬", 4800L)
             }
             "voice_google" -> runCatching {   // v10.50.1: Google's own voice popup (always allowed to listen)
                 bubbleLife = bubbleAge
@@ -1857,10 +1923,12 @@ class MonkeyView(
         // Keep the field above the keyboard: hop Settai up if the bubble is low on the screen.
         val h = host
         if (h != null) {
-            val fieldBottom = winY + bubbleTop + bubble.fieldRect.bottom
+            val fieldBottom = if (bubbleHosted) bubbleWinY + bubbleWinLocalTop + bubble.fieldRect.bottom
+            else winY + bubbleTop + bubble.fieldRect.bottom
             val limit = h.screenHeight() * 0.42f
             if (fieldBottom > limit) typeLift = fieldBottom - limit
         }
+        updateGeometry()
         e.visibility = VISIBLE
         positionReplyField()
         h?.setWindowFocusable(true)
@@ -1900,7 +1968,9 @@ class MonkeyView(
         if (!typing) return
         val r = bubble.fieldRect
         val lp = e.layoutParams as? FrameLayout.LayoutParams ?: return
-        val l = (bubbleLeft + r.left).toInt(); val tp = (bubbleTop + r.top).toInt()
+        val baseL = if (bubbleHosted) bubbleWinLocalLeft else bubbleLeft
+        val baseT = if (bubbleHosted) bubbleWinLocalTop else bubbleTop
+        val l = (baseL + r.left).toInt(); val tp = (baseT + r.top).toInt()
         val w = r.width().toInt(); val hh = r.height().toInt()
         if (lp.leftMargin != l || lp.topMargin != tp || lp.width != w || lp.height != hh) {
             lp.leftMargin = l; lp.topMargin = tp; lp.width = w; lp.height = hh
@@ -2076,7 +2146,26 @@ class MonkeyView(
         if (!hiddenTab || !live || wp) return
         val base = if (saver) 240_000L else 100_000L
         ui.postDelayed(peekRunnable, base + Random.nextLong(base * 3 / 2))
+        scheduleIdleMove()
     }
+
+    // v10.97.24: between peeks the resting head blinks, looks round or ducks and pops back up (about a second each,
+    // then the tab is static again: 0 fps)
+    private val idleMoveRunnable = Runnable {
+        if (hiddenTab && live && !paused && !wp && tabPeekT < 0f) {
+            tabIdleKind = when (Random.nextInt(10)) { in 0..4 -> 0; in 5..7 -> 1; else -> 2 }
+            tabIdleT = 0f
+            start()
+        }
+        scheduleIdleMove()
+    }
+    private fun scheduleIdleMove() {
+        ui.removeCallbacks(idleMoveRunnable)
+        if (!hiddenTab || !live || wp) return
+        val base = if (saver) 60_000L else 20_000L
+        ui.postDelayed(idleMoveRunnable, base + Random.nextLong(base * 5 / 4))
+    }
+    private fun tabIdleSecs() = when (tabIdleKind) { 0 -> 0.32f; 1 -> 1.7f; else -> 1.25f }
     var wasTuckedBeforeUtilityAlert: Boolean = false; private set
     private var preAlertHideSide: Int = 1
     var autoReTuckTimer: Float = 0f; private set
@@ -2084,6 +2173,7 @@ class MonkeyView(
     private val edgeWatchdogRunnable = object : Runnable {
         override fun run() {
             if (!hiddenTab || !live || paused || wp) return
+            // v10.90.5: no app-time tracking in the Play build (no accessibility there -> unknown app -> no alert)
             val curPkg = com.combo.monkeycompanion.agent.SettaiAccessibilityService.instance?.currentPkg.orEmpty()
             val alert = com.combo.monkeycompanion.agent.DailyUtilityEngine.tickEdgeWatchdog(1.0f, curPkg)
             if (alert != null) {
@@ -2140,9 +2230,10 @@ class MonkeyView(
     }
     private fun cancelRestTimers() {
         ui.removeCallbacks(peekRunnable)
+        ui.removeCallbacks(idleMoveRunnable)
         ui.removeCallbacks(heatRunnable)
         ui.removeCallbacks(edgeWatchdogRunnable)
-        tabPeekT = -1f
+        tabPeekT = -1f; tabIdleT = -1f
     }
 
     /** Auto-rest: after [restSecs] with no interaction, say a line, then dash behind the nearest side (or nap, on the wallpaper). */
@@ -2193,7 +2284,7 @@ class MonkeyView(
      * - 24fps (41L): when calmly standing/hovering in `IDLE` with no bubble or active gesture
      */
     fun adaptiveFrameDelayMs(calm: Boolean = false): Long {
-        if (!live || !running || paused || (hiddenTab && tabPeekT < 0f && !tabTracking)) return -1L
+        if (!live || !running || paused || (hiddenTab && tabPeekT < 0f && tabIdleT < 0f && !tabTracking)) return -1L
         if (powerOn) return if (saver) 33L else 0L
         if (fireworks.active || skyActive || reactionLayer.busy || living.anticipating) return 0L   // v10.8: smooth reactions / fireworks
         if (dragging || tracking || falling || impact != null || marbleOn || pinchOn || pinchSpring || tiltSlideSide != 0 || swipeTrip != null || coyoteScareTimer > 0f || isEdgeCrashLanding || abs(notifFlingVy) > 5f ||
@@ -2257,16 +2348,35 @@ class MonkeyView(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         goLive()
-        if (host != null && !wp) {
-            skitActorId = forcedCharacterId ?: character.id
-            skitActorId?.let { id -> ChaseShowHub.wakers[id] = { ui.post { if (!running && live && !paused) start() } } }
-            skitActorId?.let { id -> ChaseShowHub.where[id] = { showWho() } }
-            skitActorId?.let { id -> com.combo.monkeycompanion.engine.skit.SkitBus.register(id) { c -> if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) playSkitCue(c) else ui.post { playSkitCue(c) } } }
+        registerSkitActor()
+    }
+
+    private fun registerSkitActor() {
+        if (host == null || wp || !isAttachedToWindow) return
+        val id = forcedCharacterId ?: character.id
+        if (skitActorId == id) return
+        unregisterSkitActor()
+        skitActorId = id
+        ChaseShowHub.wakers[id] = { ui.post { if (!running && live && !paused) start() } }
+        ChaseShowHub.where[id] = { showWho() }
+        com.combo.monkeycompanion.engine.skit.SkitBus.register(id) { cue ->
+            if (Looper.myLooper() == Looper.getMainLooper()) playSkitCue(cue) else ui.post { playSkitCue(cue) }
         }
     }
+
+    private fun unregisterSkitActor() {
+        skitActorId?.let { id ->
+            com.combo.monkeycompanion.engine.skit.SkitBus.unregister(id)
+            ChaseShowHub.wakers.remove(id)
+            ChaseShowHub.where.remove(id)
+        }
+        skitActorId = null
+    }
+
     override fun onDetachedFromWindow() {
-        skitActorId?.let { com.combo.monkeycompanion.engine.skit.SkitBus.unregister(it); ChaseShowHub.wakers.remove(it); ChaseShowHub.where.remove(it) }; skitActorId = null
-        goDead(); super.onDetachedFromWindow()
+        unregisterSkitActor()
+        goDead()
+        super.onDetachedFromWindow()
     }
 
     // ---- v10.12 skits: this window acts out cues addressed to its character ----
@@ -2434,6 +2544,7 @@ class MonkeyView(
 
     // ---- v10.13 first-time demo + 7 daily tips ----
     private var onb: com.combo.monkeycompanion.brain.Onboarding.Run? = null
+    private var manualPlayRequested = false
     val debugOnboardingStep get() = onb?.index ?: -1
     private val onbSkip get() = com.combo.monkeycompanion.agent.QuickChip("menu", "Skip ✕", "onb_skip")
     private val onbTick = object : Runnable {
@@ -2447,7 +2558,7 @@ class MonkeyView(
 
     fun startOnboarding(force: Boolean) {
         if (host == null || wp || forcedCharacterId != null) return
-        if (!force && prefs.getBoolean("onbDone", false)) return
+        if (!force && (manualPlayRequested || prefs.getBoolean("onbDone", false))) return
         prefs.edit().putBoolean("onbDone", true).apply()   // runs once, even if skipped or interrupted
         if (prefs.getLong("installDay", -1L) < 0) prefs.edit().putLong("installDay", java.time.LocalDate.now().toEpochDay()).apply()
         onb = com.combo.monkeycompanion.brain.Onboarding.Run()
@@ -2526,7 +2637,7 @@ class MonkeyView(
         val left = mx + boxW / 2f < sw() / 2f
         val x = (if (left) mx + boxW * 0.75f else mx - size + boxW * 0.25f).toInt().coerceIn(0, max(0, h.screenWidth() - size))
         val y = (my + boxH * 0.1f - size * 0.3f).toInt().coerceIn(0, max(0, h.screenHeight() - size))
-        val v = BiteHoleView(context, System.nanoTime()) { removeBiteHole(); say("Sari sari, screen fixed! 😇🔧", 2500L) }
+        val v = BiteHoleView(context, System.nanoTime()) { removeBiteHole(); say("All good, screen fixed! 😇🔧", 2500L) }
         val lp = android.view.WindowManager.LayoutParams(size, size, x, y,
             if (android.os.Build.VERSION.SDK_INT >= 26) android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else @Suppress("DEPRECATION") android.view.WindowManager.LayoutParams.TYPE_PHONE,
             android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
@@ -2534,7 +2645,7 @@ class MonkeyView(
         if (runCatching { wm.addView(v, lp) }.isFailure) { sayInfo("Can't bite the screen right now 😅", 2500L); return }
         biteView = v
         controller.play(MonkeyState.GAG, 2.4f)
-        say("Nom nom nom! Screen romba crunchy 😋", 2600L)
+        say("Nom nom nom! Screen is super crunchy 😋", 2600L)
         for (i in 0..2) ui.postDelayed({ biteView?.addBite(); performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY) }, 300L + i * 550L)
         ui.postDelayed({ if (biteView != null) sayInfo("Tap the hole to fix it 🙈", 2500L) }, 2400L)
     }
@@ -2581,6 +2692,40 @@ class MonkeyView(
             .onFailure { sayInfo("Screen capture isn't available here 😅", 2500L) }
     }
 
+    internal val playReady: Boolean
+        get() = live && running && isAttachedToWindow && !paused && !hiddenTab && !friendTrip &&
+            !exiting && !dragging && !powerOn && entKind == EntKind.NONE &&
+            hideAnim < 0f && !controller.isAsleep
+
+    internal fun startManualPlay() {
+        manualPlayRequested = true
+        if (onb != null) {
+            onb = null
+            ui.removeCallbacks(onbTick)
+            bubbleOn = false
+        }
+        wakeForPlay()
+    }
+
+    internal fun wakeForPlay() {
+        if (!live || paused || exiting || friendTrip) return
+        if (hiddenTab) unhide()
+        if (controller.isAsleep) {
+            restNap = false
+            controller.wakeUp(Lines.pick(Lines.POKED_AWAKE))
+        }
+        noteInteraction()
+        if (!running) start()
+    }
+
+    internal fun updateMainCharacter() {
+        if (forcedCharacterId == null && character.id != com.combo.monkeycompanion.character.CharacterRegistry.current.id) {
+            if (powerOn) endPower()
+            syncCharacter(greet = false)
+            invalidate()
+        }
+    }
+
     fun startSkitNow() {
         val why = com.combo.monkeycompanion.mind.MindHub.trySkit(force = true)
         if (why != null) sayInfo("No skit right now: $why 🎬", 3200L)
@@ -2598,6 +2743,10 @@ class MonkeyView(
     fun goLive() {
         if (live) return
         live = true
+        if (skitGuestOnly) {
+            if (!paused) start()
+            return
+        }
         ChatHub.addListener(this)
         if (host != null && !wp) com.combo.monkeycompanion.agent.Proactive.canShow = { canShowPipe() }
         com.combo.monkeycompanion.agent.ScreenAgent.addListener(drivingListener)
@@ -2606,6 +2755,15 @@ class MonkeyView(
         refreshQuipSettings()
         registerStatus()
         if (hiddenTab) scheduleRestTimers()
+        // v10.81: a fresh start of the overlay = superhero drop from the top (not the side tab).
+        // v10.81.1: if it can't show right now (PopPal or a video is in front, screen off), it waits and plays the
+        // drop the first time the character comes out instead of the side peek.
+        if (host != null && !wp && !ln && !skitGuestOnly && forcedCharacterId == null && !unitTest) {
+            heroPending = true
+            ui.postDelayed({ tryHeroEntrance() }, 900L)
+            // safety: never stay invisible; after 90 s show normally even if the entry couldn't play
+            ui.postDelayed({ if (heroPending) { heroPending = false; invalidate() } }, 90_000L)
+        }
         if (v5On) { stage.start(); stage.setVisible(!paused && !hiddenTab); ChatHub.localIntent = { t -> v5Chat(t) } }
         com.combo.monkeycompanion.agent.DailyUtilityEngine.init(context)
         // v10.9: timers live in the persistent scheduler (wall clock + alarm), not in this view
@@ -2655,7 +2813,7 @@ class MonkeyView(
 
     private fun scheduleMindBeat() {
         ui.removeCallbacks(mindBeatRunnable)
-        if (host == null || wp || !live || paused) return
+        if (host == null || wp || !live || paused || skitGuestOnly) return
         val m = com.combo.monkeycompanion.mind.MindHub.mind() ?: return
         if (hiddenTab) {
             // Zero heartbeats while hidden, except a single wake-up when its "banana break" ends so it can come back.
@@ -2669,14 +2827,14 @@ class MonkeyView(
     }
 
     private fun runMindBeat() {
-        if (host == null || wp || !live || paused) return
+        if (host == null || wp || !live || paused || skitGuestOnly) return
         val m = com.combo.monkeycompanion.mind.MindHub.mind() ?: return
         if (hiddenTab && !m.away) return
         com.combo.monkeycompanion.mind.MindHub.heartbeat()
         scheduleMindBeat()
     }
 
-    /** "What's Settai thinking?" — shows the creature's current mood & top thoughts in character. */
+    /** "What's PopPal thinking?" — shows the creature's current mood & top thoughts in character. */
     fun showThinking() {
         val line = com.combo.monkeycompanion.mind.MindHub.thinking()
         controller.play(MonkeyState.THINKING, 2.4f)
@@ -2809,6 +2967,12 @@ class MonkeyView(
         if (!live) return
         live = false
         ui.removeCallbacksAndMessages(null)
+        closeBubbleWindow()
+        if (fxHosted) { host?.showFx(null); fxHosted = false }
+        if (skitGuestOnly) {
+            stop()
+            return
+        }
         ChatHub.removeListener(this)
         com.combo.monkeycompanion.agent.ScreenAgent.removeListener(drivingListener)
         if (v5On) { stage.stop(); ChatHub.localIntent = null }
@@ -2839,9 +3003,12 @@ class MonkeyView(
     /** Freeze the frame loop (screen off / wallpaper hidden) to save battery. */
     fun setPaused(p: Boolean) {
         paused = p
+        // v10.84.2 safety: never leave an overlay window holding keyboard / Back focus while not typing
+        if (p && typing) endTyping()
+        if (!typing) host?.setWindowFocusable(false)
         if (v5On) { stage.setVisible(!p && !hiddenTab); if (p) stage.screenOff() }
         if (host != null && !wp) {
-            com.combo.monkeycompanion.mind.MindHub.setVisible(!p && !hiddenTab)
+            if (!skitGuestOnly) com.combo.monkeycompanion.mind.MindHub.setVisible(!p && !hiddenTab)
             scheduleMindBeat()
         }
         if (p) { stop(); EnergyMeter.mode = "paused (screen off / not visible): 0 fps" }
@@ -3031,20 +3198,23 @@ class MonkeyView(
 
         // Resting behind the edge: a static tab, no frame loop (only a short peek now and then).
         if (hiddenTab && !wp && hideAnim < 0f) {
-            if (tabPeekT >= 0f) { tabPeekT += dt; if (tabPeekT > TAB_PEEK_SECS) tabPeekT = -1f }
+            if (tabPeekT >= 0f) { tabPeekT += dt; tabIdleT = -1f; if (tabPeekT > TAB_PEEK_SECS) tabPeekT = -1f }
+            if (tabIdleT >= 0f) { tabIdleT += dt; if (tabIdleT > tabIdleSecs()) tabIdleT = -1f }
             updateGeometry()
             invalidate()
             // v10.4: balls flung away before ducking out keep bouncing until they settle (then the loop stops again).
             if (balls.looseActive) { balls.stepLoose(dt, 0f, topY(), sw(), ballFloor(), ballR(), d); syncFx(); postNext(wall0, 0L); return }
             syncFx()
             EnergyMeter.addFrame(Debug.threadCpuTimeNanos() - cpu0)
-            if (tabPeekT < 0f) { running = false; EnergyMeter.mode = "stopped: resting behind the edge (static tab, 0 fps)"; return }
-            EnergyMeter.mode = "tab peek"
+            if (tabPeekT < 0f && tabIdleT < 0f) { running = false; EnergyMeter.mode = "stopped: resting behind the edge (static tab, 0 fps)"; return }
+            EnergyMeter.mode = if (tabPeekT >= 0f) "tab peek" else "tab idle move"
             if (running) postNext(wall0, 1000L / (if (saver) 15 else 24))
             return
         }
 
         syncCharacter()
+        musicTick()
+        if (sigPending) trySigPending()
         // v10.13: attention — while the user touches me, or my popup/chat is open, I stop and stay put.
         val att = attending() && !falling
         if (att && !attWas && (controller.state == MonkeyState.WALK || controller.state == MonkeyState.DASH)) controller.idleNow(ATTEND_GRACE + 1f)
@@ -3202,6 +3372,9 @@ class MonkeyView(
             animEngine.step(drawPose, dt, fp[0], fp[1], d, controller.facing, falling || hoverOn || powerOn || dragging)
             renderer.anim = animEngine; rig.squashPivot = animEngine.squashPivot
         } else { renderer.anim = null; rig.squashPivot = 0f }
+        (renderer as? com.combo.monkeycompanion.rig.MinminiRenderer)?.night = darkMode()   // v10.100
+        (renderer as? com.combo.monkeycompanion.rig.SkeletonRenderer)?.night = darkMode()   // v10.104 Skully glows green in dark mode
+        (renderer as? com.combo.monkeycompanion.rig.AlienRenderer)?.night = darkMode()   // v10.107 Zorp's neon disco saucer lights in dark mode
         stepLiving(dt)
         stepChatFab(dt)
         stepFriendHeart(dt)   // v10.19
@@ -3210,7 +3383,7 @@ class MonkeyView(
         layoutRig()
         stepJuggle(dt)
         if (climber.active) climberStep(dt)
-        if (powerOn) flight.power?.let { pw ->
+        if (powerOn) curPower?.let { pw ->
             emitter.frame(rig, drawPose, pw, flight.phase, flight.index, flight.k, powerVx, powerVy, controller.facing, rigScale, dt,
                 winX.toFloat(), winY.toFloat())
         } else if (particles.active) particles.update(dt)
@@ -3218,7 +3391,7 @@ class MonkeyView(
         val st = controller.state
         val calm = (st == MonkeyState.IDLE || st == MonkeyState.HIDDEN || st == MonkeyState.SIT || st == MonkeyState.SLEEP) && !bubbleOn &&
             chatBtnUntil <= 0f && hintUntil <= 0f && !climber.active && blinkT < 0f && !(v5On && stage.active) && !juggleOn
-        invalidate(); host?.onFrame()
+        invalidate(); if (bubbleHosted) host?.invalidateBubbleWindow(); host?.onFrame()
         EnergyMeter.addFrame(Debug.threadCpuTimeNanos() - cpu0)
         if (!running) return
         // Wallpaper nap: once curled up, stop drawing entirely (a touch or an event restarts the loop).
@@ -3274,6 +3447,7 @@ class MonkeyView(
         if (host == null) return
         if (stepChaseShow()) return
         syncImeDodge()
+        syncFullscreenDodge()
         if (rotEase != 0f) { rotEase *= exp(-dt * 9f); if (abs(rotEase) < 0.3f) rotEase = 0f }
         if (pinchSpring) stepPinchSpring(dt)
         if (rocketFlyOn) { if (dragging) { rocketFlyOn = false; rocketFly.cancel(); arcRot = 0f } else { stepRocketFly(dt); return } }
@@ -3542,7 +3716,7 @@ class MonkeyView(
         }
         drawPose.festive = festiveK
         // Skye: sky-burst fireworks, the boost whistle, a sparkle exhaust trail while flying.
-        val pw = if (powerOn) flight.power else null
+        val pw = if (powerOn) curPower else null
         if (pw === com.combo.monkeycompanion.brain.SkyBurstPower && flight.phase == com.combo.monkeycompanion.brain.PowerPhase.CONFETTI) {
             if (!skyShowStarted && host != null) {
                 skyShowStarted = true
@@ -3631,6 +3805,27 @@ class MonkeyView(
         hideAnim = 0f
     }
 
+    /** Use the real floating companion's edge animation without saving a hidden preference for the trip. */
+    internal fun showChatShortcut(): Boolean = live && !hiddenTab && !paused && !exiting && !typing
+
+    internal fun startFriendTrip(): Boolean {
+        if (host == null || wp || !live || paused || hiddenTab || hideAnim >= 0f || dragging || powerOn || exiting) return false
+        friendTrip = true
+        hideToEdge(1, rest = true)
+        return true
+    }
+
+    internal fun finishFriendTrip() {
+        if (!friendTrip) return
+        if (!hiddenTab && hideAnim >= 0f) stepHide(0.43f)
+        if (hiddenTab) {
+            unhide()
+            entLine = "I’m back!"
+        } else {
+            friendTrip = false
+        }
+    }
+
     private fun stepHide(dt: Float) {
         if (hideAnim < 0f) return
         hideAnim += dt
@@ -3644,12 +3839,13 @@ class MonkeyView(
             saveHidden()
             controller.play(MonkeyState.HIDDEN)
             sinkX = 0f; sinkY = 0f
-            scheduleRestTimers()
+            if (!friendTrip) scheduleRestTimers()
             if (host != null && !wp) { com.combo.monkeycompanion.mind.MindHub.setVisible(false); scheduleMindBeat() }
         }
     }
 
     private fun saveHidden() {
+        if (friendTrip || fullscreenHidden) return
         prefs.edit().putBoolean("hidden", hiddenTab).putBoolean("resting", hiddenTab && resting).putInt("hideSide", hideSide).putFloat("tabPos", tabPos).apply()
     }
 
@@ -3664,13 +3860,19 @@ class MonkeyView(
     /** Come out on our own (not asked by you). Returns false (and stays hidden) if you hid it. */
     private fun autoUnhide(): Boolean {
         if (!hiddenTab) return true
-        if (userHidden) return false
+        if (userHidden || friendTrip || fullscreenHidden) return false
         unhide(); return true
     }
 
     /** Tab tapped / dragged out: peek and climb back onto the screen. */
     fun unhide() {
         if (!hiddenTab || host == null) return
+        if (fullscreenHidden) {
+            fullscreenHidden = false
+            fullscreenDismissed = true
+            ui.removeCallbacks(fullscreenPoll)
+        }
+        friendTrip = false
         hiddenTab = false
         // v10.21.1: ask about notifications only once (one character, new ones, or after "Later" + an unlock)
         val hasUnread = com.combo.monkeycompanion.agent.NotifPromptGate.shouldAsk(newestNotif(), System.currentTimeMillis())
@@ -3682,6 +3884,7 @@ class MonkeyView(
         lastInteract = SystemClock.elapsedRealtime(); restGoIn = -1f
         saveHidden()
         if (!paused && live) start()
+        if (heroPending && tryHeroEntrance()) return
         if (hideSide == 2 || !climbs) {
             surf = screenSurf(SK.FLOOR)
             mx = if (hideSide == 2) tabPos - boxW / 2f else if (hideSide < 0) 0f else sw() - boxW; clampToSurf()
@@ -3749,7 +3952,7 @@ class MonkeyView(
                 entLine?.let { l -> entLine = null; say(l, 4000L) }
                 if (entKind == EntKind.UNHIDE) { controller.idleNow(3f); endEntrance() }
             }
-            if (st >= Ent.END) { endEntrance(); controller.idleNow(4f) }
+            if (st >= Ent.END) { endEntrance(); if (!helloBowNow()) controller.idleNow(4f) }
         } else {
             val full = entSide * sideHideX()
             val peek = entSide * 30f * rigScale
@@ -3761,7 +3964,7 @@ class MonkeyView(
                 else -> 0f
             }
             if (st >= Ent.PULL) {
-                controller.idleNow(3f); endEntrance()
+                controller.idleNow(3f); endEntrance(); helloBowNow()
                 entLine?.let { l -> entLine = null; say(l, 4000L) }
             }
         }
@@ -3810,10 +4013,12 @@ class MonkeyView(
         pages.clear(); thinkingBubble = false; pendingShown = false
         notifCardOpen = false
         bubbleOn = false; chatBtnUntil = 0f; hintUntil = 0f
+        closeBubbleWindow()
+        if (fxHosted) { host.showFx(null); fxHosted = false }
         tweenT = -1f; tweenDone = null; falling = false; dragging = false; tracking = false; afterLand = null
         ui.removeCallbacks(longPress)
         endEntrance(); hideAnim = -1f
-        beats.clear(); restGoIn = -1f; tabPeekT = -1f
+        beats.clear(); restGoIn = -1f; tabPeekT = -1f; tabIdleT = -1f
         screenOffAt = System.currentTimeMillis()
         if (v5On) { stage.setVisible(false); stage.screenOff(); stage.endGames(false) }
         if (host != null && !wp) {
@@ -3850,6 +4055,7 @@ class MonkeyView(
             scheduleMindBeat()
         }
         setPaused(false)
+        if (heroPending && tryHeroEntrance()) return
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
         val away = if (screenOffAt > 0L) System.currentTimeMillis() - screenOffAt else 0L
         val event = pendingEventLine; pendingEventLine = null
@@ -3870,28 +4076,159 @@ class MonkeyView(
 
     private fun freeSurf(y: Float) = Surf(SK.FLOOR, y, 0f, max(0f, sw() - boxW), y + boxH - groundPad, 0f, sw(), -2)
 
+    // ---------------- Separate speech bubble window ----------------
+    private var bubbleHosted = false
+    private var bubbleWinX = 0
+    private var bubbleWinY = 0
+    private var bubbleWinW = 0
+    private var bubbleWinH = 0
+    private var bubbleWinLocalLeft = 0f
+    private var bubbleWinLocalTop = 0f
+    val debugBubbleHosted: Boolean get() = bubbleHosted
+    fun debugBubbleWin(): IntArray = intArrayOf(bubbleWinX, bubbleWinY, bubbleWinW, bubbleWinH)
+
+    private val bubbleDraw: (Canvas) -> Unit = { c ->
+        if (bubbleOn && !hiddenTab) drawSpeechBubble(c, bubbleWinLocalLeft, bubbleWinLocalTop, bubbleWinX.toFloat(), bubbleWinY.toFloat())
+    }
+    private val bubbleTouch: (MotionEvent) -> Boolean = { e -> handleBubbleWindowTouch(e) }
+
+    private fun closeBubbleWindow() {
+        if (bubbleHosted) {
+            host?.placeBubbleWindow(0, 0, 0, 0, false, null, null)
+            bubbleHosted = false
+        }
+        bubbleWinW = 0; bubbleWinH = 0
+    }
+
+    private fun syncBubbleWindow(sw: Int, sh: Int, boxY: Float) {
+        val h = host ?: return
+        if (!bubbleOn || hiddenTab || notifCardOpen || wp || ln) {
+            closeBubbleWindow()
+            return
+        }
+        val bw = bubble.width
+        val bh = bubble.height
+        val pad = 6f * d
+        val bsx = (mx + boxW / 2f - bw / 2f).coerceIn(0f, max(0f, sw - bw))
+        val above = bh + bubble.trailSpace - bubbleOverlap()
+        val wl: Int; val wt: Int; val wr: Int; val wb: Int; val bsy: Float
+        if (boxY - above >= topY()) {
+            bsy = (boxY - above).coerceAtLeast(topY())
+            wl = (bsx - pad).toInt().coerceIn(0, max(0, sw - 1))
+            wt = (bsy - pad).toInt().coerceIn(0, max(0, sh - 1))
+            wr = (bsx + bw + pad).toInt().coerceIn(wl + 1, sw)
+            wb = (bsy + bh + bubble.trailSpace + pad).toInt().coerceIn(wt + 1, sh)
+        } else {
+            bsy = (boxY + boxH + bubble.trailSpace).coerceAtMost(max(0f, sh - bh))
+            wl = (bsx - pad).toInt().coerceIn(0, max(0, sw - 1))
+            wt = (bsy - bubble.trailSpace - pad).toInt().coerceIn(0, max(0, sh - 1))
+            wr = (bsx + bw + pad).toInt().coerceIn(wl + 1, sw)
+            wb = (bsy + bh + pad).toInt().coerceIn(wt + 1, sh)
+        }
+        bubbleWinX = wl; bubbleWinY = wt; bubbleWinW = wr - wl; bubbleWinH = wb - wt
+        bubbleWinLocalLeft = bsx - wl; bubbleWinLocalTop = bsy - wt
+        bubbleLeft = bsx - winX; bubbleTop = bsy - winY
+        bubbleHosted = h.placeBubbleWindow(bubbleWinX, bubbleWinY, bubbleWinW, bubbleWinH, typing, bubbleDraw, bubbleTouch)
+    }
+
+    private fun handleBubbleWindowTouch(e: MotionEvent): Boolean {
+        if (!bubbleOn || hiddenTab) return false
+        when (e.actionMasked) {
+            MotionEvent.ACTION_OUTSIDE -> { onOutsideOrBack(); return true }
+            MotionEvent.ACTION_DOWN -> {
+                noteInteraction(); chatFab.wake(); micFab.wake(); if (!running && live && !paused) start()
+                if (listenTap && com.combo.monkeycompanion.agent.Voice.listening) {
+                    listenTap = false; tracking = false; listenSendSwallow = true
+                    showBubble("🎤 Sending…", 6f, talk = false, reply = false)
+                    com.combo.monkeycompanion.agent.Voice.stopListening()
+                    return true
+                }
+                val lx = e.x - bubbleWinLocalLeft; val ly = e.y - bubbleWinLocalTop
+                if (lx < 0f || lx > bubble.width || ly < 0f || ly > bubble.height) return false
+                tracking = false
+                if (!pendingShown && bubble.reportAt(lx, ly)) {
+                    aiReply?.let { com.combo.monkeycompanion.agent.ReplyReports.report(context, it) }
+                    aiReply = null; endTyping()
+                    showBubble("⚑ Reported, thanks! Saved on this phone only (Phone powers > Reported replies).", 3.5f, reply = false)
+                    return true
+                }
+                if (bubble.closeAt(lx, ly) && !thinkingBubble) { closeChat(); return true }
+                bubbleScrollArmed = bubble.scrollable && bubble.inText(lx, ly)
+                bubbleScrolled = false; bubbleScrollLast = e.rawY; bubbleScrollDownY = e.rawY
+                if (typing && bubbleScrollArmed) { bubbleSwipe = true; bubbleScrollOnly = true; swipeDownX = e.rawX; bubbleDragX = 0f; return true }
+                bubbleScrollOnly = false
+                when (if (bubble.hasReply && !thinkingBubble) bubble.replyAt(lx, ly) else -1) {
+                    0 -> { startTyping(); return true }
+                    1 -> { if (typing) sendReply() else startTyping(); return true }
+                    2 -> { endTyping(); host?.openChat(); return true }
+                }
+                if (typing) return true
+                if (bubbleChips.isNotEmpty() && !pendingShown) {
+                    val ci = bubble.buttonAt(lx, ly)
+                    if (ci >= 0) { val c = bubbleChips.getOrNull(ci); if (c != null) tapChip(c); return true }
+                    if (arcOn && bubble.titleAt(lx, ly)) { tapChip(com.combo.monkeycompanion.agent.QuickChip.THINK); return true }
+                    if (arcOn) { arcOn = false; bubbleChips = emptyList(); bubbleLife = bubbleAge; return true }
+                }
+                val b = if (pendingShown) bubble.buttonAt(lx, ly) else -1
+                if (b >= 0 && quitAsk) answerQuit(b == 0)
+                else if (b >= 0) { pendingShown = false; ChatHub.confirmPending(b == 0) }
+                else if (!pendingShown) { bubbleSwipe = true; swipeDownX = e.rawX; bubbleDragX = 0f }
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!bubbleSwipe) return false
+                val dx = e.rawX - swipeDownX
+                val dyAll = e.rawY - bubbleScrollDownY
+                if (bubbleScrollArmed && (bubbleScrolled || (abs(dyAll) > slop * 0.6f && abs(dyAll) > abs(dx)))) {
+                    bubbleScrolled = true; bubbleDragX = 0f
+                    if (bubble.scrollBy(bubbleScrollLast - e.rawY)) {
+                        host?.invalidateBubbleWindow()
+                        if (bubbleOn && !chatOpen) bubbleLife = max(bubbleLife, bubbleAge + 6f)
+                        chatActiveAt = SystemClock.elapsedRealtime(); lastChatAt = SystemClock.elapsedRealtime()
+                    }
+                    bubbleScrollLast = e.rawY
+                    return true
+                }
+                if (!bubbleScrollOnly && abs(dx) > slop) { bubbleDragX = dx; host?.invalidateBubbleWindow() }
+                return true
+            }
+            MotionEvent.ACTION_UP -> {
+                if (!bubbleSwipe) return false
+                bubbleSwipe = false
+                if (bubbleScrolled || bubbleScrollOnly) { bubbleScrolled = false; bubbleScrollOnly = false; bubbleDragX = 0f; host?.invalidateBubbleWindow(); return true }
+                val dx = e.rawX - swipeDownX
+                if (abs(dx) > 56 * d) {
+                    if (host != null && !wp) com.combo.monkeycompanion.mind.MindHub.event(com.combo.monkeycompanion.mind.MindEvent.SWIPE_AWAY)
+                    if (chatOpen) closeChat(if (dx > 0) 1 else -1)
+                    else { bubbleFlyV = (if (dx > 0) 1 else -1) * 1800f * d / 2.6f; hush(); if (bubbleOn) bubbleLife = bubbleAge }
+                } else {
+                    bubbleDragX = 0f
+                    if (abs(dx) <= slop) {
+                        if (pacing && !pacer.finished) { pacer.skip(); host?.invalidateBubbleWindow(); return true }
+                        if (bubbleQuoted && pages.isEmpty()) {
+                            if (chatOpen) closeChat() else if (bubbleOn) bubbleLife = bubbleAge
+                            host?.openChat() ?: onChatRequest?.invoke()
+                        } else if (chatOpen) closeChat()
+                        else { if (pages.isEmpty()) convoUntil = -1f; hush() }
+                    }
+                }
+                host?.invalidateBubbleWindow()
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                bubbleSwipe = false; bubbleDragX = 0f; bubbleScrollArmed = false; bubbleScrolled = false; bubbleScrollOnly = false
+                host?.invalidateBubbleWindow()
+                return true
+            }
+        }
+        return false
+    }
+
     // ---------------- Geometry ----------------
 
-    /** Union with a stable screen-space scatter envelope; only window origin changes, never mx/my. */
+    /** Place the tight touchable character window (scattered armour renders in the separate untouchable FX window). */
     private fun placeWindowWithArmorEnvelope() {
         val h = host ?: return
-        if (armorScatter.active && !wp && !ln) {
-            val e = android.graphics.RectF(armorScatter.envelope)
-            // Docking follows his live bones, not the launch pose. Include generous plate corner room
-            // around the moving body too (even when he has crossed to the opposite edge).
-            val plateRoom = 64f * effectiveRigScale()
-            e.union(mx - plateRoom, my - typeLift - plateRoom,
-                mx + boxW + plateRoom, my - typeLift + boxH + plateRoom)
-            val oldX = winX; val oldY = winY
-            val right = max(winX + winW, kotlin.math.ceil(e.right).toInt()).coerceAtMost(h.screenWidth())
-            val bottom = max(winY + winH, kotlin.math.ceil(e.bottom).toInt()).coerceAtMost(h.screenHeight())
-            winX = min(winX, kotlin.math.floor(e.left).toInt()).coerceAtLeast(0)
-            winY = min(winY, kotlin.math.floor(e.top).toInt()).coerceAtLeast(0)
-            winW = (right - winX).coerceAtLeast(1); winH = (bottom - winY).coerceAtLeast(1)
-            val dx = (oldX - winX).toFloat(); val dy = (oldY - winY).toFloat()
-            ox += dx; oy += dy; bubbleLeft += dx; bubbleTop += dy
-            notifCardLeft += dx; notifCardTop += dy
-        }
         h.placeWindow(winX, winY, winW, winH)
     }
 
@@ -3914,70 +4251,40 @@ class MonkeyView(
         val sw = host.screenWidth(); val sh = host.screenHeight()
         if (hiddenTab && !wp) {
             // Only the little tab: a tiny window on the edge.
+            closeBubbleWindow()
             clampTab()
             val thick = (tabW + tabPeekAmount() * tabW).toInt()
             if (hideSide == 2) { winW = tabL.toInt(); winH = thick; winX = (tabPos - tabL / 2).toInt(); winY = sh - host.bottomInset() - winH }
             else { winW = thick; winH = tabL.toInt(); winY = (tabPos - tabL / 2).toInt(); winX = if (hideSide < 0) 0 else sw - winW }
             ox = 0f; oy = 0f
             placeWindowWithArmorEnvelope()
+            dropRestingSpots()
             return
         }
         val boxY = my - typeLift
         if (moment == PhoneMoments.Moment.CHARGE && chargeTrip && !(wp || ln)) {
-            // v6 charger moment: one window from the top of the screen (battery icon) down to Settai, so the bolt is ours.
+            // v6 charger moment: reaches the battery icon for the plug-in bolt (bubble stays in its own window).
             val pad = (24f * d).toInt()
             val l = min(mx - pad, momentTarget[0] - 50f * d).toInt().coerceIn(0, sw)
             val r = max(mx + boxW + pad, momentTarget[0] + 50f * d).toInt().coerceIn(l + 1, sw)
-            val bubH = if (bubbleOn) (bubble.height + bubble.trailSpace).toInt() else 0
-            winX = l; winW = r - l; winY = 0; winH = min(sh, (boxY + boxH).toInt() + pad + bubH)
+            winX = l; winW = r - l; winY = 0; winH = min(sh, (boxY + boxH).toInt() + pad)
             ox = mx - winX; oy = boxY - winY
-            if (bubbleOn) {
-                val bw = bubble.width
-                bubbleLeft = (ox + boxW / 2f - bw / 2f).coerceIn(0f, max(0f, winW - bw))
-                bubbleTop = oy + boxH + bubble.trailSpace
-            }
+            syncBubbleWindow(sw, sh, boxY)
             placeWindowWithArmorEnvelope()
-            return
-        }
-        if (powerOn && !(wp || ln)) {
-            // Flying: a window that follows the monkey with room for the cape / jets / palm rings. It stays TOUCHABLE and
-            // fully opaque (v4 fix: FLAG_NOT_TOUCHABLE made Android 12+ clamp it to 80% alpha); trails go to the FX window.
-            val big = flight.power.let { it == Superpower.KovamMode || it == Superpower.NinjaSettai || it == Superpower.TimeFreeze }
-            val pad = (boxW * (if (big) 0.6f else if (fxHosted) 0.35f else 0.9f)).toInt()
-            winW = min(sw, boxW + 2 * pad); winH = min(sh, boxH + 2 * pad)
-            winX = (mx - pad).toInt().coerceIn(0, max(0, sw - winW)); winY = (boxY - pad).toInt().coerceIn(0, max(0, sh - winH))
-            ox = mx - winX; oy = boxY - winY
-            if (bubbleOn) {
-                val bw = bubble.width
-                bubbleLeft = (ox + boxW / 2f - bw / 2f).coerceIn(0f, max(0f, winW - bw))
-                bubbleTop = max(0f, oy + bubbleOverlap() - bubble.trailSpace - bubble.height)
-            }
-            placeWindowWithArmorEnvelope()
-            return
-        }
-        if ((arc != null || (falling && landStyle.fx && (landStyle.power || landStyle == Landings.Style.CROW_CARRY))) && !(wp || ln)) {
-            // v5 power landing in flight: a window with room for the banked body and its flames (drawn in our own
-            // window, so they show even when the effects window is unavailable).
-            val pad = (max(boxW, boxH) * 0.32f).toInt()      // v6: snug, so the window itself travels along the path
-            winW = min(sw, boxW + 2 * pad); winH = min(sh, boxH + 2 * pad)
-            winX = (mx - pad).toInt().coerceIn(0, max(0, sw - winW)); winY = (boxY - pad).toInt().coerceIn(0, max(0, sh - winH))
-            ox = mx - winX; oy = boxY - winY
-            if (bubbleOn) {
-                val bw = bubble.width
-                bubbleLeft = (ox + boxW / 2f - bw / 2f).coerceIn(0f, max(0f, winW - bw))
-                bubbleTop = max(0f, oy + bubbleOverlap() - bubble.trailSpace - bubble.height)
-            }
-            placeWindowWithArmorEnvelope()
+            dropRestingSpots()
             return
         }
         if (exiting && exitKind == com.combo.monkeycompanion.brain.Exit.ROCKET && controller.state == MonkeyState.EXIT && controller.stateTime > 1.2f && !(wp || ln)) {
             // Lift-off: a tall, narrow window from the top of the screen down to the launch spot.
+            closeBubbleWindow()
             winX = mx.toInt(); winW = boxW; winY = 0; winH = (boxY + boxH).toInt().coerceAtLeast(boxH)
             ox = 0f; oy = boxY - winY
             placeWindowWithArmorEnvelope()
+            dropRestingSpots()
             return
         }
         if (notifCardOpen && !wp) {
+            closeBubbleWindow()
             val cw = notifCard.width
             val ch = notifCard.height
             val gap = 8f * d
@@ -3997,73 +4304,223 @@ class MonkeyView(
             ox = mx - winX
             notifCardLeft = (ox + boxW / 2f - cw / 2f).coerceIn(0f, max(0f, winW - cw))
             placeWindowWithArmorEnvelope()
+            dropRestingSpots()
             return
-        }
-        if (!showBubble) {
-            winX = mx.toInt(); winY = boxY.toInt(); winW = boxW; winH = boxH
-            ox = 0f; oy = 0f
-        } else {
-            val bw = bubble.width
-            winW = max(boxW.toFloat(), bw).toInt()
-            winX = (mx + boxW / 2f - winW / 2f).toInt().coerceIn(0, max(0, sw - winW))
-            val above = bubble.height + bubble.trailSpace - bubbleOverlap()
-            val minTop = if (wp) topY() else 0f
-            if (boxY - above >= minTop) {
-                winH = (boxH + above).toInt()
-                winY = (boxY - above).toInt()
-                bubbleTop = 0f
-            } else {
-                val below = bubble.height + bubble.trailSpace
-                winH = (boxH + below).toInt()
-                winY = boxY.toInt()
-                bubbleTop = boxH + bubble.trailSpace
-            }
-            oy = boxY - winY
-            ox = mx - winX
-            bubbleLeft = (ox + boxW / 2f - bw / 2f).coerceIn(0f, max(0f, winW - bw))
-        }
-        if (!wp && hoverOn && character.usesHoverJets) {
-            // Room below the boots for hover jets (compact 18*rigScale for custom companions so it never blocks touches below).
-            val jetPad = profile.hoverJetPadRig * rigScale
-            val need = (boxY - winY + boxH + jetPad).toInt()
-            if (winH < need) winH = min(need, max(winH, sh - winY))
-        }
-        val jh = if (!wp) juggleHeadroom() else 0
-        if (jh > 0 && winY > 0) {
-            // v10.4: room above the hat for the juggling balls.
-            val lift = min(winY, jh)
-            winY -= lift; winH = min(sh - winY, winH + lift); oy += lift; if (showBubble) bubbleTop += lift
-        }
-        if (!wp && (reactionNeedsRoom() || comfortKind != null || com.combo.monkeycompanion.mind.MindHub.focusBuddy.active || com.combo.monkeycompanion.mind.MindHub.breatheBuddy.active || (com.combo.monkeycompanion.mind.MindHub.campfire.active && com.combo.monkeycompanion.mind.MindHub.campfire.manual))) {
-            val topExtra = (56f * rigScale).toInt()
-            val sideExtra = (36f * rigScale).toInt()
-            if (oy < topExtra && winY > 0) {
-                val lift = min(winY, topExtra - oy.toInt())
-                winY -= lift; winH = min(sh - winY, winH + lift); oy += lift; if (showBubble) bubbleTop += lift
-            }
-            val shiftL = min(winX, sideExtra)
-            winX -= shiftL; ox += shiftL; if (showBubble) bubbleLeft += shiftL
-            winW = min(sw - winX, max(winW + shiftL, (ox + boxW + sideExtra).toInt()))
-        }
-        if (!wp && neighbourOverlayVisible()) {
-            // v7.0: widen this single window so the visiting neighbour draws inside the same window & frame loop.
-            val extra = (boxW * 0.78f).toInt()
-            val putRight = mx + boxW / 2f <= sw / 2f
-            if (putRight) {
-                winW = min(sw - winX, max(winW, (ox + boxW + extra).toInt()))
-            } else {
-                val shift = min(winX, extra)
-                winX -= shift; winW = min(sw - winX, winW + shift)
-                ox += shift; if (showBubble) bubbleLeft += shift
-            }
         }
         if (wp || ln) {
-            // Whole-screen view: same layout, in screen coordinates.
-            ox += winX; oy += winY; bubbleLeft += winX; bubbleTop += winY
+            // Whole-screen view (wallpaper / launcher): draw body and bubble in screen coordinates.
             winX = 0; winY = 0; winW = sw; winH = sh
+            ox = mx; oy = boxY
+            if (showBubble) {
+                val bw = bubble.width
+                bubbleLeft = (ox + boxW / 2f - bw / 2f).coerceIn(0f, max(0f, sw - bw))
+                val above = bubble.height + bubble.trailSpace - bubbleOverlap()
+                bubbleTop = if (boxY - above >= topY()) boxY - above else boxY + boxH + bubble.trailSpace
+            }
+            dropRestingSpots()
             return
         }
+        // Tight touchable character window: strictly covers the character's body bounds (boxW x boxH, already includes
+        // ~8dp grab margin). Speech bubbles use their own small touchable window only while showing; power effects,
+        // scattered armour plates, comfort/buddy FX and neighbours draw in the separate untouchable FX window.
+        if (powerOn || arc != null || (falling && landStyle.fx && (landStyle.power || landStyle == Landings.Style.CROW_CARRY))) {
+            winW = boxW; winH = boxH
+            winX = mx.toInt().coerceIn(0, max(0, sw - winW))
+            winY = boxY.toInt().coerceIn(0, max(0, sh - winH))
+            ox = mx - winX; oy = boxY - winY
+        } else {
+            winX = mx.toInt(); winY = boxY.toInt(); winW = boxW; winH = boxH
+            ox = 0f; oy = 0f
+            if (hoverOn && character.usesHoverJets) {
+                // Keep hover flame margin tight (<= 8dp) so touches right below the boots still reach app icons.
+                val jetPad = min(profile.hoverJetPadRig * rigScale, 8f * d)
+                val need = (boxY - winY + boxH + jetPad).toInt()
+                if (winH < need) winH = min(need, max(winH, sh - winY))
+            }
+            val jh = juggleHeadroom()
+            if (jh > 0 && winY > 0) {
+                val lift = min(winY, jh)
+                winY -= lift; winH = min(sh - winY, winH + lift); oy += lift
+            }
+        }
+        val calm = calmForTight() && juggleHeadroom() <= 0
+        if (!calm) { tightLocked = false; calmSince = 0L }
+        if (calm && bodyExtent()) {
+            // v10.69.1: resting with no buttons showing: the window covers only the body (+ a small margin), so taps
+            // beside the character (Chrome, Camera on the dock) reach the apps underneath.
+            val l = tightL.toInt(); val t = tightT.toInt()
+            winX = mx.toInt() + l; winY = boxY.toInt() + t
+            winW = (tightR.toInt() - l).coerceAtLeast(1); winH = (boxH - t).coerceAtLeast(1)
+            ox = -l.toFloat(); oy = -t.toFloat()
+        }
+        // v10.75: resting -> only the body takes touches (small invisible windows), the rest passes to the apps below
+        val wantSpots = calm && tightLocked && spotBands.isNotEmpty() && !unitTest
+        val spotFinger = host.restingSpotGesture()
+        if (wantSpots && !spotFinger) {
+            spotRects.clear()
+            for (b in spotBands) {
+                val rr = android.graphics.Rect((mx + b.left).toInt().coerceAtLeast(0), (boxY + b.top).toInt().coerceAtLeast(0),
+                    (mx + b.right).toInt().coerceAtMost(sw), (boxY + b.bottom).toInt().coerceAtMost(sh))
+                if (rr.width() > 0 && rr.height() > 0) spotRects.add(rr)
+            }
+            // v10.79: chat / mic / friends buttons (they sit low beside the legs) each get one small spot of their own
+            val key = (if (chatFabOn) 1 else 0) or (if (micFabOn) 2 else 0) or (if (friendsOn) 4 else 0)
+            if (key != btnSpotKey || tightAt != btnSpotAt) {
+                val ready = (key and 3 == 0 || fabPlacedAt >= tightAt) && (key and 4 == 0 || frPlacedAt >= tightAt)
+                btnSpots.clear()
+                if (ready) {
+                    val fr = chatFabTouchR
+                    fun add(x: Float, y: Float) { if (!x.isNaN() && !y.isNaN()) btnSpots.add(android.graphics.Rect(
+                        (x - fr).toInt().coerceAtLeast(0), (y - fr).toInt().coerceAtLeast(0), (x + fr).toInt().coerceAtMost(sw), (y + fr).toInt().coerceAtMost(sh))) }
+                    if (key and 1 != 0) add(chatFab.x, chatFab.y)
+                    if (key and 2 != 0) add(micFab.x, micFab.y)
+                    if (key and 4 != 0) add(frSX, frSY)
+                    btnSpotKey = key; btnSpotAt = tightAt
+                } else btnSpotKey = -1
+            }
+            spotRects.addAll(btnSpots)
+            spotsOn = host.setRestingSpots(ArrayList(spotRects), spotTouch)
+        } else if (spotsOn) {
+            host.setRestingSpots(null, null)
+            if (!spotFinger) spotsOn = false
+        }
+        syncBubbleWindow(sw, sh, boxY)
         placeWindowWithArmorEnvelope()
+    }
+
+    private var tightL = 0f; private var tightR = 0f; private var tightT = 0f; private var tightAt = 0L
+    /** v10.75: body-shaped touch spots while resting, in box coordinates (measured with the tight window). */
+    private val spotBands = ArrayList<RectF>()
+    private val spotRects = ArrayList<android.graphics.Rect>()
+    private val btnSpots = ArrayList<android.graphics.Rect>()
+    private var btnSpotKey = -1; private var btnSpotAt = -1L
+    private var fabPlacedAt = -1L; private var frPlacedAt = -1L
+    private var frSX = Float.NaN; private var frSY = Float.NaN
+    private var spotsOn = false
+    /** A touch on a resting spot (screen coords) -> this view's coords -> the normal touch handling. */
+    private val spotTouch: (MotionEvent) -> Boolean = { ev ->
+        val e2 = MotionEvent.obtain(ev)
+        e2.offsetLocation(-winX.toFloat(), -winY.toFloat())
+        val handled = dispatchTouchEvent(e2)
+        e2.recycle()
+        handled
+    }
+    /** v10.69.2: measured once per rest; re-measuring while it breathes moved the window and made it shake. */
+    private var tightLocked = false; private var calmSince = 0L
+
+    private fun calmForTight(): Boolean = host != null && !wp && !ln && !dragging && !falling && tweenT < 0f && !powerOn &&
+        arc == null && !hoverOn && !(unitTest && (chatFabOn || friendsIconWanted())) && !reactionNeedsRoom() && !climber.active &&
+        sinkY == 0f && !notifCardOpen && chatBtnUntil <= 0f && hintUntil <= 0f && (controller.state == MonkeyState.IDLE || controller.state == MonkeyState.SLEEP)
+
+    /** Body bounds inside the box, measured with the rig's own hit test (refreshed ~3x a second). */
+    private fun bodyExtent(): Boolean {
+        val now = SystemClock.uptimeMillis()
+        if (tightLocked) return tightR > tightL
+        if (calmSince == 0L) { calmSince = now; return false }
+        if (now - calmSince < 600L) return false   // settle first; then measure ONCE and keep the window still
+        tightLocked = true; tightAt = now
+        var l = Float.MAX_VALUE; var r = -1f; var t = Float.MAX_VALUE
+        val step = 4f * d
+        val rows = ArrayList<FloatArray>()   // (y, left, right) of the body on each scan row
+        var by = 0f
+        while (by < boxH) {
+            var bx = 0f
+            var rl = Float.MAX_VALUE; var rr = -1f
+            while (bx < boxW) {
+                val zone = rig.hitTest(ox + bx - sinkX, oy + by)
+                if (zone != TouchZone.NONE) {
+                    if (bx < l) l = bx; if (bx > r) r = bx; if (by < t) t = by
+                    // v10.76: the tail stays visible but takes no touches while resting (it sticks out over icons)
+                    if (zone != TouchZone.TAIL) { if (bx < rl) rl = bx; if (bx > rr) rr = bx }
+                }
+                bx += step
+            }
+            if (rr >= 0f) rows.add(floatArrayOf(by, rl, rr))
+            by += step
+        }
+        spotBands.clear()
+        if (r < 0f) { tightL = 0f; tightR = 0f; return false }
+        buildSpotBands(rows, step)
+        measureButtonAnchors(rows, step)
+        // v10.90.2: generous room again - the resting window no longer takes touches (only the body spots do), and
+        // a tight one cut off wing flaps, hair tufts and the friends badge at the top (Gajju)
+        val pad = (if (unitTest) 8f else 16f) * d
+        tightL = (l - pad).coerceAtLeast(0f); tightR = (r + step + pad).coerceAtMost(boxW.toFloat())
+        if (btnAnchorOk && !unitTest) {   // v10.80: the window always holds the buttons beside the legs
+            val br = chatFabTouchR + 2f * d
+            tightL = min(tightL, (btnChatBX - br).coerceAtLeast(0f)); tightR = max(tightR, (btnMicBX + br).coerceAtMost(boxW.toFloat()))
+        }
+        tightT = (t - pad - (if (unitTest) 8f else 26f) * d).coerceAtLeast(0f)   // room above for the bob, wings and badge
+        return tightR > tightL
+    }
+
+    private fun dropRestingSpots() {
+        if (!spotsOn) return
+        val h = host ?: return
+        val finger = h.restingSpotGesture()
+        h.setRestingSpots(null, null)
+        if (!finger) spotsOn = false
+    }
+
+    /**
+     * v10.80: fixed spots for the chat (left of the legs), mic (right of the legs) and friends (above chat) buttons,
+     * in box coordinates, so they never jump when the window switches between resting and moving.
+     */
+    private var btnAnchorOk = false
+    private var btnChatBX = 0f; private var btnMicBX = 0f; private var btnBY = 0f; private var btnFrBY = 0f
+    private fun measureButtonAnchors(rows: List<FloatArray>, step: Float) {
+        if (rows.isEmpty()) { btnAnchorOk = false; return }
+        val top = rows.first()[0]; val bottom = rows.last()[0] + step
+        val legTop = bottom - (bottom - top) * 0.25f
+        var ll = Float.MAX_VALUE; var lr = -1f
+        for (row in rows) if (row[0] >= legTop) { ll = min(ll, row[1]); lr = max(lr, row[2] + step) }
+        if (lr < 0f) { btnAnchorOk = false; return }
+        val r = chatFabR; val gap = 6f * d
+        btnChatBX = (ll - r - gap).coerceIn(r + 1f, boxW - r - 1f)
+        btnMicBX = (lr + r + gap).coerceIn(r + 1f, boxW - r - 1f)
+        btnBY = (bottom - r - 2f * d).coerceIn(r + 1f, boxH - r - 1f)
+        btnFrBY = (btnBY - 2f * r - 14f * d).coerceAtLeast(r * 1.32f + 1f)   // room for the unread badge
+        btnAnchorOk = true
+    }
+
+    /** Groups the body's scan rows into a few rectangles (~24 dp tall, merged when similar): the resting touch spots. */
+    private fun buildSpotBands(rows: List<FloatArray>, step: Float) {
+        if (rows.isEmpty()) return
+        val pad = 5f * d
+        val bandH = 24f * d
+        var cur: RectF? = null
+        for (row in rows) {
+            val y = row[0]; val rl = row[1] - pad; val rr = row[2] + step + pad
+            val c = cur
+            if (c != null && y - c.bottom <= step * 1.5f && y + step - c.top <= bandH) {
+                c.left = min(c.left, rl); c.right = max(c.right, rr); c.bottom = y + step
+            } else {
+                c?.let { spotBands.add(it) }
+                cur = RectF(rl, y, rr, y + step)
+            }
+        }
+        cur?.let { spotBands.add(it) }
+        // merge neighbours of nearly the same width (fewer windows)
+        var i = 0
+        while (i < spotBands.size - 1) {
+            val a = spotBands[i]; val b = spotBands[i + 1]
+            if (abs(a.left - b.left) < 6f * d && abs(a.right - b.right) < 6f * d && b.top - a.bottom <= step * 1.5f) {
+                a.left = min(a.left, b.left); a.right = max(a.right, b.right); a.bottom = b.bottom; spotBands.removeAt(i + 1)
+            } else i++
+        }
+        while (spotBands.size > 8) {   // never more than 8 little windows
+            var best = 0; var bestCost = Float.MAX_VALUE
+            for (k in 0 until spotBands.size - 1) {
+                val a = spotBands[k]; val b = spotBands[k + 1]
+                val cost = abs(a.width() - b.width())
+                if (cost < bestCost) { bestCost = cost; best = k }
+            }
+            val a = spotBands[best]; val b = spotBands.removeAt(best + 1)
+            a.left = min(a.left, b.left); a.right = max(a.right, b.right); a.bottom = b.bottom
+        }
+        for (b in spotBands) { b.top -= pad; b.bottom += pad; b.left = max(0f, b.left); b.right = min(boxW.toFloat(), b.right) }
+        spotBands.first().top -= 6f * d   // the idle breathing bob
+        spotBands.last().bottom -= pad - 2f * d   // v10.76: flush with the feet (no overhang below the soles)
     }
 
     private fun clampPosition() {
@@ -4143,17 +4600,18 @@ class MonkeyView(
                 }
                 startRocketFly(fvx, fvy, sp); return true
             }
-            if (sp > fast && abs(fvx) >= abs(fvy)) {
+            val flySpeed = if (character is com.combo.monkeycompanion.character.CustomCharacter && Landings.canArc(character.id)) 650 * d else fast
+            if (sp > flySpeed && abs(fvx) >= abs(fvy)) {
                 val side = if (fvx < 0) -1 else 1
                 val cx = mx + boxW / 2f
                 val nearEdge = if (side < 0) cx < sw() * 0.22f else cx > sw() * 0.78f      // flung at a close edge: hide there
-                if (nearEdge) { hideToEdge(side); return false }      // edge-hide still works
+                if (sp > fast && nearEdge) { hideToEdge(side); return false }      // edge-hide still works
                 val tx = (mx + boxW / 2f + side * sw() * (0.35f + 0.2f * Random.nextFloat())).coerceIn(boxW / 2f + 10 * d, sw() - boxW / 2f - 10 * d)
                 val ty = (my + boxH / 2f + (Random.nextFloat() - 0.5f) * 300f * d).coerceIn(hoverMinY() + boxH / 2f, ground() + boxH / 2f - 60 * d)
                 if (swipeTripInsteadOfArc(tx, ty)) return true   // v10.25.1: no looping jet arc for non-jet bodies
                 flyTo(tx, ty, 1f, "you flung me ${if (side < 0) "left" else "right"}"); return true
             }
-            if (sp > fast && fvy < 0) {
+            if (sp > flySpeed && fvy < 0) {
                 val ux = boxW / 2f + Random.nextFloat() * (sw() - boxW); val uy = hoverMinY() + boxH / 2f + Random.nextFloat() * 200f * d
                 if (swipeTripInsteadOfArc(ux, uy)) return true
                 flyTo(ux, uy, 1f, "you flung me up"); return true
@@ -4225,7 +4683,16 @@ class MonkeyView(
     private val btnPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val btnText = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = 17 * d }
     private val tabPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val peekState = com.combo.monkeycompanion.rig.PeekFace.State()
+    /** v10.98: the edge-tab peek draws the real character (own renderer, so the walking body's animation state is untouched). */
+    private val tabPeek = EdgePeek()
+    private var tabPeekRenderer: MonkeyRenderer? = null
+    private var tabPeekRendererFor: com.combo.monkeycompanion.character.Character? = null
+    private fun tabPeekRenderer(): MonkeyRenderer {
+        val ch = character
+        val existing = tabPeekRenderer
+        if (existing != null && tabPeekRendererFor === ch) { existing.wear = wear; return existing }
+        return ch.newRenderer().also { it.wear = wear; tabPeekRenderer = it; tabPeekRendererFor = ch }
+    }
     private val tabPath = Path()
     private fun chatBtnX() = ox + boxW - chatBtnR - 4 * d
     private fun chatBtnY() = oy + chatBtnR + 14 * d
@@ -4366,7 +4833,7 @@ class MonkeyView(
 
     /** Fly along a random curve to the box centre ([tx], [ty]) and hover there ([slow] > 1 = lazy patrol). */
     private fun flyTo(tx: Float, ty: Float, slow: Float, why: String?) {
-        if (why == null && character.id !in Landings.ARC_IDS) {   // v10.25.1 idle patrol: a gentle glide, no loop, no jets
+        if (why == null && !Landings.canArc(character.id)) {   // v10.25.1 idle patrol: a gentle glide, no loop, no jets
             val fx = mx; val fy = my
             mx = (tx - boxW / 2f).coerceIn(10 * d, max(10 * d, sw() - boxW - 10 * d)); my = (ty - boxH / 2f).coerceIn(hoverMinY(), ground())
             surf = freeSurf(my); slideFrom(fx, fy, 1.8f); return
@@ -4391,7 +4858,7 @@ class MonkeyView(
      * first, Bolt jet-brake + thud). Battery saver only trims particles; the flight and the flames stay.
      */
     private fun rocketLanding(v: Float) {
-        if (character.id !in Landings.ARC_IDS) { beginSmartFall(true, Landings.Style.SIMPLE, "you swiped down"); return }   // v10.25.1: straight drop, no looping arc
+        if (!Landings.canArc(character.id)) { beginSmartFall(true, Landings.Style.SIMPLE, "you swiped down"); return }   // v10.25.1: straight drop, no looping arc
         val fx = mx; val fy = my
         beginFall()
         mx = fx; my = fy
@@ -4675,6 +5142,56 @@ class MonkeyView(
         }
     }
 
+    /**
+     * v10.81 superhero entrance: when the overlay starts, the character drops from the top of the screen and lands in
+     * the hero pose (one knee down, fist on the floor) with a dust ring and a thud, instead of appearing in the side tab.
+     * Reuses the power-landing touchdown (arc phase 2 = straight drop, phase 3 = the fist pose).
+     */
+    private var heroPending = false
+    /** v10.81.2: the start-up flight is playing: always ends in the hero kneel (Iron Man too, after the thud). */
+    private var heroEntry = false
+    private fun heroCanShow(): Boolean = live && !paused && !fullscreenHidden && host?.isFullscreenOrGame() != true
+    private fun tryHeroEntrance(): Boolean {
+        if (!heroPending || !heroCanShow()) return false
+        if (!heroEntrance()) return false
+        heroPending = false
+        return true
+    }
+
+    fun heroEntrance(): Boolean {
+        if (host == null || wp || ln || exiting || powerOn || dragging || unitTest) return false
+        if (hiddenTab) {
+            hiddenTab = false; resting = false
+            cancelRestTimers(); saveHidden()
+            com.combo.monkeycompanion.mind.MindHub.setVisible(true)
+            if (v5On) stage.setVisible(!paused)
+        }
+        if (entKind != EntKind.NONE) endEntrance()
+        climber.deactivate()
+        tweenT = -1f; tweenDone = null
+        surf = screenSurf(SK.FLOOR)
+        if (signatureIntro()) return true   // v10.106 the character's own signature intro (falls back to the hero drop)
+        val w = sw(); val sh = (host?.screenHeight() ?: height).toFloat()
+        // v10.81.2: fly in from a top corner like Superman (swoop) or Iron Man (jets, hover-brake, thud), then kneel
+        val fromLeft = Random.nextBoolean()
+        mx = if (fromLeft) 0f else max(0f, w - boxW)
+        my = topY()
+        falling = true; vy = 0f
+        controller.play(MonkeyState.FALLING)
+        val fin = if (LandingFlight.finish(character.id) == LandingFlight.Finish.HOVER_THUD) LandingFlight.Finish.HOVER_THUD else LandingFlight.Finish.FIST
+        val cx = mx + boxW / 2f; val cy = my + boxH / 2f
+        val ex = w * (if (fromLeft) 0.55f + Random.nextFloat() * 0.2f else 0.25f + Random.nextFloat() * 0.2f)
+        val ey = ground() + boxH / 2f - (if (fin == LandingFlight.Finish.HOVER_THUD) LandingFlight.HOVER_DP * d else 0f)
+        arc = LandingFlight.plan(LandingFlight.Path.SWOOP, fin, cx, cy, ex, ey, w, sh, topY() + boxH / 2f + 4 * d, boxW / 2f)
+        arcHover = false; arcBank = 1f; arcT = 0f; arcRot = 0f
+        landStyle = Landings.Style.ROCKET_ARC; landBeat = 0f; landT = 0f; landBounced = false
+        heroEntry = true
+        arcPhase(0)
+        invalidate()
+        if (!running && live && !paused) start()
+        return true
+    }
+
     private fun startArc() {
         val h = host
         val w = sw(); val sh = (h?.screenHeight() ?: height).toFloat()
@@ -4730,7 +5247,7 @@ class MonkeyView(
                     mx = (mx + p.dir * 520f * d * (1f - k) * dt).coerceIn(0f, max(0f, sw() - boxW))
                     arcRot = if (k < 1f) p.dir * 720f * k else 0f
                 }
-                if (arcPhaseT >= LandingFlight.touchSecs(p.finish)) finishArc()
+                if (arcPhaseT >= (if (heroEntry) 1.1f else LandingFlight.touchSecs(p.finish))) finishArc()
             }
         }
     }
@@ -4753,7 +5270,8 @@ class MonkeyView(
             }
             if (p.finish == LandingFlight.Finish.FIST) particles.spawn(P.RING, f[0], f[1], 0f, 0f, 0.5f, 30f * d)
         }
-        when (p.finish) {
+        if (heroEntry) say(listOf("Hero landing! 👊", "${character.name} has arrived 💥", "Did someone call a hero? 🦸").random(), 2000L)
+        else when (p.finish) {
             LandingFlight.Finish.FIST -> if (Random.nextFloat() < 0.7f) say(listOf("Hero landing! 👊", "Nailed it 💥", "Superhero pose: ✓").random(), 1800L)
             LandingFlight.Finish.HOVER_THUD -> if (Random.nextFloat() < 0.7f) say(listOf("THUD. Suit's fine 🛡️", "Touchdown confirmed 🛬", "Gentle as a 200 kg feather").random(), 1800L)
             LandingFlight.Finish.CRASH -> {
@@ -4765,12 +5283,16 @@ class MonkeyView(
     }
 
     private fun finishArc() {
+        val wasHero = heroEntry
+        heroEntry = false
         arc = null; arcRot = 0f
         falling = false; vy = 0f
         surf = screenSurf(SK.FLOOR); my = ground(); clampToSurf()
         logPlayed(null)
         landStyle = Landings.Style.SIMPLE
         controller.onLanded()
+        // v10.106: the start-up drop (used when her own intro can't play) ends in Natya's guru vanakkam too
+        if (wasHero) ui.postDelayed({ helloBowNow() }, 500L)
         afterLand?.let { a -> afterLand = null; ui.postDelayed({ a() }, 480) }
     }
 
@@ -4791,7 +5313,7 @@ class MonkeyView(
             0 -> LandingPoses.fall(p, Landings.Style.ROCKET_ARC, landT)
             1 -> { LandingPoses.fall(p, Landings.Style.JETS, landT); p.shadow = 0.4f }
             2 -> { LandingPoses.fall(p, Landings.Style.CANNONBALL, landT); p.eyeOpen = 1.3f }
-            else -> when (a.finish) {
+            else -> when (if (heroEntry) LandingFlight.Finish.FIST else a.finish) {
                 LandingFlight.Finish.FIST -> {   // one knee down, fist on the floor, other arm back
                     val k = (arcPhaseT / 0.25f).coerceIn(0f, 1f)
                     p.squashY = 1f - 0.16f * k; p.squashX = 1f + 0.08f * k; p.bodyY = 8f * k
@@ -5435,6 +5957,7 @@ class MonkeyView(
     }
 
     private fun unregisterMomentSources() {
+        if (musicBeat.running) musicBeat.stop()   // v10.105
         watchFull(false)
         audioCb?.let { cb -> runCatching { context.getSystemService(AudioManager::class.java).unregisterAudioDeviceCallback(cb) } }; audioCb = null
         netCb?.let { cb -> runCatching { context.getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(cb) } }; netCb = null
@@ -5484,6 +6007,49 @@ class MonkeyView(
             stage.draw(c, front = false); stage.draw(c, front = true)
             c.restore()
         }
+        if (!hiddenTab) {
+            if (drawPose.clones > 0.02f && !climber.active) {
+                c.save()
+                c.clipOutRect(winX.toFloat(), winY.toFloat(), (winX + winW).toFloat(), (winY + winH).toFloat())
+                c.translate(winX.toFloat(), winY.toFloat())
+                drawClones(c)
+                c.restore()
+            }
+            if (falling && landBeat <= 0f && !saver) {
+                c.save()
+                c.clipOutRect(winX.toFloat(), winY.toFloat(), (winX + winW).toFloat(), (winY + winH).toFloat())
+                c.translate(winX.toFloat(), winY.toFloat())
+                drawLandingBack(c)
+                c.restore()
+            }
+            if (neighbourOverlayVisible()) {
+                c.save()
+                c.clipOutRect(winX.toFloat(), winY.toFloat(), (winX + winW).toFloat(), (winY + winH).toFloat())
+                c.translate(winX.toFloat(), winY.toFloat())
+                drawNeighbours(c)
+                c.restore()
+            }
+            if (falling || landStyle == Landings.Style.CROW_CARRY) {
+                c.save()
+                c.translate(winX.toFloat(), winY.toFloat())
+                drawLandingFront(c)
+                c.restore()
+            }
+            if (comfortKind != null || com.combo.monkeycompanion.mind.MindHub.focusBuddy.active ||
+                com.combo.monkeycompanion.mind.MindHub.breatheBuddy.active ||
+                (com.combo.monkeycompanion.mind.MindHub.campfire.active && com.combo.monkeycompanion.mind.MindHub.campfire.manual)) {
+                c.save()
+                c.translate(winX.toFloat(), winY.toFloat())
+                drawHeartAndCoPresenceFx(c)
+                c.restore()
+            }
+            if (armorScatter.active) {
+                c.save()
+                c.translate(winX.toFloat(), winY.toFloat())
+                armorScatter.draw(c, rig, winX.toFloat(), winY.toFloat())
+                c.restore()
+            }
+        }
         ScreenFxHook.draw?.invoke(c)
     }
 
@@ -5499,12 +6065,19 @@ class MonkeyView(
         rig.handPoint(false, tmpA)
         tmpB[0] = 0f; tmpB[1] = -41f; rig.head.mapPoints(tmpB)     // eyes (heat vision / breath)
         val handY = if (flight.phase == PowerPhase.LIFT) { rig.headTop(tmpPt); tmpPt[1] } else tmpA[1]   // the card rests on the raised gloves
+        screenFx.powerId = curPower?.id
+        screenFx.sigFx = controller.anim.sig?.fx ?: 0
         screenFx.draw(c, h.screenWidth().toFloat(), h.screenHeight().toFloat(), flight.phase, flight.k, t, flight.crashed,
-            feetX, feetY, tmpA[0] + winX, handY + winY, d, tmpB[0] + winX, tmpB[1] + winY, if (renderFacing() < 0f) -1 else 1, liftCount)
+            feetX, feetY, tmpA[0] + winX, handY + winY, d, tmpB[0] + winX, tmpB[1] + winY, if (renderFacing() < 0f) -1 else 1, liftCount,
+            dark = darkMode())
     }
 
+    /** v10.100: the phone is in dark mode (Minmini glows brighter, her night-light swarm is deeper). */
+    private fun darkMode(): Boolean =
+        (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+
     /** v4.1: Settings switched the body: new renderer, off any wall (heroes don't climb). Memory and settings stay. */
-    private fun syncCharacter() {
+    private fun syncCharacter(greet: Boolean = true) {
         val c = forcedCharacterId?.let { com.combo.monkeycompanion.character.CharacterRegistry.byId(it) }
             ?: com.combo.monkeycompanion.character.CharacterRegistry.current
         if (!climbs && climber.active) climber.deactivate()
@@ -5514,9 +6087,135 @@ class MonkeyView(
         character = c
         renderer = c.newRenderer().also { it.wear = com.combo.monkeycompanion.character.CharacterRegistry.wear(c) }
         animEngine.reset()
+        registerSkitActor()
         if (!climbs && climber.active) climber.deactivate()
         if (!climbs && !canWalkScreenEdges && surf.climb) { surf = screenSurf(SK.FLOOR); my = ground(); clampToSurf() }
-        if (host != null && !hiddenTab && !controller.isAsleep) { controller.play(MonkeyState.WAVE, 2.2f); say(Lines.pick(Lines.HELLO), 3500L) }
+        if (greet && host != null && !hiddenTab && !controller.isAsleep) {
+            // v10.106 a new pick arrives with its signature intro (now if it can be seen, else the next time it can)
+            if (sigAllowed() && com.combo.monkeycompanion.brain.Signatures.intro(c.id) != null) {
+                sigPending = true; sigPendingAt = SystemClock.elapsedRealtime()
+                if (!trySigPending()) controller.play(MonkeyState.WAVE, 2.2f)
+            } else { controller.play(MonkeyState.WAVE, 2.2f); say(Lines.pick(Lines.HELLO), 3500L) }
+        }
+    }
+
+    // ---------------- v10.106 signature intros and exits (brain.Signatures) ----------------
+    /** The leg's own power while a signature intro / exit plays (else the running power). */
+    private val curPower: Superpower? get() = flight.power?.let { pw -> (pw as? com.combo.monkeycompanion.brain.SignatureShow)?.stepAt(flight.index)?.source ?: pw }
+    private var sigExiting = false
+    private var sigLineSaid = false
+    private var sigPending = false
+    private var sigPendingAt = 0L
+    /** What to do once the exit has played (null = Quit for good, the overlay's Yes). */
+    private var exitDoneAction: (() -> Unit)? = null
+
+    /** Signature moves only with superpowers on, no battery saver, nothing full-screen, the main character only. */
+    private fun sigAllowed(): Boolean = host != null && !wp && !ln && !unitTest && forcedCharacterId == null && !saver &&
+        powerSetting() != Superpowers.OFF && host?.isFullscreenOrGame() != true
+
+    private fun inCall(): Boolean = runCatching { com.combo.monkeycompanion.agent.Proactive.situation()?.inCall == true }.getOrDefault(false)
+
+    /** A pending intro (a new character was picked while it couldn't be seen) plays once it can, within a minute. */
+    private fun trySigPending(): Boolean {
+        if (!sigPending) return false
+        if (SystemClock.elapsedRealtime() - sigPendingAt > 60_000L) { sigPending = false; return false }
+        if (!heroCanShow() || hiddenTab || controller.isAsleep || powerOn || exiting || dragging || falling || arc != null || entKind != EntKind.NONE) return false
+        sigPending = false
+        return signatureIntro()
+    }
+
+    /** Arrives with its signature intro at a spot on the floor. False = not now / no intro (the caller falls back). */
+    private fun signatureIntro(): Boolean {
+        if (!sigAllowed() || powerOn || exiting || quitAsk) return false
+        val show = com.combo.monkeycompanion.brain.Signatures.intro(character.id) ?: return false
+        val w = sw()
+        swipeTrip = null; impact = null; afterLand = null; arc = null; falling = false; vy = 0f; tweenT = -1f; tweenDone = null
+        climber.deactivate()
+        surf = screenSurf(SK.FLOOR)
+        mx = (w * (0.28f + Random.nextFloat() * 0.44f) - boxW / 2f).coerceIn(0f, max(0f, w - boxW)); my = ground(); clampToSurf()
+        beginSignature(show, exit = false)
+        return true
+    }
+
+    private fun beginSignature(show: com.combo.monkeycompanion.brain.SignatureShow, exit: Boolean) {
+        powerOn = false; flight.cancel()
+        val x0 = fracX(mx); val y0 = fracY(my)
+        flight.begin(show, show.plan(x0, y0, false, Random), false, x0, y0)
+        powerOn = true; powerLineAt = -1; crashSaid = false; landSaid = false
+        powerVx = 0f; powerVy = 0f
+        emitter.reset(); particles.clear()
+        endTyping(); pages.clear(); beats.clear(); thinkingBubble = false; chatBtnUntil = 0f; hintUntil = 0f
+        restGoIn = -1f
+        sigExiting = exit; sigLineSaid = false
+        val a = controller.anim
+        val leg = show.stepAt(0)
+        a.power = leg?.source ?: show; a.crashed = false; a.powerPhase = flight.phase; a.powerK = leg?.mapK(0f) ?: 0f; a.speed = 0f; a.heading = 0f
+        a.sig = leg; a.sigK = 0f; a.sigFade = leg?.fadeAt(0f) ?: 1f
+        controller.play(MonkeyState.POWER)
+        val left = x0 < 0.5f   // arrives from / leaves to the nearer edge
+        controller.face(if (exit) (if (left) -1f else 1f) else (if (left) 1f else -1f))
+        if (exit) say(Lines.pick(com.combo.monkeycompanion.brain.Signatures.byeLines(character.id)), 2600L)
+        updateGeometry()
+        if (!paused) start()
+    }
+
+    /**
+     * Notification Stop: play the signature exit, then [done] (stop the service). False = close straight away (nothing
+     * on screen, in a call, asleep, hidden), the same as before.
+     */
+    fun stopWithExit(done: () -> Unit): Boolean {
+        if (host == null || wp || exiting || quitAsk || hiddenTab || paused || !live || controller.isAsleep || !heroCanShow() || inCall()) return false
+        exitDoneAction = done
+        startExit()
+        if (!exiting) { exitDoneAction = null; return false }
+        return true
+    }
+
+    // ---------------- v10.105 Natya: a tiny bow hello, and she dances when music plays ----------------
+    private var lastBowAt = 0L
+    private var musicCheckAt = 0L
+    private var musicDancing = false
+    /** v10.105 the song's tempo for Natya's dance (only while she is the character and music plays). */
+    private val musicBeat by lazy { MusicBeat(context) }
+
+    /** Natya's tiny bow (palms together) right now, if she is on screen and free; false for everyone else. */
+    private fun helloBowNow(): Boolean {
+        if (character !== com.combo.monkeycompanion.character.Natya) return false
+        if (host == null || hiddenTab || controller.isAsleep || powerOn || dragging || falling) return false
+        lastBowAt = SystemClock.elapsedRealtime()
+        controller.play(MonkeyState.WAVE, com.combo.monkeycompanion.character.Natya.VANAKKAM_SECS)   // the full guru vanakkam
+        return true
+    }
+
+    /** The app was opened (home screen resumed): Natya bows hello. At most once every 20 s; nobody else reacts. */
+    fun helloBow() {
+        if (character !== com.combo.monkeycompanion.character.Natya || entKind != EntKind.NONE) return
+        if (SystemClock.elapsedRealtime() - lastBowAt < 20_000L) return
+        if (!helloBowNow()) return
+        if (!isSpeaking) say(Lines.pick(Lines.HELLO), 3000L)
+        if (!running && live && !paused) start()
+    }
+
+    /**
+     * Natya dances when music plays on the phone (AudioManager.isMusicActive, checked every 2.5 s while the frame loop
+     * runs). Not while she talks (her own voice plays on the music stream too), sleeps, hides, is held or busy.
+     */
+    private fun musicTick() {
+        if (character !== com.combo.monkeycompanion.character.Natya) { musicDancing = false; if (musicBeat.running) musicBeat.stop(); return }
+        val now = SystemClock.elapsedRealtime()
+        if (now < musicCheckAt) return
+        musicCheckAt = now + 2500L
+        val music = runCatching { context.getSystemService(AudioManager::class.java)?.isMusicActive == true }.getOrDefault(false)
+        if (!music) { musicDancing = false; if (musicBeat.running) musicBeat.stop(); return }
+        if (!musicBeat.running) musicBeat.start()
+        if (isSpeaking) return
+        if (host == null || hiddenTab || controller.isAsleep || powerOn || dragging || falling || entKind != EntKind.NONE || attending()) return
+        if (controller.state != MonkeyState.IDLE && controller.state != MonkeyState.WALK) return
+        controller.play(MonkeyState.DANCE, com.combo.monkeycompanion.character.Natya.LOOP_SECS)
+        if (!musicDancing) {
+            musicDancing = true
+            say(listOf("🎶 Music! I have to dance! 💃", "Ooh, I love this song! 🎶", "Tha ka dhi mi… here I go! 🔔").random(), 2600L)
+        }
     }
 
     /** Phone battery low: a line, or (Bolt) the suit's low-power droop with the real percentage. */
@@ -5550,7 +6249,7 @@ class MonkeyView(
         if (ph == com.combo.monkeycompanion.brain.PowerPhase.DODGE || ph == com.combo.monkeycompanion.brain.PowerPhase.BLUR) {
             val dir = -renderFacing()
             for (i in 3 downTo 1) {
-                canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), (70 * cl / i).toInt())
+                canvas.saveLayerAlpha(null, (70 * cl / i).toInt())
                 canvas.translate(dir * i * 14f * rigScale, 0f)
                 renderer.draw(canvas, rig, drawPose, t - i * 0.08f)
                 canvas.restore()
@@ -5560,7 +6259,7 @@ class MonkeyView(
         // Three dark clones dancing in sync: left, right, and a smaller one behind.
         val spread = 120f * rigScale * cl
         for (i in 0 until 3) {
-            canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), (150 * cl).toInt())
+            canvas.saveLayerAlpha(null, (150 * cl).toInt())
             when (i) {
                 0 -> canvas.translate(-spread, 0f)
                 1 -> canvas.translate(spread, 0f)
@@ -5571,11 +6270,17 @@ class MonkeyView(
         }
     }
 
-    /** Opens the effects window while particles / screen FX are alive, closes it right after (battery). */
+    /** Opens the untouchable effects window while particles / power FX / scattered armour are alive, closes it right after. */
     private fun syncFx() {
         val h = host ?: return
         if (wp) return
-        val need = slingOn || powerOn || particles.active || fireworks.active || skyActive || balls.looseActive || ScreenFxHook.active() || momentFxOn() || vineOn || (v5On && stage.active)
+        val need = slingOn || powerOn || particles.active || fireworks.active || skyActive || balls.looseActive ||
+            ScreenFxHook.active() || momentFxOn() || vineOn || (v5On && stage.active) ||
+            armorScatter.active || arc != null || (falling && landStyle.fx && (landStyle.power || landStyle == Landings.Style.CROW_CARRY)) ||
+            comfortKind != null || com.combo.monkeycompanion.mind.MindHub.focusBuddy.active ||
+            com.combo.monkeycompanion.mind.MindHub.breatheBuddy.active ||
+            (com.combo.monkeycompanion.mind.MindHub.campfire.active && com.combo.monkeycompanion.mind.MindHub.campfire.manual) ||
+            neighbourOverlayVisible()
         if (need && !fxHosted) fxHosted = h.showFx(fxDraw)
         else if (!need && fxHosted) { h.showFx(null); fxHosted = false }
         if (fxHosted) h.invalidateFx()
@@ -5605,6 +6310,7 @@ class MonkeyView(
     fun debugRefreshSettings() = refreshQuipSettings()
 
     override fun onDraw(canvas: Canvas) {
+        if (heroPending && host != null && !wp) return   // v10.81.2: unseen until the hero entry plays
         if ((ScriptShowHub.running || SlingGameHub.running) && !wp) return   // v10.32 / v10.41: the show / the game draws the cast on its own stage
         val c0 = Debug.threadCpuTimeNanos()
         drawAll(canvas)
@@ -5659,31 +6365,37 @@ class MonkeyView(
         }
         drawMomentProps(canvas)
         drawHeartAndCoPresence(canvas)
-        drawLandingFront(canvas)
+        if (!fxHosted) drawLandingFront(canvas)
         if (v5On && stage.active) { canvas.save(); canvas.translate(-winX.toFloat(), -winY.toFloat()); stage.draw(canvas, front = true); canvas.restore() }
         if (!showOn) {   // v10.22: during the drama the heart and chat button go with the character (hidden)
             if ((chatBtnUntil > 0f || hintUntil > 0f) && !chatFabOn) drawChatBtn(canvas)
             drawChatFab(canvas)
+            drawFriendsIcon(canvas)   // v10.56
             drawFriendHeart(canvas)   // v10.19
         }
         if (notifCardOpen) {
             notifCard.draw(canvas, notifCardLeft, notifCardTop)
         }
-        if (bubbleOn) {
-            if (climber.active) {
-                climber.headTop(head); head[0] += sinkX - winX; head[1] += sinkY - winY
-                if (bubbleTop > oy + boxH / 2f) head[1] = climber.headC.y - winY + 34f * rigScale
-            } else {
-                rig.headTop(head); head[0] += sinkX
-                if (bubbleTop > oy + boxH / 2f) head[1] += (2 * MonkeyRig.HEAD_R + 30f) * rigScale  // bubble below: point at the chin
-            }
-            val k = (bubbleAge / POP).coerceIn(0f, 1f)
-            val c1 = if (smoothAnim) profile.anim.overshoot else 1.70158f; val c3 = c1 + 1f
-            val pop = 1f + c3 * (k - 1f).pow(3) + c1 * (k - 1f).pow(2)
-            var alpha = if (bubbleAge > bubbleLife) 1f - (bubbleAge - bubbleLife) / FADE else min(1f, k * 3f)
-            if (bubbleDragX != 0f) alpha *= (1f - abs(bubbleDragX) / (bubble.width * 1.2f)).coerceIn(0.15f, 1f)
-            bubble.draw(canvas, bubbleLeft + bubbleDragX, bubbleTop, head[0], head[1] - 2 * d, max(0.01f, pop), alpha * (if (typing || arcOn) 1f else 0.9f))
+        if (bubbleOn && !bubbleHosted) {
+            drawSpeechBubble(canvas, bubbleLeft, bubbleTop, winX.toFloat(), winY.toFloat())
         }
+    }
+
+    private fun drawSpeechBubble(canvas: Canvas, bLeft: Float, bTop: Float, canvasOriginX: Float, canvasOriginY: Float) {
+        val bodyMidScreenY = my - typeLift + boxH / 2f
+        if (climber.active) {
+            climber.headTop(head); head[0] += sinkX - canvasOriginX; head[1] += sinkY - canvasOriginY
+            if (bTop + canvasOriginY > bodyMidScreenY) head[1] = climber.headC.y - canvasOriginY + 34f * rigScale
+        } else {
+            rig.headTop(head); head[0] += sinkX + winX - canvasOriginX; head[1] += winY - canvasOriginY
+            if (bTop + canvasOriginY > bodyMidScreenY) head[1] += (2 * MonkeyRig.HEAD_R + 30f) * rigScale  // bubble below: point at the chin
+        }
+        val k = (bubbleAge / POP).coerceIn(0f, 1f)
+        val c1 = if (smoothAnim) profile.anim.overshoot else 1.70158f; val c3 = c1 + 1f
+        val pop = 1f + c3 * (k - 1f).pow(3) + c1 * (k - 1f).pow(2)
+        var alpha = if (bubbleAge > bubbleLife) 1f - (bubbleAge - bubbleLife) / FADE else min(1f, k * 3f)
+        if (bubbleDragX != 0f) alpha *= (1f - abs(bubbleDragX) / (bubble.width * 1.2f)).coerceIn(0.15f, 1f)
+        bubble.draw(canvas, bLeft + bubbleDragX, bTop, head[0], head[1] - 2 * d, max(0.01f, pop), alpha * (if (typing || arcOn) 1f else 0.9f))
     }
 
     // ---------------- v8.0 "What You Missed" Compact Notification Summary Card ----------------
@@ -5718,6 +6430,8 @@ class MonkeyView(
 
     /** Opens the compact Motorola-style "What You Missed" dark summary card right above Settai. */
     fun openNotifSummaryCard(useDemoIfEmpty: Boolean = false): Boolean {
+        // v10.97.24: no notification reader in the Play build
+        if (!com.combo.monkeycompanion.brain.Distribution.notifReader) { sayInfo(com.combo.monkeycompanion.brain.Distribution.NOT_IN_THIS_VERSION, 3200L); return false }
         com.combo.monkeycompanion.agent.NotifPromptGate.opened(newestNotif())
         if (hiddenTab && host != null && !wp) unhide()
         com.combo.monkeycompanion.powers.SettaiNotificationListener.instance?.current()
@@ -5727,7 +6441,7 @@ class MonkeyView(
             val Q = com.combo.monkeycompanion.agent.QuickChip
             if (!granted) {
                 showBubble(
-                    "📬 Allow Set-Tai in Notification Access so I can group what you missed (or tap Preview to see the card)!",
+                    "📬 Allow PopPal in Notification Access so I can group what you missed (or tap Preview to see the card)!",
                     11f,
                     chips = listOf(Q.PERM_NOTIFS, com.combo.monkeycompanion.agent.QuickChip("notif_card_demo", "Preview card ✨"), Q.LATER),
                     reply = false
@@ -5800,7 +6514,7 @@ class MonkeyView(
                 notifCard.subtitleText = com.combo.monkeycompanion.agent.NotifSummary.localRecapLine(notifCard.groups)
                 invalidate()
                 if (ChatHub.hasRealBrain()) {
-                    val prompt = "Summarise these notifications in one short Tamil Nadu friend sentence: " +
+                    val prompt = "Summarise these notifications in one short friendly sentence: " +
                         notifCard.groups.joinToString("; ") { "${it.title}: ${it.summaryText}" }
                     ChatHub.quip(prompt) { q ->
                         if (!q.isNullOrBlank() && notifCardOpen) {
@@ -5827,13 +6541,13 @@ class MonkeyView(
     // ---------------- v8.0 Heart & Care + Co-Presence Rituals (Focus Desk, 60s Breathe, Night Campfire) ----------------
         private var comfortKind: com.combo.monkeycompanion.heart.ComfortKind? = null
     private var comfortT = 0f
-    private var comfortSignText = "You got this, machan ❤️"
+    private var comfortSignText = "You got this! ❤️"
     private val utilityPillRect = RectF()
 
     val debugComfortKind get() = comfortKind
 
     /** Plays a warm physical comfort animation on the glass (SIGN_CARD, GLASS_KNOCK_HUG, OFFER_COFFEE). */
-    fun playComfort(kind: com.combo.monkeycompanion.heart.ComfortKind, signText: String = "You got this, machan ❤️", line: String? = null) {
+    fun playComfort(kind: com.combo.monkeycompanion.heart.ComfortKind, signText: String = "You got this! ❤️", line: String? = null) {
         if (hiddenTab && host != null && !wp && !autoUnhide()) return
         comfortKind = kind
         comfortT = 0f
@@ -5858,7 +6572,7 @@ class MonkeyView(
     private fun celebrateFocusDone() {
         if (host == null) return
         controller.danceNow(talk = false)
-        say("🎉 Focus session complete!! Proud of you, machan — time for a stretch & water break! 🏆🍌", 5000L)
+        say("🎉 Focus session complete!! Proud of you — time for a stretch & water break! 🏆🍌", 5000L)
         if (!saver) {
             val f = feetScreen(tmpPt)
             repeat(16) {
@@ -5880,7 +6594,7 @@ class MonkeyView(
         com.combo.monkeycompanion.mind.MindHub.focusBuddy.start(minutes)
         focusIdleT = 0f
         controller.play(MonkeyState.SIT, minutes * 60f)
-        say("📚 Pulling out my study desk for $minutes min! I'll work quietly right here with you, machan ✍️☕", 4200L)
+        say("📚 Pulling out my study desk for $minutes min! I'll work quietly right here with you ✍️☕", 4200L)
         if (host != null) runCatching { com.combo.monkeycompanion.powers.ActionLog.add(context, "Focus Desk Buddy started (${minutes}m)", character.name) }
         updateGeometry(); invalidate()
         if (!running && live && !paused) start()
@@ -5891,7 +6605,7 @@ class MonkeyView(
         com.combo.monkeycompanion.mind.MindHub.focusBuddy.stop()
         com.combo.monkeycompanion.mind.MindHub.breatheBuddy.start()
         controller.play(MonkeyState.SIT, 60f)
-        say("🫧 Sit with me for 60 seconds, machan. Follow the glowing ring: 4s breathe in · 4s hold · 6s breathe out 🌿", 4800L)
+        say("🫧 Sit with me for 60 seconds. Follow the glowing ring: 4s breathe in · 4s hold · 6s breathe out 🌿", 4800L)
         if (host != null) runCatching { com.combo.monkeycompanion.powers.ActionLog.add(context, "60s Calm Breathing Buddy started", character.name) }
         updateGeometry(); invalidate()
         if (!running && live && !paused) start()
@@ -5901,7 +6615,7 @@ class MonkeyView(
     fun startCampfire(manual: Boolean = true) {
         com.combo.monkeycompanion.mind.MindHub.campfire.start(byUser = manual)
         controller.play(MonkeyState.SIT, 30f)
-        if (manual) say("🔥 Lit a cozy campfire at the bottom edge. Warm your hands with us, machan 🌙✨", 4000L)
+        if (manual) say("🔥 Lit a cozy campfire at the bottom edge. Warm your hands with us 🌙✨", 4000L)
         if (host != null) runCatching { com.combo.monkeycompanion.powers.ActionLog.add(context, "Night Campfire lit", character.name) }
         updateGeometry(); invalidate()
         if (!running && live && !paused) start()
@@ -5957,7 +6671,7 @@ class MonkeyView(
                     com.combo.monkeycompanion.mind.MindHub.mind()?.drives?.let { it.contentment = (it.contentment + 0.25f).coerceAtMost(1f); it.annoyance *= 0.3f }
                     com.combo.monkeycompanion.mind.MindHub.care.currentMood = com.combo.monkeycompanion.heart.UserMood.NEUTRAL
                     controller.play(MonkeyState.HAPPY_PAT, 2.2f)
-                    say("✨ 60 seconds done! Hope your chest feels lighter, machan. I'm always here 💛", 4200L)
+                    say("✨ 60 seconds done! Hope your chest feels lighter. I'm always here 💛", 4200L)
                 }
             }
         }
@@ -5976,7 +6690,7 @@ class MonkeyView(
     /** Tests / previews: don't auto-light the 23:00-05:00 night campfire (the box clock is UTC, so it is "night" there). */
     var debugNoNightCampfire = false
 
-    private fun drawHeartAndCoPresence(canvas: Canvas) {
+    private fun drawHeartAndCoPresenceFx(canvas: Canvas) {
         if (hiddenTab || controller.state == MonkeyState.HIDDEN) return
         rig.headTop(head)
         val hx = head[0]; val hy = head[1]
@@ -5999,6 +6713,12 @@ class MonkeyView(
             val fireX = if (neighbourOverlayVisible()) fx + (if (putRight) 1 else -1) * boxW * 0.34f else fx + 34f * rigScale
             com.combo.monkeycompanion.rig.HeartFx.drawCampfire(canvas, fireX, fy, rigScale, t)
         }
+    }
+
+    private fun drawHeartAndCoPresence(canvas: Canvas) {
+        if (hiddenTab || controller.state == MonkeyState.HIDDEN) return
+        if (!fxHosted) drawHeartAndCoPresenceFx(canvas)
+        val fx = ox + boxW / 2f
         if (forcedCharacterId == null && SHOW_UTILITY_PILL) {
             com.combo.monkeycompanion.agent.DailyUtilityEngine.drawOverlayPill(
                 canvas,
@@ -6237,7 +6957,7 @@ class MonkeyView(
     val debugSwipeTrip get() = swipeTrip
     /** v10.25.1: a body without jets never flies the looping rocket arc when swiped: it plays its own trip to ([cx], [cy]) (centre). */
     private fun swipeTripInsteadOfArc(cx: Float, cy: Float): Boolean {
-        if (character.id in Landings.ARC_IDS) return false
+        if (Landings.canArc(character.id)) return false
         val style = com.combo.monkeycompanion.engine.swipe.SwipeTravel.styleFor(character.id,
             com.combo.monkeycompanion.character.CustomCompanionRegistry.byId(character.id) != null) ?: return false
         val tx = (cx - boxW / 2f).coerceIn(10 * d, max(10 * d, sw() - boxW - 10 * d))
@@ -6599,7 +7319,7 @@ class MonkeyView(
         }
         if (impact?.stars == true) drawEdgeCrashStarsOverlay(canvas)   // v10.20 dizzy
         canvas.restore()
-        armorScatter.draw(canvas, rig, winX.toFloat(), winY.toFloat())
+        if (!fxHosted) armorScatter.draw(canvas, rig, winX.toFloat(), winY.toFloat())
         drawImpactWord(canvas)
     }
 
@@ -6673,23 +7393,28 @@ class MonkeyView(
         tabPaint.style = Paint.Style.FILL
         tabPaint.color = com.combo.monkeycompanion.theme.Th.argb(150, 0x3A, 0x26, 0x18)
         tmpR.set(-tw, 0f, tw * 0.95f, tl); c.drawRoundRect(tmpR, tw * 0.6f, tw * 0.6f, tabPaint)
-        // peeking face: half a head with ear and two eyes (slides further out during a peek)
         val peek = tabPeekAmount()
-        c.translate(peek * tw * 0.95f, 0f)
-        // v4.5: each character draws its own peek (wardrobe included).
-        peekState.tw = tw; peekState.cy = tl * 0.36f; peekState.t = tabPeekT; peekState.density = d
-        peekState.blink = tabPeekT >= 0f && (tabPeekT % 1.6f) in 0.9f..1.0f
-        peekState.look = if (tabPeekT >= 0f) 0.07f * tw * sin(tabPeekT * 3.1f) else 0.02f * tw
-        peekState.bino = if (tabPeekBino && peek > 0.3f) ((peek - 0.3f) / 0.7f).coerceIn(0f, 1f) else 0f
-        character.peek.draw(c, wear, peekState)
-        c.translate(-peek * tw * 0.95f, 0f)
-        // arrow chevron pointing into the screen
+        // arrow chevron pointing into the screen (fades while the head peeks out over it)
         tabPaint.style = Paint.Style.STROKE; tabPaint.strokeWidth = 2.6f * d; tabPaint.strokeCap = Paint.Cap.ROUND
-        tabPaint.color = com.combo.monkeycompanion.theme.Th.argb(220, 255, 255, 255)
+        tabPaint.color = com.combo.monkeycompanion.theme.Th.argb((220 * (1f - peek * 1.6f).coerceIn(0f, 1f)).toInt(), 255, 255, 255)
         val ay = tl * 0.74f
         tabPath.reset(); tabPath.moveTo(tw * 0.28f, ay - tw * 0.3f); tabPath.lineTo(tw * 0.6f, ay); tabPath.lineTo(tw * 0.28f, ay + tw * 0.3f)
-        c.drawPath(tabPath, tabPaint)
+        if (peek < 0.6f) c.drawPath(tabPath, tabPaint)
         c.restore()
+        // v10.98: the character's own head (and, during a peek, one hand on the edge) instead of a stand-in face:
+        // at rest the top of the head and one eye show over the tab; a peek leans the head out like opening a door.
+        val pr = tabPeekRenderer()
+        val bino = if (tabPeekBino && peek > 0.3f) ((peek - 0.3f) / 0.7f).coerceIn(0f, 1f) else 0f
+        val side = if (hideSide == 2) 2 else hideSide
+        val edge = when (side) { 1 -> w; -1 -> 0f; else -> h }
+        val along = if (side == 2) w * 0.64f else tl * 0.38f
+        // v10.97.24: the little resting moves (a blink, a look left and right, a duck and pop back up)
+        val idleT = tabIdleT; val itK = if (idleT >= 0f) (idleT / tabIdleSecs()).coerceIn(0f, 1f) else -1f
+        val blink = if (itK >= 0f && tabIdleKind == 0) sin(itK * Math.PI.toFloat()) else 0f
+        val look = if (itK >= 0f && tabIdleKind == 1) sin(itK * 2f * Math.PI.toFloat()) * sin(itK * Math.PI.toFloat()) else 0f
+        val duck = if (itK >= 0f && tabIdleKind == 2) (if (itK < 0.35f) ease(itK / 0.35f) else if (itK < 0.6f) 1f else 1f - ease((itK - 0.6f) / 0.4f)) else 0f
+        tabPeek.draw(c, character, pr, wear, side, edge, along, head = TAB_PEEK_HEAD * d, out = peek,
+            t = if (tabPeekT >= 0f) tabPeekT else 0.35f, binoculars = bino, gap = false, blink = blink, look = look, duck = duck)
         // Unread notification badge on the edge tab (drawn in un-flipped coordinates so the count is never mirrored)
         val unread = com.combo.monkeycompanion.agent.NotifStore.count
         debugTabBadgeCount = unread
@@ -6773,7 +7498,7 @@ class MonkeyView(
     private var exitDone = false
     private var exitKind = com.combo.monkeycompanion.brain.Exit.POOF
 
-    /** The "Quit Settai?" question with Yes / No in the bubble. Mentions Settai's own timers/alarms only if there are any. */
+    /** The "Quit PopPal?" question with Yes / No in the bubble. Mentions Settai's own timers/alarms only if there are any. */
     private fun askQuit() {
         if (exiting || (pendingShown && !quitAsk)) return
         endTyping(); pages.clear(); beats.clear(); thinkingBubble = false; chatBtnUntil = 0f; hintUntil = 0f
@@ -6806,12 +7531,21 @@ class MonkeyView(
         cancelRestTimers(); ui.removeCallbacks(longPress)
         endEntrance()
         exitKind = com.combo.monkeycompanion.brain.Exit.entries.random()
-        if (hiddenTab) { finishExit(); return }
+        if (hiddenTab || inCall()) { finishExit(); return }   // v10.106: in a call it closes straight away
         if (surf.kind != SK.FLOOR || climber.active || falling) afterLandThen { beginExit() } else beginExit()
         if (!paused) start()
     }
 
-    private fun beginExit() {
+    private fun beginExit(useSignature: Boolean = true) {
+        // v10.106 the character's own signature exit; with powers off / battery saver, a simple wave and puff
+        val show = if (useSignature && sigAllowed()) com.combo.monkeycompanion.brain.Signatures.exit(character.id) else null
+        if (show != null) {
+            beginSignature(show, exit = true)
+            val ms = ((show.totalSecs + 2.5f) * 1000f).toLong()
+            ui.postDelayed({ if (exiting && !exitDone) finishExit() }, ms)   // never stuck if something stops it midway
+            return
+        }
+        if (useSignature && com.combo.monkeycompanion.brain.Signatures.exit(character.id) != null) exitKind = com.combo.monkeycompanion.brain.Exit.POOF
         controller.anim.exit = exitKind
         controller.play(MonkeyState.EXIT)
         val lines = when (exitKind) {
@@ -6827,7 +7561,8 @@ class MonkeyView(
         exitDone = true
         stop()
         EnergyMeter.mode = "quit"
-        host?.quitSettai()
+        val after = exitDoneAction
+        if (after != null) { exitDoneAction = null; after() } else host?.quitSettai()
     }
 
     /** Exit in progress: rocket gets a tall window (it flies to the top of the screen); done -> quit. */
@@ -7474,6 +8209,14 @@ class MonkeyView(
         val a = controller.anim
         val ph = flight.phase; val k = flight.k
         a.powerPhase = ph; a.powerK = k; a.crashed = flight.crashed
+        // v10.106 a signature intro / exit: each leg borrows its own power's pose and effect (part of it) and fades the body
+        val sigShow = pw as? com.combo.monkeycompanion.brain.SignatureShow
+        val leg = sigShow?.stepAt(flight.index)
+        a.sig = leg; a.sigK = k; a.sigFade = leg?.fadeAt(k) ?: 1f
+        if (sigShow != null) { val src = leg?.source; a.power = src ?: pw; if (src != null && leg != null) a.powerK = leg.mapK(k) }
+        if (sigShow != null && !sigShow.exit && !sigLineSaid && flight.index >= sigShow.legCount - 1) {
+            sigLineSaid = true; say(Lines.pick(Lines.HELLO), 3200L)
+        }
         a.carveLean = flight.glideLean; a.glideSpeed = flight.glideSpeed; a.gliding = (flight.step?.glide ?: 0f) > 0f
         // v10.16 Tutty's "float a buddy": the nearest crew buddy rises on red sparkles (visual only, self-expiring)
         if (pw.id == "floatbuddy") partnerViews.firstOrNull()?.levitateBy(min(1f, k / 0.15f) * min(1f, (1f - k) / 0.15f))
@@ -7481,14 +8224,14 @@ class MonkeyView(
         val sp = hypot(powerVx, powerVy)
         a.speed = (sp / (900f * d)).coerceIn(0f, 1f)
         val moving = ph == PowerPhase.FLY || ph == PowerPhase.SPUTTER || ph == PowerPhase.TAKEOFF ||
-            (ph == PowerPhase.CRASH && k < PowerFlight.CRASH_HIT)
+            (ph == PowerPhase.CRASH && k < PowerFlight.CRASH_HIT) || (sigShow != null && ph == PowerPhase.BLUR)
         if (moving && sp > 40f * d) {
             a.heading = Math.toDegrees(kotlin.math.atan2(abs(powerVx).toDouble(), (-powerVy).toDouble())).toFloat()
             if (abs(powerVx) > 60f * d) controller.face(if (powerVx > 0f) 1f else -1f)
         }
         if (flight.index != powerLineAt) {
             powerLineAt = flight.index
-            if (entrancePipe == null) when (ph) {
+            if (entrancePipe == null && sigShow == null) when (ph) {
                 PowerPhase.FIRE -> if (Random.nextFloat() < 0.7f) say(Lines.pick(pw.fireLines), 1500L)
                 PowerPhase.SPUTTER -> say(Lines.pick(Lines.POWER_FUEL_LOW), 2600L)
                 PowerPhase.POSE -> say(Lines.pick(when {
@@ -7507,7 +8250,7 @@ class MonkeyView(
         if (ph == PowerPhase.LAND && k >= 0.5f && !landSaid) {
             landSaid = true
             feelThud(0.55f) { performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY) }   // thud (v10.27: felt by weight)
-            if (flight.lastPhase == PowerPhase.LAND && entrancePipe == null) say(Lines.pick(pw.landLines), 2600L)
+            if (flight.lastPhase == PowerPhase.LAND && entrancePipe == null && sigShow == null) say(Lines.pick(pw.landLines), 2600L)
         }
         return true
     }
@@ -7516,6 +8259,8 @@ class MonkeyView(
         powerOn = false
         flight.cancel()
         particles.clear()
+        controller.anim.sig = null; controller.anim.sigFade = 1f
+        if (sigExiting) { sigExiting = false; finishExit(); return }
         surf = screenSurf(SK.FLOOR); my = ground(); clampToSurf()
         controller.idleNow(2f)
         autoPowerGap = if (powerSetting() == Superpowers.OFTEN) 12f else 25f   // v10.38.23: "Often" = about twice as often
@@ -7551,7 +8296,7 @@ class MonkeyView(
         flight.begin(p, p.plan(x0, y0, crash, Random), crash, x0, y0)
     }
 
-    fun debugExit(e: com.combo.monkeycompanion.brain.Exit) { exitKind = e; exiting = true; beginExit() }
+    fun debugExit(e: com.combo.monkeycompanion.brain.Exit) { exitKind = e; exiting = true; beginExit(useSignature = false) }
     val debugExitDone get() = exitDone
     fun debugAskQuit() = askQuit()
     fun debugAnswerQuit(yes: Boolean) = answerQuit(yes)
@@ -7623,9 +8368,11 @@ class MonkeyView(
                     when (which) {
                         1 -> if (hypot(e.x - fabLX, e.y - fabLY) <= chatFabR + 18 * d) tapChatFab()
                         2 -> if (hypot(e.x - micLX, e.y - micLY) <= chatFabR + 18 * d) speakChatFab()
+                        3 -> if (hypot(e.x - frLX, e.y - frLY) <= chatFabR + 18 * d) { debugFriendsOpened++; host?.openFriendChats() }
                     }
+                    frPress = 0f
                 }
-                MotionEvent.ACTION_CANCEL -> { fabPressing = false; fabWhich = 0; chatFab.hold(false); micFab.hold(false) }
+                MotionEvent.ACTION_CANCEL -> { fabPressing = false; fabWhich = 0; frPress = 0f; chatFab.hold(false); micFab.hold(false) }
             }
             invalidate(); return true
         }
@@ -7725,6 +8472,13 @@ class MonkeyView(
                     // v10.29: pressed state on touch-down; chat opens on release
                     tracking = false; chatBtnUntil = 0f; fabPressing = true; fabWhich = 1
                     chatFab.hold(true)
+                    performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    if (!running && live && !paused) start()
+                    invalidate()
+                    return true
+                }
+                if (friendsIconHit(e.x, e.y)) {
+                    tracking = false; chatBtnUntil = 0f; fabPressing = true; fabWhich = 3; frPress = 1f
                     performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                     if (!running && live && !paused) start()
                     invalidate()
@@ -7999,6 +8753,7 @@ class MonkeyView(
     }
 
     private fun handleTap(e: MotionEvent) {
+        showFabsAfterTap()   // v10.69.2: one tap on the character brings up chat / mic / friends for a few seconds
         feelPoke(downPart)   // v10.27: squish / boop / tick
         // v10.17 touch strength: a firm press reads as a poke, a light one as a gentle tap
         BSN.record(if (e.pressure > 0.6f || e.size > 0.35f) "you poked me firmly" else "you tapped me gently", BSN.Feeling.POKED)
@@ -8089,6 +8844,38 @@ class MonkeyView(
     private val chatFab = com.combo.monkeycompanion.brain.FloatButton()
     private val micFab = com.combo.monkeycompanion.brain.FloatButton()
     private val chatFabR get() = 15f * d
+    /** v10.56: floating buttons are never drawn fainter than this (the 0.18 idle fade was invisible on white screens). */
+    private val FAB_MIN_VISIBLE = 0.55f
+    /** v10.69.1: chat / mic / friends buttons show for this long after a tap on the character, then hide. */
+    private val FAB_SHOW_MS = 5000L
+    /** Shown for the first 8 s after the overlay starts (so people discover them), then only after a tap. */
+    private var fabShowUntil = if (android.os.Build.FINGERPRINT == "robolectric") Long.MAX_VALUE else 0L   // unit tests check the buttons
+    /** v10.69.2: a single tap on the character (no drag) shows the chat / mic / friends buttons. */
+    fun showFabsAfterTap() {
+        // v10.74: only a settled character shows buttons. v10.84: a tap on a moving character stops it, and the
+        // buttons come up by themselves as soon as it is still (within 1.5 s) - no second tap or swipe down needed
+        val now = SystemClock.uptimeMillis()
+        if (settledForFabs()) { fabShowUntil = now + FAB_SHOW_MS; fabsPendingUntil = 0L }
+        else fabsPendingUntil = now + 1_500L
+    }
+    private var fabsPendingUntil = 0L
+    // v10.83: hovering still in mid-screen counts as settled (only real movement hides the buttons)
+    private fun settledForFabs(): Boolean = !dragging && !falling && tweenT < 0f && arc == null &&
+        !climber.active && !rocketFlyOn && !powerOn
+    private val unitTest = android.os.Build.FINGERPRINT == "robolectric"
+    /** v10.74: chat needs the AI brain on; mic needs the AI brain on AND microphone permission. Checked once a second. */
+    private var aiOnCached = true
+    private var micOnCached = true
+    private var aiCheckedAt = -1L
+    private fun refreshAiMic(nowMs: Long) {
+        if (unitTest) { aiOnCached = true; micOnCached = true; return }
+        if (aiCheckedAt >= 0L && nowMs - aiCheckedAt < 1000L) return
+        aiCheckedAt = nowMs
+        aiOnCached = runCatching { ChatHub.settings.aiBrainEnabled }.getOrDefault(false)
+        micOnCached = aiOnCached && context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
+    private val micFabOn get() = chatFabOn && micOnCached
     /** v10.11: finger target radius (21 dp = a 42 dp touch target, bigger than the 30 dp button). */
     private val chatFabTouchR get() = chatFabR + 6f * d
     private var chatFabOn = false
@@ -8114,18 +8901,27 @@ class MonkeyView(
     /** Tests: the face/head box in this view (the same one the chat button keeps clear of). */
     fun debugFaceRect(out: RectF) { faceRectView(out) }
     val debugChatFabVisible get() = chatFabOn
-    val debugMicFabVisible get() = chatFabOn
+    val debugMicFabVisible get() = micFabOn
     /** The LEFT chat button's centre in this view (tests). */
     fun debugChatFab(out: FloatArray) { out[0] = fabLX; out[1] = fabLY }
     /** The RIGHT mic button's centre in this view (tests). */
     fun debugMicFab(out: FloatArray) { out[0] = micLX; out[1] = micLY }
     var debugChatOpened = 0; private set
+    var debugFriendsOpened = 0; private set
 
     private fun chatFabWanted(): Boolean {
         if (host == null || wp || hiddenTab || exiting || powerOn || silent || typing || chatOpen || quitAsk || notifCardOpen || hideAnim >= 0f) return false
         if (controller.state == MonkeyState.ENTRANCE || controller.state == MonkeyState.HIDDEN || climber.active) return false
         if (!chatButtonSetting) return false
         val nowMs = SystemClock.uptimeMillis()
+        if (fabsPendingUntil > 0L) {   // v10.84: the tap that stopped it - show the buttons once it is still
+            if (nowMs > fabsPendingUntil) fabsPendingUntil = 0L
+            else if (settledForFabs()) { fabShowUntil = nowMs + FAB_SHOW_MS; fabsPendingUntil = 0L }
+        }
+        if (nowMs > fabShowUntil && !fabPressing) return false   // v10.69.2: hidden until the character is tapped
+        if (dragging || falling || tweenT >= 0f || arc != null) return false   // never while flying / moving (hovering still is fine)
+        refreshAiMic(nowMs)
+        if (!aiOnCached) return false   // v10.74: AI brain off -> no chat / mic buttons
         if (fabSitAt < 0L || nowMs - fabSitAt > 1000L) {   // fullscreen / call / quiet state, checked once a second
             fabSitAt = nowMs
             fabQuiet = runCatching { com.combo.monkeycompanion.agent.Proactive.situation().let { it.fullscreen || it.inCall } }.getOrDefault(false)
@@ -8225,8 +9021,13 @@ class MonkeyView(
         }
         fabLX = chatX; fabLY = chatY
         micLX = micX; micLY = micY
+        if (btnAnchorOk && !hoverOn && !wp && !ln && !unitTest) {   // v10.80: same place beside the legs, whatever the window does
+            fabLX = ox + btnChatBX; fabLY = oy + btnBY
+            micLX = ox + btnMicBX; micLY = oy + btnBY
+        }
         chatFab.place(fabLX + winX, fabLY + winY, -1)
         micFab.place(micLX + winX, micLY + winY, 1)
+        fabPlacedAt = SystemClock.uptimeMillis()
     }
 
     private fun drawChatFab(canvas: Canvas) {
@@ -8234,23 +9035,111 @@ class MonkeyView(
         // v10.11 / v10.29: no lag; a press on one button doesn't move either
         if (!fabPressing || chatFab.x.isNaN() || micFab.x.isNaN()) placeChatFab()
         drawOneFab(canvas, fabLX, fabLY, chatFab, fabWhich == 1 && fabPressing, "💬")
-        drawOneFab(canvas, micLX, micLY, micFab, fabWhich == 2 && fabPressing, "🎤")
+        if (micFabOn) drawOneFab(canvas, micLX, micLY, micFab, fabWhich == 2 && fabPressing, "🎤")
     }
 
     private fun drawOneFab(canvas: Canvas, lx: Float, ly: Float, fab: com.combo.monkeycompanion.brain.FloatButton, pressing: Boolean, icon: String) {
         val r = chatFabR * (1f - 0.18f * fab.press)
-        val a = (255 * fab.alpha).toInt()
+        // v10.56: resting buttons stay faint but readable on white AND black screens (floor + dark rim + soft shadow)
+        val a = (255 * fabVisible(fab.alpha)).toInt()
         val pk = if (pressing) 1f else 0f
         val fill = Color.rgb((0xE8 + (0x9A - 0xE8) * pk).toInt(), (0x8A + (0x4A - 0x8A) * pk).toInt(), (0x2E + (0x0C - 0x2E) * pk).toInt())
-        btnPaint.style = Paint.Style.FILL; btnPaint.color = fill; btnPaint.alpha = (a * 0.25f).toInt()
-        canvas.drawCircle(lx, ly, r * 1.35f, btnPaint)
-        btnPaint.alpha = a; canvas.drawCircle(lx, ly, r, btnPaint)
-        btnPaint.style = Paint.Style.STROKE; btnPaint.strokeWidth = 1.6f * d; btnPaint.color = Color.WHITE; btnPaint.alpha = a
-        canvas.drawCircle(lx, ly, r, btnPaint)
+        fabBase(canvas, lx, ly, r, fill, a)
         btnText.alpha = a; btnText.textSize = 14 * d * (1f - 0.18f * fab.press)
         canvas.drawText(icon, lx, ly - (btnText.descent() + btnText.ascent()) / 2, btnText)
         btnText.alpha = 255; btnText.textSize = 17 * d; btnPaint.alpha = 255
     }
+
+    /** v10.56: the opacity a floating button is drawn with: its own fade, never below [FAB_MIN_VISIBLE]. */
+    private fun fabVisible(alpha: Float) = max(alpha, FAB_MIN_VISIBLE)
+
+    /** v10.56: shadow, coloured disc, white ring and a thin dark rim: readable on any wallpaper. */
+    private fun fabBase(canvas: Canvas, x: Float, y: Float, r: Float, fill: Int, a: Int) {
+        btnPaint.style = Paint.Style.FILL
+        btnPaint.color = Color.BLACK; btnPaint.alpha = (a * 0.22f).toInt()
+        canvas.drawCircle(x, y + 1.5f * d, r * 1.12f, btnPaint)
+        btnPaint.color = fill; btnPaint.alpha = a; canvas.drawCircle(x, y, r, btnPaint)
+        btnPaint.style = Paint.Style.STROKE
+        btnPaint.strokeWidth = 1.6f * d; btnPaint.color = Color.WHITE; btnPaint.alpha = a
+        canvas.drawCircle(x, y, r, btnPaint)
+        btnPaint.strokeWidth = 1.3f * d; btnPaint.color = Color.rgb(0x3A, 0x26, 0x2E); btnPaint.alpha = a
+        canvas.drawCircle(x, y, r + 1.3f * d, btnPaint)
+        btnPaint.alpha = 255
+    }
+
+    // ---- v10.56 friends chat icon: drawn on the character (top-left of the head), unread badge on it ----
+    /** Unread friend messages (set by the overlay service); shown as a red badge on the friends icon. */
+    var friendUnread = 0
+        set(v) { if (field != v) { field = v; invalidate() } }
+    private var friendsOn = false
+    private var frLX = Float.NaN; private var frLY = Float.NaN
+    private var frPress = 0f
+    val debugFriendsIconVisible get() = friendsOn
+    fun debugFriendsIcon(out: FloatArray) { out[0] = frLX; out[1] = frLY }
+
+    /** v10.76: the friends icon is up only because of unread messages (not a tap): the character may still rest tight. */
+    private fun unreadOnlyIcon(): Boolean = friendUnread > 0 && SystemClock.uptimeMillis() > fabShowUntil && !fabPressing
+
+    private fun friendsIconWanted(): Boolean = host != null && !wp && showChatShortcut() && hideAnim < 0f && !powerOn &&
+        (friendUnread > 0 || SystemClock.uptimeMillis() <= fabShowUntil || fabPressing) &&
+        !dragging && !falling && tweenT < 0f && arc == null &&   // v10.84.1: hovering still in mid-screen is fine
+        !chatOpen && !quitAsk && !notifCardOpen && !showOn && !climber.active && !fabQuiet &&
+        controller.state != MonkeyState.ENTRANCE && controller.state != MonkeyState.HIDDEN
+
+    /** Top-left of the head box (proportional to the button size), kept inside the visible window. */
+    private fun placeFriendsIcon() {
+        val r = chatFabR
+        faceRectView(fabFace)
+        if (fabFace.isEmpty || fabFace.left.isNaN()) { frLX = Float.NaN; return }
+        var x = fabFace.left - r * 0.35f
+        var y = fabFace.top + r * 0.15f
+        if (btnAnchorOk && !hoverOn && !wp && !ln && !unitTest) {   // v10.80: fixed spot above the chat button (no jumping)
+            frLX = ox + btnChatBX; frLY = oy + btnFrBY
+            frSX = frLX + winX; frSY = frLY + winY; frPlacedAt = SystemClock.uptimeMillis()
+            return
+        }
+        val sw = sw(); val sh = (host?.screenHeight() ?: height).toFloat()
+        val l = max(0f, -winX.toFloat()); val t = max(0f, -winY.toFloat())
+        val rr = min(winW.toFloat(), sw - winX); val b = min(winH.toFloat(), sh - winY)
+        // v10.90.2: the unread badge sits up-right of the icon (to 1.3 r): keep all of it inside the window
+        val up = if (friendUnread > 0) r * 1.32f else r
+        x = x.coerceIn(l + r + 1f, max(l + r + 1f, rr - up - 1f)); y = y.coerceIn(t + up + 1f, max(t + up + 1f, b - r - 1f))
+        frLX = x; frLY = y
+        frSX = x + winX; frSY = y + winY; frPlacedAt = SystemClock.uptimeMillis()
+    }
+
+    private fun friendsIconHit(x: Float, y: Float) = friendsOn && !frLX.isNaN() && hypot(x - frLX, y - frLY) <= chatFabTouchR
+
+    private fun drawFriendsIcon(canvas: Canvas) {
+        friendsOn = friendsIconWanted()
+        if (!friendsOn) return
+        if (!(fabPressing && fabWhich == 3)) placeFriendsIcon()
+        if (frLX.isNaN()) return
+        val pressing = fabPressing && fabWhich == 3
+        val r = chatFabR * (1f - 0.18f * frPress)
+        val a = (255 * fabVisible(if (pressing) 1f else com.combo.monkeycompanion.brain.FloatButton.IDLE_ALPHA)).toInt()
+        fabBase(canvas, frLX, frLY, r, if (pressing) Color.rgb(0x3E, 0x2C, 0x5C) else Color.rgb(0x6B, 0x4E, 0x9C), a)
+        // two little friends (heads + shoulders), drawn, so it looks the same on every phone
+        btnPaint.style = Paint.Style.FILL; btnPaint.color = Color.WHITE; btnPaint.alpha = a
+        for (sx in floatArrayOf(-0.32f, 0.3f)) {
+            val cx = frLX + sx * r; val k = if (sx < 0) 0.92f else 1f
+            canvas.drawCircle(cx, frLY - 0.22f * r * k, 0.2f * r * k, btnPaint)
+            fabOval.set(cx - 0.34f * r * k, frLY + 0.05f * r, cx + 0.34f * r * k, frLY + 0.62f * r)
+            canvas.drawArc(fabOval, 180f, 180f, true, btnPaint)
+        }
+        if (friendUnread > 0) {   // the unread badge sits ON the icon
+            val bx = frLX + r * 0.78f; val by = frLY - r * 0.78f; val br = r * 0.52f
+            btnPaint.color = Color.rgb(0xD8, 0x2C, 0x44); btnPaint.alpha = 255; canvas.drawCircle(bx, by, br, btnPaint)
+            btnPaint.style = Paint.Style.STROKE; btnPaint.strokeWidth = 1.2f * d; btnPaint.color = Color.WHITE; canvas.drawCircle(bx, by, br, btnPaint)
+            btnPaint.style = Paint.Style.FILL
+            val txt = if (friendUnread > 9) "9+" else friendUnread.toString()
+            val old = btnText.textSize; btnText.textSize = br * 1.15f; btnText.alpha = 255
+            canvas.drawText(txt, bx, by - (btnText.descent() + btnText.ascent()) / 2, btnText)
+            btnText.textSize = old
+        }
+        btnPaint.alpha = 255
+    }
+    private val fabOval = RectF()
 
     // ---- v10.19 friendship heart: faint like the chat button, fills red with the level, glows on a level-up ----
     private var heartOn = false
@@ -8396,7 +9285,7 @@ class MonkeyView(
     private fun heartHit(x: Float, y: Float) = heartOn && heartLR > 0f && heartShowFor <= 0f && !(bubbleOn) && hypot(x - heartLX, y - heartLY) <= heartLR + 12f * d
 
     private fun chatFabHit(x: Float, y: Float) = chatFabOn && !chatFab.x.isNaN() && hypot(x - fabLX, y - fabLY) <= chatFabTouchR
-    private fun micFabHit(x: Float, y: Float) = chatFabOn && !micFab.x.isNaN() && hypot(x - micLX, y - micLY) <= chatFabTouchR
+    private fun micFabHit(x: Float, y: Float) = micFabOn && !micFab.x.isNaN() && hypot(x - micLX, y - micLY) <= chatFabTouchR
 
     /** v10.29: which overlay FAB is pressed — 0 none, 1 chat (left), 2 mic (right). */
     private var fabPressing = false
@@ -9088,6 +9977,8 @@ class MonkeyView(
         private val HEADPHONE_TYPES = setOf(android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET, android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
             android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, android.media.AudioDeviceInfo.TYPE_USB_HEADSET, 26 /* BLE_HEADSET */)
         private const val TAB_PEEK_SECS = 3.2f
+        /** v10.98: head size (dp) of the character peeking over the edge tab. */
+        private const val TAB_PEEK_HEAD = 44f
         /** v10.24: a swipe faster than this (dp/s) sends a character on its own swipe trip. */
         const val SWIPE_TRIP_DP = 450f
         /** v10.9: a swipe faster than this (dp/s) launches Skye's rocket. */

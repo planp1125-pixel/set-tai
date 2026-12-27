@@ -13,12 +13,12 @@ object Lines {
     val TICKLE = listOf(
         "Hehe, that tickles!", "Hahaha, stop it!", "Not the tummy! Hehe!", "Hihihi! Again? No wait!", "Eeek, I'm so ticklish!",
         "Tickle attack! Monkey down! Monkey down!", "Okay okay, I surrender! || ...psych! Hehe.", "My belly is not a touchscreen! || Okay it kind of is.",
-        "Hehehe, my fur is laughing!", "You found my weak spot. Tell no one.", "Aiyo, stop, I'll drop my banana!",
+        "Hehehe, my fur is laughing!", "You found my weak spot. Tell no one.", "Whoa, stop, I'll drop my banana!",
     )
     val PAT = listOf(
         "Aww, I like that", "Mmm, head pats are the best", "You're my favourite human", "More pats please!", "Hehe, that feels nice",
         "Five stars. Would get patted again.", "Pat detected. Happiness: 100%.", "I'm purring. Monkeys don't purr. || I'm purring anyway.",
-        "Semma! Do it again.", "This is why I live in your phone.", "Careful, my hair took all morning.",
+        "Awesome! Do it again.", "This is why I live in your phone.", "Careful, my hair took all morning.",
     )
     val TAIL = listOf(
         "Whoa! My tail!", "Eek! Who's there?!", "Hey, that's my tail!", "You scared me!",
@@ -38,12 +38,12 @@ object Lines {
     val GRUMPY = listOf("Hmph.", "I'm still mad at you.", "Don't talk to me.", "I'm writing this down in my tiny diary.", "Not now. I'm sulking professionally.")
     val DANCE = listOf(
         "Let's dance!", "Ooh, I love this song!", "Dance party!", "Watch my moves!", "There's no music. || I AM the music.",
-        "Kuthu time, machan!", "My moves are 60% banana, 40% confidence.", "Don't record this. || Okay, record this.",
+        "Party time, buddy!", "My moves are 60% banana, 40% confidence.", "Don't record this. || Okay, record this.",
     )
     val PICKUP = listOf(
         "Whoa whoa whoa!", "Where are we going?!", "Wheee, I'm flying!", "Put me down! || ...actually, this is fun",
         "Is this an Uber? I didn't book an Uber!", "Monkey Airlines, please fasten your seatbelts.", "I'm scared of heights. || I live on a phone.",
-        "Gentle! I'm a premium monkey.", "Aiyo, my lunch is moving!", "This is a kidnapping! || A fun kidnapping.",
+        "Gentle! I'm a premium monkey.", "Whoa, my lunch is moving!", "This is a kidnapping! || A fun kidnapping.",
     )
     val DROP = listOf(
         "Wheee!", "Thanks for the ride!", "Ooh, new spot!", "Nice view from here!", "I'll allow it.",
@@ -61,25 +61,25 @@ object Lines {
         "Did you drink water today?", "Ooh ooh ah ah!", "I'm guarding your phone!", "What are we doing today?",
         "I counted your apps. || I lost count. Again.", "Is it just me, or is this screen a bit… pixel-y?", "Fun fact: I'm 0% calories.",
         "I'm not lazy, I'm in power-saving mode.", "I tried to leave once. || The edge of the screen said no.", "Your notifications gossip about you, you know.",
-        "If you need me, I'll be right here. || Obviously. I can't leave.", "Seri, what's the plan?", "I put a banana in your RAM. Don't tell anyone.",
+        "If you need me, I'll be right here. || Obviously. I can't leave.", "Alright, what's the plan?", "I put a banana in your RAM. Don't tell anyone.",
         "Living in a phone is great. The rent is a bit of battery.", "I've been practising my 'wise monkey' face. || How's this? Wise?",
-        "Semma day for doing absolutely nothing.", "Plot twist: I'm the one watching you.",
+        "Best day for doing absolutely nothing.", "Plot twist: I'm the one watching you.",
     )
     /** Nobody has touched me in a while. */
     val BORED = listOf(
         "Tap me, I'm bored!", "Hello? Is this thing on?", "I'm so bored I alphabetised your wallpaper.", "Entertain me, human! || Please?",
         "Knock knock. || ...you're supposed to say 'who's there'.", "I'm counting pixels. I'm at seven.", "Boredom level: monkey staring at wall.",
-        "Psst. Psst. || Nothing. I just wanted attention.", "Double-tap me for a dance!", "Ennada, no one plays with me anymore.",
+        "Psst. Psst. || Nothing. I just wanted attention.", "Double-tap me for a dance!", "Hey, no one plays with me anymore.",
         "I could do a trick! || If someone was watching.", "If a monkey dances and no one taps it, did it even dance?",
     )
     val RANDOM = IDLE + BORED
-    val HELLO = listOf("Hi! I'm Pogo!", "Pogo reporting for mischief!", "Ooh! A new home!", "Hello, human!", "Vanakkam! Your phone is mine now. || Kidding. Mostly.")
+    val HELLO = listOf("Hi! I'm Pogo!", "Pogo reporting for mischief!", "Ooh! A new home!", "Hello, human!", "Hey there! Your phone is mine now. || Kidding. Mostly.")
 
     val HANG = listOf("Look ma, no feet!", "Tree monkey mode: ON", "Wheee, I'm swinging!", "Nice branch you've got here!", "The status bar is surprisingly grippy.", "I can see your clock from here!")
     val CLIMB = listOf("Climbing time!", "This wall is my tree now!", "Up, up, up!", "Don't look down, Pogo...", "Parkour! || That's the only word I know.")
     val DT_FIRST = listOf("Double-tap me to chat!")
     val DT_HINT = listOf(
-        "Bored? Double-tap me, machan!", "Psst... double-tap me and let's talk!", "Double-tap me if you want to chat!",
+        "Bored? Double-tap me, buddy!", "Psst... double-tap me and let's talk!", "Double-tap me if you want to chat!",
         "I'm a great listener. Double-tap me!", "Got a question? Double-tap me!",
     )
     val PEEKABOO = listOf("Peekaboo!", "Did you miss me?", "I'm back!", "Ta-daa!", "You found me!", "Surprise! || ...you knew I was there.", "Did someone say banana?")
@@ -88,35 +88,35 @@ object Lines {
     val REST = listOf(
         "Okay, I'll be behind the edge. Tap the tab if you need me!", "Nap time. Wake me if there's a banana.", "Going to rest my pixels. Tap the tab!",
         "Saving your battery. You're welcome. || Tap the tab for me!", "Fine, I'll entertain myself. Back there.", "I'll be in my office. || It's the edge of the screen.",
-        "Brb, monkey meditation.", "Hiding to save battery. Very heroic of me.", "Konjam rest. Tap the tab to wake me!",
+        "Brb, monkey meditation.", "Hiding to save battery. Very heroic of me.", "Quick rest. Tap the tab to wake me!",
     )
     /** Peeking out of the tab with just the eyes. */
     val PEEK = listOf("👀", "Just checking on you.", "Still here? Me too.", "Psst.", "...", "Are we there yet?")
     val SIT = listOf("Nice view from up here.", "Just chilling on your widget.", "Comfy seat!", "This widget is my sofa now.", "I'm sitting on your weather. It's sunny.")
     val POKED_AWAKE = listOf(
         "Huh?! Who poked me?", "Five more minutes...", "I wasn't sleeping, I was thinking!", "I'm up! I'm up! || What year is it?",
-        "Was I snoring? || That was the phone. Definitely the phone.", "Aiyo, I was dreaming about a banana the size of a bus.",
+        "Was I snoring? || That was the phone. Definitely the phone.", "Whoa, I was dreaming about a banana the size of a bus.",
     )
     /** Going to sleep (wallpaper nap / sleep action). */
-    val SLEEPY = listOf("*yawn* Night night.", "Just resting my eyes. || For several hours.", "Wake me for bananas or emergencies. Mostly bananas.", "Thoongu time.")
+    val SLEEPY = listOf("*yawn* Night night.", "Just resting my eyes. || For several hours.", "Wake me for bananas or emergencies. Mostly bananas.", "Sleepy time.")
 
     // ---- phone status ----
     val BATTERY_LOW = listOf(
         "Battery's getting low! Feed the phone!", "I'm running on fumes here! Charger, please!", "Low battery! I feel faint... || so dramatic, I know.",
-        "Charger! Charger! My kingdom for a charger!", "Battery low. Monkey sad.", "Aiyo, battery is crying. Plug it in?",
+        "Charger! Charger! My kingdom for a charger!", "Battery low. Monkey sad.", "Uh-oh, battery is crying. Plug it in?",
     )
     val CHARGING = listOf("Ooh, charging! Yum, electrons.", "Plugged in! I can feel the power!", "Mmm, juicy volts.", "Charging! Don't trip on the cable. || That's my job.")
     val FULL = listOf("Battery full! Unplug me before I explode with joy.", "100%! I'm unstoppable.")
     val HEAT = listOf(
         "It's getting hot in here! Phew!", "Your phone is toasty. Let it rest a bit?", "I'm melting! || Monkey fondue.",
-        "Aiyo, chuda irukku! Too hot!", "Somebody open a window. Oh wait, I live in a phone.", "Is it me, or is your phone doing a sauna?",
+        "Whoa, way too hot! Cool it down!", "Somebody open a window. Oh wait, I live in a phone.", "Is it me, or is your phone doing a sauna?",
     )
     val STORAGE = listOf("Your storage is nearly full. I'm not saying it's the selfies. || It's the selfies.", "Running out of space! Even I'm squished.")
 
     // ---- time of day / week ----
-    val MORNING = listOf("Good morning! Coffee first, mischief later.", "Morning! Did you sleep? I slept. In your phone.", "Rise and shine! Mostly shine.", "Kaalai vanakkam! Breakfast?")
+    val MORNING = listOf("Good morning! Coffee first, mischief later.", "Morning! Did you sleep? I slept. In your phone.", "Rise and shine! Mostly shine.", "Good morning! Breakfast?")
     val AFTERNOON = listOf("Afternoon slump? Same.", "Lunch was good? I had a pixel.", "Post-lunch nap time? I'll guard the phone.")
-    val EVENING = listOf("Evening! Long day?", "Sunset vibes. Banana vibes.", "Chai time? Chai time.")
+    val EVENING = listOf("Evening! Long day?", "Sunset vibes. Banana vibes.", "Coffee break? Coffee break.")
     val NIGHT = listOf(
         "It's late! Shouldn't you be sleeping?", "Midnight snack? I'm in.", "Night owl mode. I'm more of a night monkey.",
         "Bedtime was an hour ago. I'm not judging. || I'm judging a little.",
@@ -127,49 +127,49 @@ object Lines {
     /** Back after a long time away (hours). */
     val LONG_ABSENCE = listOf(
         "You're back! I thought you'd moved to an iPhone.", "Where were you?! I counted to a million. Twice.", "Finally! I've been talking to your wallpaper.",
-        "Look who remembered me! || Not that I was waiting. I was totally waiting.", "Long time no see, machan!",
+        "Look who remembered me! || Not that I was waiting. I was totally waiting.", "Long time no see, friend!",
     )
     /** Back after a short break (minutes). */
     val RETURNS = listOf("Welcome back!", "Oh hi! I definitely wasn't snooping.", "You again! My favourite.", "Back so soon? Missed me, huh.")
 
     // ---- quitting (long-press) ----
     val QUIT_ASK = listOf(
-        "Leaving me already, machan? Quit Set-Tai?",
-        "Is this... a breakup? Quit Set-Tai?",
-        "You want me to leave? Quit Set-Tai?",
-        "Aiyo, sending me home? Quit Set-Tai?",
-        "Exit the monkey? Quit Set-Tai?",
+        "Leaving me already, friend? Quit PopPal?",
+        "Is this... a breakup? Quit PopPal?",
+        "You want me to leave? Quit PopPal?",
+        "Oh no, sending me home? Quit PopPal?",
+        "Exit the monkey? Quit PopPal?",
     )
-    val QUIT_STAY = listOf("Phew! I knew you loved me.", "Yay! Staying. Forever. Mostly.", "Good choice. I'm unpacking my bananas.", "Semma! Back to monkey business.")
+    val QUIT_STAY = listOf("Phew! I knew you loved me.", "Yay! Staying. Forever. Mostly.", "Good choice. I'm unpacking my bananas.", "Awesome! Back to monkey business.")
     val EXIT_FAINT = listOf("Tell my bananas... I loved them...", "This is my final scene... *swoon*", "Goodbye, cruel phone...")
     val EXIT_ROCKET = listOf("To infinity and banana!", "Houston, we have a banana!", "3... 2... 1... Bananaaa!")
-    val EXIT_POOF = listOf("Bye bye, machan! 👋", "Poof! Call me back from the app!", "Seri, bye! Miss me!")
+    val EXIT_POOF = listOf("Bye bye, friend! 👋", "Poof! Call me back from the app!", "Alright, bye! Miss me!")
 
     // ---- v3.2 superpowers ----
     val POWER_ROCKET = listOf(
-        "Rocket Monkey, activate! Jets ON!", "Hold my banana. Taking off!", "Fasten your seatbelts, machan!",
+        "Rocket Monkey, activate! Jets ON!", "Hold my banana. Taking off!", "Fasten your seatbelts, buddy!",
         "Thrusters at full banana!", "Ground control to Major Monkey! || Ignition!", "Watch this! || No, really, watch!",
     )
     val POWER_BANANA = listOf(
         "Up, up and a-banana!", "Is it a bird? Is it a plane? || It's Super Banana!", "Cape check: fabulous. Let's fly!",
         "Time to save the day! || Or at least this screen.", "Never fear, Super Banana is here!", "Cape on. Ego on. Let's go!",
     )
-    val POWER_FIRE = listOf("Pew! Pew!", "Banana-ring blast!", "Rings of justice!", "Bzzt! Did you see that, machan?", "Pew pew! || Missed. On purpose.")
+    val POWER_FIRE = listOf("Pew! Pew!", "Banana-ring blast!", "Rings of justice!", "Bzzt! Did you see that?!", "Pew pew! || Missed. On purpose.")
     val POWER_FUEL_LOW = listOf(
-        "Machan, fuel low! FUEL LOW!", "Uh oh. Who drank the rocket fuel? || Oh wait. Me.", "Engine is coughing more than my thatha!",
-        "Sputter sputter... || not good, not good!", "Low fuel! Should've filled up at the banana bunk!",
+        "Whoa, fuel low! FUEL LOW!", "Uh oh. Who drank the rocket fuel? || Oh wait. Me.", "Engine is coughing like crazy!",
+        "Sputter sputter... || not good, not good!", "Low fuel! Should've filled up at the banana station!",
     )
     val POWER_CRASH = listOf(
-        "Ayyo! Who put a screen edge here?!", "I meant to do that. || Totally.", "Landing... achieved. || Sort of.",
+        "Oof! Who put a screen edge here?!", "I meant to do that. || Totally.", "Landing... achieved. || Sort of.",
         "Note to self: brakes.", "Glass! Why is it always glass?!",
     )
     val POWER_SOOTY = listOf(
         "*cough* I'm fine. || Totally fine. *cough*", "New look: smoky monkey. Very fashion.",
-        "Don't laugh, machan! || ...okay, laugh a little.", "Pilot error. The pilot was me.",
+        "Don't laugh! || ...okay, laugh a little.", "Pilot error. The pilot was me.",
     )
-    val POWER_DAZED = listOf("Seeing three of you, machan. || All very nice.", "Who moved the screen edge?", "My cape had one job!")
+    val POWER_DAZED = listOf("Seeing three of you right now. || All very nice.", "Who moved the screen edge?", "My cape had one job!")
     val POWER_LAND_ROCKET = listOf(
-        "Touchdown! Semma landing!", "The monkey has landed!", "Ten out of ten. || The judges agree. I'm the judges.",
+        "Touchdown! Epic landing!", "The monkey has landed!", "Ten out of ten. || The judges agree. I'm the judges.",
         "And that's how it's done!", "Smooth like banana pudding.",
     )
     val POWER_LAND_BANANA = listOf(
@@ -177,14 +177,14 @@ object Lines {
         "Strike a pose... || and hold it... || the wind is in my cape!", "Mission complete. Snacks, please.",
     )
     // ---- v4 show-off powers ----
-    val POWER_THUNDER = listOf("Thunder staff, charge up! || Bzzzt!", "Minnal power! Stand back, machan!", "Feel that tingle? || That's me.", "Charging... charging... || Don't touch the screen!")
+    val POWER_THUNDER = listOf("Thunder staff, charge up! || Bzzzt!", "Lightning power! Stand back!", "Feel that tingle? || That's me.", "Charging... charging... || Don't touch the screen!")
     val POWER_LAND_THUNDER = listOf("Shocking, isn't it?", "That's what I call a power cut. || Get it?", "Weather forecast: 100% me.")
-    val POWER_THUNDER_ZAP = listOf("Ayyo! It came back!", "Bzzt! || ...my fur is now a hairstyle.", "Note to self: don't hold the staff up during a thunderstorm.")
+    val POWER_THUNDER_ZAP = listOf("Yikes! It came back!", "Bzzt! || ...my fur is now a hairstyle.", "Note to self: don't hold the staff up during a thunderstorm.")
     val POWER_NINJA = listOf("Ninja mode. || You didn't see me.", "Poof! Over here! || No, here!", "Silent but mischievous.", "Shadow clones, assemble!")
     val POWER_LAND_NINJA = listOf("Ninja bow. You may clap silently.", "Four of me! Your phone can barely handle one.", "Vanished. Reappeared. Very professional.")
-    val POWER_KOVAM = listOf("Grrr... KOVAM MODE!", "You made me angry! || Watch me grow!", "Kovam varudhu! KOVAM VARUDHU!", "Pogo SMASH! || ...gently.")
-    val POWER_LAND_KOVAM = listOf("Oops. Is that crack real? || ...It isn't. Phew.", "Sorry sorry! I'll pay for it in bananas.", "I'm small now. Nobody saw anything.", "That was... a bit much. Sorry, machan.")
-    val POWER_ICE = listOf("Your phone is HOT, machan! Ice Monkey to the rescue!", "Brrr! Cooling you down!", "Ice Monkey! || Chill, everyone.", "Making it snow on your screen. You're welcome.")
+    val POWER_KOVAM = listOf("Grrr... MEGA MODE!", "You made me angry! || Watch me grow!", "Power surging! MEGA MODE!", "Pogo SMASH! || ...gently.")
+    val POWER_LAND_KOVAM = listOf("Oops. Is that crack real? || ...It isn't. Phew.", "Sorry sorry! I'll pay for it in bananas.", "I'm small now. Nobody saw anything.", "That was... a bit much. Sorry, buddy.")
+    val POWER_ICE = listOf("Your phone is HOT! Ice Monkey to the rescue!", "Brrr! Cooling you down!", "Ice Monkey! || Chill, everyone.", "Making it snow on your screen. You're welcome.")
     val POWER_LAND_ICE = listOf("All cool now. || Literally.", "Brrr... I need a blanket.", "Phone chilled. Monkey frozen.")
     val POWER_GIANT = listOf("Giant mode! || I'm so big you can only see my eye!", "Look who's huge now!", "Peek-a-BOO!")
     val POWER_LAND_GIANT = listOf("Did you see my eye? Gorgeous, right?", "Back to fun size!", "Being a giant is tiring.")
@@ -193,8 +193,8 @@ object Lines {
     val POWER_FREEZE_HIT = listOf("Ow! One banana got me!", "Slow-mo is slow for me too, apparently.")
     val POWER_MAGIC = listOf("Ladies and gentlemen... || the amazing Pogo!", "Abracadabra... banana-dabra!", "Nothing in the hat... || or IS there?")
     val POWER_LAND_MAGIC = listOf("Thank you, thank you! Tips in bananas.", "The rabbit counted your notifications. Smart rabbit.", "Magic! Don't ask how.")
-    val POWER_OFF = listOf("My superpowers are switched off in Settings, machan. || I'm just a regular genius monkey now.")
-    val POWER_TIRED = listOf("Powers recharging, machan. Give me a minute!", "Cape's in the wash. Try again soon!")
+    val POWER_OFF = listOf("My superpowers are switched off in Settings. || I'm just a regular genius monkey now.")
+    val POWER_TIRED = listOf("Powers recharging, buddy. Give me a minute!", "Cape's in the wash. Try again soon!")
 
     // ---- gags ----
     private val GAG_LINES = mapOf(
@@ -205,7 +205,7 @@ object Lines {
         Gag.JUGGLE to listOf("Banana juggling! Don't try this at home.", "Three bananas! Next: four. Then dinner.", "Circus monkey! || Retired."),
         Gag.TAIL_HIDE to listOf("You can't see me.", "Perfect hiding spot. Flawless.", "I'm a tail now. Just a tail."),
         Gag.CHASE_FLY to listOf("Come back here, you buzzy thing!", "There's a fly on your screen! || Oh, it's a pixel. Still.", "Grr! It got away."),
-        Gag.AIR_GUITAR to listOf("Thank you, Chennai! Good night!", "Monkey rock! Wooo!", "Encore? I only know one song."),
+        Gag.AIR_GUITAR to listOf("Thank you, everyone! Good night!", "Monkey rock! Wooo!", "Encore? I only know one song."),
         Gag.SELFIE to listOf("Say banana!", "Hold on, my good side. || They're both good.", "This one's going on Instagram."),
     )
     fun gag(g: Gag): String = voice?.gag(g)?.let { pick(it) } ?: pick(GAG_LINES.getValue(g))
@@ -222,7 +222,7 @@ object Lines {
         ALARM(listOf("I set your alarm. I'll be the first one up. Probably.", "Don't worry, the alarm's handled. Monkey promise.")),
         SNEEZED(listOf("Sorry about the sneeze earlier.", "Still a bit sniffly. Pixel allergy.")),
         SLIPPED(listOf("My bum still hurts from that banana peel.", "Note to self: eat banana, THEN throw peel. Not on the floor.")),
-        CHATTED(listOf("Good chat earlier, machan.", "I'm still thinking about what you said. || Okay, I forgot. But it was nice.")),
+        CHATTED(listOf("Good chat earlier, friend.", "I'm still thinking about what you said. || Okay, I forgot. But it was nice.")),
         RESTED(listOf("That nap was refreshing.", "Back from my break. Did you miss me?")),
     }
     private val recent = ArrayDeque<Pair<Event, Long>>()
@@ -264,9 +264,9 @@ object Lines {
     /** Wake-up line, with a nod to the time of day. */
     fun wake(hour: Int): String = pick(
         when (hour) {
-            in 5..11 -> listOf("Whoa! I was dreaming of bananas! Good morning!", "Morning! Is it banana o'clock?", "Aiyo, I overslept! Good morning!", "I'm awake! || Mostly.")
+            in 5..11 -> listOf("Whoa! I was dreaming of bananas! Good morning!", "Morning! Is it banana o'clock?", "Oops, I overslept! Good morning!", "I'm awake! || Mostly.")
             in 12..16 -> listOf("Whoa! Afternoon nap complete!", "I was dreaming of bananas! Did I miss lunch?", "Best nap ever! Hello again!")
-            in 17..21 -> listOf("Whoa! Is it evening already?", "I was dreaming of bananas... you're back!", "Evening, machan! I missed you!")
+            in 17..21 -> listOf("Whoa! Is it evening already?", "I was dreaming of bananas... you're back!", "Evening, friend! I missed you!")
             else -> listOf("Whoa! It's so late! Shouldn't we both be sleeping?", "I was dreaming of bananas... why are we awake?", "Midnight snack? I'm in.")
         }
     )

@@ -11,7 +11,7 @@ import kotlin.random.Random
  */
 object SkyBurstPower : Superpower("skyburst", "Sky show", "Lights a bottle rocket: 5 layered fireworks burst across the sky, different every time", emptySet()) {
     override val startLines get() = listOf("Light the fuse! 🎆", "Firework time! Look up! 🎇", "Pataka! Watch the sky! ✨", "3… 2… 1… BOOM! 🎆")
-    override val landLines get() = listOf("Was that semma or what?! 🎆", "Happy Deepavali, every day! 🪔", "Again? I have more! 🎇")
+    override val landLines get() = listOf("Was that awesome or what?! 🎆", "Fireworks every day! 🎆", "Again? I have more! 🎇")
     override val crashChance get() = 0f
     override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(
         PowerStep(PowerPhase.TAKEOFF, 0.5f, x0, 0.03f),

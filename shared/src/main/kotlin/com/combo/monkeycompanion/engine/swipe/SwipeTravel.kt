@@ -46,10 +46,18 @@ object SwipeTravel {
         "billa" -> Style.POUNCE
         "chittu" -> Style.MOUSE_HOLE
         "skater" -> Style.SKATE
+        "natya" -> Style.RUN     // v10.105 Natya runs there on her toes
         "devil" -> Style.MAGIC_HOPS
         "angel" -> Style.WINGS
+        "parrot" -> Style.WINGS   // v10.98 Thapaal flies there on fast-beating wings
+        "dragon" -> Style.WINGS   // v10.99 Pori flaps his little wings
+        "rangoli" -> Style.RUN   // v11.0 Rangu skips there
+        "genie" -> Style.MAGIC_HOPS   // v10.102 Jinu poofs there in smoke
+        "robot" -> Style.RUN   // v10.103 Tinku-Bot clanks there on his springs
+        "skeleton" -> Style.RUN   // v10.103 Skully clacks there
+        "alien" -> Style.WINGS   // v10.107 Zorp glides there in his mini UFO
         "armour", "superboy", "rocketgirl" -> null
-        else -> if (custom) Style.RUN else null
+        else -> if (custom && !com.combo.monkeycompanion.brain.Landings.canArc(id)) Style.RUN else null
     }
 
     /** Where a fling lands: along the swipe, inside the screen; floor styles end ON the floor (y = [ground]). */

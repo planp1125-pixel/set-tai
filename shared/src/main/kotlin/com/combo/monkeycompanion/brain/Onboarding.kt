@@ -7,7 +7,7 @@ object Onboarding {
     data class Step(val expect: Gesture, val line: String, val praise: String)
 
     val steps = listOf(
-        Step(Gesture.TAP, "👋 Hi! I'm Set-Tai. Tap me!", "Hehe, that tickles! 😆"),
+        Step(Gesture.TAP, "👋 Hi! I'm PopPal. Tap me!", "Hehe, that tickles! 😆"),
         Step(Gesture.DOUBLE_TAP, "Now double-tap me! ⚡", "Boom! That's my power 🎆"),
         Step(Gesture.HOLD, "Now hold me! ✋", "This is my popup: games, shows, tools & more 🎉"),
         Step(Gesture.SLING, "Hold me, then pull back and let go — that's my slingshot! 🎯", "Wheee! Nice shot! 🚀"),

@@ -57,7 +57,7 @@ enum class CapGroup(val label: String, val optIn: Boolean = false, val explain: 
     DOCTOR("Phone doctor: storage & battery hogs", true,
         "Looks at storage use and which apps you used most (Usage access) and suggests clean-ups. Opening an app's settings page asks first."),
     PIM("Calendar & contacts", true,
-        "Reads today's calendar and your contacts so 'what's my day', birthdays and 'call Amma' work. Calls are never placed: your character only fills the dialer."),
+        "Reads today's calendar and your contacts so 'what's my day', birthdays and 'call Mom' work. Calls are never placed: your character only fills the dialer."),
 }
 
 /** Special access some powers need, with the one-tap grant screen. [runtime] = an Android runtime permission (asked in-app). */
@@ -67,12 +67,28 @@ enum class Perm(val label: String, val runtime: String? = null) {
     NOTIF_POLICY("Do Not Disturb access"),
     NOTIF_LISTENER("Notification access (what's playing, notification reader)"),
     POST_NOTIF("Notifications (so alarms can ring)"),
-    ACCESSIBILITY("Accessibility: Set-Tai screen agent"),
+    ACCESSIBILITY("Accessibility: PopPal screen agent"),
     USAGE_STATS("Usage access (phone doctor)"),
     LOCATION("Approximate location (weather)", android.Manifest.permission.ACCESS_COARSE_LOCATION),
     CALENDAR("Read calendar", android.Manifest.permission.READ_CALENDAR),
     CONTACTS("Read contacts", android.Manifest.permission.READ_CONTACTS),
     MIC("Microphone (push-to-talk)", android.Manifest.permission.RECORD_AUDIO);
+
+    /** v10.97.20: false when this build's manifest leaves the permission out (the Play build), so nothing offers it. */
+    fun inBuild(ctx: Context): Boolean {
+        val needs = when (this) {
+            WRITE_SETTINGS -> android.Manifest.permission.WRITE_SETTINGS
+            NOTIF_POLICY -> android.Manifest.permission.ACCESS_NOTIFICATION_POLICY
+            USAGE_STATS -> android.Manifest.permission.PACKAGE_USAGE_STATS
+            ACCESSIBILITY -> return com.combo.monkeycompanion.brain.Distribution.screenAgent
+            NOTIF_LISTENER -> return com.combo.monkeycompanion.brain.Distribution.notifReader
+            else -> runtime ?: return true
+        }
+        return runCatching {
+            @Suppress("DEPRECATION")
+            ctx.packageManager.getPackageInfo(ctx.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions?.contains(needs) == true
+        }.getOrDefault(true)
+    }
 
     fun granted(ctx: Context): Boolean = when (this) {
         NONE -> true
@@ -144,7 +160,14 @@ class Capability(
     /** v4: prop shown when a reading is answered (goggles, magnifier...). */
     val answerProp: Prop = Prop.NONE,
     val plan: (Context, AppSettings, Map<String, Any?>) -> Plan,
-)
+) {
+    /**
+     * v10.97.21: false when this build can't do it: its group is left out, or the permission it needs by default
+     * isn't in the manifest (the Play build). Then no brain is told about it and the screens don't list it.
+     */
+    val inBuild: Boolean get() = group.name !in com.combo.monkeycompanion.brain.Distribution.offGroups &&
+        runCatching { perm(emptyMap()).name }.getOrDefault("NONE") !in com.combo.monkeycompanion.brain.Distribution.offPerms
+}
 
 /** Everything Settai can do on the phone, data-driven: tools, tags, Settings and the capability screen all come from [all]. */
 object Capabilities {
@@ -306,10 +329,10 @@ object Capabilities {
                 ClockPowers.setAlarm(c, s, h, m, label, tmr) + note
             }
         },
-        Capability("list_timers", CapGroup.CLOCK, "List timers & alarms", "List the timers and alarms Set-Tai is keeping.", change = false, tag = "timers", tagHelp = "[timers]", fromTag = { emptyMap() }) { c, _, _ ->
+        Capability("list_timers", CapGroup.CLOCK, "List timers & alarms", "List the timers and alarms PopPal is keeping.", change = false, tag = "timers", tagHelp = "[timers]", fromTag = { emptyMap() }) { c, _, _ ->
             Plan.Answer(ClockPowers.list(c))
         },
-        Capability("cancel_timer", CapGroup.CLOCK, "Cancel timers & alarms", "Cancel Set-Tai's own timers and/or alarms.",
+        Capability("cancel_timer", CapGroup.CLOCK, "Cancel timers & alarms", "Cancel PopPal's own timers and/or alarms.",
             listOf(Param("which", "string", "timer, alarm or all", false, listOf("timer", "alarm", "all"))), change = false,
             tag = "cancel", tagHelp = "[cancel timer|alarm|all]", fromTag = { a -> mapOf("which" to a.ifBlank { "all" }) }) { c, _, a ->
             Plan.Answer(ClockPowers.cancel(c, a.str("which").ifBlank { "all" }))
@@ -336,7 +359,7 @@ object Capabilities {
             val p = if (mx > 0) target * 100 / mx else 0
             Plan.Act("Set $name volume to $p%? ${if (p == 0) "🔇" else "🔊"}", if (target > cur) BodyAction.JUMP else null, if (p >= 70 && target > cur) Prop.EAR_PAWS else Prop.NONE) {
                 am.setStreamVolume(st, target, AudioManager.FLAG_SHOW_UI)
-                "${name.replaceFirstChar { it.uppercase() }} volume is $p% now. " + if (p >= 70) "Aiyo, my ears! 🙉" else if (p == 0) "Shhh… 🤫" else "🎚️"
+                "${name.replaceFirstChar { it.uppercase() }} volume is $p% now. " + if (p >= 70) "Whoa, my ears! 🙉" else if (p == 0) "Shhh… 🤫" else "🎚️"
             }
         },
         Capability("set_ringer", CapGroup.SOUND, "Ringer mode", "Set ringer to normal, vibrate or silent.",
@@ -559,7 +582,7 @@ object Capabilities {
     }.getOrDefault("")
 
     /** Enabled capabilities (by group switch in Settings). */
-    fun enabled(s: AppSettings) = all.filter { s.groupEnabled(it.group) }
+    fun enabled(s: AppSettings) = all.filter { it.inBuild && s.groupEnabled(it.group) }
 
     /** Tag list for brains without tool calling. */
     fun tagHelp(s: AppSettings): String = enabled(s).mapNotNull { it.tagHelp }.joinToString(" ")

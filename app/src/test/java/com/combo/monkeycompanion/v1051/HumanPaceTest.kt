@@ -139,7 +139,7 @@ class HumanPaceTest {
     @Test fun theChatGptPromptAsksForSpeechAndTheOddFiller() {
         val on = Persona.systemPrompt(false, longReplies = true, spoken = true)
         val off = Persona.systemPrompt(false, longReplies = true)
-        assertTrue(on.contains("filler")); assertTrue(on.contains("seri seri"))
+        assertTrue(on.contains("filler")); assertTrue(on.contains("you know"))
         assertFalse(off.contains("filler"))
     }
 

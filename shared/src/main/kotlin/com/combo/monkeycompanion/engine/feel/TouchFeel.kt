@@ -31,8 +31,17 @@ object TouchFeel {
         "maskman", "superboy" -> 0.6f
         "rocketgirl", "surfer", "skater" -> 0.45f
         "devil" -> 0.3f
-        "angel" -> 0.22f
+        "angel", "parrot" -> 0.22f
+        "dragon" -> 0.45f
+        "rangoli" -> 0.3f
+        "genie" -> 0.4f
+        "robot" -> 0.15f
+        "skeleton" -> 0.35f
         "mermaid" -> 0.3f
+        "ghost" -> 0.1f
+        "firefly" -> 0.05f
+        "natya" -> 0.3f
+        "alien" -> 0.28f
         "chittu" -> 0.08f
         else -> if (heavy) 0.9f else 0.5f
     }

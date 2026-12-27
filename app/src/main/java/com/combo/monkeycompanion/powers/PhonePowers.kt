@@ -75,6 +75,9 @@ class PhonePowers(
 
     fun handle(inv: Invocation, fromBrain: Boolean = false): Handled {
         val cap = Capabilities.byId(inv.id) ?: return Handled("error: unknown power ${inv.id}", ok = false)
+        // v10.97.21: the Play build leaves some powers out: say so honestly (there's no switch to point to)
+        if (!cap.inBuild || runCatching { cap.perm(inv.args).name }.getOrDefault("NONE") in com.combo.monkeycompanion.brain.Distribution.offPerms)
+            return Handled(com.combo.monkeycompanion.brain.Distribution.NOT_IN_THIS_VERSION, ok = false)
         if (!settings.groupEnabled(cap.group)) return Handled(
             if (cap.group.optIn) "That's one of my agent powers: switch on “${cap.group.label}” in Phone powers first (it's off until you say so). 🔑"
             else "You've switched off my “${cap.group.label}” powers in Settings, so I won't. 🙈", ok = false)
@@ -83,7 +86,7 @@ class PhonePowers(
             val q = "For that I need the “${perm.label}” permission. Shall I open the switch? Flip it, then ask me again. 🔑"
             return Handled(q, PendingAction(q, "") {
                 ActionLog.add(ctx, "Grant ${perm.label}", "opening settings")
-                Capabilities.open(ctx, perm.grantIntent(ctx), "the ${perm.label} switch", "Flip the switch for Set-Tai, then come back and ask me again! 🔑")
+                Capabilities.open(ctx, perm.grantIntent(ctx), "the ${perm.label} switch", "Flip the switch for PopPal, then come back and ask me again! 🔑")
             })
         }
         return try {

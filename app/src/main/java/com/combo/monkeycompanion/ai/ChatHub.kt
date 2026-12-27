@@ -205,6 +205,19 @@ object ChatHub {
         // v10.39.3: the Play build has no screen agent; hide it everywhere
         com.combo.monkeycompanion.brain.Distribution.screenAgent = com.combo.monkeycompanion.BuildConfig.FLAVOR != "play"
         com.combo.monkeycompanion.brain.Distribution.screenCapture = com.combo.monkeycompanion.BuildConfig.FLAVOR != "play"
+        com.combo.monkeycompanion.brain.Distribution.aiFeatures = com.combo.monkeycompanion.BuildConfig.FLAVOR != "play"
+        com.combo.monkeycompanion.brain.Distribution.usageAccess = com.combo.monkeycompanion.BuildConfig.FLAVOR != "play"
+        com.combo.monkeycompanion.brain.Distribution.offGroups =
+            if (com.combo.monkeycompanion.BuildConfig.FLAVOR == "play") setOf("VOICE", "DOCTOR", "PIM", "NOTIFS") else emptySet()
+        com.combo.monkeycompanion.brain.Distribution.notifReader = com.combo.monkeycompanion.BuildConfig.FLAVOR != "play"
+        com.combo.monkeycompanion.brain.Distribution.cloudBrain = com.combo.monkeycompanion.BuildConfig.FLAVOR != "play"
+        // v10.97.24: a Play phone that was on PopPal Cloud (the old default) goes to the built-in replies until
+        // an on-device model is picked
+        if (!com.combo.monkeycompanion.brain.Distribution.cloudBrain && settings.brainType == BrainType.ONLINE)
+            runCatching { settings.aiBrainEnabled = false }
+        // v10.97.21: one by one in the other groups: media/alarm volume, torch, timers... stay; ringer, DND, brightness go
+        com.combo.monkeycompanion.brain.Distribution.offPerms = if (com.combo.monkeycompanion.BuildConfig.FLAVOR == "play")
+            setOf("WRITE_SETTINGS", "NOTIF_POLICY", "USAGE_STATS", "CALENDAR", "CONTACTS", "MIC", "NOTIF_LISTENER") else emptySet()
         com.combo.monkeycompanion.mind.MindHub.init(app)
         AgentPromptMore.init(app)
         settings.cloudUserId() // persist once on first app initialisation, without enabling AI
@@ -238,6 +251,8 @@ object ChatHub {
     private fun build(): Brain {
         val s = settings
         if (!s.aiBrainEnabled) return CannedBrain()
+        // v10.97.24: no online brain in the Play build, whatever the saved settings say
+        if (!com.combo.monkeycompanion.brain.Distribution.cloudBrain && s.brainType != BrainType.OFFLINE) return CannedBrain()
         // v10.46: the user's own ChatGPT plan
         if (onChatGpt()) return if (ChatGptAuth.signedIn) ChatGptBrain(ChatGptAuth, s.chatGptModel)
             else CannedBrain("Sign in to ChatGPT first (Home › Give me a brain).")
@@ -271,8 +286,8 @@ object ChatHub {
     fun brainLabel(): String = runCatching { brain().label }.getOrDefault("?")
     fun hasRealBrain(): Boolean = runCatching { settings.aiBrainEnabled && brain().isReal }.getOrDefault(false)
     fun isBrainEnabled(): Boolean = runCatching { settings.aiBrainEnabled && settings.brainType != BrainType.NONE }.getOrDefault(false)
-    /** v10.39.2: the brain in use is the free Set-Tai Cloud (40 requests per phone per UTC day). */
-    fun onCloud(): Boolean = runCatching { settings.aiBrainEnabled && settings.brainType == BrainType.ONLINE && !settings.useOwnApiKey && !settings.useChatGpt }.getOrDefault(false)
+    /** v10.39.2: the brain in use is the free PopPal Cloud (40 requests per phone per UTC day). */
+    fun onCloud(): Boolean = com.combo.monkeycompanion.brain.Distribution.cloudBrain && runCatching { settings.aiBrainEnabled && settings.brainType == BrainType.ONLINE && !settings.useOwnApiKey && !settings.useChatGpt }.getOrDefault(false)
     /** v10.46: the brain is the user's own ChatGPT plan (it has limits too, so automatic lines stay local like on the cloud). */
     /**
      * v10.54: "Sign in with ChatGPT" (plan usage) is documented for open-source and locally hosted apps; a closed
@@ -280,15 +295,19 @@ object ChatHub {
      * About, tap the version 7 times) or to someone already signed in. Flip [CHATGPT_APPROVED] once OpenAI says yes.
      */
     const val CHATGPT_APPROVED = false
-    fun chatGptOffered(): Boolean = CHATGPT_APPROVED || com.combo.monkeycompanion.BuildConfig.FLAVOR != "play" ||
-        runCatching { settings.devChatGpt }.getOrDefault(false) || runCatching { ChatGptAuth.signedIn }.getOrDefault(false)
+    // v10.90.6: fully off in the Play release (no 7-tap developer switch, no "already signed in" exception);
+    // someone who was signed in simply uses the normal online brain instead.
+    fun chatGptOffered(): Boolean = com.combo.monkeycompanion.brain.Distribution.cloudBrain &&
+        (CHATGPT_APPROVED || com.combo.monkeycompanion.BuildConfig.FLAVOR != "play")
 
-    fun onChatGpt(): Boolean = runCatching { settings.aiBrainEnabled && settings.brainType == BrainType.ONLINE && settings.useChatGpt }.getOrDefault(false)
+    fun onChatGpt(): Boolean = chatGptOffered() &&
+        runCatching { settings.aiBrainEnabled && settings.brainType == BrainType.ONLINE && settings.useChatGpt }.getOrDefault(false)
 
     /** v10.46: which brain is chosen, for the brain screen. */
     enum class BrainChoice { CHATGPT, CLOUD, OWN_KEY, OFFLINE, NONE }
     fun brainChoice(): BrainChoice = when {
         !isBrainEnabled() -> BrainChoice.NONE
+        !com.combo.monkeycompanion.brain.Distribution.cloudBrain && settings.brainType != BrainType.OFFLINE -> BrainChoice.NONE
         onChatGpt() -> BrainChoice.CHATGPT
         settings.brainType == BrainType.OFFLINE -> BrainChoice.OFFLINE
         settings.useOwnApiKey -> BrainChoice.OWN_KEY
@@ -297,7 +316,8 @@ object ChatHub {
     /** v10.46: pick a brain from the brain screen. */
     fun chooseBrain(c: BrainChoice) {
         val s = settings
-        when (c) {
+        val online = c == BrainChoice.CHATGPT || c == BrainChoice.CLOUD || c == BrainChoice.OWN_KEY
+        when (if (online && !com.combo.monkeycompanion.brain.Distribution.cloudBrain) BrainChoice.NONE else c) {
             BrainChoice.CHATGPT -> { s.useChatGpt = true; s.brainType = BrainType.ONLINE; s.aiBrainEnabled = true }
             BrainChoice.CLOUD -> { s.useChatGpt = false; s.useOwnApiKey = false; s.brainType = BrainType.ONLINE; s.aiBrainEnabled = true }
             BrainChoice.OWN_KEY -> { s.useChatGpt = false; s.useOwnApiKey = true; s.brainType = BrainType.ONLINE; s.aiBrainEnabled = true }
@@ -308,7 +328,7 @@ object ChatHub {
     }
     /**
      * v10.39.2: may the brain write lines nobody asked for (touch reactions, body moments, idle thoughts, quips)?
-     * On Set-Tai Cloud only when the user allows it, so the 40 daily requests go to their own chats.
+     * On PopPal Cloud only when the user allows it, so the 40 daily requests go to their own chats.
      */
     fun autoAiAllowed(): Boolean = isBrainEnabled() && ((!onCloud() && !onChatGpt()) || runCatching { settings.cloudAutoLines }.getOrDefault(false))
     /** v10.39.2: cloud requests left today (null until the first cloud reply today). */
@@ -324,7 +344,7 @@ object ChatHub {
         !isBrainEnabled() -> "🔒 AI Brain: OFF (Local Mode Only — Tap 'Give Brain' to turn Cloud back on)"
         hasRealBrain() -> "✅ AI Brain: ON · ${brainLabel()} (Active for AI Modeling, Chat & Recaps)"
         settings.brainType == BrainType.ONLINE && settings.useOwnApiKey -> "⚠️ AI Brain: ON (${settings.provider.label}) — Tap 'Give Brain' to paste API key"
-        settings.brainType == BrainType.ONLINE -> "☁️ Set-Tai Cloud is ready (no key needed)"
+        settings.brainType == BrainType.ONLINE -> "☁️ PopPal Cloud is ready (no key needed)"
         else -> "⚠️ AI Brain: ON (On-Device) — Tap 'Give Brain' to finish model setup"
     }
 
@@ -451,7 +471,7 @@ object ChatHub {
                 com.combo.monkeycompanion.agent.ScreenAgent.end()
                 if (paceVoice) { speakThis = false; speakSentences(final, if (final.startsWith(last.take(saidTo))) saidTo else 0, done = true) }
                 else spoke(final)
-                // v10.29: one "Explain more" chip after a normal Set-Tai Cloud reply (not on the long follow-up, resting fallback, offline/own-key).
+                // v10.29: one "Explain more" chip after a normal PopPal Cloud reply (not on the long follow-up, resting fallback, offline/own-key).
                 val explainChip = b is GatewayBrain
                     && "Please explain that more fully" !in typed
                     && !final.contains("cloud connection is resting")
@@ -547,7 +567,7 @@ object ChatHub {
 
     // ---------------- v4.2 smart screen talk + quick chips ----------------
 
-    private const val NO_SVC = "My screen agent is off: switch on “Set-Tai screen agent” in Android's Accessibility settings (Phone powers → Grant). 👓"
+    private const val NO_SVC = "My screen agent is off: switch on “PopPal screen agent” in Android's Accessibility settings (Phone powers → Grant). 👓"
 
     /** Last digest (for context chips / proactive); null when unknown. */
     @Volatile var lastDigest: com.combo.monkeycompanion.agent.ScreenDigest? = null; private set
@@ -780,7 +800,7 @@ object ChatHub {
     @Volatile var writingShow = false; private set
 
     /**
-     * v10.39.5 "✨ Describe a show": any brain (Set-Tai Cloud, own key, on-device Gemma) writes short story lines,
+     * v10.39.5 "✨ Describe a show": any brain (PopPal Cloud, own key, on-device Gemma) writes short story lines,
      * [com.combo.monkeycompanion.engine.script.ShowWriter] turns them into a script; one retry with the problems,
      * then a ready-made story with the named characters. [cb] (main thread) gets (script, note) or (null, reason).
      * This is the user's own request, so it may use the cloud's daily requests (1 or 2).

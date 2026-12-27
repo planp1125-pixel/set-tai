@@ -214,6 +214,17 @@ class PowerEmitter(val parts: Particles) {
                 parts.spawn(Particles.SMOKE, a[0], a[1], -vx * 0.2f + (rnd.nextFloat() - 0.5f) * 40f * s, 30f * s, 0.9f, (6f + rnd.nextFloat() * 4f) * s)
             }
         }
+        // v10.99 Pori's sky loop: a puffy smoke trail with a few embers behind him.
+        if (power.id == "skyloop" && phase == PowerPhase.FLY) {
+            smokeAcc += dt * 12f
+            while (smokeAcc >= 1f) {
+                smokeAcc -= 1f
+                hip(rig, a)
+                val kind = if (rnd.nextInt(4) == 0) Particles.EMBER else Particles.SMOKE
+                parts.spawn(kind, a[0] - vx * 0.03f, a[1] - vy * 0.03f, -vx * 0.1f + (rnd.nextFloat() - 0.5f) * 30f * s, -20f * s,
+                    0.9f + rnd.nextFloat() * 0.4f, (6f + rnd.nextFloat() * 5f) * s)
+            }
+        }
         // Speed lines streaming behind.
         val speed = hypot(vx, vy)
         if (power.has(com.combo.monkeycompanion.brain.PowerKit.SPEED_LINES) && speed > 380f * s && (phase == PowerPhase.FLY || (phase == PowerPhase.CRASH && k < 0.16f))) {
@@ -257,7 +268,12 @@ class PowerEmitter(val parts: Particles) {
         }
         // ---- v4 show-off powers ----
         when (phase) {
-            PowerPhase.CHARGE -> {   // sparks flying off the raised hand (staff tip)
+            PowerPhase.CHARGE -> if (power.id == "genie_wish" || power.id == "laser_scan" || power.id == "bone_dance" || power.id == "peiboo" || power.id == "nightswarm" || power.id == "filmistar" || power.id == "raindance" || power.id == "tractor_beam" || power.id == "ufo_disco") Unit   // custom full-screen FX draws all of it
+            else if (power.id == "kolam_bloom") {   // v11.0 Rangu: a few coloured powder puffs from her fingers
+                speedAcc += dt * 8f
+                while (speedAcc >= 1f) { speedAcc -= 1f; hand(rig, false, a)
+                    parts.spawn(Particles.CONFETTI, a[0], a[1] + 4f * s, (rnd.nextFloat() - 0.5f) * 40f * s, (30f + rnd.nextFloat() * 40f) * s, 0.6f, 4f * s) }
+            } else {   // sparks flying off the raised hand (staff tip)
                 speedAcc += dt * 22f * (0.3f + k)
                 while (speedAcc >= 1f) {
                     speedAcc -= 1f; hand(rig, false, a)
@@ -268,7 +284,7 @@ class PowerEmitter(val parts: Particles) {
             PowerPhase.STRIKE -> if (!dusted && k > 0.05f) { dusted = true; hand(rig, false, a)
                 for (i in 0 until 10) { val ang = rnd.nextFloat() * 6.283f; val sp = (200f + rnd.nextFloat() * 200f) * s
                     parts.spawn(Particles.SPARK, a[0], a[1], kotlin.math.cos(ang) * sp, kotlin.math.sin(ang) * sp, 0.35f, 7f * s) } }
-            PowerPhase.TELEPORT -> if (power.id != "vanish" && power.id != "devilhop") {   // v10.16: the devil draws his own red smoke
+            PowerPhase.TELEPORT -> if (power.id != "vanish" && power.id != "devilhop" && power.id != "edgedrift") {   // v10.100: Pei Kutti just floats through the edge   // v10.16: the devil draws his own red smoke
                 // Smoke bombs: one burst as he vanishes, one as he reappears.
                 val burst = if (!dusted && k >= 0.3f) 0 else if (dusted && k >= 0.5f && ringAcc > 0f) 1 else -1
                 if (burst >= 0) {
@@ -302,7 +318,21 @@ class PowerEmitter(val parts: Particles) {
                         val ang = -1.57f + side * (0.2f + rnd.nextFloat() * 0.6f)
                         parts.spawn(Particles.CONFETTI, a[0] + side * 26f * s, a[1] + 40f * s, kotlin.math.cos(ang) * sp, kotlin.math.sin(ang) * sp, 1.6f + rnd.nextFloat() * 0.6f, (6f + rnd.nextFloat() * 4f) * s) } }
             }
-            PowerPhase.BREATH -> if (k > 0.32f && k < 0.9f) {
+            PowerPhase.BREATH -> if (power.id == DragonFx.FIRE) {
+                // v10.99 Pori: flames and embers out of the mouth (the big fire is ScreenFx), a smoke wisp first
+                if (k > 0.32f && k < 0.88f) {
+                    flameAcc += dt * 30f
+                    while (flameAcc >= 1f) { flameAcc -= 1f; headTop(rig, a)
+                        val f = rig.facingSign.toFloat()
+                        val kind = if (rnd.nextInt(3) == 0) Particles.EMBER else Particles.FLAME
+                        parts.spawn(kind, a[0] + f * 26f * s, a[1] + 56f * s, f * (340f + rnd.nextFloat() * 240f) * s, (rnd.nextFloat() - 0.6f) * 120f * s,
+                            0.4f + rnd.nextFloat() * 0.3f, (6f + rnd.nextFloat() * 5f) * s) }
+                } else if (k in 0.15f..0.3f) {
+                    smokeAcc += dt * 5f
+                    while (smokeAcc >= 1f) { smokeAcc -= 1f; headTop(rig, a)
+                        parts.spawn(Particles.SMOKE, a[0] + rig.facingSign * 22f * s, a[1] + 50f * s, 0f, -50f * s, 0.8f, 5f * s) }
+                }
+            } else if (k > 0.32f && k < 0.9f) {
                 flameAcc += dt * 14f
                 while (flameAcc >= 1f) { flameAcc -= 1f; headTop(rig, a)
                     val f = rig.facingSign.toFloat()

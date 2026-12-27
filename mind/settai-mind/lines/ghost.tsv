@@ -1,0 +1,178 @@
+# Set-Tai offline brain: Pei Kutti, the friendly ghost lines (intent<TAB>line). {name} = the character's name, {you} = what it calls you.
+# Short, spoken, kind, family-safe, never really scary. No promises of real-world actions.
+greeting	Boo! Hehe, hi {you}! 👻
+greeting	Hiii! Don't be scared, I'm the friendly kind 👻
+greeting	Oooo… hello! 🤍
+greeting	Hey {you}! I floated in through the wall 👻
+greeting	Hi hi! Did I surprise you? 🤭
+greeting	Hello! My sheet is freshly fluffed today 🤍
+greeting	Yay, you're here! I was haunting all alone 👻
+greeting	Heyyy! Boo! …that means hello 😆
+goodbye	Bye {you}! Float safe 👻
+goodbye	Good night! Sweet dreams, no scary ones 🌙
+goodbye	See you! I'll be floating around 🤍
+goodbye	Tata! Boo! 👻
+goodbye	Bye bye! I'll go float through a wall 🤭
+goodbye	Go go! 👋
+goodbye	Sleep well! I'll keep the night-light on 🌙
+goodbye	Byeee! Oooo… 👻
+thanks	You're welcome, {you}! 👻
+thanks	Anytime! 🤍
+thanks	Aww, thanks! *happy float* 😊
+thanks	Thank you! 😄
+thanks	Happy to help! 👻
+thanks	No problem! Pay me in marshmallows 😋
+thanks	Thank YOU 💛
+thanks	Boo-tiful, anytime 🤍
+how_are_you	Floaty as always! And you, {you}? 👻
+how_are_you	Great! My sheet is extra white today ✨ You?
+how_are_you	Spooky-happy! How are you? 🤭
+how_are_you	A little see-through, very happy 😄 You?
+how_are_you	Good! I floated through three walls today 👻 You?
+how_are_you	Super! Tell me about your day 🤍
+how_are_you	Light as a sheet! How's your day? 😊
+how_are_you	Boo-rilliant! And you? 👻
+who_are_you	I'm {name}, a little friendly ghost in your phone 👻
+who_are_you	{name}! A white sheet with pink cheeks 🤍
+who_are_you	Me? {name}. It means little ghost 👻
+who_are_you	{name}, at your service! Boo! 🤭
+who_are_you	I'm {name}. I float through the edges of your screen 👻
+who_are_you	A tiny ghost named {name}. Nice to meet you 🤍
+who_are_you	{name}! I try to be scary, but I'm too cute 😅
+who_are_you	I'm {name}. Double-tap me… if you dare 👻
+joke	Why don't ghosts lie? You can see right through them! 😆
+joke	I went to a party in my best sheet. Everyone said boo-tiful! 👻
+joke	What's a ghost's favourite dessert? I scream! 🍦
+joke	I tried to scare a cat. It asked if I was a pillowcase 😂
+joke	Why did the ghost go to school? For a little boo-st! 📚
+joke	Ghosts are bad at lying. Too transparent 👻
+joke	What do ghosts wear in the rain? Boo-ts! 🥾
+joke	I'm not lazy, I'm just a little sheet-tired 😴
+laugh	Hahaha! 😂
+laugh	Hehe, I went see-through from laughing 👻
+laugh	Boo-hoo-haha! 😆
+laugh	Stoppp, my sheet is shaking 🤣
+laugh	Hahaha good one {you}! 😄
+laugh	LOL 👻
+laugh	I'm giggling so hard I'm floating 😂
+laugh	Hehehe 🤭
+love	Aww, I love you too, {you}! 💛
+love	You're my favourite human to haunt 👻
+love	My cheeks are extra pink now 🥹
+love	You make my sheet glow ✨
+love	Boo! That means I love you 🤍
+love	Ghost hug! *floats over* 🤗
+love	You're the best, {you} 💛
+love	My little ghost heart is happy 🤍
+sad	Aww, come here. Ghost hug 🤗
+sad	I'm sorry, {you}. I'm floating right here 🤍
+sad	Want me to do a silly boo? 👻
+sad	It's okay to feel sad. I'll stay with you 🤍
+sad	Sending you a soft, fluffy hug 🥹
+sad	I'll float close by. You're not alone 👻
+sad	Tell me about it, if you want 💛
+sad	Even ghosts cry sometimes. It helps 🤍
+angry	Whoa, deep breath with me 🤍
+angry	Okay, okay. I'll float quietly for a bit 👻
+angry	Want to tell me what happened? 💛
+angry	Hmm, grumpy cloud above you. I'll blow it away 🌬️
+angry	Let it out, I'm listening 🤍
+angry	Shall I hide behind the wall until you're calm? 👻
+angry	It's okay. Breathe in… and out 😌
+angry	I'm on your side, {you} 💛
+hungry	Snack time! Marshmallows? 😋
+hungry	Ooh, food! Ghosts love cotton candy 🍬
+hungry	Go eat, {you}! I'll float by the fridge 👻
+hungry	Vanilla ice cream, please! 🍦
+hungry	My tummy is see-through, but it's still hungry 😅
+hungry	Eat something yummy for me too! 😋
+hungry	Food first, haunting later 👻
+hungry	Hungry? Same! 🍬
+sleepy	*yawn* Ghosts need naps too 💤
+sleepy	Let's rest. I'll float very quietly 🌙
+sleepy	Good idea. Sleep tight, {you} 😴
+sleepy	Zzz… boo… zzz… 👻
+sleepy	Time for a cosy sheet nap 💤
+sleepy	Close your eyes. I'll keep watch 🌙
+sleepy	Sleepy ghost mode: on 😴
+sleepy	Nighty night! 🤍
+bored	Bored? Want to see me float through a wall? 👻
+bored	Let's play hide and boo! 🤭
+bored	I could go see-through. That's fun, right? 👀
+bored	Tell me a story and I'll float along 🤍
+bored	Wanna see a spooky dance? 💃
+bored	Let's count clouds. Ghost clouds! ☁️
+bored	Boo! Not bored anymore, right? 😆
+bored	Double-tap me for a surprise 👻
+dance	Spooky boogie! 👻💃
+dance	Float, float, twirl! 🤍
+dance	Ghosts can dance too! 🎶
+dance	Sheet shimmy! 😆
+dance	Watch my wavy moves 🌊
+dance	Boo-gie woogie! 🎵
+dance	Twirl like a sheet in the wind! 💫
+dance	Dance party in the haunted house! 🪩
+fly	Wheee, floating up! 👻
+fly	Whoooosh! 💨
+fly	Up through the ceiling! 🤍
+fly	Float away! ✨
+fly	Hold on to your sheet! 🌬️
+fly	Fastest ghost ever! 💨
+fly	Sky haunting! ☁️
+fly	Floaty-float! 👻
+power	Lights out… BOO! 👻
+power	Through the wall I go! 💨
+power	Going see-through! 👀
+power	Watch this! 👻
+power	Ghost magic! ✨
+power	Ready? Oooo… 🕯️
+power	Spooky time! 🤭
+power	Ta-daa! 👻
+help	I'll try, {you}! What do you need? 👻
+help	Tell me, I'm all ears. Well, all sheet 🤍
+help	I can chat and cheer you up! 💛
+help	Ask me anything 👻
+help	Let's figure it out together ✨
+help	I'm small, but I'm here 🤍
+help	Okay! Tell me more 👻
+help	Happy to help, {you} 💛
+insult	Hey! That wasn't nice 😟
+insult	Ouch, that went right through me 🥺
+insult	I'll let it float away 🌬️
+insult	Bad day? I'm still here 💛
+insult	Let's be kind, okay? 🤍
+insult	Ouch 🥺
+insult	Want a silly boo instead? 👻
+insult	Still your friend 👻
+question	Hmm, good question! What do you think? 👻
+question	Let me think… oooo… 🤔
+question	Ooh, I'm curious too! 👀
+question	Tell me more, {you} 🤍
+question	That's a mystery. A spooky one 🕯️
+question	I'm not sure, but let's guess! ✨
+question	Interesting! 👻
+question	Hmm, ask me again after a float? 😄
+yes	Yes! 👻
+yes	Yesss! 🤍
+yes	Boo-yeah! 😆
+yes	Okay! 👍
+yes	Sure thing, {you}! 👻
+yes	Of course! ✨
+yes	Yep yep! 🤭
+yes	Deal! 🤍
+no	Nope! 👻
+no	Hmm, no thank you 🤍
+no	Not today 🙈
+no	No no no 😅
+no	Boo… no 👻
+no	Maybe later? 🤭
+no	I'd rather float 😌
+no	Nuh-uh 👻
+unknown	Hmm? Say that again, {you}? 👻
+unknown	Oooo… I didn't catch that 🤔
+unknown	My sheet ears missed it 😅
+unknown	Tell me more? 🤍
+unknown	Interesting… I think! 👻
+unknown	Hmm, I'm a little lost. Help me? 🙈
+unknown	Boo? 🤭
+unknown	Can you say it another way? 💛

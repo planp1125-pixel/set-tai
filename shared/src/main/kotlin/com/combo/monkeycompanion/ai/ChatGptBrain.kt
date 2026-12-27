@@ -208,7 +208,7 @@ class ChatGptBrain(
 
         /** OpenAI's plan-usage error codes in plain words. */
         fun friendly(code: String, message: String): String = when (code) {
-            "subscription_sharing_usage_limit_exceeded" -> "My ChatGPT brain needs a rest: Set-Tai's share of your ChatGPT limit is used up for now. You can see it in ChatGPT › Settings › Usage."
+            "subscription_sharing_usage_limit_exceeded" -> "My ChatGPT brain needs a rest: PopPal's share of your ChatGPT limit is used up for now. You can see it in ChatGPT › Settings › Usage."
             "subscription_sharing_user_not_eligible" -> "This ChatGPT account can't be used in other apps. It needs ChatGPT Plus or Pro."
             "subscription_sharing_usage_unavailable", "subscription_sharing_user_unavailable" -> "ChatGPT is busy right now. Try again in a moment."
             "subscription_sharing_invalid_user", "invalid_grant", "refresh_token_expired", "refresh_token_invalidated" -> SIGN_IN_AGAIN

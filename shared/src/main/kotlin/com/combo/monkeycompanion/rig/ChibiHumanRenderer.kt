@@ -8,6 +8,9 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import com.combo.monkeycompanion.character.AgeGroup
+import com.combo.monkeycompanion.character.BeardTone
+import com.combo.monkeycompanion.character.BeardStyle
+import com.combo.monkeycompanion.character.MoustacheShape
 import com.combo.monkeycompanion.character.CompanionGender
 import com.combo.monkeycompanion.character.BodyBuild
 import com.combo.monkeycompanion.character.CustomCharacter
@@ -15,8 +18,10 @@ import com.combo.monkeycompanion.character.CustomCompanionSpec
 import com.combo.monkeycompanion.character.EyeStyle
 import com.combo.monkeycompanion.character.FaceMode
 import com.combo.monkeycompanion.character.FaceShape
+import com.combo.monkeycompanion.character.PhotoFaceShape
 import com.combo.monkeycompanion.character.FacialHairStyle
 import com.combo.monkeycompanion.character.HairStyle
+import com.combo.monkeycompanion.character.HairTrace
 import com.combo.monkeycompanion.character.OutfitStyle
 import com.combo.monkeycompanion.character.Wear
 import com.combo.monkeycompanion.rig.MonkeyRig.Companion.HEAD_CY
@@ -70,6 +75,8 @@ object ChibiFaceBridge {
 }
 
 class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRenderer() {
+    /** v10.97.5: the face and hair stay the true way round when the character faces left. */
+    override val trueFace: Boolean get() = true
     val spec: CustomCompanionSpec get() = customChar.spec
 
     // Observable metrics for unit tests
@@ -103,16 +110,18 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
     private val headShapePath = Path()
     private val torsoPath = Path()
     private val beardPath = Path()
-    private val stachePath = Path()
     private val browPath = Path()
     private val eyePath = Path()
     private val hairPath = Path()
     private val wingPath = Path()
+    private val tracedFace = LookFaceRenderer { spec }
+    /** v10.97.20: the teal core of Bolt's armour */
+    private val BOLT_CORE = Color.rgb(0x3D, 0xF5, 0xC8)
 
     override val capeFill: Int
         get() = when (spec.outfitStyle) {
             OutfitStyle.SUPER_SUIT -> spec.accentColor
-            OutfitStyle.IRON_ARMOUR_SUIT -> Color.rgb(0xC6, 0x28, 0x28)
+            OutfitStyle.IRON_ARMOUR_SUIT -> spec.accentColor
             else -> Color.rgb(0xE5, 0x39, 0x35)
         }
     override val capeShade: Int
@@ -120,7 +129,7 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
 
     override fun drawTail(c: Canvas, rig: MonkeyRig) {}
 
-    private fun showAcc(id: String, specDefault: Boolean): Boolean = specDefault
+    private fun showAcc(id: String, specDefault: Boolean): Boolean = wear?.has(id) ?: specDefault
 
     private fun hasRealHeadPortrait(): Boolean =
         spec.faceMode != FaceMode.CHIBI_TWIN &&
@@ -165,6 +174,7 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         if (!hasRealHeadPortrait() && p.backView <= 0.5f) {
             c.save()
             c.concat(rig.head)
+            unmirrorHead(c, rig.head)   // v10.97.5: back hair matches the true-way-round face
             drawBackHair(c, p, t)
             c.restore()
         }
@@ -405,11 +415,11 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
                 oval.set(4f, -52f, shW * 0.78f, -36f); c.drawRoundRect(oval, 4f, 4f, fill)
                 oval.set(-wW * 0.65f, -20f, wW * 0.65f, -6f); c.drawRoundRect(oval, 4f, 4f, fill)
                 c.drawPath(torsoPath, outline)
-                // Chest Arc-Reactor Unibeam Core (blazes with thrust plume & star flare when flying/hovering!)
+                // v10.97.20: Bolt's glowing teal chest core (blazes with a thrust plume when flying or hovering)
                 val flyBoost = maxOf(pose.jets, pose.palmGlow).coerceIn(0f, 1f)
                 if (flyBoost > 0.05f) {
                     val pulse = 1f + 0.22f * sin(now * 32f)
-                    fill.color = Color.rgb(0x00, 0xE5, 0xFF); fill.alpha = (105 * flyBoost).toInt()
+                    fill.color = BOLT_CORE; fill.alpha = (105 * flyBoost).toInt()
                     c.drawCircle(0f, -36f, 20f * pulse, fill)
                     tmp.reset()
                     tmp.moveTo(-6.5f, -34f); tmp.quadTo(-4f, -8f, 0f, 12f * pulse); tmp.quadTo(4f, -8f, 6.5f, -34f); tmp.close()
@@ -420,7 +430,7 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
                     c.drawLine(0f, -52f * pulse, 0f, -20f * pulse, stroke)
                     stroke.alpha = 255
                 }
-                fill.color = Color.rgb(0x00, 0xE5, 0xFF); fill.alpha = 255
+                fill.color = BOLT_CORE; fill.alpha = 255
                 c.drawCircle(0f, -36f, 9.5f, fill); c.drawCircle(0f, -36f, 9.5f, outline)
                 fill.color = Color.WHITE
                 c.drawCircle(0f, -36f, 5.5f, fill)
@@ -554,6 +564,15 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
     /** Computes the clean adult/child head half-width `rx` and vertical bounds `(topY, botY)` in head space, driven 1:1 by `faceMesh`. */
     fun headBounds(): Triple<Float, Float, Float> {
         val mesh = spec.faceMesh
+        mesh.photoShape?.let { shape ->
+            val rx = shape.outline.maxOf { (x, _) -> kotlin.math.abs(x) } * shape.scale
+            val topY = PhotoFaceShape.EYE_Y + shape.outline.minOf { it.second } * shape.scale
+            val botY = PhotoFaceShape.EYE_Y + shape.outline.maxOf { it.second } * shape.scale
+            lastRenderedFaceRx = rx
+            lastRenderedChinY = botY
+            lastRenderedHairlineY = topY + 14.5f
+            return Triple(rx, topY, botY)
+        }
         val jawScale = (0.45f + 0.55f * mesh.jawWidthRatio).coerceIn(0.80f, 1.24f)
         val chinShift = ((mesh.chinLengthRatio - 1.0f) * 14f).coerceIn(-4.5f, 5.5f)
         val fhShift = ((mesh.foreheadHeightRatio - 1.08f) * 14f).coerceIn(-5.5f, 6.5f)
@@ -640,12 +659,19 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
 
         // (Back hair is drawn in drawBehind() behind the torso & neck so the neck and jawline stay 100% clean and uncovered!)
 
-        // 3. Proportionate Human Ears tucked neatly against the head in matching warm skin tone
+        // 3. Proportionate Human Ears tucked neatly against each side of the head outline in matching warm skin tone
         fill.shader = null
-        val earX = rx - 0.6f
         val ey = -36.5f
+        val meshForEars = spec.faceMesh
+        val tracedForEars = spec.lookShapes?.faceOutline
+        val earSpan = if (tracedForEars != null) {
+            val edited = meshForEars.photoShape?.outline?.takeIf { it.size * 2 == tracedForEars.points.size }
+            tracedFace.earEdges(edited?.flatMap { (x, y) -> listOf(x, y) } ?: tracedForEars.points, ey)
+        } else null
+        val leftEarX = earSpan?.first?.plus(0.6f) ?: -(rx - 0.6f)
+        val rightEarX = earSpan?.second?.minus(0.6f) ?: (rx - 0.6f)
         for (side in intArrayOf(-1, 1)) {
-            val ex = side * earX
+            val ex = if (side < 0) leftEarX else rightEarX
             fill.color = skin
             oval.set(ex - 4.2f, ey - 6.8f, ex + 4.2f, ey + 6.8f)
             c.drawOval(oval, fill)
@@ -682,13 +708,34 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
             isFem -> rx * 0.32f
             else -> rx * 0.40f
         }
-        headShapePath.moveTo(0f, topY)
-        headShapePath.cubicTo(rx * 0.88f, topY, rx, topY + 14f, rx, midCy)
-        headShapePath.cubicTo(rx, midCy + 12f, jawW + 1.6f, botY - 11f, jawW, botY - 7.5f)
-        headShapePath.cubicTo(jawW * 0.70f, botY - 1.2f, chinW, botY, 0f, botY)
-        headShapePath.cubicTo(-chinW, botY, -jawW * 0.70f, botY - 1.2f, -jawW, botY - 7.5f)
-        headShapePath.cubicTo(-jawW - 1.6f, botY - 11f, -rx, midCy + 12f, -rx, midCy)
-        headShapePath.cubicTo(-rx, topY + 14f, -rx * 0.88f, topY, 0f, topY)
+        val mesh = spec.faceMesh
+        val measured = mesh.photoShape
+        val traced = spec.lookShapes?.faceOutline
+        if (traced != null) {
+            // The fitted mesh carries a copy of this outline for the existing jaw and chin controls.
+            val edited = measured?.outline?.takeIf { it.size * 2 == traced.points.size }
+            tracedFace.outline(headShapePath, edited?.flatMap { (x, y) -> listOf(x, y) } ?: traced.points)
+        } else if (measured != null) {
+            val points = measured.outline.map { (x, y) ->
+                (x + mesh.templeShift(x, y)) * measured.scale to (PhotoFaceShape.EYE_Y + y * measured.scale)
+            }
+            val (firstX, firstY) = points.first()
+            val (lastX, lastY) = points.last()
+            headShapePath.moveTo((firstX + lastX) / 2f, (firstY + lastY) / 2f)
+            for (i in points.indices) {
+                val (x, y) = points[i]
+                val (nextX, nextY) = points[(i + 1) % points.size]
+                headShapePath.quadTo(x, y, (x + nextX) / 2f, (y + nextY) / 2f)
+            }
+        } else {
+            headShapePath.moveTo(0f, topY)
+            headShapePath.cubicTo(rx * 0.88f, topY, rx + mesh.rightTemple * 40f, topY + 14f, rx, midCy)
+            headShapePath.cubicTo(rx, midCy + 12f, jawW + 1.6f, botY - 11f, jawW, botY - 7.5f)
+            headShapePath.cubicTo(jawW * 0.70f, botY - 1.2f, chinW, botY, 0f, botY)
+            headShapePath.cubicTo(-chinW, botY, -jawW * 0.70f, botY - 1.2f, -jawW, botY - 7.5f)
+            headShapePath.cubicTo(-jawW - 1.6f, botY - 11f, -rx, midCy + 12f, -rx, midCy)
+            headShapePath.cubicTo(-rx + mesh.leftTemple * 40f, topY + 14f, -rx * 0.88f, topY, 0f, topY)
+        }
         headShapePath.close()
 
         fill.shader = skinShader
@@ -699,7 +746,9 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         outline.strokeWidth = OW
 
         // 5. Compact Sculpted Circle Beard & Subtle Jawline Shadow (keeping cheeks 100% clean warm skin!)
-        drawJawFacialHair(c, p, rx, botY)
+        // v10.97: photo characters carry a beard style drawn from the face outline; older characters keep the old drawing
+        if (spec.beardStyle != null) drawStyledBeard(c, p, rx, botY)
+        else if (spec.lookShapes?.beardTraced != true) drawJawFacialHair(c, p, rx, botY)
     }
 
     override fun drawCheeks(c: Canvas, p: Pose) {
@@ -719,7 +768,7 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         val mesh = spec.faceMesh
         val isChild = spec.ageGroup == AgeGroup.CHILD_KUTTY || spec.gender.isChildDefault
         val isFem = spec.gender.isFemale
-        val exBase = (28.5f * mesh.eyeSpacingRatio).coerceIn(9.4f, 14.2f)
+        val exBase = mesh.eyeHalfSpacing()
         val thick = (when {
             isChild -> 2.3f
             isFem -> 2.4f
@@ -730,6 +779,11 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         fill.shader = null
         fill.color = spec.hairColor
         for (s in intArrayOf(-1, 1)) {
+            val traced = spec.lookShapes?.let { if (s < 0) it.browL else it.browR }
+            if (traced != null) {
+                tracedFace.brow(c, p, traced, s)
+                continue
+            }
             c.save()
             val bx = s * exBase + p.lookX * 0.6f
             val by = -47.2f + (mesh.eyeYOffset + mesh.browYOffset) * 42f + p.browY
@@ -745,11 +799,21 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         }
     }
 
+    /** v10.61.2: look-alike characters smile a little at rest, whatever the photo shows. */
+    private val REST_SMILE = 0.45f
+
     override fun drawMouth(c: Canvas, p: Pose) {
         if (hasRealHeadPortrait()) return
         val mesh = spec.faceMesh
+        val look = spec.lookShapes
+        if (look?.upperLip != null && look.lowerLip != null) {
+            lastRenderedMouthY = tracedFace.lips(c, p, look.upperLip, look.lowerLip)
+            return
+        }
         val mx = p.lookX * 0.5f + mesh.mouthXOffset * 28f
-        val my = -17.5f + mesh.mouthYOffset * 42f
+        val photo = mesh.photoShape
+        val my = mouthCenterY(mesh)
+        val restingSmile = photo?.smile ?: REST_SMILE
         lastRenderedMouthY = my
         val isChild = spec.ageGroup == AgeGroup.CHILD_KUTTY || spec.gender.isChildDefault
         val isFem = spec.gender.isFemale
@@ -758,7 +822,7 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         val lipH = mesh.lipFullnessRatio.coerceIn(0.70f, 1.50f)
         if (p.mouthOpen > 0.25f) {
             c.save()
-            c.translate(0f, -3.5f)
+            c.translate(if (photo != null) mx else 0f, -3.5f + if (photo != null) my + 17.5f else 0f)
             super.drawMouth(c, p)
             c.restore()
         } else if (isFem || isChild) {
@@ -770,27 +834,283 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
             stroke.shader = null
             stroke.color = Color.rgb(0x6D, 0x24, 0x2C)
             stroke.strokeWidth = 1.5f
-            val smile = p.mouthSmile.coerceIn(-0.3f, 0.9f) * 1.6f
+            // v10.61.2: soft resting smile, like all our characters (sad/angry poses still go below zero)
+            val smile = (p.mouthSmile + restingSmile).coerceIn(-0.3f, 1.1f) * 1.6f
             tmp.reset()
-            tmp.moveTo(mx - mw, my - 0.2f)
-            tmp.quadTo(mx, my + smile, mx + mw, my - 0.2f)
+            tmp.moveTo(mx - mw, my - 0.2f - smile * 0.35f)
+            tmp.quadTo(mx, my + smile, mx + mw, my - 0.2f - smile * 0.35f)
             c.drawPath(tmp, stroke)
         } else {
             // Clean natural two-tone male lips inside the moustache/beard frame
             fill.shader = null
-            fill.color = Color.rgb(0x96, 0x5E, 0x50)
-            oval.set(mx - mw, my - 1.9f * lipH, mx + mw, my + 2.1f * lipH)
-            c.drawRoundRect(oval, 2f, 2f, fill)
+            // v10.61.2: soft resting smile: corners turned up, curved lower lip (was a flat bar that read as sad)
+            val smile = (p.mouthSmile + restingSmile).coerceIn(-0.5f, 1.1f) * 1.5f
+            val corner = my - 0.6f - smile * 0.45f
+            fill.color = Color.rgb(0x9C, 0x5E, 0x52)
+            tmp.reset()
+            tmp.moveTo(mx - mw, corner)
+            tmp.quadTo(mx, my - 1.9f * lipH, mx + mw, corner)
+            tmp.quadTo(mx, my + 2.3f * lipH + smile * 0.7f, mx - mw, corner)
+            tmp.close()
+            c.drawPath(tmp, fill)
             stroke.shader = null
             stroke.color = Color.rgb(0x4A, 0x26, 0x1E)
             stroke.strokeWidth = 1.6f
-            val smile = p.mouthSmile.coerceIn(-0.5f, 0.8f) * 1.3f
             tmp.reset()
-            tmp.moveTo(mx - mw, my)
-            tmp.quadTo(mx, my + smile, mx + mw, my)
+            tmp.moveTo(mx - mw, corner)
+            tmp.quadTo(mx, my + smile, mx + mw, corner)
             c.drawPath(tmp, stroke)
+            if (smile > 0.4f) {
+                // tiny smile creases at the corners
+                stroke.strokeWidth = 1.1f
+                c.drawLine(mx - mw - 0.4f, corner + 0.3f, mx - mw - 1.1f, corner - 1.1f, stroke)
+                c.drawLine(mx + mw + 0.4f, corner + 0.3f, mx + mw + 1.1f, corner - 1.1f, stroke)
+            }
         }
     }
+
+    /** v10.97: beard colour: the hair colour (a touch darker), or grey or white. */
+    private fun beardColour(): Int = when (spec.beardTone) {
+        BeardTone.GREY -> Color.rgb(150, 147, 142)
+        BeardTone.WHITE -> Color.rgb(224, 220, 212)
+        // v10.97.5: "Dark" is always dark: the hair colour when that is dark, else near-black brown. The photo's
+        // silver-beard reading no longer overrides it (it already picks Grey or White as the default choice)
+        BeardTone.MATCH -> spec.hairColor.let { h ->
+            val lum = (Color.red(h) * 299 + Color.green(h) * 587 + Color.blue(h) * 114) / 1000
+            val tint = maxOf(Color.red(h), Color.green(h), Color.blue(h)) - minOf(Color.red(h), Color.green(h), Color.blue(h))
+            when {
+                lum < 110 -> darken(h, 0.92f)
+                tint >= 40 -> darken(h, 0.82f)       // blond, red or brown hair keeps its own beard colour
+                else -> Color.rgb(48, 36, 30)        // grey or white hair: a dark beard
+            }
+        }
+    }
+
+    private val beardShape = Path()
+    private val beardClip = Path()
+    private val beardBounds = RectF()
+
+    /**
+     * v10.97: beards drawn from the face's own outline so they grow from the face: the region is cut out of the
+     * face shape (plus a little below the chin for full beards), filled softly, edged with a fading rim and given a
+     * light stubble texture, instead of one flat traced patch.
+     */
+    private fun drawStyledBeard(c: Canvas, p: Pose, rx: Float, botY: Float) {
+        if (spec.gender.isFemale || spec.ageGroup == AgeGroup.CHILD_KUTTY || spec.gender.isChildDefault || spec.hairStyle.isFemaleStyle) return
+        val style = spec.beardStyle ?: return
+        val colour = beardColour()
+        val mesh = spec.faceMesh
+        val my = mouthCenterY(mesh)
+        val mx = p.lookX * 0.5f + mesh.mouthXOffset * 28f
+        val mw = if (mesh.photoShape != null) (8.2f * mesh.mouthWidthRatio).coerceIn(6f, 12f) else 10f
+        val noseY = mesh.photoShape?.let { PhotoFaceShape.EYE_Y + it.noseY * it.scale } ?: (my - 8f)
+        val cheekY = noseY + (my - noseY) * 0.35f
+        // v10.97.1: the sideburn end of the beard's top line sits higher, by the ear, so the line runs down
+        // across the cheek to the moustache like a real beard line instead of straight across the face
+        val sideY = noseY - 1.5f
+        val openDrop = p.mouthOpen.coerceIn(0f, 1f) * 2.5f
+        // v10.97.2: the chin is the bottom of the face outline actually drawn (a photo face is often shorter than
+        // the stock head), so beards end on the jaw instead of hanging a patch over the neck
+        headShapePath.computeBounds(beardBounds, true)
+        val faceChin = if (beardBounds.height() > 10f) minOf(beardBounds.bottom, botY) else botY
+        val chin = faceChin + openDrop
+        val lipBottom = my + 2.6f + openDrop
+
+        // stubble over the cheeks and jaw: a soft shadow and fine dots, under any beard
+        if (spec.cheekStubble || style == BeardStyle.STUBBLE) {
+            fullRegion(beardShape, rx, sideY, cheekY, my, mw, mx, chin, 0f)
+            c.save(); c.clipPath(headShapePath)
+            fill.shader = null
+            fill.color = Color.argb(if (style == BeardStyle.STUBBLE) 70 else 48, Color.red(colour), Color.green(colour), Color.blue(colour))
+            c.drawPath(beardShape, fill)
+            stubbleDots(c, beardShape, colour, if (style == BeardStyle.STUBBLE) 120 else 85)
+            c.restore()
+        }
+        if (style == BeardStyle.NONE || style == BeardStyle.STUBBLE) return
+
+        val below = when (style) {
+            BeardStyle.LONG -> 13f
+            BeardStyle.FULL, BeardStyle.BOXED -> 0.4f
+            else -> 0f
+        }
+        when (style) {
+            BeardStyle.GOATEE -> goatee(beardShape, mx, lipBottom, chin - 1.5f, mw * 0.72f, below)   // v10.97.9: wider and not a long strip
+            BeardStyle.CIRCLE -> circle(beardShape, mx, my, lipBottom, chin, mw, below)
+            BeardStyle.SHORT -> jawBand(beardShape, rx, sideY, cheekY, my, mw, mx, chin, lipBottom)
+            else -> fullRegion(beardShape, rx, sideY, cheekY, my, mw, mx, chin, below, square = style == BeardStyle.BOXED, long = style == BeardStyle.LONG)
+        }
+        // the beard may hang a little below the chin: clip to the face plus that drop
+        beardClip.set(headShapePath)
+        if (style == BeardStyle.LONG) {
+            val w = rx * 0.62f
+            oval.set(mx - w, chin - 9f, mx + w, chin + below)
+            beardClip.addOval(oval, Path.Direction.CW)
+        }
+        c.save(); c.clipPath(beardClip)
+        fill.shader = null
+        // v10.97.1: a soft top edge that grows out of the skin: two fainter copies a little higher first, then the
+        // beard itself (no outline, which made it look stuck on)
+        // v10.97.6: a medium (short, sparse) beard is drawn lighter with more visible hair texture, a light one lighter still
+        val strength = when (spec.lookShapes?.beardDensity) { 1 -> 0.55f; 2 -> 0.74f; else -> 1f }
+        for ((dy, a) in listOf(2.0f to 55, 1.0f to 110)) {
+            c.save(); c.translate(0f, -dy)
+            fill.color = Color.argb((a * strength).toInt(), Color.red(colour), Color.green(colour), Color.blue(colour))
+            c.drawPath(beardShape, fill)
+            stubbleDots(c, beardShape, colour, (a * strength).toInt())
+            c.restore()
+        }
+        fill.color = Color.argb((232 * strength).toInt(), Color.red(colour), Color.green(colour), Color.blue(colour))
+        c.drawPath(beardShape, fill)
+        if (strength < 1f) stubbleDots(c, beardShape, darken(colour, 0.7f), 150)
+        stubbleDots(c, beardShape, lighten(colour, 26), 70)
+        c.restore()
+    }
+
+    /** Fine hair texture: a fixed sprinkle of short dots inside the shape (the same on every frame). */
+    private fun stubbleDots(c: Canvas, shape: Path, colour: Int, alpha: Int) {
+        val rect = beardBounds
+        shape.computeBounds(rect, true)
+        c.save(); c.clipPath(shape)
+        fill.shader = null
+        fill.color = Color.argb(alpha, Color.red(colour), Color.green(colour), Color.blue(colour))
+        var i = 0
+        var y = rect.top
+        while (y < rect.bottom) {
+            var x = rect.left + (i % 2) * 0.8f
+            while (x < rect.right) {
+                val h = ((x * 12.9898f + y * 78.233f).let { kotlin.math.sin(it) * 43758.547f }).let { it - kotlin.math.floor(it) }
+                c.drawCircle(x + h * 0.9f, y + (1f - h) * 0.9f, 0.26f, fill)
+                x += 1.6f
+            }
+            y += 1.4f; i++
+        }
+        c.restore()
+    }
+
+    private fun goatee(path: Path, mx: Float, lipBottom: Float, chin: Float, half: Float, below: Float) {
+        path.reset()
+        path.moveTo(mx - half, lipBottom + 0.4f)
+        path.quadTo(mx, lipBottom - 0.6f, mx + half, lipBottom + 0.4f)
+        path.cubicTo(mx + half * 1.05f, chin - 2f, mx + half * 0.6f, chin + below, mx, chin + below)
+        path.cubicTo(mx - half * 0.6f, chin + below, mx - half * 1.05f, chin - 2f, mx - half, lipBottom + 0.4f)
+        path.close()
+    }
+
+    /** Moustache joined to the goatee: a ring round the mouth, from the moustache ends down to the chin. */
+    private fun circle(path: Path, mx: Float, my: Float, lipBottom: Float, chin: Float, mw: Float, below: Float) {
+        val outer = mw * 1.12f
+        val inner = mw * 0.84f
+        val bottomHalf = mw * 0.62f
+        path.reset()
+        path.moveTo(mx - outer, my - 1.6f)
+        path.lineTo(mx - inner, my - 1.6f)
+        path.cubicTo(mx - inner, lipBottom, mx - bottomHalf * 0.5f, lipBottom + 0.8f, mx, lipBottom + 0.6f)
+        path.cubicTo(mx + bottomHalf * 0.5f, lipBottom + 0.8f, mx + inner, lipBottom, mx + inner, my - 1.6f)
+        path.lineTo(mx + outer, my - 1.6f)
+        path.cubicTo(mx + outer * 1.02f, chin - 3f, mx + bottomHalf, chin + below, mx, chin + below)
+        path.cubicTo(mx - bottomHalf, chin + below, mx - outer * 1.02f, chin - 3f, mx - outer, my - 1.6f)
+        path.close()
+    }
+
+    /** Short beard along the jaw: a band inside the face edge from the cheeks round the chin, plus the chin. */
+    private fun jawBand(path: Path, rx: Float, sideY: Float, cheekY: Float, my: Float, mw: Float, mx: Float, chin: Float, lipBottom: Float) {
+        val band = (rx * 0.30f).coerceIn(4f, 9f)
+        path.reset()
+        path.moveTo(-rx - 3f, sideY)
+        path.quadTo(-rx + band * 0.6f, sideY, -rx + band, cheekY + 1.5f)
+        path.cubicTo(-rx + band * 1.1f, my, mx - mw * 0.9f, lipBottom + 0.5f, mx, lipBottom + 0.8f)
+        path.cubicTo(mx + mw * 0.9f, lipBottom + 0.5f, rx - band * 1.1f, my, rx - band, cheekY + 1.5f)
+        path.quadTo(rx - band * 0.6f, sideY, rx + 3f, sideY)
+        path.lineTo(rx + 3f, chin + 2f)
+        path.lineTo(-rx - 3f, chin + 2f)
+        path.close()
+    }
+
+    /** Full beard: everything below a line that runs from the cheeks down to just above the moustache. */
+    private fun fullRegion(path: Path, rx: Float, sideY: Float, cheekY: Float, my: Float, mw: Float, mx: Float, chin: Float, below: Float,
+                           square: Boolean = false, long: Boolean = false) {
+        path.reset()
+        // the beard line: from the sideburn by the ear, sloping down across the cheek to the moustache corner
+        path.moveTo(-rx - 3f, sideY)
+        path.cubicTo(-rx * 0.80f, cheekY + 2.5f, mx - mw * 1.7f, my - 5.5f, mx - mw * 1.05f, my - 3.6f)
+        path.quadTo(mx, my - 3.0f, mx + mw * 1.05f, my - 3.6f)
+        path.cubicTo(mx + mw * 1.7f, my - 5.5f, rx * 0.80f, cheekY + 2.5f, rx + 3f, sideY)
+        val bottom = chin + below
+        when {
+            long -> {
+                path.lineTo(rx + 3f, chin - 6f)
+                path.cubicTo(rx * 0.6f, chin + below * 0.5f, rx * 0.25f, bottom, mx, bottom)
+                path.cubicTo(-rx * 0.25f, bottom, -rx * 0.6f, chin + below * 0.5f, -rx - 3f, chin - 6f)
+            }
+            square -> {
+                path.lineTo(rx + 3f, chin - 4f)
+                path.lineTo(rx * 0.5f, bottom)
+                path.lineTo(-rx * 0.5f, bottom)
+                path.lineTo(-rx - 3f, chin - 4f)
+            }
+            else -> {
+                path.lineTo(rx + 3f, chin - 4f)
+                path.cubicTo(rx * 0.55f, bottom, rx * 0.2f, bottom + 0.3f, mx, bottom + 0.3f)
+                path.cubicTo(-rx * 0.2f, bottom + 0.3f, -rx * 0.55f, bottom, -rx - 3f, chin - 4f)
+            }
+        }
+        path.close()
+    }
+
+    /** v10.97: the moustache for photo characters with a beard style: any shape over any beard, in the beard colour. */
+    private fun drawStyledMoustache(c: Canvas, p: Pose, colour: Int = beardColour(), joinedBeard: Boolean? = null) {
+        val shape = spec.moustacheShape
+        if (shape == MoustacheShape.NONE) return
+        val mx = p.lookX * 0.5f + spec.faceMesh.mouthXOffset * 28f
+        val my = mouthCenterY(spec.faceMesh) - 4.7f - p.mouthSmile.coerceIn(-0.5f, 1f) * 0.8f
+        val baseW = if (spec.faceMesh.photoShape != null) (8.2f * spec.faceMesh.mouthWidthRatio).coerceIn(6f, 12f) else 12.2f
+        val w = when (shape) {
+            MoustacheShape.THICK -> baseW * 1.08f
+            MoustacheShape.HANDLEBAR -> baseW * 1.12f
+            MoustacheShape.RETRO -> baseW * 1.04f
+            else -> baseW
+        }
+        val thickness = when (shape) {
+            MoustacheShape.PENCIL -> 1.5f
+            MoustacheShape.THICK -> 3.8f
+            MoustacheShape.HANDLEBAR -> 2.4f
+            MoustacheShape.RETRO -> 3.2f
+            else -> 2.9f
+        }
+        // joined to a beard below: let the moustache ends run down into it
+        val joined = joinedBeard ?: (spec.beardStyle == BeardStyle.CIRCLE || spec.beardStyle == BeardStyle.FULL ||
+            spec.beardStyle == BeardStyle.BOXED || spec.beardStyle == BeardStyle.LONG)
+        // v10.97.2: on a photo face, size and place the moustache from the traced nose and lips: as wide as the mouth
+        // or a little wider, filling the skin between the nose and the upper lip, its lower edge resting on the lip
+        val box = tracedFace.moustacheBox()
+        if (box != null) {
+            val space = (box.lipTop - box.noseBase).coerceIn(2.5f, 14f)
+            val (share, minT, maxT, wide) = when (shape) {
+                MoustacheShape.PENCIL -> listOf(0.40f, 1.4f, 2.4f, 1.06f)
+                MoustacheShape.THICK -> listOf(1.10f, 3.8f, 7.0f, 1.24f)
+                MoustacheShape.HANDLEBAR -> listOf(0.80f, 2.6f, 5.0f, 1.14f)
+                MoustacheShape.RETRO -> listOf(0.95f, 3.0f, 5.8f, 1.06f)
+                else -> listOf(0.90f, 3.0f, 5.6f, 1.16f)
+            }
+            val t = (space * share / 1.25f).coerceIn(minT, maxT)
+            val half = (box.halfMouth * wide).coerceIn(5f, 16f)
+            val x = box.x + p.lookX * 0.5f
+            val y = box.lipTop - 0.1f - t * 0.33f
+            tracedFace.moustache(c, x, y, half, half, t, colour, 255, connectLeft = joined, connectRight = joined, ends = moustacheEnds(shape))
+            return
+        }
+        tracedFace.moustache(c, mx, my, w, w, thickness, colour, 255, connectLeft = joined, connectRight = joined, ends = moustacheEnds(shape))
+    }
+
+    /** v10.97.12: handlebar ends turn up, retro ends turn down, both as part of the moustache's own outline. */
+    private fun moustacheEnds(shape: MoustacheShape): Int = when (shape) {
+        MoustacheShape.HANDLEBAR -> 1
+        MoustacheShape.RETRO -> -1
+        else -> 0
+    }
+
+    private fun mouthCenterY(mesh: com.combo.monkeycompanion.character.FaceLandmarkMesh): Float =
+        (mesh.photoShape?.let { PhotoFaceShape.EYE_Y + it.mouthY * it.scale } ?: -17.5f) + mesh.mouthYOffset * 42f
 
     private fun drawJawFacialHair(c: Canvas, p: Pose, rx: Float, botY: Float) {
         if (spec.gender.isFemale || spec.ageGroup == AgeGroup.CHILD_KUTTY || spec.gender.isChildDefault || spec.hairStyle.isFemaleStyle) return
@@ -804,7 +1124,7 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         when (spec.facialHair) {
             FacialHairStyle.STUBBLE_3DAY -> {
                 fill.shader = null
-                fill.color = Color.argb(65, Color.red(hCol), Color.green(hCol), Color.blue(hCol))
+                fill.color = Color.argb(77, Color.red(hCol), Color.green(hCol), Color.blue(hCol))
                 oval.set(-12.5f, -20.5f, 12.5f, botY + 0.5f + openDrop)
                 c.drawOval(oval, fill)
             }
@@ -862,8 +1182,86 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         }
     }
 
+    /**
+     * v10.59: the hair outline traced from the photo, kept soft and rounded so it stays as cute as the
+     * other characters: a smooth crown through 13 measured points, real fringe depth and side length.
+     */
+    private fun drawTracedHair(c: Canvas, rx: Float, topY: Float, lift: Float, hCol: Int, hLight: Int) {
+        val trace = HairTrace.decode(spec.hairTrace) ?: HairTrace(List(HairTrace.POINTS) { 0.35f }, 0.2f, 0.2f, 0.2f)
+        fill.shader = null
+        if (trace.bald) {
+            fill.color = Color.argb(65, Color.red(hCol), Color.green(hCol), Color.blue(hCol))
+            oval.set(-rx * 0.92f, topY - 1f, rx * 0.92f, -50f)
+            c.drawArc(oval, 180f, 180f, false, fill)
+            return
+        }
+        val baseY = -38f
+        val ax = rx * 1.02f
+        val ay = baseY - topY
+        val n = HairTrace.POINTS
+        val xs = FloatArray(n)
+        val ys = FloatArray(n)
+        for (i in 0 until n) {
+            val a = Math.toRadians(180.0 - i * 15.0)
+            val k = 1f + (0.07f + trace.crown[i] * 0.55f).coerceAtMost(0.50f)
+            xs[i] = (kotlin.math.cos(a) * ax * k).toFloat()
+            ys[i] = (baseY - kotlin.math.sin(a) * ay * k).toFloat() - lift * kotlin.math.sin(a).toFloat()
+        }
+        val side = trace.sideLength.coerceIn(0f, 1f)
+        val (_, _, botY) = headBounds()
+        val sideY = if (trace.sideLength < 0.25f) -36f else -36f + (botY + 2f + 36f) * side
+        val outerL = xs[0] - rx * 0.04f
+        val outerR = xs[n - 1] + rx * 0.04f
+        hairPath.reset()
+        hairPath.moveTo(-rx * 0.92f, sideY)
+        hairPath.lineTo(outerL, sideY)
+        hairPath.lineTo(xs[0], ys[0])
+        for (i in 0 until n - 1) {
+            val i0 = maxOf(i - 1, 0); val i3 = minOf(i + 2, n - 1)
+            hairPath.cubicTo(xs[i] + (xs[i + 1] - xs[i0]) / 6f, ys[i] + (ys[i + 1] - ys[i0]) / 6f,
+                xs[i + 1] - (xs[i3] - xs[i]) / 6f, ys[i + 1] - (ys[i3] - ys[i]) / 6f, xs[i + 1], ys[i + 1])
+        }
+        hairPath.lineTo(outerR, sideY)
+        hairPath.lineTo(rx * 0.92f, sideY)
+        hairPath.lineTo(rx * 0.88f, -46f)
+        // hairline across the forehead: never lower than just above the brows, so the face stays readable
+        val normal = topY + 14.5f
+        val yR = normal + (-50.5f - normal) * trace.fringeRight
+        val yL = normal + (-50.5f - normal) * trace.fringeLeft
+        if ((trace.fringeLeft + trace.fringeRight) / 2f > 0.45f) {
+            // soft rounded bangs: 5 little tips
+            val steps = 5
+            for (i in 1..steps) {
+                val f0 = (i - 1).toFloat() / steps; val f1 = i.toFloat() / steps
+                val x0 = rx * 0.88f * (1f - 2f * f0); val x1 = rx * 0.88f * (1f - 2f * f1)
+                val y1 = yR + (yL - yR) * f1
+                hairPath.quadTo((x0 + x1) / 2f, y1 + 3.2f, x1, y1 - 1.2f)
+            }
+        } else {
+            val yC = (yL + yR) / 2f
+            hairPath.cubicTo(rx * 0.84f, -50f, rx * 0.50f, yR + 2f, 0f, yC)
+            hairPath.cubicTo(-rx * 0.50f, yL + 2f, -rx * 0.84f, -50f, -rx * 0.88f, -46f)
+        }
+        hairPath.lineTo(-rx * 0.92f, sideY)
+        hairPath.close()
+        fill.color = hCol
+        c.drawPath(hairPath, fill)
+        // gentle shine arcs, like the other hairstyles
+        stroke.shader = null; stroke.color = hLight; stroke.strokeWidth = 1.6f; stroke.alpha = 130
+        oval.set(-rx * 0.70f, ys[6] + 3f, -2f, ys[6] + 16f)
+        c.drawArc(oval, 200f, 100f, false, stroke)
+        oval.set(2f, ys[6] + 3f, rx * 0.70f, ys[6] + 16f)
+        c.drawArc(oval, 240f, 100f, false, stroke)
+        stroke.alpha = 255
+    }
+
     private fun drawBackHair(c: Canvas, p: Pose, t: Float) {
         val hCol = spec.hairColor
+        val look = spec.lookShapes
+        if (look != null && (look.hair.isNotEmpty() || look.hairBack.isNotEmpty())) {
+            tracedFace.hair(c, look.hairBack, highlight = false)
+            return
+        }
         val accCol = spec.accentColor
         val sw = lastHairSwingAngle
         val by = lastHairBounceY * 0.45f
@@ -909,6 +1307,27 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
                             c.drawCircle(sx + 3.8f, sy + 4.8f, 2.1f, fill)
                         }
                     }
+                    c.restore()
+                }
+            }
+            HairStyle.TRACED -> {
+                val trace = HairTrace.decode(spec.hairTrace)
+                if (trace != null && trace.sideLength > 0.9f) {
+                    c.save()
+                    c.translate(0f, by)
+                    c.rotate(sw * 0.25f, 0f, -52f)
+                    val bottom = -34f + ((trace.sideLength - 0.9f) / 0.9f).coerceIn(0f, 1f) * 56f
+                    hairPath.reset()
+                    hairPath.moveTo(-rx * 0.90f, -34f)
+                    hairPath.cubicTo(-rx * 0.98f, (bottom - 34f) * 0.5f, -rx * 0.92f, bottom - 10f, -rx * 0.74f, bottom)
+                    hairPath.quadTo(0f, bottom + 4f, rx * 0.74f, bottom)
+                    hairPath.cubicTo(rx * 0.92f, bottom - 10f, rx * 0.98f, (bottom - 34f) * 0.5f, rx * 0.90f, -34f)
+                    hairPath.close()
+                    fill.color = hCol
+                    c.drawPath(hairPath, fill)
+                    outline.strokeWidth = 1.8f
+                    c.drawPath(hairPath, outline)
+                    outline.strokeWidth = OW
                     c.restore()
                 }
             }
@@ -981,13 +1400,25 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
             return
         }
 
+        val look = spec.lookShapes
+        val photo = spec.faceMesh.photoShape
+        if (look != null || photo != null || spec.facePortraitBase64.isNotEmpty() || spec.faceGridColors.isNotEmpty() ||
+            spec.analysisSummary == "Face fitted from your photo"
+        ) {
+            lastRenderedEyeY = PhotoFaceShape.EYE_Y + spec.faceMesh.eyeYOffset * 42f
+            tracedFace.eye(c, p, look?.eyeL, left = true)
+            tracedFace.eye(c, p, look?.eyeR, left = false)
+            return
+        }
+
         val isChild = spec.ageGroup == AgeGroup.CHILD_KUTTY || spec.gender.isChildDefault
         val isFem = spec.gender.isFemale
         val mesh = spec.faceMesh
-        val exBase = (28.5f * mesh.eyeSpacingRatio).coerceIn(9.4f, 14.2f)
+        val exBase = mesh.eyeHalfSpacing()
         val irisOuter = Color.rgb(0x28, 0x16, 0x0C)
         val irisInner = Color.rgb(0x4E, 0x2E, 0x1B)
         val eyeYShift = mesh.eyeYOffset * 42f
+        val photoEyeWidth = mesh.photoShape?.let { it.eyeWidth * it.scale * 0.52f }
         lastRenderedEyeY = -39.5f + eyeYShift
 
         for (s in intArrayOf(-1, 1)) {
@@ -1005,7 +1436,7 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
                 continue
             }
 
-            if (isChild || isFem) {
+            if (photoEyeWidth == null && (isChild || isFem)) {
                 // Big, bright expressive almond-round eyes for Children & Women (always open, with rich irises & lashes!)
                 val ew = if (isChild) 6.6f else 6.4f
                 val eh = (if (isChild) 5.2f else 4.2f) * open.coerceIn(0.65f, 1.1f)
@@ -1052,8 +1483,9 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
                 }
             } else {
                 // Clean, Expressive Masculine Almond Eyes
-                val ew = 6.2f
-                val eh = (ew * mesh.eyeAspectRatio.coerceIn(0.42f, 0.54f) * open.coerceIn(0.65f, 1.1f))
+                val ew = photoEyeWidth ?: 6.2f
+                val aspect = if (photoEyeWidth == null) mesh.eyeAspectRatio.coerceIn(0.42f, 0.54f) else mesh.eyeAspectRatio * 1.42f
+                val eh = ew * aspect * open.coerceIn(0.65f, 1.1f)
                 eyePath.reset()
                 eyePath.moveTo(ex - ew, ey + 0.3f)
                 eyePath.quadTo(ex, ey - eh * 1.45f, ex + ew, ey - 0.1f)
@@ -1094,13 +1526,62 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
 
     override fun drawNose(c: Canvas, p: Pose) {
         if (hasRealHeadPortrait()) return
-        val mesh = spec.faceMesh
+        if (spec.beardStyle == null) tracedFace.beard(c, p, headShapePath)
         val isChild = spec.ageGroup == AgeGroup.CHILD_KUTTY || spec.gender.isChildDefault
         val isFem = spec.gender.isFemale
+        if (spec.beardStyle != null) {
+            if (!isFem && !isChild && !spec.hairStyle.isFemaleStyle) drawStyledMoustache(c, p)
+        } else if (spec.ownMoustache && spec.lookShapes?.beardTraced == true) {
+            // v10.97.15: the photo's own beard with a moustache picked by hand, in the beard's colour
+            if (!isFem && !isChild && !spec.hairStyle.isFemaleStyle)
+                drawStyledMoustache(c, p, tracedFace.lastBeardColour ?: beardColour(), tracedFace.tracedMoustacheJoins())
+        } else
+        // Draw the selected Studio preset moustache before drawMouth so lips and teeth always sit on top.
+        if (spec.lookShapes?.beardTraced != true &&
+            !isFem && !isChild && !spec.hairStyle.isFemaleStyle && spec.facialHair != FacialHairStyle.NONE
+        ) {
+            val mx = p.lookX * 0.5f + spec.faceMesh.mouthXOffset * 28f
+            val my = mouthCenterY(spec.faceMesh) - 4.7f - p.mouthSmile.coerceIn(-0.5f, 1f) * 0.8f
+            // v10.96.2: moustache shapes: pencil is thin, thick is bushy and a little wider, handlebar curls up at the ends
+            val shape = if (spec.facialHair == FacialHairStyle.MOUSTACHE_CLASSIC && spec.lookShapes?.beardDensity == 1 &&
+                spec.moustacheShape == MoustacheShape.CLASSIC) MoustacheShape.PENCIL else spec.moustacheShape
+            val baseW = if (spec.faceMesh.photoShape != null) (8.2f * spec.faceMesh.mouthWidthRatio).coerceIn(6f, 12f)
+                else if (spec.facialHair == FacialHairStyle.FULL_BEARD_MADRAS) 14.5f else 12.2f
+            val w = when (shape) {
+                MoustacheShape.THICK -> baseW * 1.08f
+                MoustacheShape.HANDLEBAR -> baseW * 1.12f
+                MoustacheShape.RETRO -> baseW * 1.04f
+                else -> baseW
+            }
+            val thickness = when (spec.facialHair) {
+                FacialHairStyle.FULL_BEARD_MADRAS -> 3.6f
+                FacialHairStyle.STUBBLE_3DAY -> 1.8f
+                else -> when (shape) {
+                    MoustacheShape.PENCIL -> 1.5f
+                    MoustacheShape.THICK -> 3.8f
+                    MoustacheShape.HANDLEBAR -> 2.4f
+                    MoustacheShape.RETRO -> 3.2f
+                    MoustacheShape.CLASSIC, MoustacheShape.NONE -> 2.9f
+                }
+            }
+            val alpha = if (spec.facialHair == FacialHairStyle.STUBBLE_3DAY) 77 else 255
+            // v10.96.1: a grey or white beard keeps its own colour even when the hair is dark
+            val moustacheColour = if (spec.lookShapes?.silverBeard == true) android.graphics.Color.rgb(214, 210, 202) else spec.hairColor
+            tracedFace.moustache(c, mx, my, w, w, thickness, moustacheColour, alpha,
+                ends = if (spec.facialHair == FacialHairStyle.STUBBLE_3DAY) 0 else moustacheEnds(shape))
+        }
+        val traced = spec.lookShapes?.nose
+        if (traced != null) {
+            tracedFace.nose(c, p, traced)
+            if (spec.ageGroup == AgeGroup.SENIOR_ELDER) tracedFace.ageLines(c, p)
+            return
+        }
+        val mesh = spec.faceMesh
         val baseNw = if (isChild) 3.1f else if (isFem) 3.4f else 4.1f
         val nw = (baseNw * mesh.noseWidthRatio).coerceIn(2.6f, 5.8f)
         val nx = p.lookX * 0.55f + mesh.noseXOffset * 28f
-        val nyTip = -28.0f + mesh.noseYOffset * 42f + (mesh.noseLengthRatio - 1.06f) * 14f
+        val nyTip = (mesh.photoShape?.let { PhotoFaceShape.EYE_Y + it.noseY * it.scale }
+            ?: (-28.0f + (mesh.noseLengthRatio - 1.06f) * 14f)) + mesh.noseYOffset * 42f
         val skinDark = darken(spec.skinColor, 0.70f)
         val skinHighlight = lighten(spec.skinColor, 22)
 
@@ -1126,36 +1607,16 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         val isFem = spec.gender.isFemale
 
         if (!hasRealHeadPortrait()) {
-            // 1. Clean Sculpted Chevron Moustache (only for adult/senior males with facialHair != NONE)
-            if (!isFem && !isChild && !spec.hairStyle.isFemaleStyle && spec.facialHair != FacialHairStyle.NONE) {
-                val mx = p.lookX * 0.5f + spec.faceMesh.mouthXOffset * 28f
-                val my = -22.2f + spec.faceMesh.mouthYOffset * 42f - p.mouthSmile.coerceIn(-0.5f, 1f) * 0.8f
-                val w = if (spec.facialHair == FacialHairStyle.FULL_BEARD_MADRAS) 14.5f else 12.2f
-                stachePath.reset()
-                stachePath.moveTo(mx, my - 2.0f)
-                stachePath.cubicTo(mx - 4.5f, my - 4.2f, mx - w * 0.82f, my - 2.8f, mx - w, my + 2.5f)
-                if (spec.facialHair == FacialHairStyle.SHORT_BOXED_BEARD || spec.facialHair == FacialHairStyle.FULL_BEARD_MADRAS) {
-                    stachePath.lineTo(mx - w + 1.2f, my + 8.2f)
-                    stachePath.lineTo(mx - w + 3.4f, my + 7.5f)
-                }
-                stachePath.cubicTo(mx - w * 0.60f, my + 0.6f, mx - 4.0f, my + 1.5f, mx, my + 0.6f)
-                stachePath.cubicTo(mx + 4.0f, my + 1.5f, mx + w * 0.60f, my + 0.6f, mx + w - 3.4f, my + 7.5f)
-                if (spec.facialHair == FacialHairStyle.SHORT_BOXED_BEARD || spec.facialHair == FacialHairStyle.FULL_BEARD_MADRAS) {
-                    stachePath.lineTo(mx + w - 1.2f, my + 8.2f)
-                    stachePath.lineTo(mx + w, my + 2.5f)
-                }
-                stachePath.cubicTo(mx + w * 0.82f, my - 2.8f, mx + 4.5f, my - 4.2f, mx, my - 2.0f)
-                stachePath.close()
-                fill.shader = null; fill.color = hCol
-                c.drawPath(stachePath, fill)
-            }
-
             // 2. Full-Crown Haircut Silhouettes (Anchored above `topY` so NEVER a bald skin cap above the hair!)
             val lift = if (p.anger > 0.2f || p.size > 1.02f) 6f else 0f
             val crownControlY = topY - 17f - lift
             hairPath.reset()
-            when (spec.hairStyle) {
-                HairStyle.BALD_OR_BUZZ -> {
+            val tracedHair = spec.lookShapes?.hair
+            if (!tracedHair.isNullOrEmpty()) {
+                tracedFace.hair(c, tracedHair, highlight = true)
+            } else when (spec.hairStyle) {
+                HairStyle.TRACED -> drawTracedHair(c, rx, topY, lift, hCol, hLight)
+                HairStyle.BALD_OR_BUZZ -> if (spec.lookShapes?.beardTraced != true) {
                     fill.shader = null; fill.color = Color.argb(65, Color.red(hCol), Color.green(hCol), Color.blue(hCol))
                     oval.set(-rx * 0.92f, topY - 1f, rx * 0.92f, -50f)
                     c.drawArc(oval, 180f, 180f, false, fill)
@@ -1300,7 +1761,13 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         }
 
         if (showAcc("glasses", spec.glasses)) {
-            stroke.shader = null; stroke.color = Color.rgb(0x26, 0x32, 0x38); stroke.strokeWidth = 2.2f
+            if (spec.darkLenses) {
+                fill.shader = null
+                fill.color = Color.rgb(34, 38, 48)
+                oval.set(-20.5f, -45.5f, -3.5f, -34.5f); c.drawRoundRect(oval, 3.5f, 3.5f, fill)
+                oval.set(3.5f, -45.5f, 20.5f, -34.5f); c.drawRoundRect(oval, 3.5f, 3.5f, fill)
+            }
+            stroke.shader = null; stroke.color = Color.rgb(0x26, 0x32, 0x38); stroke.strokeWidth = if (spec.darkLenses) 1.75f else 1.15f
             oval.set(-20.5f, -45.5f, -3.5f, -34.5f); c.drawRoundRect(oval, 3.5f, 3.5f, stroke)
             oval.set(3.5f, -45.5f, 20.5f, -34.5f); c.drawRoundRect(oval, 3.5f, 3.5f, stroke)
             c.drawLine(-3.5f, -40f, 3.5f, -40f, stroke)
@@ -1329,7 +1796,9 @@ class ChibiHumanRenderer(private val customChar: CustomCharacter) : MonkeyRender
         c.save(); c.concat(rig.head)
         drawBackHair(c, p, t)
         fill.shader = null
-        fill.color = if (spec.hairStyle == HairStyle.BALD_OR_BUZZ) spec.skinColor else spec.hairColor
+        fill.color = if (spec.hairStyle == HairStyle.BALD_OR_BUZZ && spec.lookShapes?.hair.isNullOrEmpty()) {
+            spec.skinColor
+        } else spec.hairColor
         c.drawCircle(0f, HEAD_CY, HEAD_R, fill)
         c.drawCircle(0f, HEAD_CY, HEAD_R, outline)
         c.restore()
@@ -1357,23 +1826,46 @@ class ChibiPeekFace(private val customChar: CustomCharacter) : PeekFace(customCh
     override fun drawFace(c: Canvas, wear: Wear?, s: State) {
         val sp = customChar.spec
         val tw = s.tw; val cy = s.cy
-        if (sp.hairStyle != HairStyle.BALD_OR_BUZZ) {
+        val hasHair = sp.hairStyle != HairStyle.BALD_OR_BUZZ || sp.lookShapes?.hair?.isNotEmpty() == true
+        val curly = sp.lookShapes?.curlyHair == true || sp.hairStyle == HairStyle.CURLY_PUFF || sp.hairStyle == HairStyle.CURLY_WAVY_CROP
+        if (hasHair) {
             fill(sp.hairColor)
             c.drawCircle(-0.08f * tw, cy, tw * 0.66f, paint)
+            if (curly) {
+                c.drawCircle(-0.22f * tw, cy - 0.36f * tw, tw * 0.28f, paint)
+                c.drawCircle(-0.28f * tw, cy, tw * 0.28f, paint)
+                c.drawCircle(-0.20f * tw, cy + 0.36f * tw, tw * 0.26f, paint)
+            }
         }
         fill(sp.skinColor)
         c.drawCircle(0.05f * tw, cy, tw * 0.56f, paint)
-        if (sp.hairStyle != HairStyle.BALD_OR_BUZZ) {
+        if (hasHair) {
             fill(sp.hairColor)
             c.drawCircle(-0.12f * tw, cy - 0.35f * tw, tw * 0.36f, paint)
+            if (curly) c.drawCircle(0.02f * tw, cy - 0.44f * tw, tw * 0.22f, paint)
         }
-        if (sp.facialHair != FacialHairStyle.NONE) {
+        val hasFacialHair = !sp.gender.isFemale && !sp.gender.isChildDefault && sp.ageGroup != AgeGroup.CHILD_KUTTY && (
+            sp.facialHair != FacialHairStyle.NONE ||
+                sp.lookShapes?.let { it.beard.isNotEmpty() || it.stubble.isNotEmpty() } == true
+            )
+        if (hasFacialHair) {
             stroke(sp.hairColor, 0.08f * tw)
             c.drawLine(0.38f * tw, cy - 0.14f * tw, 0.38f * tw, cy + 0.24f * tw, paint)
         }
         dotEyes(c, s, tw * 0.28f, tw * 0.085f, Color.rgb(0x2B, 0x1A, 0x10))
-        if (sp.glasses) {
-            shades(c, s, tw * 0.28f)
+        val hasGlasses = wear?.has("glasses") ?: sp.glasses
+        if (hasGlasses) {
+            if (sp.darkLenses) shades(c, s, tw * 0.28f)
+            else {
+                stroke(Color.rgb(38, 50, 56), tw * 0.035f)
+                val eyeX = 0.28f * tw
+                for (i in 0..1) {
+                    val y = eyeY(s, i)
+                    c.drawRoundRect(RectF(eyeX - tw * 0.13f, y - tw * 0.13f, eyeX + tw * 0.13f, y + tw * 0.13f),
+                        tw * 0.05f, tw * 0.05f, paint)
+                }
+                c.drawLine(eyeX, eyeY(s, 0) + tw * 0.13f, eyeX, eyeY(s, 1) - tw * 0.13f, paint)
+            }
         }
     }
 }

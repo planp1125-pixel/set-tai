@@ -32,9 +32,9 @@ object SlingGameHub {
 
     /** v10.41 each character's own escape (Studio characters hop). */
     fun trickFor(c: com.combo.monkeycompanion.character.Character): SlingGame.Trick = when (c.id) {
-        "devil", "angel", "hollowman", "mask" -> SlingGame.Trick.VANISH
-        "superboy", "armour", "rocketgirl" -> SlingGame.Trick.FLY_UP
-        "chittu", "billa", "skater", "surfer", "mermaid" -> SlingGame.Trick.DASH
+        "devil", "angel", "hollowman", "mask", "ghost", "genie" -> SlingGame.Trick.VANISH
+        "superboy", "armour", "rocketgirl", "parrot", "dragon", "firefly", "alien" -> SlingGame.Trick.FLY_UP
+        "chittu", "billa", "skater", "surfer", "mermaid", "rangoli", "robot", "skeleton", "natya" -> SlingGame.Trick.DASH
         "gajju" -> SlingGame.Trick.NONE
         else -> SlingGame.Trick.HOP
     }
@@ -51,7 +51,7 @@ object SlingGameHub {
         if (ScriptShowHub.running || ChaseShowHub.show != null) return "A show is playing. Try again when it ends."
         val game = newGame(app, bulletId) ?: return "Couldn't start the game"
         lastFinish = null
-        if (!SlingGameView.open(app, game)) return "The game couldn't open (is Set-Tai allowed to draw over apps?)"
+        if (!SlingGameView.open(app, game)) return "The game couldn't open (is PopPal allowed to draw over apps?)"
         if (!deferHide) hideCompanions(app, true)
         runCatching { com.combo.monkeycompanion.audio.Sfx.warm(app) }
         runCatching {

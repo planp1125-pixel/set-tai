@@ -51,6 +51,7 @@ object PhotoCompanionAnalyzer {
         val faceMesh: FaceLandmarkMesh,
         val spec: CustomCompanionSpec,
         val portraitBitmap: Bitmap,
+        val suggestedGender: CompanionGender = spec.gender,
     )
 
     fun decodeBitmapWithExif(bytes: ByteArray): Bitmap? {
@@ -68,7 +69,21 @@ object PhotoCompanionAnalyzer {
     }.getOrNull()
 
     fun decodeBitmapWithExif(ctx: Context, uri: Uri): Bitmap? = runCatching {
-        ctx.contentResolver.openInputStream(uri)?.use { decodeBitmapWithExif(it.readBytes()) }
+        val resolver = ctx.contentResolver
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val options = BitmapFactory.Options()
+        while (max(bounds.outWidth, bounds.outHeight) / options.inSampleSize.coerceAtLeast(1) > 1600) {
+            options.inSampleSize = options.inSampleSize.coerceAtLeast(1) * 2
+        }
+        val bitmap = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) } ?: return null
+        val orientation = runCatching {
+            resolver.openInputStream(uri)?.use {
+                ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+            }
+        }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
+        applyExifOrientation(bitmap, orientation)
     }.getOrNull()
 
     fun applyExifOrientation(bmp: Bitmap, orientation: Int): Bitmap {
@@ -132,8 +147,14 @@ object PhotoCompanionAnalyzer {
     fun analyze(
         rawSrc: Bitmap,
         baseSpec: CustomCompanionSpec = CustomCompanionSpec(),
+    ): DetectionResult = analyze(rawSrc, baseSpec, null)
+
+    internal fun analyze(
+        rawSrc: Bitmap,
+        baseSpec: CustomCompanionSpec,
+        measuredFace: StudioFaceGeometry?,
     ): DetectionResult {
-        val src = autoOrientIfNeeded(rawSrc)
+        val src = if (measuredFace == null) autoOrientIfNeeded(rawSrc) else rawSrc
 
         val maxDim = 320
         val scale = min(1f, maxDim.toFloat() / max(src.width, src.height).coerceAtLeast(1))
@@ -142,21 +163,26 @@ object PhotoCompanionAnalyzer {
         val h = (src.height * scale).roundToInt().coerceAtLeast(48)
 
         val workArgb = Bitmap.createScaledBitmap(src, w, h, true)
-        val work565 = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565)
-        Canvas(work565).drawBitmap(workArgb, 0f, 0f, null)
-
-        // 1. Face & Eye-Line Detection
-        val faces = arrayOfNulls<FaceDetector.Face>(1)
-        val foundCount = runCatching { FaceDetector(w, h, 1).findFaces(work565, faces) }.getOrDefault(0)
-        val face = faces.firstOrNull()
+        // The legacy locator is used by callers that do not provide measurements.
+        val face = if (measuredFace == null) {
+            val work565 = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565)
+            Canvas(work565).drawBitmap(workArgb, 0f, 0f, null)
+            val faces = arrayOfNulls<FaceDetector.Face>(1)
+            runCatching { FaceDetector(w, h, 1).findFaces(work565, faces) }
+            faces.firstOrNull()
+        } else null
         val mid = PointF()
         val faceDetected: Boolean
         val midX: Float
         val midY: Float
         val eyesDist: Float
 
-        val pkEst = locateFaceAndEyesPureKotlin(workArgb)
-        if (foundCount > 0 && face != null && face.eyesDistance() > 8f) {
+        if (measuredFace != null) {
+            faceDetected = true
+            midX = measuredFace.eyeCenter.x * w / src.width
+            midY = measuredFace.eyeCenter.y * h / src.height
+            eyesDist = (measuredFace.eyeDistance * w / src.width).coerceAtLeast(4f)
+        } else if (face != null && face.eyesDistance() > 8f) {
             face.getMidPoint(mid)
             faceDetected = true
             midX = mid.x.coerceIn(w * 0.20f, w * 0.80f)
@@ -164,6 +190,7 @@ object PhotoCompanionAnalyzer {
             eyesDist = face.eyesDistance().coerceIn(min(w, h) * 0.10f, min(w, h) * 0.32f)
         } else {
             faceDetected = false
+            val pkEst = locateFaceAndEyesPureKotlin(workArgb)
             midX = pkEst.first
             midY = pkEst.second
             eyesDist = pkEst.third
@@ -187,12 +214,13 @@ object PhotoCompanionAnalyzer {
             (Color.green(rawForehead) * 2 + Color.green(rawCheekL) + Color.green(rawCheekR)) / 4,
             (Color.blue(rawForehead) * 2 + Color.blue(rawCheekL) + Color.blue(rawCheekR)) / 4,
         )
-        val skinColor = warmNaturalSkinTone(rawSkin)
+        val skinColor = measuredFace?.skin ?: if (measuredFace == null) warmNaturalSkinTone(rawSkin) else rawSkin
         val skinLum = maxOf(luminance(rawForehead), (luminance(rawCheekL) + luminance(rawCheekR)) / 2, luminance(rawSkin))
 
         // 4. Top Hair / Crown Colour (25th-percentile dark tone so ceiling glare never makes black hair grey!) & Curly Texture
         val rawHair = sampleDarkPercentileColor(workArgb, midX, (midY - 1.25f * D).coerceAtLeast(4f), 0.52f * D, 0.24f * D)
-        val hairColor = refineHairTone(rawHair)
+        val hairColor = if (measuredFace == null) refineHairTone(rawHair) else
+            (measuredFace.hairColour ?: PortraitAppearance.naturalHair(rawHair, measuredFace.whiteReference))
         val hairLum = luminance(rawHair)
         val hairStd = computePatchLumStd(workArgb, midX, (midY - 1.22f * D).coerceAtLeast(6f), 0.48f * D, 0.22f * D)
 
@@ -235,10 +263,15 @@ object PhotoCompanionAnalyzer {
         val hasPinkHairClip = detectHairClipOrRibbon(workArgb, midX, midY, D)
 
         val chinClearlyBearded = avgChinLum < 98 || (skinLum - avgChinLum) >= 24
-        val facialHair: FacialHairStyle = if (!chinClearlyBearded && (rawSideHairPresent || hasRedBindi || hasPinkHairClip || avgChinLum >= 122)) {
+        // v10.60.1: a boxed beard also darkens the jaw sides; a goatee leaves them skin-coloured
+        val jawSideLum = (luminance(sampleRegionAverage(workArgb, midX - 0.62f * D, midY + 0.85f * D, 0.10f * D, 0.10f * D)) +
+            luminance(sampleRegionAverage(workArgb, midX + 0.62f * D, midY + 0.85f * D, 0.10f * D, 0.10f * D))) / 2
+        val jawSidesBare = skinLum - jawSideLum < 16
+        val guessedFacialHair: FacialHairStyle = if (!chinClearlyBearded && (rawSideHairPresent || hasRedBindi || hasPinkHairClip || avgChinLum >= 122)) {
             FacialHairStyle.NONE
         } else {
             when {
+                chinClearlyBearded && jawSidesBare && lipDrop >= 10 -> FacialHairStyle.GOATEE_SOUL
                 avgChinLum < 45 && chinDrop >= 58 && lipDrop >= 32 -> FacialHairStyle.FULL_BEARD_MADRAS
                 chinDrop >= 24 && lipDrop >= 18 && chinClearlyBearded -> FacialHairStyle.SHORT_BOXED_BEARD
                 chinDrop >= 15 && lipDrop >= 12 && (skinLum - avgChinLum) >= 14 -> FacialHairStyle.STUBBLE_3DAY
@@ -248,8 +281,37 @@ object PhotoCompanionAnalyzer {
             }
         }
 
+        val tracedLook = measuredFace?.lookShapes
+        val zoneStyle = measuredFace?.beard?.style()
+        val zones = measuredFace?.beard
+        val facialHair = when {
+            measuredFace == null -> guessedFacialHair
+            // v10.95.3: the zone tones decide moustache-only and clean shaven, whatever the tracer drew
+            zones?.moustacheOnly == true -> FacialHairStyle.MOUSTACHE_CLASSIC
+            zones?.cleanShaven == true -> FacialHairStyle.NONE
+            tracedLook?.beard?.isNotEmpty() == true ->
+                zoneStyle?.takeUnless { it == FacialHairStyle.NONE } ?: FacialHairStyle.SHORT_BOXED_BEARD
+            // v10.94: shading around the mouth and chin is traced as light stubble; keep it only when the
+            // upper lip, chin, jaw and cheek zones agree that there is hair
+            tracedLook?.stubble?.isNotEmpty() == true -> if (zoneStyle == FacialHairStyle.NONE) FacialHairStyle.NONE else FacialHairStyle.STUBBLE_3DAY
+            // v10.95.4: nothing traced, but the upper lip is dark hair (the chin zone may be cut off by the photo)
+            zoneStyle == FacialHairStyle.MOUSTACHE_CLASSIC && zones != null && zones.upperLip >= 0.55f && zones.upperLipTone < 0.65f ->
+                FacialHairStyle.MOUSTACHE_CLASSIC
+            else -> FacialHairStyle.NONE
+        }
+        val look = tracedLook?.let { traced ->
+            when {
+                zones?.moustacheOnly == true -> traced.copy(beard = emptyList(), stubble = emptyList(), beardTraced = false, soulPatch = false, removedBeard = traced.beard,
+                    beardDensity = if (zones!!.thinMoustache) 1 else 3).let { if (zones.thinMoustache && it.version < 4) it.copy(version = 4) else it }
+                zones?.cleanShaven == true -> traced.copy(beard = emptyList(), stubble = emptyList(), soulPatch = false)
+                facialHair == FacialHairStyle.MOUSTACHE_CLASSIC && traced.beard.isEmpty() && traced.stubble.isEmpty() ->
+                    traced.copy(beardTraced = false, soulPatch = false)
+                else -> photoFacialHair(traced, facialHair)
+            }
+        }
         val hasLongSideHair = facialHair == FacialHairStyle.NONE && (rawSideHairPresent || hasPinkHairClip)
-        val hasBindi = facialHair == FacialHairStyle.NONE && (hasRedBindi || (hasDarkPottu && (hasLongSideHair || hasPinkHairClip)))
+        val darkBindiAllowed = hasDarkPottu && (hasLongSideHair || hasPinkHairClip) && look?.curlyHair != true && look?.soulPatch != true
+        val hasBindi = facialHair == FacialHairStyle.NONE && (hasRedBindi || darkBindiAllowed)
 
         // 6. Body Build & Confidence Inference
         val torsoFitsInFrame = (midY + 2.55f * D) < (h * 0.90f) && (midY < h * 0.44f) && D < (min(w, h) * 0.25f)
@@ -273,7 +335,7 @@ object PhotoCompanionAnalyzer {
                 (!torsoFitsInFrame && D >= min(w, h) * 0.21f && (hasLongSideHair || hasBindi))
             )
 
-        val ageGroup: AgeGroup = when {
+        val ageGroup: AgeGroup = if (measuredFace != null) baseSpec.ageGroup else when {
             facialHair != FacialHairStyle.NONE && hairLum > 165 -> AgeGroup.SENIOR_ELDER
             facialHair != FacialHairStyle.NONE -> AgeGroup.ADULT_REGULAR
             isChildDetected -> AgeGroup.CHILD_KUTTY
@@ -281,7 +343,7 @@ object PhotoCompanionAnalyzer {
         }
 
         val isFemaleDetected = facialHair == FacialHairStyle.NONE && (hasLongSideHair || hasBindi || hasPinkHairClip)
-        val detectedGender: CompanionGender = when {
+        val detectedGender: CompanionGender = if (measuredFace != null) baseSpec.gender else when {
             ageGroup == AgeGroup.CHILD_KUTTY && isFemaleDetected -> CompanionGender.GIRL_CHILD
             ageGroup == AgeGroup.CHILD_KUTTY -> CompanionGender.BOY_CHILD
             isFemaleDetected -> CompanionGender.FEMALE
@@ -398,7 +460,7 @@ object PhotoCompanionAnalyzer {
         val midCheekDrop = (skinLum - ((midCheekL + midCheekR) / 2)).coerceAtLeast(0)
         val cheekBeardCoverage = (midCheekDrop / 65f).coerceIn(0.05f, 0.95f)
 
-        val faceMesh = FaceLandmarkMesh(
+        val estimatedMesh = FaceLandmarkMesh(
             eyeSpacingRatio = (D / headSpanPx.coerceAtLeast(D * 2.1f)).coerceIn(0.36f, 0.44f),
             eyeAspectRatio = if (ageGroup == AgeGroup.CHILD_KUTTY) 0.54f else 0.36f,
             browThicknessRatio = browThicknessRatio.coerceAtLeast(if (facialHair != FacialHairStyle.NONE) 1.28f else 0.95f),
@@ -417,6 +479,21 @@ object PhotoCompanionAnalyzer {
             soulPatchStrength = if (facialHair != FacialHairStyle.NONE) 0.92f else 0.0f,
         )
 
+        val faceMesh = measuredFace?.fit(estimatedMesh) ?: estimatedMesh
+        // v10.59: use the traced hair outline unless the photo shows a style we draw better (braids, pigtails, puffs)
+        val tracedHair = measuredFace?.hair?.let { trace ->
+            // with the segmentation model (skin measured) the side length is exact; colour guessing needs the guard
+            if (measuredFace.skin == null && !hasLongSideHair && trace.sideLength > 0.2f) trace.copy(sideLength = 0.2f) else trace
+        }
+        val tracedBald = tracedLook?.beardTraced == true && tracedLook.hair.isEmpty() && tracedLook.hairBack.isEmpty()
+        val useTrace = !tracedBald && tracedHair != null && hairStyle !in setOf(HairStyle.PIGTAILS_RIBBONS, HairStyle.TWO_BRAIDS_JASMINE, HairStyle.CURLY_PUFF)
+        val finalHairStyle = when {
+            tracedBald -> HairStyle.BALD_OR_BUZZ
+            useTrace -> HairStyle.TRACED
+            else -> hairStyle
+        }
+        val hairTraceText = if (useTrace) tracedHair!!.encode() else ""
+
         // 10. High-Res 320×320 Smooth-Contour Segmented Head + Hair + Beard Cutout with Bilateral Toon Polish
         val portrait = createSegmentedHeadPortrait320(
             src = src,
@@ -424,14 +501,15 @@ object PhotoCompanionAnalyzer {
             midX = midX,
             midY = midY,
             D = D,
-            outSize = 320
+            outSize = 320,
+            preserveColours = measuredFace != null
         )
-        val grid16 = extractFaceGrid(portrait, 16, skinColor)
-        val torsoGrid8 = extractTorsoGrid(workArgb, midX, shirtSampleY, D * 1.1f, 8, outfitColor)
-        val b64 = encodePngBase64(portrait)
+        val grid16 = if (measuredFace == null) extractFaceGrid(portrait, 16, skinColor) else emptyList()
+        val torsoGrid8 = if (measuredFace == null) extractTorsoGrid(workArgb, midX, shirtSampleY, D * 1.1f, 8, outfitColor) else emptyList()
+        val b64 = if (measuredFace == null) encodePngBase64(portrait) else ""
 
-        val summary = buildString {
-            append("68-Pt Face-ID Mesh · ")
+        val summary = if (measuredFace != null) "Face fitted from your photo" else buildString {
+            append("Photo character · ")
             append(ageGroup.label.substringBefore(" ("))
             append(" · ")
             append(bodyBuild.label.substringBefore(" "))
@@ -446,22 +524,22 @@ object PhotoCompanionAnalyzer {
             append(outfitStyle.label.substringBefore(" ("))
         }
 
-        val suggestionPrompt = if (bodyDetectedClearly) {
-            "✅ 68-Pt Face-ID Mesh & Body detected (${(bodyConfidence * 100).toInt()}% confidence). Use the 1x–5x Zoom & Split-Screen Compare above, or swap to any Hero Body below!"
-        } else {
-            "💡 Close-up selfie / unclear torso! We mapped your 68-Pt Face-ID Mesh & suggested ${bodyBuild.label.substringBefore(" (")} — tap a suggestion chip below (Slim · Mid-Body · Bulky · Zoom · Ironboy) to pick the exact body!"
+        val suggestionPrompt = when {
+            measuredFace != null -> "Compare the face with your photo. Choose the body and outfit in their own tabs."
+            bodyDetectedClearly -> "A body shape was suggested from the photo. You can change it in Body."
+            else -> "Choose a body shape in Body."
         }
 
         val isKidFemale = detectedGender == CompanionGender.GIRL_CHILD
-        val defaultPlaceholders = setOf("manik", "mani", "priya", "kuttyma", "chottu", "bala", "karthik")
+        val defaultPlaceholders = setOf("manik", "mani", "priya", "kuttyma", "chottu", "bala", "karthik", "buddy")
         val autoName = when {
             baseSpec.name.isNotBlank() && baseSpec.name.lowercase().trim() !in defaultPlaceholders -> baseSpec.name
             detectedGender == CompanionGender.GIRL_CHILD -> "Kuttyma"
             detectedGender == CompanionGender.BOY_CHILD -> "Chottu"
             detectedGender == CompanionGender.FEMALE -> "Priya"
-            else -> "Manik"
+            else -> "Buddy"
         }
-        val newSpec = baseSpec.copy(
+        val analyzed = baseSpec.copy(
             name = autoName,
             gender = detectedGender,
             relationship = relationship,
@@ -473,9 +551,13 @@ object PhotoCompanionAnalyzer {
             faceMesh = faceMesh,
             faceShape = faceShape,
             facialHair = facialHair,
+            // v10.96.2: pencil, classic or thick, from how much of the upper lip the moustache covers and how dark it is
+            moustacheShape = zones?.takeIf { facialHair == FacialHairStyle.MOUSTACHE_CLASSIC }?.moustacheShape() ?: baseSpec.moustacheShape,
             eyeStyle = eyeStyle,
             faceMode = FaceMode.CHIBI_TWIN,
-            hairStyle = hairStyle,
+            hairStyle = finalHairStyle,
+            hairTrace = hairTraceText,
+            lookShapes = null,
             outfitStyle = outfitStyle,
             skinColor = skinColor,
             hairColor = hairColor,
@@ -484,7 +566,7 @@ object PhotoCompanionAnalyzer {
             accentColor = accentColor,
             hasBindi = hasBindi,
             hairBow = isKidFemale,
-            jasmine = isKidFemale,
+            jasmine = false,
             glasses = false,
             wings = false,
             cape = false,
@@ -496,8 +578,47 @@ object PhotoCompanionAnalyzer {
             bodyDetectedClearly = bodyDetectedClearly,
             suggestionPrompt = suggestionPrompt,
         )
+        val newSpec = if (measuredFace == null) analyzed else baseSpec.copy(
+            faceMesh = faceMesh,
+            faceShape = faceShape,
+            facialHair = facialHair,
+            eyeStyle = eyeStyle,
+            faceMode = FaceMode.CHIBI_TWIN,
+            hairStyle = finalHairStyle,
+            hairTrace = hairTraceText,
+            lookShapes = look,
+            ageGroup = photoAge(baseSpec, hairColor, look),
+            skinColor = skinColor,
+            hairColor = hairColor,
+            // v10.94: the shirt takes the photo's clothes colour, unless the outfit colour was already changed by hand
+            outfitColor = measuredFace.clothes?.takeIf { baseSpec.outfitColor == DEFAULT_OUTFIT }?.let(::clothesTone)
+                ?: baseSpec.outfitColor,
+            glasses = measuredFace.eyewear?.let { it != PhotoEyewear.NONE } ?: baseSpec.glasses,
+            darkLenses = measuredFace.eyewear?.let { it == PhotoEyewear.SUNGLASSES } ?: baseSpec.darkLenses,
+            facePortraitBase64 = b64,
+            faceGridColors = emptyList(),
+            torsoGridColors = emptyList(),
+            analysisSummary = summary,
+            bodyConfidence = 0f,
+            bodyDetectedClearly = false,
+            suggestionPrompt = suggestionPrompt,
+        )
+        val childLikeFace = torsoFitsInFrame && headToShoulder >= 0.84f &&
+            (measuredFace?.eyeAspect ?: 0f) >= 0.44f &&
+            measuredFace != null && (measuredFace.faceWidth / measuredFace.faceHeight.coerceAtLeast(1f)) >= 0.82f
+        val longHair = (measuredFace?.hair?.sideLength ?: 0f) >= 0.8f
+        val suggestedGender = when {
+            measuredFace == null -> newSpec.gender
+            facialHair != FacialHairStyle.NONE -> CompanionGender.MALE
+            childLikeFace -> if (baseSpec.gender.isFemale || longHair) CompanionGender.GIRL_CHILD else CompanionGender.BOY_CHILD
+            longHair -> CompanionGender.FEMALE
+            baseSpec.gender == CompanionGender.BOY_CHILD -> CompanionGender.MALE
+            baseSpec.gender == CompanionGender.GIRL_CHILD -> CompanionGender.FEMALE
+            else -> baseSpec.gender
+        }
         return DetectionResult(
-            faceDetected, midX, midY, D, bodyConfidence, bodyDetectedClearly, suggestedBuilds, suggestionPrompt, faceMesh, newSpec, portrait
+            faceDetected, midX, midY, D, bodyConfidence, bodyDetectedClearly, suggestedBuilds, suggestionPrompt,
+            faceMesh, newSpec, portrait, suggestedGender,
         )
     }
 
@@ -548,7 +669,7 @@ object PhotoCompanionAnalyzer {
 
         return spec.copy(
             skinColor = newSkin,
-            hairColor = newHair,
+            hairColor = if (spec.lookShapes != null) PortraitAppearance.naturalHair(newHair) else newHair,
             faceShape = newFaceShape,
             analysisSummary = "68-Pt Mesh Synced · ${spec.gender.shortLabel} · Jaw ${"%.2f".format(mesh.jawWidthRatio)}x · Chin ${"%.2f".format(mesh.chinLengthRatio)}x · Eyes ${"%.2f".format(mesh.eyeSpacingRatio)}x",
         )
@@ -658,6 +779,7 @@ object PhotoCompanionAnalyzer {
         midY: Float,
         D: Float,
         outSize: Int = 320,
+        preserveColours: Boolean = false,
     ): Bitmap {
         val ws = workArgb.width; val hs = workArgb.height
         val topY = midY - 1.98f * D
@@ -678,6 +800,10 @@ object PhotoCompanionAnalyzer {
                     val t = (sa - 0.22f) / 0.78f
                     0.92f - 0.16f * t.pow(1.25f) * abs(ca).pow(1.1f)
                 }
+            }
+            if (preserveColours) {
+                rBins[bIdx] = defaultR
+                continue
             }
             var lastGoodR = 0.72f
             for (stepI in 0 until 28) {
@@ -756,6 +882,11 @@ object PhotoCompanionAnalyzer {
 
                 val sx = (cxf + dxNorm * rxf).roundToInt().coerceIn(1, sw - 2)
                 val cCenter = src.getPixel(sx, sy)
+                if (preserveColours) {
+                    val alpha = (((rLim + 0.03f - rNorm) / 0.045f).coerceIn(0f, 1f) * 255).toInt()
+                    rowPixels[px] = (cCenter and 0x00ffffff) or (alpha shl 24)
+                    continue
+                }
                 val r0 = Color.red(cCenter); val g0 = Color.green(cCenter); val b0c = Color.blue(cCenter)
 
                 // Fast 5-tap cross bilateral neighborhood average
@@ -948,15 +1079,14 @@ object PhotoCompanionAnalyzer {
         var g = Color.green(raw)
         var b = Color.blue(raw)
         val lum = (r * 3 + g * 4 + b) / 8
-        if (lum < 95) {
-            val boost = 95 - lum
-            r = (r + boost).coerceAtMost(245)
-            g = (g + (boost * 0.82f).toInt()).coerceAtMost(220)
-            b = (b + (boost * 0.65f).toInt()).coerceAtMost(195)
+        if (lum < 70) {
+            // v10.60.1: only lift deep shadows a little; real brown and dark skin stays as it is
+            val boost = (70 - lum) / 2
+            r += boost; g += (boost * 0.8f).toInt(); b += (boost * 0.6f).toInt()
         }
-        r = r.coerceIn(135, 250)
-        g = g.coerceIn((r * 0.66f).toInt(), (r * 0.88f).toInt().coerceAtLeast(100))
-        b = b.coerceIn((g * 0.65f).toInt(), (g * 0.88f).toInt().coerceAtLeast(80))
+        r = r.coerceIn(70, 250)
+        g = g.coerceIn((r * 0.58f).toInt(), (r * 0.88f).toInt())
+        b = b.coerceIn((g * 0.60f).toInt(), (g * 0.90f).toInt())
         return Color.rgb(r, g, b)
     }
 
@@ -1027,6 +1157,63 @@ object PhotoCompanionAnalyzer {
         return out
     }
 
+    private val DEFAULT_OUTFIT = CustomCompanionSpec().outfitColor
+
+    /**
+     * v10.94: when the zones say "moustache only", draw the classic moustache rather than a traced shape that
+     * also took in the chin shadow; when they say clean shaven, drop the traced stubble.
+     */
+    internal fun photoFacialHair(look: LookShapes, style: FacialHairStyle): LookShapes = when {
+        style == FacialHairStyle.NONE && look.beard.isEmpty() && look.stubble.isNotEmpty() ->
+            look.copy(stubble = emptyList(), soulPatch = false)
+        // a dense traced beard across the chin is a real beard (grey beards fool the zone check), not a moustache
+        style == FacialHairStyle.MOUSTACHE_CLASSIC && look.beardTraced && !denseChin(look) ->
+            look.copy(beard = emptyList(), stubble = emptyList(), beardTraced = false, soulPatch = false)
+        else -> look
+    }
+
+    /** v10.94: grey or white hair makes the character a senior (unless it is a child). */
+    internal fun photoAge(base: CustomCompanionSpec, hairColor: Int, look: LookShapes?): AgeGroup {
+        if (base.ageGroup == AgeGroup.CHILD_KUTTY || base.gender.isChildDefault) return base.ageGroup
+        val r = Color.red(hairColor); val g = Color.green(hairColor); val b = Color.blue(hairColor)
+        val greyOrWhite = luminance(hairColor) >= 120 && maxOf(r, g, b) - minOf(r, g, b) <= 24
+        // hair only: a silver-beard reading alone also fired on dark beards in the likeness test
+        return if (greyOrWhite) AgeGroup.SENIOR_ELDER else base.ageGroup
+    }
+
+    /** True when the dense traced beard covers most of the chin just under the lower lip. */
+    internal fun denseChin(look: LookShapes): Boolean {
+        val lipBottom = look.lowerLip?.points?.let { p -> (1 until p.size step 2).maxOf { p[it] } } ?: return false
+        var hit = 0
+        var n = 0
+        for (u in listOf(-0.18f, -0.06f, 0.06f, 0.18f)) for (dv in listOf(0.10f, 0.18f, 0.26f)) {
+            n++
+            if (look.beard.any { insideShape(it, u, lipBottom + dv) }) hit++
+        }
+        return hit >= n * 0.4f
+    }
+
+    private fun insideShape(shape: ShapePath, x: Float, y: Float): Boolean {
+        val p = shape.points
+        val n = p.size / 2
+        var inside = false
+        var j = n - 1
+        for (i in 0 until n) {
+            val xi = p[i * 2]; val yi = p[i * 2 + 1]; val xj = p[j * 2]; val yj = p[j * 2 + 1]
+            if ((yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside
+            j = i
+        }
+        return inside
+    }
+
+    /** Keep a photographed shirt colour but lift it out of deep shadow and soften pure white or black. */
+    internal fun clothesTone(raw: Int): Int {
+        val r = Color.red(raw); val g = Color.green(raw); val b = Color.blue(raw)
+        val l = luminance(raw)
+        val lift = if (l < 40) 40f / l.coerceAtLeast(1) else 1f
+        return Color.rgb((r * lift).toInt().coerceIn(30, 244), (g * lift).toInt().coerceIn(30, 244), (b * lift).toInt().coerceIn(30, 244))
+    }
+
     fun encodePngBase64(bmp: Bitmap): String {
         val bos = ByteArrayOutputStream()
         bmp.compress(Bitmap.CompressFormat.PNG, 92, bos)
@@ -1040,4 +1227,23 @@ object PhotoCompanionAnalyzer {
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
         }.getOrNull()
     }
+}
+
+internal fun applyConfirmedPhotoChoice(fit: CustomCompanionSpec, choice: CompanionGender): CustomCompanionSpec {
+    // v10.94: a senior read from grey hair stays a senior when the gender is confirmed
+    val keepAge = fit.ageGroup.takeIf { it == AgeGroup.SENIOR_ELDER && !choice.isChildDefault }
+    val body = if (choice == fit.gender) fit else fit.applyGenderAndAge(choice, keepAge)
+    val man = choice == CompanionGender.MALE
+    val maleChoice = choice == CompanionGender.MALE || choice == CompanionGender.BOY_CHILD
+    val resolvedHairStyle = if (maleChoice && fit.hairStyle.isFemaleStyle) body.hairStyle else fit.hairStyle
+    return body.copy(
+        faceMesh = fit.faceMesh,
+        faceShape = fit.faceShape,
+        eyeStyle = fit.eyeStyle,
+        hairStyle = resolvedHairStyle,
+        hairColor = fit.hairColor,
+        facialHair = if (man) fit.facialHair else FacialHairStyle.NONE,
+        lookShapes = if (man) fit.lookShapes else fit.lookShapes?.copy(beard = emptyList(), stubble = emptyList()),
+        analysisSummary = fit.analysisSummary,
+    )
 }

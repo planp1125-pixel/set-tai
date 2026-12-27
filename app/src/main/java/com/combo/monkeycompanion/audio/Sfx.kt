@@ -20,12 +20,14 @@ object Sfx {
         // v10.21 the Billa & Chittu show
         PLUCK(R.raw.sfx_pluck), ZIP(R.raw.sfx_zip), BOING(R.raw.sfx_boing), SPLAT(R.raw.sfx_splat), THUD(R.raw.sfx_thud),
         CLANG(R.raw.sfx_clang), BONK(R.raw.sfx_bonk), SLIDE(R.raw.sfx_slide), POP(R.raw.sfx_pop), WAHWAH(R.raw.sfx_wahwah), TADA(R.raw.sfx_tada),
+        // v10.98 Thapaal the postman parrot
+        KEEKEE(R.raw.sfx_keekee),
     }
 
     /** v10.21 a show sound by its name in the episode script ("splat", "zip", …), or null. */
     fun byName(n: String?): S? = when (n) {
         "pluck" -> S.PLUCK; "zip" -> S.ZIP; "boing" -> S.BOING; "splat" -> S.SPLAT; "thud" -> S.THUD; "clang" -> S.CLANG
-        "bonk" -> S.BONK; "slide" -> S.SLIDE; "pop" -> S.POP; "wahwah" -> S.WAHWAH; "tada" -> S.TADA; else -> null
+        "bonk" -> S.BONK; "slide" -> S.SLIDE; "pop" -> S.POP; "wahwah" -> S.WAHWAH; "tada" -> S.TADA; "keekee" -> S.KEEKEE; else -> null
     }
     private var pool: SoundPool? = null
     private val ids = IntArray(S.values().size)

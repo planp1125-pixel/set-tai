@@ -12,6 +12,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.net.ConnectException
+import java.net.InetSocketAddress
+import java.net.Socket
 
 /** v10.54.1: two phones can pair by typing an address when Wi-Fi discovery finds nothing (here both ends are this computer). */
 @RunWith(RobolectricTestRunner::class)
@@ -33,11 +36,22 @@ class PairByAddressTest {
         try {
             val code = PairProtocol.newCode()
             PairHub.host(ctx, "Moto-427", "devil", code)
-            Thread.sleep(400)
-            // the other phone, played by a plain socket: what "Join by address" sends
+            // Keep the first successful connection because the inviter accepts one socket.
+            var connection: Socket? = null
+            waitFor("the inviter to listen on port ${PairHub.TCP_PORT}") {
+                if (connection != null) return@waitFor true
+                val candidate = Socket()
+                try {
+                    candidate.connect(InetSocketAddress("127.0.0.1", PairHub.TCP_PORT), 3000)
+                    connection = candidate
+                    true
+                } catch (_: ConnectException) {
+                    candidate.close()
+                    false
+                }
+            }
             val other = PairProtocol.Session("Moto-918", "armour")
-            java.net.Socket().use { c ->
-                c.connect(java.net.InetSocketAddress("127.0.0.1", PairHub.TCP_PORT), 3000)
+            checkNotNull(connection).use { c ->
                 java.io.PrintWriter(c.getOutputStream(), true).println(PairProtocol.encode(other.join(code)))
                 waitFor("the inviter to be asked") { asked != null }
             }

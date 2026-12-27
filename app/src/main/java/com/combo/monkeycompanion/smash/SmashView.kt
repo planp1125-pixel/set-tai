@@ -122,7 +122,7 @@ class SmashView(ctx: Context, private val shot: Bitmap, private val who: Charact
         "armour" -> "Repulsors charged ⚡"
         "mask" -> "Juggling balls… ATTACK! 🤹"
         "gajju" -> "Water cannon ready! 💦🐘"
-        "billa" -> "Tawa attack, machan! 🍳"
+        "billa" -> "Skillet attack! 🍳"
         "chittu" -> "Cheese missiles armed! 🧀"
         "rocketgirl" -> "Firework rockets, light the fuse! 🚀🎆"
         "devil" -> "Black magic smash! Poof, poof, POOF! 😈✨"

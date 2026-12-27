@@ -49,10 +49,20 @@ object Landings {
      * about half the weight (monkey 11/20, Masko 4/9 + his umbrella; Zoom and Bolt are mostly powered).
      */
     /** v10.25.1: bodies without jets never pick a jet / rocket landing (it flew them UP with thrust). */
-    /** v10.25.1: ONLY these bodies may loop / arc / use jets when landing; every other body never does. */
+    /** v10.25.1: ONLY built-in flyers + flying custom characters may loop / arc / use jets when swiping or landing. */
     val ARC_IDS = setOf("armour", "superboy", "rocketgirl")
+    fun canArc(characterId: String): Boolean {
+        if (characterId in ARC_IDS) return true
+        if (!characterId.startsWith("custom")) return false
+        val spec = com.combo.monkeycompanion.character.CustomCompanionRegistry.specById(characterId) ?: return false
+        return spec.flightStyle in setOf(
+            com.combo.monkeycompanion.character.FlightStyle.SUPERBOY_CAPE_FLY,
+            com.combo.monkeycompanion.character.FlightStyle.IRONBOY_JET_FLY,
+            com.combo.monkeycompanion.character.FlightStyle.ALL_HERO_MOVES,
+        )
+    }
     fun pool(characterId: String, umbrella: Boolean): List<Pair<Style, Int>> = poolRaw(characterId, umbrella).let { l ->
-        if (characterId !in ARC_IDS) l.filter { it.first != Style.JETS && it.first != Style.SCREAM_JETS && it.first != Style.ROCKET_ARC }.ifEmpty { listOf(Style.SIMPLE to 1) } else l
+        if (!canArc(characterId)) l.filter { it.first != Style.JETS && it.first != Style.SCREAM_JETS && it.first != Style.ROCKET_ARC }.ifEmpty { listOf(Style.SIMPLE to 1) } else l
     }
     private fun poolRaw(characterId: String, umbrella: Boolean): List<Pair<Style, Int>> = when {
         characterId == "superboy" -> listOf(Style.ROCKET_ARC to 5, Style.CAPE_FLOAT to 2, Style.SPEED_DIVE to 2, Style.CANNONBALL to 1)
@@ -75,11 +85,16 @@ object Landings {
             (if (com.combo.monkeycompanion.character.CharacterRegistry.byId("devil")?.let { d -> PowerPrefs.enabled(d) }.orEmpty().any { it.id == "jets" || it.id == "rocket" || it.id == "boost" || it.id == "swoop" })
                 listOf(Style.JETS to 2, Style.ROCKET_ARC to 3) else emptyList())
         // v10.23 Angel: soft winged landings, never jets
-        characterId == "angel" -> listOf(Style.SNORE_FLOAT to 3, Style.CAPE_FLOAT to 2, Style.NINJA_FLIP to 1)
+        characterId == "angel" || characterId == "parrot" || characterId == "dragon" || characterId == "genie" -> listOf(Style.SNORE_FLOAT to 3, Style.CAPE_FLOAT to 2, Style.NINJA_FLIP to 1)
         // v10.24 Rollie: lands like a skater, never jets
-        characterId == "skater" -> listOf(Style.NINJA_FLIP to 3, Style.CANNONBALL to 1, Style.PARACHUTE to 1)
+        characterId == "skater" || characterId == "rangoli" || characterId == "robot" || characterId == "skeleton" -> listOf(Style.NINJA_FLIP to 3, Style.CANNONBALL to 1, Style.PARACHUTE to 1)
         // v10.55 Meenu: drifts down like in water, or a splashy cannonball; never jets
         characterId == "mermaid" -> listOf(Style.SNORE_FLOAT to 3, Style.CANNONBALL to 2, Style.NINJA_FLIP to 1)
+        // v10.100 Pei Kutti floats down like a sheet; Minmini flutters down; never jets
+        characterId == "ghost" -> listOf(Style.SNORE_FLOAT to 3, Style.CAPE_FLOAT to 2)
+        characterId == "firefly" || characterId == "alien" -> listOf(Style.SNORE_FLOAT to 2, Style.CAPE_FLOAT to 2, Style.NINJA_FLIP to 1)
+        // v10.105 Natya: a graceful flip onto her toes, or floats down; never jets
+        characterId == "natya" -> listOf(Style.NINJA_FLIP to 3, Style.SNORE_FLOAT to 1, Style.PARACHUTE to 1)
         characterId == "mask" -> listOf((if (umbrella) Style.PARACHUTE else Style.CHICKEN_FLAP) to 4, Style.CROW_CARRY to 3, Style.NINJA_FLIP to 2,
             Style.SNORE_FLOAT to 1, Style.CANNONBALL to 1)
 

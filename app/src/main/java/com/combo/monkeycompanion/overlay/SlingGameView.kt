@@ -391,10 +391,11 @@ class SlingGameView(context: Context, game0: SlingGame) : View(context), Choreog
     private fun flyStyle(g: SlingGame): Fly = if (g.stage < SlingGame.STYLE_STAGE) Fly.PLAIN else when (g.bulletId) {
         "armour", "rocketgirl" -> Fly.FLAME          // thrusters / rocket
         "superboy" -> Fly.CAPE                        // the cape streams behind
-        "devil", "mask", "hollowman" -> Fly.SMOKE     // a wisp of smoke
+        "devil", "mask", "hollowman", "ghost" -> Fly.SMOKE     // a wisp of smoke
         "skater" -> Fly.SPARK                         // sparks off the wheels
         "surfer", "mermaid" -> Fly.WAVE                          // rides a wave
-        "angel" -> Fly.GLOW                           // a soft golden glow
+        "angel", "firefly", "alien" -> Fly.GLOW       // a soft glow
+        "natya" -> Fly.SPARK                         // v10.105 little gold sparks off her ankle bells
         "gajju" -> Fly.DUST                           // a heavy dust cloud
         else -> Fly.LINES                             // speed lines
     }
@@ -449,9 +450,12 @@ class SlingGameView(context: Context, game0: SlingGame) : View(context), Choreog
             "mask" -> Color.rgb(0x9A, 0xA3, 0xB5) to Color.WHITE                          // throwing star
             "monkey", "chittu" -> Color.rgb(0xFF, 0xD9, 0x3D) to Color.rgb(0xFF, 0xF4, 0xB0)  // banana / cheese
             "rocketgirl" -> Color.rgb(0xFF, 0xC1, 0x07) to Color.WHITE                    // rocket spark
-            "hollowman" -> Color.rgb(0xCF, 0xE3, 0xEE) to Color.WHITE                     // ghost wisp
+            "hollowman", "ghost" -> Color.rgb(0xCF, 0xE3, 0xEE) to Color.WHITE            // ghost wisp
+            "firefly" -> Color.rgb(0xFF, 0x3B, 0x30) to Color.rgb(0xFF, 0xD6, 0xC8)       // a little red ball of light
             "billa" -> Color.rgb(0xFF, 0x8F, 0xB1) to Color.rgb(0xFF, 0xDD, 0xE8)         // yarn ball
             "skater" -> Color.rgb(0x55, 0x5B, 0x6E) to Color.rgb(0xFF, 0xD5, 0x4A)        // a wheel
+            "natya" -> Color.rgb(0xFF, 0x6F, 0x7A) to Color.rgb(0xFF, 0xE6, 0x8A)        // v10.105 a coral and gold flower
+            "alien" -> Color.rgb(0x4C, 0xF0, 0xFF) to Color.rgb(0x52, 0xFF, 0xA8)        // v10.107 cyan-mint plasma bolt
             else -> Color.WHITE to Color.rgb(0xFF, 0xF4, 0xB0)                            // a star
         }
         // tail

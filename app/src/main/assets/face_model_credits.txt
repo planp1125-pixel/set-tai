@@ -1,0 +1,334 @@
+PopPal face model credits
+
+The on-phone face model (Character Studio) was trained with:
+- FairFace dataset, Kärkkäinen and Joo (2021), CC BY 4.0, https://github.com/joojs/fairface
+- Google SigLIP so400m (Apache 2.0) to label the training photos
+- Google MediaPipe Image Embedder, MobileNet-V3 small (Apache 2.0), runs on the phone
+- MediaPipe selfie multiclass segmenter (Apache 2.0), runs on the phone
+
+Wikimedia Commons photos used in training (public domain, CC0 and CC BY only):
+- Charles Handfield Jones.jpg (Public domain)
+- A. Midgley Cash. Photograph by Frank Foy & Son. Wellcome V0026128.jpg, Wellcome Collection, CC BY 4.0
+- A.L. von Reuss (by Karl Czermak) and Alois Gruber (by J. Löwy) Wellcome V0028487.jpg, Wellcome Collection, CC BY 4.0
+- ABBE, TRUMAN. DOCTOR LCCN2016861326.jpg (Public domain)
+- (Ferdinand de Lesseps) Mathieu-Déroche Mathieu-Deroche (1837-19 btv1b8450248z 1.jpg (Public domain)
+- A. Zeilinger.jpg, by Jaqueline Godany, CC BY 4.0
+- 2006 NASA portrait of Joel S. Levine 01.jpg (Public domain)
+- 2006 NASA portrait of Joel S. Levine 03.jpg (Public domain)
+- 2006 NASA portrait of Joel S. Levine 02.jpg (Public domain)
+- A. Zeilinger (cropped).jpg, by Jaqueline Godany, CC BY 4.0
+- "N. B. Forrest—Before the War" from Andrew Nelson Lytle's Bedford Forrest and His Critter Company (1931).jpg (Public domain)
+- ABBE, TRUMAN. DOCTOR LCCN2016861326 (cropped).jpg (Public domain)
+- Alex Popovkin, Bahia, Brazil (12306702696).jpg, by Alex Popovkin, Bahia, Brazil, CC BY 2.0
+- Admiral Sir George Henry Richards (1820-1896), hydrographer Wellcome M0002336.jpg, Wellcome Collection, CC BY 4.0
+- Albert Wilson. Photograph by Bassano Ltd. Wellcome V0027344.jpg, Wellcome Collection, CC BY 4.0
+- Aleksandr Stempkovsky, July 2020.jpg, by Медиакомпания Зеленоград сегодня, CC BY 3.0
+- Aleksandr Stempkovsky, October 2017.jpg, by Медиакомпания Зеленоград сегодня, CC BY 3.0
+- Aleksandr Orlov, December 2016.jpg, by НВК Саха, CC BY 3.0
+- Aleksei Tishchenko, October 2020.jpg, by Martial Arts in Vladivostok, CC BY 3.0
+- Aleksandr Troshechkin, June 2021.jpg, by Официальный канал ФК Химки, CC BY 3.0
+- Aleksey Aygi, June 2021.jpg, by Национальное телевидение Чувашии, CC BY 3.0
+- Akhil Gupta, 2020.jpg, by Simulation, CC BY 3.0
+- Agustín Fuentes, 2020.jpg, by Simulation, CC BY 3.0
+- Aleksandr Tsypkin, February 2019.jpg, by MALM TV, CC BY 3.0
+- Adam Williams, April 2018.jpg, by Lega Nerd, CC BY 3.0
+- Alessio Rovera, April 2015.jpg, by EuroFormula Open, CC BY 3.0
+- Ahmad Al Ghanem, April 2015.jpg, by EuroFormula Open, CC BY 3.0
+- Alexander Lazarev, November 2018.jpg, by Moscow Conservatory, CC BY 3.0
+- Alan Anatolyevich Khugayev, December 2019.jpg, by МССУОР №1, CC BY 3.0
+- Alexander Hart, August 2013.jpg, by Хоккейный клуб Енисей, CC BY 3.0
+- Aleksey Kazantsev, March 2018.jpg, by Радио 54 - Новосибирская область, CC BY 3.0
+- Aleksandr Ostrovsky, December 2017.jpg, by MinsportMedia, CC BY 3.0
+- Aleksey Zhuravliov, October 2018.jpg, by MinsportMedia, CC BY 3.0
+- Aleksandr Sarnavsky, July 2012.jpg, by MinsportMedia, CC BY 3.0
+- Aleksey Tishchenko, December 2012.jpg, by MinsportMedia, CC BY 3.0
+- Aleksey Tishchenko, September 2016.jpg, by MinsportMedia, CC BY 3.0
+- Aleksandr Kukarin, January 2015.jpg, by cskachannel, CC BY 3.0
+- Adam Khaliyev, November 2014.jpg, by ЧГТРК "Грозный", CC BY 3.0
+- Alemi neysi.jpg, by علی معرف(Tasnim), CC BY 4.0
+- Ainu chief, likely Penriuku Hiramura.jpg (Public domain)
+- Alton Harvey.jpg (Public domain)
+- Andrew C Brock.jpg (Public domain)
+- Anders-edmark.jpg, by Håkan Nordström, CC BY 3.0
+- Andrea Arcangeli, May 2017.jpg, by Lega Nerd, CC BY 3.0
+- Andrea Molaioli, March 2017.jpg, by Lega Nerd, CC BY 3.0
+- Andrew Holmes, 2015.jpg, by Brain Box, CC BY 3.0
+- Andrey Khrzhanovsky, November 2019.jpg, by Moscow Conservatory, CC BY 3.0
+- Alexandr Bezruchkin, March 2021.jpg, by УлПравда ТВ, CC BY 3.0
+- Alexandr Nikolayevich Savchenko, February 2021.jpg, by УлПравда ТВ, CC BY 3.0
+- Ali Bagautinov, November 2017.jpg, by УлПравда ТВ, CC BY 3.0
+- Alexei Lezin, May 2021.jpg, by УлПравда ТВ, CC BY 3.0
+- Almaz Mirgazov, April 2021.jpg, by Хоккейный клуб Енисей, CC BY 3.0
+- Alexey Zherebkov, September 2020.jpg, by Хоккейный клуб Енисей, CC BY 3.0
+- Andrey Pashkin, August 2013.jpg, by Хоккейный клуб Енисей, CC BY 3.0
+- Anatoly Skripko, 2019.jpg, by Информационное агентство БелТА, CC BY 3.0
+- Anatoly Margiyev, April 2014.jpg, by cskachannel, CC BY 3.0
+- Anatoly Margiyev, December 2014.jpg, by cskachannel, CC BY 3.0
+- Alfred Meadows FRCP portrait.jpg (Public domain)
+- Antonio Carlos Rosset 2.JPG (Public domain)
+- Anthon H. Lund (Juvenile Instructor, 1921).jpg (Public domain)
+- Áron László.jpg, by Földi Tamás (www.folditamas.hu, Active Studio, CC BY 4.0
+- Antonin Galipeault ca. 1930.jpg (Public domain)
+- Artem Vakhitov, February 2021.jpg, by Вести. Кузбасс, CC BY 3.0
+- Andrey Pavlenko, May 2018.jpg, by Первый медицинский канал, CC BY 3.0
+- Anthony Green, November 2014.jpg, by Real Feels, CC BY 3.0
+- Aristarkh (Smirnov), October 2017-3.jpg, by Вести. Кузбасс, CC BY 3.0
+- Ari'el Stachel, 2018.jpg, by The Tony Awards, CC BY 3.0
+- Anton Ederveen, April 2019.jpg, by De Balie, CC BY 3.0
+- Andrey Pisarev, June 2019.jpg, by Moscow Conservatory, CC BY 3.0
+- Arsen Galstyan, March 2021.jpg, by УлПравда ТВ, CC BY 3.0
+- Andrey Prokopyev, October 2016.jpg, by Хоккейный клуб Енисей, CC BY 3.0
+- Aram Van Ballaert, December 2018.jpg, by AllenTalk, CC BY 3.0
+- Andrey Yudin, 2017.jpg, by СпортКоманда63, CC BY 3.0
+- Anton Chupkov, August 2016.jpg, by RBC-Sport, CC BY 3.0
+- Andzor Tembotov, July 2021.jpg, by МССУОР №1, CC BY 3.0
+- Arsalan Budazhapov, November 2020.jpg, by МССУОР №1, CC BY 3.0
+- Anvar Allahyarov, November 2020.jpg, by МССУОР №1, CC BY 3.0
+- Andrey Vladimirovich Kotov, 2014.jpg, by cskachannel, CC BY 3.0
+- Anzor Abastov, November 2014.jpg, by ЧГТРК "Грозный", CC BY 3.0
+- Anton Chupkov (RUS) 2016.jpg, by RBC-Sport, CC BY 3.0
+- Arsalan Budazhapov (KGZ) 2021.JPG, by МССУОР №1, CC BY 3.0
+- Angelo Celli, signed1 (cropped).jpg (Public domain)
+- Anvar Allakhiarov (RUS) 2020.jpg, by МССУОР №1, CC BY 3.0
+- Aravind Srinivas TC Day 3.jpg, by TechCrunch, CC BY 2.0
+- Arnold J Gantvoort portrait.jpg (Public domain)
+- Bantz J. Craddock EUCOM.jpg (Public domain)
+- Barry McCaffrey.jpg (Public domain)
+- Axel Hartmann 2013.jpg (Public domain)
+- Arthur Schnitzler. Wellcome V0028485.jpg, Wellcome Collection, CC BY 4.0
+- Arthur Winnington-Ingram Bishop of London 003.jpg (Public domain)
+- Barabás Kiss Zoltán.jpg, by Földi Tamás (www.folditamas.hu, Active Studio), CC BY 4.0
+- Bácskai János.jpg, by Földi Tamás (www.folditamas.hu, Active Studio), CC BY 4.0
+- Bartók László.jpg, by Földi Tamás (www.folditamas.hu, Active Studio), CC BY 4.0
+- Atallah Mansour.jpg (CC0)
+- Australia 1991 0266.jpg, by osseous, CC BY 2.0
+- Artur Beterbiev, December 2019.jpg, by Говорит Сочи (Эфкате), CC BY 3.0
+- Artyom Kulishev, June 2021.jpg, by ФК Факел Воронеж, CC BY 3.0
+- Artur Babich, May 2021.jpg, by Страна FM, CC BY 3.0
+- Arthur Smith, January 2021.jpg, by Atlanta Falcons, CC BY 3.0
+- Attila Pók, March 2018.jpg, by Institute of Advanced Studies Kőszeg (iASK) - Felsőbbfokú Tanulmányok Intézete, CC BY 3.0
+- Avi Tuschman, 2019.jpg, by Simulation, CC BY 3.0
+- Artyom Grunchev, April 2021.jpg, by УлПравда ТВ, CC BY 3.0
+- Artyom Akhmetzyanov, August 2021.jpg, by Хоккейный клуб Енисей, CC BY 3.0
+- Artur Babich, May 2021 (cropped).jpg, by Страна FM, CC BY 3.0
+- Bartolomé Abdala.png (CC0)
+- Bardóczy Attila.jpg, by Földi Tamás (www.folditamas.hu, Active Studio), CC BY 4.0
+- Arthur Smith, January 2021 (cropped).jpg, by Atlanta Falcons, CC BY 3.0
+- August L. Mayer.png (CC0)
+- Baron Rayleigh, PB00682.jpg (Public domain)
+- Aziz Senni octobre 2025.jpg, by Tristandlc, CC BY 4.0
+- Audrey Mirindi CEO of Amtech technology.png, by Audrey Mirindi, CC BY 4.0
+- Audrey-mirindi-image cropped.png, by Audrey Mirindi, CC BY 4.0
+- Blum web.jpg (Public domain)
+- Rep Marion Berry.jpg (Public domain)
+- Bell Final Mil Pic.JPG (Public domain)
+- BG Zimmerman.jpg (Public domain)
+- BGGaylordGunhus.JPEG (Public domain)
+- BG Albert Bryant Jr Official Portrait.png (Public domain)
+- BG Tate.jpg (Public domain)
+- Quinn Henderson Becker.jpeg (Public domain)
+- Bland Wellcome L0063796.jpg, Wellcome Collection, CC BY 4.0
+- Bradley A. Becker (3).jpg (Public domain)
+- Bradley A. Becker (4).jpg (Public domain)
+- Baráth István.jpg, by Földi Tamás (www.folditamas.hu, Active Studio), CC BY 4.0
+- Beratin Gábor.jpg, by Földi Tamás (www.folditamas.hu, Active Studio), CC BY 4.0
+- Bizu鬍鬚.jpg (CC0)
+- Bradley King, May 2017.jpg, by The Tony Awards, CC BY 3.0
+- Bob Ward, December 2015.jpg, by UQx Denial101x Making Sense of Climate Science Denial, CC BY 3.0
+- Bashir Varaev, February 2021.jpg, by УлПравда ТВ, CC BY 3.0
+- Boris Shukhov, November 2019.jpg, by MinsportMedia, CC BY 3.0
+- Rep Marion Berry (cropped).jpg (Public domain)
+- Rep Marion Berry (tight crop).jpg (Public domain)
+- James L Campbell.jpg (Public domain)
+- Calvin ellis.jpg (Public domain)
+- Casey Vice Chief of Staff.jpg (Public domain)
+- Burwell Bell.JPG (Public domain)
+- Brig. Gen. Gabriel Troiano.jpg (Public domain)
+- Burgess R.jpg (Public domain)
+- Case notes with photo of Arthur Brooke Wellcome L0051596.jpg, Wellcome Collection, CC BY 4.0
+- C. Zepp Miller Wellcome M0017930.jpg, Wellcome Collection, CC BY 4.0
+- José Carlos de Carvalho.jpg (Public domain)
+- Brown USARPAC.jpg (Public domain)
+- Carlos Nieto Palma.jpg (CC0)
+- Casey Nicholaw, 2018-2.jpg, by The Tony Awards, CC BY 3.0
+- Casey Nicholaw, May 2018.jpg, by The Tony Awards, CC BY 3.0
+- Bryan Fry, 2014.jpg, by Brain Box, CC BY 3.0
+- Capitaine-Abram-Katz.jpg, by Photo prise par l'armée rouge dans les années 1930 de Abram Alekseevich Katz gradé Capitaine., CC BY 4.0
+- Daniel W Christman.jpg (Public domain)
+- Class A Command Photo LTG Austin.jpg (Public domain)
+- COL Jeffrey Unger.jpg (Public domain)
+- CharlesBailey.jpg (Public domain)
+- Cmd genthurmand official.jpg (Public domain)
+- Charles Creighton b1847.jpg (Public domain)
+- Chakilam Srinivas Rao.jpg, by Techo-man, CC BY 3.0
+- Charles D. Franklin (US Army Lieutenant General).png (Public domain)
+- Col. Gregory Gadson (10945156725).jpg (Public domain)
+- Charles Nicholson.jpg (Public domain)
+- Chad McQueen, October 2016.jpg, by In Pit Lane, CC BY 3.0
+- Charles Wright, April 2016.jpg, by Mother Love, CC BY 3.0
+- Clint Ramos, 2018-2.jpg, by The Tony Awards, CC BY 3.0
+- Christopher Gattelli, 2018.jpg, by The Tony Awards, CC BY 3.0
+- Christoffer Edlund, April 2019.jpg, by Хоккейный клуб Енисей, CC BY 3.0
+- Christoffer Edlund, November 2019.jpg, by Хоккейный клуб Енисей, CC BY 3.0
+- Chermen Valiyev, October 2020.jpg, by МССУОР №1, CC BY 3.0
+- Chermen Valiyev 2020.jpg, by МССУОР №1, CC BY 3.0
+- Cc蔡惟成.jpg (CC0)
+- Charles Lovatt Evans in 1949.jpg (Public domain)
+- Conrad L. Wirth.jpg (Public domain)
+- David A Bramlett.jpg (Public domain)
+- William W Crouch.jpg (Public domain)
+- Joseph M Cosumano.jpg (Public domain)
+- Dana K. Chipman - official portrait.jpg (Public domain)
+- David Barno.JPEG (Public domain)
+- DA-SC-07-44930.JPEG (Public domain)
+- Frederick W Dallinger.jpg (Public domain)
+- DanielWright.jpg (Public domain)
+- DAVIDBINDER PORTRAIT.jpg, by sanja10021, CC BY 2.0
+- Dan Blue.jpg (Public domain)
+- Colonel Rudolph Moise official AIr Force photo.JPG (Public domain)
+- James W. Crysel (United States Army General).jpg (Public domain)
+- Craig Newmark, 2011 (cropped).jpg, by JD Lasica, CC BY 2.0
+- Darius McCrary, June 2016.jpg, by Mother Love, CC BY 3.0
+- David Cromer, May 2018.jpg, by The Tony Awards, CC BY 3.0
+- David Sassoon, December 2015.jpg, by UQx Denial101x Making Sense of Climate Science Denial, CC BY 3.0
+- Composer Andrew Thomas, October 2019.jpg, by Moscow Conservatory, CC BY 3.0
+- Cooper, Wellington Watson (1-1-1889-1-20-1963) - DPLA - 731a7c6b75e54b83c1788e1072a68bde.jpg (Public domain)
+- Dan Mullen 2025.jpg, by Nascar9919, CC BY 4.0
+- Larry dodgen.jpg (Public domain)
+- Davidbruce.JPG, by see above, CC BY 2.0
+- DavidBramlett.jpg (Public domain)
+- Detlef Hensche.JPG (Public domain)
+- Dmytro Dubilet, December 2019.jpg, by FranchTV, CC BY 3.0
+- Derek Adams, June 2021.jpg, by Bradford City AFC, CC BY 3.0
+- Domenico Diele, May 2017.jpg, by Lega Nerd, CC BY 3.0
+- Donato Carrisi, October 2017.jpg, by Lega Nerd, CC BY 3.0
+- Diego Menchaca, April 2015.jpg, by EuroFormula Open, CC BY 3.0
+- Alexis Demirdjian, April 2019.jpg, by De Balie, CC BY 3.0
+- Denis Kriushenkov, August 2021.jpg, by Хоккейный клуб Енисей, CC BY 3.0
+- Denis Pankratov, March 2015.jpg, by Столица FM, CC BY 3.0
+- Dmitry Dovgan, 2012.jpg, by MinsportMedia, CC BY 3.0
+- Dmitry Shlyakhtin, November 2016.jpg, by СпортКоманда63, CC BY 3.0
+- Dmitry Tarabin, 2015.jpg, by cskachannel, CC BY 3.0
+- Docsearls 2020 03 09.jpg, by Doc Searls from Santa Barbara, USA, CC BY 2.0
+- Edmund R Thompson.jpg (Public domain)
+- Dr Pedro Cuatrecasas Wellcome L0075219.jpg, Wellcome Collection, CC BY 4.0
+- Dr. S.B. Muncaster LCCN2016876809.jpg (Public domain)
+- Dzhambulat Bizhamov, April 2020.jpg, by Новости Дагестан (ННТ), CC BY 3.0
+- Eduard Terekhov, April 2017.jpg, by УлПравда ТВ, CC BY 3.0
+- Dzhakay Dzhakayev, July 2019.jpg, by Новости Дагестан, CC BY 3.0
+- Dr.Khaled Ali Atiya AlKarbouli member of the AnbarGovernorate Council jpg.jpg (CC0)
+- Beatriz dos Países Baixos 2.jpg, by Roosevelt Pinheiro/ABr, CC BY 3.0 br
+- AmericanSoldierIraq.jpg (Public domain)
+- Annette Abbott Adams.jpg (Public domain)
+- AmberHeard09TIFF.jpg, by gdcgraphics at https://www.flickr.com/photos/gdcgraphics/, CC BY 2.0
+- Jelka Ovaska.jpg (CC0)
+- Amanda photograph.jpg, by TIFFANY DAWN NICHOLSON (TDNphoto), CC BY 2.0
+- Woman in Gothic attire.jpg, by clipmage, CC BY 2.0
+- A woman wearing lingerie adjusting her hair by hand.jpg, by Lies Thru a Lens , CC BY 2.0
+- Amy (8145256635).jpg, by Lies Thru a Lens , CC BY 2.0
+- 140116-A-SS368-003 - BG Marion Garcia, USA.jpg (Public domain)
+- A woman, head and shoulders; she has a bump on her right sho Wellcome V0029465.jpg, Wellcome Collection, CC BY 4.0
+- 2010-365-123 A Smile That Will Appear Here Often (4577169329).jpg, by cogdogblog, CC BY 2.0
+- Bratislava, Slovakia (Unsplash).jpg (CC0)
+- A lady wearing hat at Toen.jpg (Public domain)
+- Alma Adams official portrait (cropped 2).jpg (Public domain)
+- Ana Irene Delgado 2021 (cropped).jpg, by Jcqy0122, CC BY 4.0
+- Ada Lee Bascom 1904.jpg (Public domain)
+- Alma Adams, official portrait, 114th Congress (cropped).jpg (Public domain)
+- Virginia Hall (ca 1930).jpg (Public domain)
+- 1927 Portrait-von-Frieda-Gertrud-Claus.jpg (Public domain)
+- Maria Dąbrowska (ok 1910).jpg (Public domain)
+- John Bertram Andrews.jpg (Public domain)
+- 2020 ARucki parte.jpg (CC0)
+- Aristarkh (Smirnov), October 2017-1.jpg, by Вести. Кузбасс, CC BY 3.0
+- 2001 NASA portrait of Joel S. Levine 01.jpg (Public domain)
+- 2001 NASA portrait of Joel S. Levine 03.jpg (Public domain)
+- 2001 NASA portrait of Joel S. Levine 04.jpg (Public domain)
+- Blue hair Comicon 2009.jpg, by Kevin Dooley from Chander, AZ, USA, CC BY 2.0
+- Rossana Dinamarca 2.jpg, by Gabriel Liljevall, CC BY 3.0
+- 15 Christine Bocknek - Wikimedia Foundation 01.jpg, by Guillaume Paumier, CC BY 3.0
+- Gammazombie (4020951525).jpg, by istolethetv from Hong Kong, China, CC BY 2.0
+- Daniela Bianchi 1963b.jpg (Public domain)
+- A beautiful old lady (440967632).jpg, by Pedro Ribeiro Simões from Lisboa, Portugal, CC BY 2.0
+- Mia Martini, ca. 1975.jpg (Public domain)
+- A women wearing a lace capelet - DPLA - 9aeaf0d419b53208ff88530c1bb04cda (page 1).jpg (Public domain)
+- 2.IX Orchestra FIlarmonica di Helsinki.jpg, by MITO SettembreMusica, CC BY 2.0
+- Abdul Ali Shamsi, left, an Afghan security advisor, and other Afghans attending the Voices of Religious Tolerance (VORT) conference do some shopping in downtown Amman, Jordan, April 21, 2011 110421-M-GW940-124.jpg (Public domain)
+- Alfredo Mandelli. Photograph, 1931. Wellcome V0028753.jpg, Wellcome Collection, CC BY 4.0
+- Alexander Steen 2012.jpg, by Anders Henrikson, CC BY 2.0
+- 02086jfBarangays Magsaysay Santo Cristo Corregidor Bukidnon Streets Quezon Cityfvf 14.jpg (Public domain)
+- 'Selfie'.JPG (CC0)
+- 31-05-2016 Presidente interino Michel Temer durante encontro (27304417861) cropped.jpg, by Michel Temer, CC BY 2.0
+- 15 11 2021 Abertura do Invest in Brazil Forum (51683003218).jpg, by Palácio do Planalto from Brasilia, Brasil, CC BY 2.0
+- 18 Coronado City Council Headshot Mayor Richard Bailey.jpg (Public domain)
+- A team representing the United States of America, consults their map (6761239).jpg (Public domain)
+- 1970sfamily.jpg, by Lindsey T from Memphis, Tenn., USA, CC BY 2.0
+- Expedition 30 crewmembers with shuttle mission patches.jpg (Public domain)
+- 160322-N-QF605-035 (26003199935).jpg (Public domain)
+- 1870s photographs -Chinese Man- MET DP155379 (cropped).jpg (CC0)
+- Carlo Cavicchi (2011).jpg (Public domain)
+- 2016 28 Cadaado Electoral Process-4 (30493055063) (cropped).jpg (CC0)
+- 230125-N-DK722-1033 - Faces of Obangame 2023.jpg (Public domain)
+- 230523-F-AV821-130 - Helicopter Maritime Strike Squadron 50 members conduct repairs on the H-60 Romeo during Exercise Formidable Shield 2023.jpg (Public domain)
+- 230518-N-PT973-2099 - USS Porter Participates in Formidable Shield 2023.jpg (Public domain)
+- 2023 - Opening night POM 9301 (53330285338).jpg, by Web Summit, CC BY 2.0
+- 1CAB Completes Two Air Assaults in Two Different Countries in One Day (8451278).jpg (Public domain)
+- 155th EAS prepares for takeoff (8361981).jpg (Public domain)
+- Altaf Lal (13489881285).jpg (Public domain)
+- Altaf Lal (13489996943).jpg (Public domain)
+- Chole Bhature (6369876781).jpg, by Barry Pousman from New York, NY, CC BY 2.0
+- Ananga Udaya Singh Deo.jpg, by odisha assembly, CC BY 4.0
+- 1004 India (5862670412).jpg, by Steve Evans from Citizen of the World, CC BY 2.0
+- 1005 India (5865427533).jpg, by Steve Evans from Citizen of the World, CC BY 2.0
+- India (3986701543).jpg, by Steve Evans from Citizen of the World, CC BY 2.0
+- India (3989632863).jpg, by Steve Evans from Citizen of the World, CC BY 2.0
+- India (3980076344).jpg, by Steve Evans from Citizen of the World, CC BY 2.0
+- India (3971993507).jpg, by Steve Evans from Citizen of the World, CC BY 2.0
+- India (3874356034).jpg, by Steve Evans from Citizen of the World, CC BY 2.0
+- India (2533145450).jpg, by Steve Evans from Citizen of the World, CC BY 2.0
+- Nikki Galrani - 1st IIFA Utsavam (24700439136).jpg, by Thiraikadal Tamil, CC BY 2.0
+- Ani Chokyi hand colored postcard titled "Tibetan Lady".jpg (Public domain)
+- Ani Chokyi hand colored postcard titled "Tibetan Lady" (cropped).jpg (Public domain)
+- Red Lodge-Tepe-Sha. Cut Head, Sioux, 1872 - NARA - 519034.jpg (Public domain)
+- ...) E. Burroughs of N.H LCCN2016823236.jpg (Public domain)
+- ...) H.G. Howard LOC hec.14798.jpg (Public domain)
+- ...) be, Hatsuj (... LCCN2016891898.jpg (Public domain)
+- Inuit women 1907.jpg (Public domain)
+- A Telephone Operator.png (Public domain)
+- A Karen woman.jpg (Public domain)
+- A Garo woman.jpg (Public domain)
+- StateLibQld 1 146423 Mrs J. S. McIntyre and her children.jpg (Public domain)
+- Eponina Magalhães Navarro.jpg (Public domain)
+- Squaw Of Man Packs The Eagle. Cut Head, Sioux, 1872 - NARA - 519029.jpg (Public domain)
+- 1020. Anne Cathrine Olsdtr. G.m. Benjamin Olsen Bjeldaanes - NB bldsa OTO0561 A.jpg (Public domain)
+- 1030. Kaia Aronsdtr. fra Nord-Krokstrand. Mo - NB bldsa OTO0581 A.jpg (Public domain)
+- Inuit women 1907 crop.jpg (Public domain)
+- 02118DIP.jpg (Public domain)
+- 2011 Graduation (5715720981).jpg, by Tulane Public Relations, CC BY 2.0
+- 2011 Graduation (5715718995).jpg, by Tulane Public Relations, CC BY 2.0
+- 2011 Graduation (5716084275).jpg, by Tulane Public Relations, CC BY 2.0
+- 0010x0010 skirt.jpg, by generationacid records, CC BY 2.0
+- 190102-F-UN842-543 - Pop Smoke (Image 1 of 4).jpg (Public domain)
+- 2 Lt Marsh (Miss America) at Daytona 500 8245227.jpg (Public domain)
+- 1-26 IN Joint Air Assault Operations at Exercise Justice Sword (7521472).jpg (Public domain)
+- 1-6 Training Hard (6854021).jpg (Public domain)
+- 12.03 「繁榮南島 智慧永續」總統出席瓦西議長歡迎茶會 (54180596149).jpg, by 總統府, CC BY 2.0
+- "Back to Our Roots" in New Mexico (20180514-OSEC-LSC-0319).jpg (Public domain)
+- 3rd Day - The Green Vicrtory Sign.jpg, by Hamed Saber, CC BY 2.0
+- -streetparade (7766100142).jpg, by abstrkt.ch from Zürich, Switzerland, CC BY 2.0
+- 2016 Farber Fun Fest (28217245963).jpg, by The People's Tribune, CC BY 2.0
+- Kim Hyun-ah at Incheon Airport on September 3, 2016 01.jpg, by 147 Company, CC BY 4.0
+- 2017.07.31MONIKA CLOUTIER Women's Triathalon-111 (36093234600).jpg, by 2017 Canada Summer Games, CC BY 2.0
+- 500px photo (42740408).jpeg, by Stephon Joseph, CC BY 3.0
+- 160326 20 F W 서울패션위크 포토월.jpg, by shaq32, CC BY 4.0
+- 2020 PVCC Graduate Drive-Thru - 50610388502.jpg, by Piedmont Virginia Community College (PVCC), CC BY 2.0
+- LUNCH AT PEPI'S OUTDOOR CAFE - NARA - 554268 by Ron Hoffman at Vail, Eagle County, Colorado, reprocessed DXO darker.jpg (Public domain)
+- LUNCH AT PEPI'S OUTDOOR CAFE - NARA - 554268 by Ron Hoffman at Vail, Eagle County, Colorado, reprocessed DXO lighter.jpg (Public domain)
+- 18ª Parada do Orgulho LGBT de Belo Horizonte - 19683212458.jpg, by upslon, CC BY 2.0
+- 2023 - Attendees ENZ 1526 (2) (53330167885).jpg, by Web Summit, CC BY 2.0
+- 80th Commemoration of the Battle of Midway (52218821071).jpg (Public domain)
+- Aristarkh (Smirnov), April 2018.jpg, by Вести. Кузбасс, CC BY 3.0
+- Aristarkh (Smirnov), October 2017-2.jpg, by Вести. Кузбасс, CC BY 3.0
+- Andrew Pitman, 2015.jpg, by UQx Denial101x Making Sense of Climate Science Denial, CC BY 3.0
+- Andrew Pitman, 2015-2.jpg, by UQx Denial101x Making Sense of Climate Science Denial, CC BY 3.0
+- Andrey Prokopyev, February 2019.jpg, by Хоккейный клуб Енисей, CC BY 3.0

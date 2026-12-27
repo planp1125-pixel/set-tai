@@ -36,7 +36,7 @@ internal fun StudioInspectionControls(
                 if (stage.splitCompareMode && stage.zoomLevel < 2.2f) stage.zoomLevel = 3.0f
                 split = stage.splitCompareMode
             },
-            label = { Text("Split compare") }
+            label = { Text("Side by side") }
         )
         FilterChip(
             selected = mesh,
@@ -52,8 +52,8 @@ internal fun StudioInspectionControls(
                 mesh = stage.showFaceMesh
                 split = stage.splitCompareMode
             },
-            label = { Text("68-point mesh") }
+            label = { Text("Show face points") }
         )
-        OutlinedButton(onClick = openFullscreen) { Text("Fullscreen editor") }
+        OutlinedButton(onClick = openFullscreen) { Text("Bigger view") }
     }
 }

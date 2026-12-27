@@ -144,7 +144,7 @@ object Bond {
     fun hello(hour: Int, name: String?, seed: Int): String {
         val n = name?.takeIf { it.isNotBlank() }?.let { ", $it" } ?: ""
         return when (hour) {
-            in 5..11 -> pick(listOf("Good morning$n! ☀️ New day, new mischief 😈", "Morning$n! Did you sleep well? 🌅", "Rise and shine$n! I was waiting for you 👀", "Kaalai vanakkam$n! ☕ Coffee first, then mischief"), seed)
+            in 5..11 -> pick(listOf("Good morning$n! ☀️ New day, new mischief 😈", "Morning$n! Did you sleep well? 🌅", "Rise and shine$n! I was waiting for you 👀", "Good morning$n! ☕ Coffee first, then mischief"), seed)
             in 12..16 -> pick(listOf("Hey$n! There you are 👋", "Finally$n! I was getting bored 😅", "Good afternoon$n! What are we up to? 🌤️"), seed)
             in 17..21 -> pick(listOf("Good evening$n! 🌇 How was your day?", "Evening$n! Tell me something nice that happened 😊"), seed)
             else -> pick(listOf("Hey night owl$n 🦉", "Still awake$n? Me too 👀"), seed)
@@ -161,7 +161,7 @@ object Bond {
 
     fun goodnightLine(name: String?, seed: Int): String {
         val n = name?.takeIf { it.isNotBlank() }?.let { ", $it" } ?: ""
-        return pick(listOf("Yaaawn… goodnight$n 🌙 See you tomorrow", "Sleepy time 😴 Goodnight$n, don't scroll too long!", "Iravu vanakkam$n 🌙 Sweet dreams"), seed)
+        return pick(listOf("Yaaawn… goodnight$n 🌙 See you tomorrow", "Sleepy time 😴 Goodnight$n, don't scroll too long!", "Good night$n 🌙 Sweet dreams"), seed)
     }
 
     // ---- what we ask the AI (Brain on) ----

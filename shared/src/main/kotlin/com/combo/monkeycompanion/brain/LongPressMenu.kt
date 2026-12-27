@@ -25,8 +25,8 @@ object LongPressMenu {
         SMASH("smash", "💥", "Smash", true, "Screen Smash game: your character smashes a pretend copy of the screen"),
         CLIP("clip", "🎬", "Clip", true, "Make a 5-second funny clip to share"),
         CONTEXT("context", "💡", "App tip", true, "A tip for the current app (Worth it? / Cheaper? / How long?)"),
-        QUIT("quit", "✕", "Quit", true, "Quit Set-Tai (asks first)"),
-        SETTINGS("settings", "⚙️", "Settings", false, "Open Set-Tai settings"),
+        QUIT("quit", "✕", "Quit", true, "Quit PopPal (asks first)"),
+        SETTINGS("settings", "⚙️", "Settings", false, "Open PopPal settings"),
         HIDE("hide", "🫣", "Hide", false, "Hide at the nearest edge"),
         SLEEP("sleep", "😴", "Sleep", false, "Take a nap"),
         DANCE("dance", "💃", "Dance", false, "Dance!"),
@@ -101,7 +101,8 @@ object LongPressMenu {
         val on = order.filter { id ->
             if (isPower(id)) powerId(id) in pins && powerId(id) in powerIds
             else id !in c.off && (id != Item.CONTEXT.id || context) && (Distribution.screenAgent || id !in Distribution.SCREEN_ITEMS) &&
-                (Distribution.screenCapture || id !in Distribution.CAPTURE_ITEMS)
+                (Distribution.screenCapture || id !in Distribution.CAPTURE_ITEMS) && (Distribution.aiFeatures || id != "talk") &&
+                (Distribution.notifReader || id != "missed")
         }
         val forced = if (Item.QUIT.id in on) emptyList() else listOf(Item.QUIT.id)
         return when {
@@ -169,7 +170,8 @@ object LongPressMenu {
         "g_show" -> listOf("show", "story", "clip", "selfie")
         "g_modes" -> listOf("sleep", "focus", "breathe", "comfort_hug", "comfort_sign", "comfort_coffee")
         "g_tools" -> CareTools.Tool.entries.map { it.id }
-        "g_access" -> listOf("chat", "talk", "screen", "missed").filter { Distribution.screenAgent || it !in Distribution.SCREEN_ITEMS }
+        // v10.97.20: no push-to-talk in the Play build (no microphone permission there)
+        "g_access" -> listOf("chat", "talk", "screen", "missed").filter { (Distribution.screenAgent || it !in Distribution.SCREEN_ITEMS) && (Distribution.aiFeatures || it != "talk") && (Distribution.notifReader || it != "missed") }
         else -> emptyList()
     }
     private val SUB = mapOf(

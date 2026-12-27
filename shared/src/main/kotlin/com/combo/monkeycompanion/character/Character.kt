@@ -38,6 +38,22 @@ object CharacterNames {
     const val SKATER = "Rollie"
     /** v10.55 the little mermaid (from "meen", fish in Tamil). */
     const val MERMAID = "Meenu"
+    /** v10.98 the postman parrot (from "thapaal", post in Tamil). */
+    const val PARROT = "Parry"   // v10.103 renamed from Thapaal
+    /** v10.99 the baby dragon ("pori", a little spark). */
+    const val DRAGON = "Puff"   // v10.104 renamed from Pori
+    /** v10.100 the friendly ghost ("little ghost" in Tamil). */
+    const val GHOST = "Pei Kutti"
+    /** v10.100 the little firefly ("firefly" in Tamil). */
+    const val FIREFLY = "Minmini"
+    const val RANGOLI = "Rangu"
+    const val GENIE = "Jinu"
+    const val ROBOT = "Tinku-Bot"
+    const val SKELETON = "Skully"
+    /** v10.105 the little classical dancer girl ("natya" = dance). */
+    const val DANCER = "Natya"
+    /** v10.107 the clumsy 3-eyed alien in a mini UFO. */
+    const val ALIEN = "Zorp"
 }
 
 /** One toggleable part. [options] = styles to pick from (first = default). */
@@ -132,8 +148,17 @@ abstract class Character(val id: String) {
 
     /** Pose for a shared state: the monkey animation library first, then this body's adapter. */
     fun fill(p: Pose, s: MonkeyState, t: Float, st: Float, c: AnimContext, w: Wear) {
-        Animations.fill(p, s, t, st, c)
-        adapt(p, s, t, st, c, w)
+        val sig = if (s == MonkeyState.POWER) c.sig else null
+        if (sig != null && sig.source == null) {
+            // v10.106 a signature intro / exit move of its own: this body's idle look, then the move on top
+            Animations.fill(p, MonkeyState.IDLE, t, st, c)
+            adapt(p, MonkeyState.IDLE, t, st, c, w)
+            com.combo.monkeycompanion.rig.SignaturePoses.pose(p, this, sig.kind, c.sigK, t, c)
+        } else {
+            Animations.fill(p, s, t, st, c)
+            adapt(p, s, t, st, c, w)
+        }
+        if (sig != null && c.sigFade < 0.999f) { p.fade *= c.sigFade; p.shadow *= c.sigFade }
     }
     /** Re-shape a shared pose for this body (float instead of walk, cape blanket, visor...). */
     protected open fun adapt(p: Pose, s: MonkeyState, t: Float, st: Float, c: AnimContext, w: Wear) {}
@@ -158,7 +183,7 @@ abstract class Character(val id: String) {
 }
 
 object CharacterRegistry {
-    val all: List<Character> by lazy { listOf(KuttiSatan, Angel, MonkeyCharacter, Superboy, ArmourAnna, MaskMan, Billa, Chittu, Gajju, RocketGirl, HollowMan, SurferGirl, SkaterGirl, Mermaid) }
+    val all: List<Character> by lazy { listOf(KuttiSatan, Angel, MonkeyCharacter, Superboy, ArmourAnna, MaskMan, Billa, Chittu, Gajju, RocketGirl, HollowMan, SurferGirl, SkaterGirl, Mermaid, Thapaal, Pori, PeiKutti, Minmini, Rangu, Jinu, TinkuBot, Skully, Natya, Zorp) }
     val allWithCustom: List<Character> get() = all + CustomCompanionRegistry.allCharacters()
     @Volatile var current: Character = MonkeyCharacter; private set   // engine fallback; the app picks AppSettings.characterId (v10.16: Tutty on new installs)
     private val wears = HashMap<String, Wear>()
@@ -178,6 +203,16 @@ object CharacterRegistry {
             "skater", "rollie", "skater girl", "skate", "skategirl", "skateboard girl" -> "skater"
             "surfer", "wavy", "surf", "surfing girl", "surfgirl", "surfer girl" -> "surfer"
             "mermaid", "meenu", "little mermaid", "kadal kanni", "jalakanya", "jal pari", "jalpari" -> "mermaid"
+            "parrot", "parry", "thapaal", "thapal", "kili", "postman", "postman parrot" -> "parrot"
+            "dragon", "puff", "pori", "baby dragon", "little dragon" -> "dragon"
+            "ghost", "pei kutti", "peikutti", "pei", "peikkutti", "pei kutty", "little ghost", "friendly ghost", "boo", "bhoot" -> "ghost"
+            "firefly", "minmini", "min mini", "minmini poochi", "little firefly", "glow bug", "glowbug", "jugnu" -> "firefly"
+            "rangoli", "rangu", "rangoli girl", "kolam girl", "kolam" -> "rangoli"
+            "genie", "jinu", "bootham", "boodham", "lamp genie", "genie bootham" -> "genie"
+            "robot", "tinku", "tinku-bot", "tinku bot", "tinkubot", "bot" -> "robot"
+            "skeleton", "skully", "skelly", "elumbu", "elumbu kutty", "bones" -> "skeleton"
+            "natya", "nattiya", "natyam", "natya kutti", "dancer girl", "dance girl", "little dancer", "classical dancer", "bharatanatyam", "bharatanatyam girl", "nartaki" -> "natya"
+            "alien", "zorp", "ufo", "saucer", "martian", "et", "space alien" -> "alien"
             else -> id
         }
         return all.firstOrNull { it.id.equals(norm, ignoreCase = true) } ?: CustomCompanionRegistry.byId(norm)

@@ -75,12 +75,12 @@ object PhoneMoments {
 
     fun line(m: Moment, characterId: String, rnd: Random = Random): String = when (m) {
         Moment.CHARGE -> when (chargeStyle(characterId)) {
-            ChargeStyle.ZAP -> if (characterId == "devil") listOf("Ooh, tingly! ⚡😈 Devil battery charging…", "*tail sparks* Zzzap! That tickles ⚡😆") else listOf("Charging machan! Full power coming ⚡", "Zap! Current is flowing, machan ⚡")
+            ChargeStyle.ZAP -> if (characterId == "devil") listOf("Ooh, tingly! ⚡😈 Devil battery charging…", "*tail sparks* Zzzap! That tickles ⚡😆") else listOf("Charging up! Full power coming ⚡", "Zap! Power is flowing, buddy ⚡")
             ChargeStyle.HEAT_BEAM -> listOf("Heat-beam charging! Full power coming ⚡", "A little heat vision for the battery 🔥⚡")
-            ChargeStyle.CABLE -> listOf("Core cable connected. Charging machan ⚡", "Plugged into my arc core! Power sharing ⚡")
-            ChargeStyle.GIANT_PLUG -> listOf("Giant plug, engage! Charging machan ⚡", "Ta-daa! The biggest plug in town 🔌⚡")
-            ChargeStyle.SHOCK -> if (characterId == "billa") listOf("MEOWWW! 🙀⚡ …my fur! Who plugged in the current?!", "Aiyo! Static fur mode ⚡🙀 Charging, I guess")
-                else listOf("Eek! Zzzapped! 🐭⚡ …I'm spinning!", "Current-u! Tail is tingling ⚡🐭")
+            ChargeStyle.CABLE -> listOf("Core cable connected. Charging up ⚡", "Plugged into my arc core! Power sharing ⚡")
+            ChargeStyle.GIANT_PLUG -> listOf("Giant plug, engage! Charging up ⚡", "Ta-daa! The biggest plug in town 🔌⚡")
+            ChargeStyle.SHOCK -> if (characterId == "billa") listOf("MEOWWW! 🙀⚡ …my fur! Who plugged in the charger?!", "Whoa! Static fur mode ⚡🙀 Charging, I guess")
+                else listOf("Eek! Zzzapped! 🐭⚡ …I'm spinning!", "Zap! Tail is tingling ⚡🐭")
         }.random(rnd)
         Moment.UNPLUG -> when (characterId) {
             "billa" -> listOf("Bye current… I'll nap on the warm phone 🐱👋", "Current gone? Purr… bye bye 😿👋")
@@ -94,7 +94,7 @@ object PhoneMoments {
             "hollowman" -> listOf("100%! Invisible muscles, fully charged 💪🎩", "Full power! Moonwalk battery ready 🕺🔋")
             "devil" -> listOf("100%! Full black-magic power 😈💪", "Fully charged! Time for tricks ✨😈")
             "surfer" -> listOf("100%! Ready for the biggest wave 💪🌊", "Full charge! Surf's up all day 🏄‍♀️🔋")
-            else -> listOf("100%! Look at these muscles 💪", "Full charge! Feeling strong machan 💪🔋")
+            else -> listOf("100%! Look at these muscles 💪", "Full charge! Feeling strong, buddy 💪🔋")
         }.random(rnd)
         Moment.LOW -> when (characterId) {
             "hollowman" -> listOf("Battery low… I'm getting MORE invisible… 🪫👻", "15%… my hat is tired… 🪫🎩")
@@ -105,7 +105,7 @@ object PhoneMoments {
             "monkey" -> listOf("Battery… so… low… charge me… 🪫", "15%… tell my bananas I loved them… 🪫")
             else -> listOf("Battery… so… low… charge me… 🪫", "15%… my energy needs a charger… 🪫")
         }.random(rnd)
-        Moment.WIFI -> listOf("Caught the Wi-Fi! Full bars 📶", "Wi-Fi! Signal caught, machan 📶").random(rnd)
+        Moment.WIFI -> listOf("Caught the Wi-Fi! Full bars 📶", "Wi-Fi! Signal caught, buddy 📶").random(rnd)
         Moment.HEADPHONES -> listOf("Headphones! Play something good 🎧", "Ooh music time 🎧💃").random(rnd)
         Moment.SCREENSHOT -> listOf("Cheese! 📸 Did you get my good side?", "Screenshot? Wait, let me pose! 📸").random(rnd)
     }

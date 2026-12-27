@@ -1,0 +1,217 @@
+name: Likeness score
+
+# Runs the real Character Studio photo pipeline on labelled, openly licensed photos (likeness/labels.tsv)
+# on an emulator and prints how often each drawn feature matches the photo. No release is published.
+on:
+  push:
+    # v10.98: the peek / message-queue test branch builds with peek.yml instead (no face scoring there)
+    branches: ['claude/**', '!claude/project-thread-9swkv0']
+    paths: ['likeness/**', '.github/workflows/likeness.yml', 'app/src/main/java/com/combo/monkeycompanion/character/**', 'app/src/main/java/com/combo/monkeycompanion/ui/StudioPhotoScorecard.kt', 'shared/src/main/kotlin/com/combo/monkeycompanion/**', 'app/src/androidTest/**', 'app/build.gradle.kts', 'app/src/main/java/com/combo/monkeycompanion/overlay/EdgePeek.kt', 'app/src/main/java/com/combo/monkeycompanion/visits/**', 'gradle.properties']
+  workflow_dispatch:
+
+permissions:
+  contents: write   # the build job publishes a test pre-release with the APK
+
+# v10.96.4: the same friend server and Google sign-in settings as the normal build, so test APKs show friends
+env:
+  ORG_GRADLE_PROJECT_settaiVisitServer: ${{ vars.SETTAI_VISIT_SERVER || 'https://settai-friend-visits.settai-companion.workers.dev' }}
+  ORG_GRADLE_PROJECT_settaiGoogleClientId: ${{ vars.SETTAI_GOOGLE_CLIENT_ID || secrets.SETTAI_GOOGLE_CLIENT_ID }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SETTAI_MAVEN_CENTRAL_MIRROR: https://maven-central.storage-download.googleapis.com/maven2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: MediaPipe multi-class selfie model (Apache 2.0)
+        run: |
+          mkdir -p app/src/main/assets
+          curl -fsSL --retry 3 -o app/src/main/assets/selfie_multiclass_256x256.tflite \
+            https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite
+      - name: MediaPipe image embedder for the face model (Apache 2.0)
+        run: |
+          if [ -f app/src/main/assets/face_attributes.json ]; then
+            URL=$(python3 -c "import json;print(json.load(open('app/src/main/assets/face_attributes.json'))['embedder_url'])")
+            curl -fsSL --retry 3 -o app/src/main/assets/face_embedder.tflite "$URL"
+            ls -l app/src/main/assets/face_embedder.tflite
+          fi
+      - name: Character Studio unit tests
+        run: |
+          cat > "$RUNNER_TEMP/ci.init.gradle.kts" <<'GR'
+          allprojects {
+              tasks.withType<Test>().configureEach {
+                  systemProperty("java.awt.headless", "true")
+                  systemProperty("robolectric.dependency.repo.url", System.getenv("SETTAI_MAVEN_CENTRAL_MIRROR"))
+                  maxHeapSize = "3g"
+                  testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+              }
+          }
+          GR
+          ./gradlew --init-script "$RUNNER_TEMP/ci.init.gradle.kts" :app:testFullDebugUnitTest \
+            --tests '*LookTracerTest*' --tests '*PortraitAppearanceTest*' --tests '*CustomCompanionStudioTest*' --tests '*PhotoBeardTest*' \
+            --tests '*EdgePeekPreviewTest*' --tests '*PlayBuildTest*' --tests '*TiltAndPlayTest*' \
+            --tests '*AnimEngineTest*' --tests '*BodySenseTest*' --tests '*CharacterProfileTest*' --tests '*CharactersTest*' --tests '*ChatFeelTest*' --tests '*HeartAndCoPresenceTest*' --tests '*LivingReactionsTest*' --tests '*LongPressMenuTest*' --tests '*PeekFaceTest*' --tests '*PowerPickerTest*' --tests '*ShowTemplatesTest*' --tests '*SlingGameViewTest*' --tests '*SlingStartTest*' --tests '*TwoPhonesTest*' --tests '*V1014Test*' --tests '*V1023AngelTest*' --tests '*V1024SwipeTest*' --tests '*V1027FeelTest*' --tests '*V1031Test*' --tests '*V1032Test*' --tests '*V1033Test*' --tests '*V109Test*' --tests '*VisitPowerShowTest*'
+      - name: Peek preview sheets as text
+        if: always()
+        run: |
+          pip install -q pillow || true
+          for f in build/test-out/peek/*.png; do
+            [ -f "$f" ] || continue
+            python3 -c "import sys;from PIL import Image;im=Image.open(sys.argv[1]).convert('RGB');im.save(sys.argv[2],quality=80)" "$f" "$f.jpg"
+            echo "PREVIEW-BEGIN $(basename "$f")"
+            base64 -w 8000 "$f.jpg" | sed 's/^/PV:/'
+            echo "PREVIEW-END"
+          done
+      - name: Decode signing keystore
+        env:
+          KS_B64: ${{ secrets.SETTAI_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/settai.keystore"
+            echo "SETTAI_KEYSTORE_PATH=$RUNNER_TEMP/settai.keystore" >> "$GITHUB_ENV"
+          fi
+      - name: Decode Firebase google-services.json (for FCM push)
+        env:
+          GS_B64: ${{ secrets.SETTAI_GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -n "$GS_B64" ]; then echo "$GS_B64" | base64 -d > app/google-services.json; fi
+      - name: Offline brain (Rust) for the phone
+        timeout-minutes: 15
+        run: |
+          rustup target add aarch64-linux-android
+          cargo install cargo-ndk --locked
+          cd mind
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          cargo ndk -t arm64-v8a -o ../app/src/main/jniLibs build --release -p settai-mind
+      - name: Play APK for testing on a phone (signed like the store build, so it installs over it)
+        env:
+          SETTAI_KEYSTORE_PASSWORD: ${{ secrets.SETTAI_KEYSTORE_PASSWORD }}
+          SETTAI_KEY_ALIAS: ${{ secrets.SETTAI_KEY_ALIAS }}
+          SETTAI_KEY_PASSWORD: ${{ secrets.SETTAI_KEY_PASSWORD }}
+        run: ./gradlew :app:assemblePlayRelease --stacktrace   # v10.97.22: no red debug lines in Studio (add -PsettaiLikenessDebug=true to see them)
+      - name: Test pre-release with the APK (one-tap download on the phone)
+        run: |
+          mkdir -p out
+          cp "$(ls app/build/outputs/apk/play/release/*.apk | head -1)" out/poppal-likeness-test.apk
+      - uses: softprops/action-gh-release@v3
+        with:
+          tag_name: likeness-${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          name: Photo likeness test ${{ github.run_number }} (test build, not for the Play Store)
+          prerelease: true
+          make_latest: "false"
+          files: out/poppal-likeness-test.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: poppal-likeness-apk
+          path: app/build/outputs/apk/play/release/*.apk
+          retention-days: 14
+
+  # v10.99: the slow emulator photo-likeness score is OFF for normal pushes (the Studio is on hold; character work
+  # doesn't need it). It runs only when started by hand (Actions > Likeness score > Run workflow) or when a commit
+  # message contains [score]. The build job (tests + test APK) runs as before.
+  score:
+    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[score]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    env:
+      SETTAI_MAVEN_CENTRAL_MIRROR: https://maven-central.storage-download.googleapis.com/maven2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: MediaPipe multi-class selfie model (Apache 2.0)
+        run: |
+          mkdir -p app/src/main/assets
+          curl -fsSL --retry 3 -o app/src/main/assets/selfie_multiclass_256x256.tflite \
+            https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite
+      - name: MediaPipe image embedder for the face model (Apache 2.0)
+        run: |
+          if [ -f app/src/main/assets/face_attributes.json ]; then
+            URL=$(python3 -c "import json;print(json.load(open('app/src/main/assets/face_attributes.json'))['embedder_url'])")
+            curl -fsSL --retry 3 -o app/src/main/assets/face_embedder.tflite "$URL"
+            ls -l app/src/main/assets/face_embedder.tflite
+          fi
+      - name: Cache test photos
+        uses: actions/cache@v4
+        with:
+          path: likeness-photos
+          key: likeness-photos-${{ hashFiles('likeness/labels.tsv') }}
+          restore-keys: likeness-photos-
+      - name: Test photos from Wikimedia Commons
+        run: |
+          python3 likeness/fetch_photos.py likeness-photos
+          # w001: the photo half of the website's Studio image, so the website character can be compared like for like
+          python3 -c "from PIL import Image; im=Image.open('website/media/studio.jpg').convert('RGB').crop((20,280,260,660)); im.resize((im.width*3,im.height*3),Image.LANCZOS).save('likeness-photos/w001.jpg', quality=95)" || pip install pillow && python3 -c "from PIL import Image; im=Image.open('website/media/studio.jpg').convert('RGB').crop((20,280,260,660)); im.resize((im.width*3,im.height*3),Image.LANCZOS).save('likeness-photos/w001.jpg', quality=95)"
+          mkdir -p app/src/androidTest/assets/likeness
+          cp likeness-photos/*.jpg app/src/androidTest/assets/likeness/
+          cp likeness/labels.tsv app/src/androidTest/assets/likeness/
+      - name: Build app and test APKs (phone ABI, run through the emulator's ARM translation)
+        run: ./gradlew :app:assemblePlayDebug :app:assemblePlayDebugAndroidTest --stacktrace
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: MediaPipe for Python (runs the same segmentation model on the computer)
+        run: pip install -q mediapipe==0.10.21
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run the score on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            adb install -r -t $(ls app/build/outputs/apk/play/debug/*.apk | head -1)
+            adb install -r -t $(ls app/build/outputs/apk/androidTest/play/debug/*.apk | head -1)
+            adb logcat -c
+            adb shell am instrument -w -e diag 1 -e class com.combo.monkeycompanion.LikenessScoreTest com.planplabs.poppal.test/androidx.test.runner.AndroidJUnitRunner > /dev/null
+            adb shell am instrument -w -e crop 1 -e class com.combo.monkeycompanion.LikenessScoreTest com.planplabs.poppal.test/androidx.test.runner.AndroidJUnitRunner > /dev/null
+            mkdir -p crops; for id in $(tail -n +2 likeness/labels.tsv | cut -f1); do adb exec-out run-as com.planplabs.poppal cat files/likeness/${id}_crop.png > crops/${id}_crop.png; [ -s crops/${id}_crop.png ] || rm -f crops/${id}_crop.png; done; ls crops | wc -l
+            python3 likeness/segment.py app/src/main/assets/selfie_multiclass_256x256.tflite crops
+            for m in crops/*.mask; do id=$(basename $m .mask); adb exec-in run-as com.planplabs.poppal sh -c "'cat > files/likeness/$id.mask'" < $m; done; true
+            for id in $(tail -n +2 likeness/labels.tsv | cut -f1); do adb shell am instrument -w -e id $id -e class com.combo.monkeycompanion.LikenessScoreTest com.planplabs.poppal.test/androidx.test.runner.AndroidJUnitRunner | grep -q crashed && echo "crashed $id"; done; true
+            mkdir -p faces; for id in $(tail -n +2 likeness/labels.tsv | cut -f1); do adb exec-out run-as com.planplabs.poppal cat files/likeness/${id}.txt > faces/${id}.txt; adb exec-out run-as com.planplabs.poppal cat files/likeness/${id}_face.png > faces/${id}_face.png; done; true
+            if grep -l "model=false" faces/*.txt > /dev/null 2>&1; then python3 likeness/embed.py app/src/main/assets/face_embedder.tflite faces; for m in faces/*.emb; do id=$(basename $m .emb); adb exec-in run-as com.planplabs.poppal sh -c "'cat > files/likeness/$id.emb'" < $m; done; for id in $(grep -l "model=false" faces/*.txt | xargs -n1 basename | sed 's/.txt//'); do adb shell am instrument -w -e id $id -e class com.combo.monkeycompanion.LikenessScoreTest com.planplabs.poppal.test/androidx.test.runner.AndroidJUnitRunner > /dev/null; done; fi; true
+            adb shell am instrument -w -e summary 1 -e class com.combo.monkeycompanion.LikenessScoreTest com.planplabs.poppal.test/androidx.test.runner.AndroidJUnitRunner | tee instrument.txt
+            adb logcat -d -s LIKENESS:I > likeness.txt || true
+            adb logcat -d -b crash > crash.txt || true
+            adb logcat -d '*:E' | tail -80 > errors.txt || true
+            mkdir -p sheets
+            for n in 01 02 03 04 05 06; do adb exec-out run-as com.planplabs.poppal cat files/likeness/sheet_$n.jpg > sheets/sheet_$n.jpg || true; done
+            mkdir -p chars; for id in $(tail -n +2 likeness/labels.tsv | cut -f1); do adb exec-out run-as com.planplabs.poppal cat files/likeness/${id}_char.png > chars/${id}.png; [ -s chars/${id}.png ] || rm -f chars/${id}.png; done; ls chars | wc -l
+            mkdir -p charsc; for id in $(tail -n +2 likeness/labels.tsv | cut -f1); do adb exec-out run-as com.planplabs.poppal cat files/likeness/${id}_charc.png > charsc/${id}.png; [ -s charsc/${id}.png ] || rm -f charsc/${id}.png; done; ls charsc | wc -l
+      - name: Recognition check (can an image model pick each character's own photo?)
+        if: always()
+        timeout-minutes: 25
+        run: |
+          pip install -q "transformers>=4.47" sentencepiece protobuf torch --extra-index-url https://download.pytorch.org/whl/cpu
+          python3 likeness/recognition.py chars crops
+          echo "With the face-shape push (PhotoCaricature.TEST_STRENGTH):"
+          python3 likeness/recognition.py charsc crops
+      - name: Results
+        if: always()
+        run: |
+          echo "===== RESULTS ====="
+          cat likeness.txt 2>/dev/null | sed 's/^.*LIKENESS: //' || true
+          tail -20 instrument.txt 2>/dev/null || true
+          echo "===== CRASH ====="; tail -60 crash.txt 2>/dev/null || true
+          echo "===== ERRORS ====="; cat errors.txt 2>/dev/null || true
+          for s in sheets/*.jpg; do [ -s "$s" ] && { echo "=====SHEET $s====="; base64 -w0 "$s"; echo; }; done
+          grep "SCORE" likeness.txt | sed 's/^.*LIKENESS: //' | sed 's/^/::notice title=Likeness::/' || true

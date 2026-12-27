@@ -52,6 +52,21 @@ data class CharacterProfile(
 
 /** Gajju: big ears + spread bird wings are ~1.6x wider than the shared rig, so it is drawn smaller to fit the window. */
 const val GAJJU_DRAW_SCALE = 0.58f
+/** v10.99.6 Thapaal (cap on a big hovering head) and Pori (horns, head spikes, wing tips) are taller than the shared
+ *  rig, so like Gajju they are drawn a little smaller to fit the window: nothing is cut off at any size setting. */
+const val PARROT_DRAW_SCALE = 0.8f
+const val DRAGON_DRAW_SCALE = 0.76f
+/** v11.0 Rangu: her head sits a little higher (a neck), so she is drawn a touch smaller to keep her hair inside the window. */
+const val RANGOLI_DRAW_SCALE = 0.98f
+/** v10.102 Jinu: his turban and feather stand tall, so he is drawn a bit smaller to fit his window. */
+const val GENIE_DRAW_SCALE = 0.76f
+/** v10.103 Tinku-Bot (antenna) and Skully (big skull) are drawn a bit smaller to fit their windows. */
+const val ROBOT_DRAW_SCALE = 0.8f
+const val SKELETON_DRAW_SCALE = 0.86f
+/** v10.105 Natya: a big chibi head with a bun on top and arms that open wide in her dance, so she is drawn a little smaller. */
+const val DANCER_DRAW_SCALE = 0.84f
+/** v10.107 Zorp: wide saucer rim + glass dome + bobble antennae fit comfortably at 0.82. */
+const val ALIEN_DRAW_SCALE = 0.82f
 
 object CharacterProfiles {
     val MONKEY = CharacterProfile("monkey", climbsWithIK = true, anim = AnimTuning.MONKEY, body = BodyFeatures(tail = true, ears = true))
@@ -80,6 +95,23 @@ object CharacterProfiles {
     val SKATER = CharacterProfile("skater", anim = AnimTuning.SURF)
     /** v10.55 Meenu: swims all around her pool (the screen) and twirls in the water now and then. */
     val MERMAID = CharacterProfile("mermaid", airPatrolChance = 0.55f, airDanceChance = 0.15f, anim = AnimTuning.DEVIL)
+    /** v10.98 Thapaal: a hovering bird who flutters about the screen and bobs his head. */
+    val PARROT = CharacterProfile("parrot", airPatrolChance = 0.5f, airDanceChance = 0.2f, drawScale = PARROT_DRAW_SCALE, anim = AnimTuning.DEVIL)
+    /** v10.99 Pori: a hovering baby dragon who flaps around the screen. */
+    /** v11.0 Rangu: a little rangoli girl who walks and skips. */
+    val RANGOLI = CharacterProfile("rangoli", drawScale = RANGOLI_DRAW_SCALE)
+    val GENIE = CharacterProfile("genie", drawScale = GENIE_DRAW_SCALE)
+    val ROBOT = CharacterProfile("robot", drawScale = ROBOT_DRAW_SCALE)
+    val SKELETON = CharacterProfile("skeleton", drawScale = SKELETON_DRAW_SCALE)
+    val DRAGON = CharacterProfile("dragon", airPatrolChance = 0.45f, airDanceChance = 0.2f, drawScale = DRAGON_DRAW_SCALE, anim = AnimTuning.DEVIL)
+    /** v10.100 Pei Kutti: floats around the screen a lot (she drifts through the edges), a little spooky twirl now and then. */
+    val GHOST = CharacterProfile("ghost", airPatrolChance = 0.55f, airDanceChance = 0.12f, drawScale = 0.9f, anim = AnimTuning.DEVIL)
+    /** v10.100 Minmini: a busy little bug, flits around the screen most of the time. */
+    val FIREFLY = CharacterProfile("firefly", airPatrolChance = 0.65f, airDanceChance = 0.18f, anim = AnimTuning.DEVIL)
+    /** v10.105 Natya: walks the floor like the other girls and dances a lot. */
+    val DANCER = CharacterProfile("natya", drawScale = DANCER_DRAW_SCALE, anim = AnimTuning.SURF)
+    /** v10.107 Zorp: clumsy UFO cruiser, patrols the air and occasionally breaks into a space disco. */
+    val ALIEN = CharacterProfile("alien", airPatrolChance = 0.55f, airDanceChance = 0.22f, drawScale = ALIEN_DRAW_SCALE, anim = AnimTuning.DEVIL)
     /** Custom photo look-alikes and anything new. */
     val DEFAULT = CharacterProfile("default", anim = AnimTuning.CHIBI)
 
@@ -99,6 +131,16 @@ object CharacterProfiles {
         "angel" -> ANGEL
         "skater" -> SKATER
         "mermaid" -> MERMAID
+        "parrot" -> PARROT
+        "dragon" -> DRAGON
+        "ghost" -> GHOST
+        "firefly" -> FIREFLY
+        "rangoli" -> RANGOLI
+        "genie" -> GENIE
+        "robot" -> ROBOT
+        "skeleton" -> SKELETON
+        "natya" -> DANCER
+        "alien" -> ALIEN
         else -> DEFAULT
     }
 }

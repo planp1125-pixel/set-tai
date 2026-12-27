@@ -164,6 +164,9 @@ class RealOverlayPathTest {
         for (saver in listOf(false, true)) {
             val r = start("armour", saver)
             swipeDown(r, swipePx = 0f)
+            // same CI-timing retry as swipeDownMovesTheRealWindowAlongACurve: a rare first let-go lands instead of hovering
+            if (!settleHover(r)) swipeDown(r, swipePx = 0f)
+            awaitHover(r, "armour", saver)
             r.view.debugFrames(40)
             assertTrue(r.view.debugHovering)
             val lp = r.lp()

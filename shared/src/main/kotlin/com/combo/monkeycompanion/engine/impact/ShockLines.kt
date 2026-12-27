@@ -6,15 +6,15 @@ package com.combo.monkeycompanion.engine.impact
  */
 object ShockLines {
     fun first(characterId: String): String = when (characterId) {
-        "devil" -> "Ayyo! Even a devil can get shocked?! 😈⚡ My horns are smoking!"
+        "devil" -> "Whoa! Even a devil can get shocked?! 😈⚡ My horns are smoking!"
         "superboy" -> "ZAP! Heroes aren't supposed to burn 😵⚡ Who plugged that in?!"
         "armour" -> "Suit short-circuit!! 🤖⚡ Smoke everywhere… cough cough"
         "mask" -> "My mask! My moustache! All burnt 😵⚡"
-        "gajju" -> "Trunk ZAPPED! 🐘⚡ Paati said never touch the plug…"
+        "gajju" -> "Trunk ZAPPED! 🐘⚡ Grandma said never touch the plug…"
         "rocketgirl" -> "Rocket fuel + current = BAD idea 🚀⚡ cough!"
         "hollowman" -> "Even invisible me can feel that! 👻⚡ Now I'm visible… and black!"
         "surfer" -> "Wipeout… by electricity?! 🏄⚡ My hair!"
-        else -> "Current adikuthu!! ⚡ Who plugged that in?! *cough*"
+        else -> "BZZZT!! ⚡ Who plugged that in?! *cough*"
     }
 
     fun remember(characterId: String): String = when (characterId) {

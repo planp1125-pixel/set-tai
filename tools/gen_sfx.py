@@ -154,6 +154,23 @@ def tada():           # a tiny music-box ending
         n = int(ln * SR); out += [a + 0.3 * b for a, b in zip(tone(n, f, f, 'sine', 2.5), tone(n, f * 2, f * 2, 'sine', 4))]
     return out
 
+def keekee():         # v10.97.24 Thapaal the parrot: two shrill "kee-kee" calls (rising then falling, raspy)
+    out = []
+    for k, (dur, f0, f1) in enumerate(((0.13, 2300, 3400), (0.16, 2500, 3600))):
+        n = int(dur * SR); ph = 0.0
+        for i in range(n):
+            u = i / n
+            f = f0 + (f1 - f0) * math.sin(math.pi * min(1.0, u * 1.4)) + 90 * math.sin(2 * math.pi * 38 * i / SR)
+            ph += 2 * math.pi * f / SR
+            e = min(1.0, u / 0.08) * (1 - u) ** 1.4
+            x = math.sin(ph) + 0.45 * math.sin(2 * ph) + 0.18 * math.sin(3 * ph) + rnd.uniform(-0.12, 0.12)
+            out.append(x * e)
+        if k == 0: out += [0.0] * int(0.07 * SR)
+    return out
+
+def parrot_sounds():
+    write('sfx_keekee', keekee(), 0.6)
+
 def show_sounds():
     write('sfx_pluck', pluck(), 0.6); write('sfx_zip', zip_(), 0.6); write('sfx_boing', boing(), 0.7)
     write('sfx_splat', splat(), 0.85); write('sfx_thud', thud(), 0.9); write('sfx_clang', clang(), 0.6)
@@ -166,3 +183,4 @@ if __name__ == '__main__':
     write('sfx_mega', boom(1.1, 55, 0.6)); write('sfx_fw_boom', boom(0.75, 85)); write('sfx_fw_crackle', crackle(), 0.6)
     write('sfx_whistle', whistle(), 0.6); write('sfx_fizz', fizz(), 0.45)
     show_sounds()
+    parrot_sounds()

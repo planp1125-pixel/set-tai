@@ -222,11 +222,13 @@ class V1038Test {
         f.up()
     }
     private fun contains(v: MonkeyView) {
-        val w=v.debugWin()
+        assertTrue("FX window active while armour scattered", v.debugFxOn)
+        val w = v.debugWin()
+        assertEquals("character window width stays tight", v.boxW, w[2])
         for(p in v.debugArmorPieces) {
             val rad=Math.toRadians(p.angle.toDouble()); val c=kotlin.math.abs(kotlin.math.cos(rad)).toFloat(); val ss=kotlin.math.abs(kotlin.math.sin(rad)).toFloat()
             val rx=(c*p.w+ss*p.h)/2f; val ry=(ss*p.w+c*p.h)/2f
-            assertTrue("${p.id} clipped: $p win=${w.toList()}",p.x-rx>=w[0]-1f && p.x+rx<=w[0]+w[2]+1f && p.y-ry>=w[1]-1f && p.y+ry<=w[1]+w[3]+1f)
+            assertTrue("${p.id} clipped: $p",p.x-rx>=-1f && p.x+rx<=1081f && p.y-ry>=-1f && p.y+ry<=2341f)
         }
     }
     @Test fun realMarbleDoesNotShedAtReleaseAndFallenHelmetStaysInOverlayUntilDocking() {

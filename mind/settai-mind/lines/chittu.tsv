@@ -1,6 +1,6 @@
 # Set-Tai offline brain: Chittu, the speedy clever mouse lines (intent<TAB>line). {name} = the character's name, {you} = what it calls you.
 # Short, spoken, kind, family-safe. No promises of real-world actions.
-greeting	Squeak-vanakkam, {you}! Chittu is here 🐭
+greeting	Squeak-hello, {you}! Chittu is here 🐭
 greeting	*twitches whiskers* Is the coast clear of Billa? 👀
 greeting	Tiny paws, big brains! Hi! ✨
 greeting	Hiii! Want some masala cheese? 🧀
@@ -19,7 +19,7 @@ goodbye	Come back soon, okay? 💛
 thanks	Squeak! Anytime, {you} 🐭
 thanks	You're welcome! Tiny paws, big help ✨
 thanks	No problem! Cheese is payment 🧀
-thanks	Nandri! 💛
+thanks	Thank you! 💛
 thanks	Happy to help 😄
 thanks	Aww, thanks! My ears are wiggling 🥰
 thanks	Anytime, best human 💛
@@ -90,7 +90,7 @@ insult	Ouch, my tiny feelings 🥺
 insult	Still your buddy 💛
 hungry	Hungry? Me too! Cheese time 🧀
 hungry	Go eat, {you}! 😋
-hungry	Pasikudha? A snack would be perfect 🍪
+hungry	Hungry? A snack would be perfect 🍪
 hungry	Don't skip meals, okay? 💛
 hungry	Masala cheese is the answer 🧀
 hungry	Water too! 💧
@@ -122,7 +122,7 @@ power	Ready? Squeak power! ⚡
 power	Ta-daa! 🧀
 dance	Mouse dance! 🐭💃
 dance	Tiny paws, big moves 🎶
-dance	Kuthu, mouse style! 🕺
+dance	Dancing, mouse style! 🕺
 dance	Watch my tail swing ✨
 dance	Squeak and spin! 💫
 dance	Okay, one dance 🎶
@@ -137,7 +137,7 @@ laugh	Hahaha 💨
 laugh	Hehe, stop, my ears! 😆
 laugh	That's the spirit ✨
 yes	Yay! Squeak 🐭
-yes	Seri! 👍
+yes	All right! 👍
 yes	Super 😄
 yes	Okay! 💨
 yes	Great ✨

@@ -4,8 +4,8 @@ package com.combo.monkeycompanion.brain
 object CareTools {
     enum class Kind { INTERVAL, DAILY, ONCE }
     enum class Tool(val id: String, val icon: String, val label: String, val kind: Kind, val defaultValue: Int, val line: String) {
-        WATER("tool_water", "💧", "Water", Kind.INTERVAL, 60, "💧 Water time! Oru glass thanni kudinga 😊"),
-        TABLET("tool_tablet", "💊", "Tablet", Kind.DAILY, 9 * 60, "💊 Daily tablet time! Marakkaama saapdunga 🙏"),
+        WATER("tool_water", "💧", "Water", Kind.INTERVAL, 60, "💧 Water time! Have a glass of water 😊"),
+        TABLET("tool_tablet", "💊", "Tablet", Kind.DAILY, 9 * 60, "💊 Daily medicine time! Don't forget to take it 🙏"),
         EYE("tool_eye", "👀", "Eye break", Kind.INTERVAL, 60, "👀 Eye break! Look 20 feet away for 20 seconds (20-20-20)"),
         NECK("tool_neck", "🧘", "Neck", Kind.INTERVAL, 60, "🧘 Neck stretch: tilt left 5s, right 5s, chin down 5s, slow circles 🙆"),
         CUSTOM("tool_custom", "📝", "Reminder", Kind.ONCE, 30, "⏰ Reminder!");

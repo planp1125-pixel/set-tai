@@ -368,7 +368,7 @@ class MoodController(private val speech: Speech, private val body: MonkeyBody?) 
     }
 
     private fun enter(s: MonkeyState, duration: Float) {
-        state = s; stateTime = 0f; stateDuration = duration
+        state = s; stateTime = 0f; stateDuration = duration; anim.stateSecs = duration
     }
 
     // ---------- touch ----------

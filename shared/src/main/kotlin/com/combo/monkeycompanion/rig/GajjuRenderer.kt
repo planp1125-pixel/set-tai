@@ -200,11 +200,13 @@ class GajjuRenderer : MonkeyRenderer() {
         val n = 3
         tmp.reset(); tmp.moveTo(tp[0], tp[1])
         for (i in 1..n) tmp.lineTo(tp[2 * i], tp[2 * i + 1])
+        c.save(); c.concat(rig.hips)   // v10.106.2: the tail points are in hips space (it was drawn at the window's top-left corner)
         stroke.shader = null
         stroke.color = INK; stroke.strokeWidth = 4f + 2 * OW; c.drawPath(tmp, stroke)
         stroke.color = SKIN; stroke.strokeWidth = 4f; c.drawPath(tmp, stroke)
         fill.shader = null; fill.color = INK
         c.drawCircle(tp[2 * n], tp[2 * n + 1], 4.5f, fill)
+        c.restore()
     }
 
     private fun drawEars(c: Canvas) {

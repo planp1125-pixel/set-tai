@@ -227,7 +227,8 @@ object ChatGptAuth : ChatGptBrain.Tokens {
     // ---------------- helpers ----------------
     private fun bringBack() {
         runCatching {
-            app.startActivity(Intent(app, com.combo.monkeycompanion.ui.BrainActivity::class.java)
+            app.startActivity(Intent(app, com.combo.monkeycompanion.ui.SettingsActivity::class.java)
+                .putExtra("settai_settings_section", "brain")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP))
         }
     }

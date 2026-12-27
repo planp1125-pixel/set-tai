@@ -39,7 +39,7 @@ object AgentExtras {
             CapGroup.SCREEN -> {
                 col.addView(sw("Ask before every tap", s.agentConfirmEach) { s.agentConfirmEach = it })
                 col.addView(note("Typing always asks. Buttons like Send / Pay / Delete / Post / Buy always ask, even with this off."))
-                col.addView(note("Never driven: lock screen, password fields, Set-Tai itself, and banking / UPI / wallet apps (${AgentSafety.DEFAULT_BLOCKED.size} built in, plus any package with bank / upi / wallet in its name)."))
+                col.addView(note("Never driven: lock screen, password fields, PopPal itself, and banking / UPI / wallet apps (${AgentSafety.DEFAULT_BLOCKED.size} built in, plus any package with bank / upi / wallet in its name)."))
                 col.addView(field("More apps to block (package names, comma separated)", s.agentBlocked) { s.agentBlocked = it })
                 col.addView(field("Allow anyway (package names that were wrongly blocked)", s.agentAllowed) { s.agentAllowed = it })
             }
@@ -50,7 +50,7 @@ object AgentExtras {
 }
 
 
-/** v10.38.20: the same per-group extras as [AgentExtras.extras], in Material 3 (used on "What can Set-Tai do?"). */
+/** v10.38.20: the same per-group extras as [AgentExtras.extras], in Material 3 (used on "What can PopPal do?"). */
 @androidx.compose.runtime.Composable
 internal fun AgentExtrasPanel(a: Activity, g: CapGroup) {
     val s = ChatHub.settings
@@ -62,7 +62,7 @@ internal fun AgentExtrasPanel(a: Activity, g: CapGroup) {
             var allowed by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(s.agentAllowed) }
             SSwitch("Ask before every tap", s.agentConfirmEach) { s.agentConfirmEach = it; rev++ }
             SNote("Typing always asks. Buttons like Send / Pay / Delete / Post / Buy always ask, even with this off.")
-            SNote("Never driven: lock screen, password fields, Set-Tai itself, and banking / UPI / wallet apps (${AgentSafety.DEFAULT_BLOCKED.size} built in, plus any package with bank / upi / wallet in its name).")
+            SNote("Never driven: lock screen, password fields, PopPal itself, and banking / UPI / wallet apps (${AgentSafety.DEFAULT_BLOCKED.size} built in, plus any package with bank / upi / wallet in its name).")
             SField(blocked, { blocked = it; s.agentBlocked = it }, "More apps to block", "package names, comma separated")
             SField(allowed, { allowed = it; s.agentAllowed = it }, "Allow anyway", "package names that were wrongly blocked")
         }

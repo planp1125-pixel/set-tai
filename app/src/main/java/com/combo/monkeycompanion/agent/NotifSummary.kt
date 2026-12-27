@@ -121,15 +121,15 @@ object NotifSummary {
     fun edgePrompt(items: List<NotifItem>, hourOfDay: Int): String {
         val n = items.size
         val apps = items.map { it.app }.distinct().take(2).joinToString(" & ")
-        val greet = when (hourOfDay) { in 5..11 -> "Good morning machan!"; in 12..16 -> "Hey machan!"; else -> "Evening machan!" }
+        val greet = when (hourOfDay) { in 5..11 -> "Good morning!"; in 12..16 -> "Hey there!"; else -> "Good evening!" }
         return "$greet You have $n notification${if (n == 1) "" else "s"} from $apps — want a quick summary?"
     }
 
     fun localRecapLine(groups: List<NotifCardGroup>): String {
-        if (groups.isEmpty()) return "All caught up, machan! Zero pending notifications."
+        if (groups.isEmpty()) return "All caught up! Zero pending notifications."
         val total = groups.sumOf { it.count }
         val names = groups.take(3).joinToString(", ") { it.title.substringBefore(" (") }
-        return "✨ Set-Tai recap: $total update${if (total == 1) "" else "s"} across $names — tap any row to jump right in!"
+        return "✨ PopPal recap: $total update${if (total == 1) "" else "s"} across $names — tap any row to jump right in!"
     }
 
     fun demoItems(now: Long = System.currentTimeMillis()): List<NotifItem> = listOf(
@@ -147,7 +147,7 @@ object NotifSummary {
             pkg = "com.whatsapp",
             app = "WhatsApp",
             title = "Rakesh",
-            text = "Machan did you test the new Billa & Chittu chase on your Moto?",
+            text = "Hey, did you test the new Billa & Chittu chase on your phone?",
             time = now - 120_000L,
             canReply = true
         ),
@@ -177,8 +177,8 @@ object NotifSummary {
             key = "demo_wa_amma",
             pkg = "com.whatsapp",
             app = "WhatsApp",
-            title = "Amma ❤️",
-            text = "Dinner is ready da! Hot idiyappam & coconut milk waiting.",
+            title = "Mom ❤️",
+            text = "Dinner is ready! Come eat while it's hot.",
             time = now - 360_000L,
             canReply = true
         ),
@@ -187,7 +187,7 @@ object NotifSummary {
             pkg = "in.swiggy.android",
             app = "Swiggy",
             title = "Order Out for Delivery 🍱",
-            text = "Surya is 4 mins away with your Chicken Biryani & Filter Coffee.",
+            text = "Sam is 4 mins away with your food & coffee order.",
             time = now - 420_000L,
             canReply = false
         ),
@@ -222,8 +222,8 @@ object NotifSummary {
             key = "demo_tg_1",
             pkg = "org.telegram.messenger",
             app = "Telegram",
-            title = "Chennai Tech Club",
-            text = "Karthik: Saturday meetup at Anna Nagar Tower Park at 5 PM!",
+            title = "Weekend Tech Club",
+            text = "Alex: Saturday meetup at Central Park at 5 PM!",
             time = now - 900_000L,
             canReply = true
         ),
@@ -249,7 +249,7 @@ class NotifSummaryCard(private val density: Float) {
     }
 
     var groups: List<NotifCardGroup> = emptyList(); private set
-    var greetingText: String = "Good morning, Manik!"
+    var greetingText: String = "Good morning!"
     var subtitleText: String = "Here's what you missed..."
     var width: Float = 328f * density; private set
     var height: Float = 240f * density; private set

@@ -4,7 +4,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * v4: one screen-agent "drive" = the screen tools used while answering one message (observe -> plan
- * -> act, by the brain's tool loop). Max [MAX_STEPS] steps, a visible "Settai is driving" state and a
+ * -> act, by the brain's tool loop). Max [MAX_STEPS] steps, a visible "PopPal is driving" state and a
  * stop switch (tap Settai or the notification).
  */
 object ScreenAgent {

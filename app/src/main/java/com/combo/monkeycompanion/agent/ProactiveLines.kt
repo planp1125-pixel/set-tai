@@ -34,7 +34,7 @@ object ProactiveLines {
 
     fun morning(name: String?) = listOf(
         "☀️ Good morning${name?.let { ", $it" } ?: ""}! Ready to conquer the day? I've stretched already 🐒",
-        "🌅 Rise and shine${name?.let { ", $it" } ?: ""}! Filter coffee first, then the world ☕",
+        "🌅 Rise and shine${name?.let { ", $it" } ?: ""}! Coffee first, then the world ☕",
     ).pick()
 
     fun night(name: String?) = listOf(
@@ -46,7 +46,7 @@ object ProactiveLines {
         "com.google.android.youtube" to listOf("📺 YouTube! Just one video, right? ...right? 😏", "🍿 Popcorn mode on. I'll judge the thumbnails."),
         "com.instagram.android" to listOf("📸 Instagram! Don't let the reels eat your evening 😅", "📸 Reels again? I'll count the scrolls."),
         "in.swiggy.android" to listOf("😋 Swiggy! Order me a banana shake too?", "🛵 Hungry? Same. Pick something tasty!"),
-        "com.application.zomato" to listOf("🍛 Zomato time! Biryani or dosa? I vote both.", "😋 Food app open = happy monkey."),
+        "com.application.zomato" to listOf("🍛 Food time! Pizza or curry? I vote both.", "😋 Food app open = happy buddy."),
         "in.amazon.mShop.android.shopping" to listOf("🛒 Amazon! Remember: want vs need 😄", "📦 Shopping? Want me to check if it's cheaper elsewhere?"),
         "com.flipkart.android" to listOf("🛒 Flipkart! Sale or no sale, wallet is watching 👀"),
         "com.netflix.mediaclient" to listOf("🎬 Netflix! Is it 'one episode' or 'one season'? 😏"),
@@ -74,7 +74,7 @@ object ProactiveLines {
         "I tried to catch some fog this morning... I mist. 🌫️",
         "Why don't monkeys use Wi-Fi in the jungle? Too many tree-mendous connection issues! 🌴📶",
         "I told my charger a joke. It didn't get it, it just plugged along. 🔌",
-        "Filter coffee walks into a bar. Bartender: 'Why so strong today?' 'Decoction, machan.' ☕",
+        "Espresso walks into a bar. Bartender: 'Why so intense today?' 'Just roasted, friend.' ☕",
         "What do you call a monkey with a phone? A smart-ape! 🐒📱",
         "Your notifications called. They said 'ping'. That's it. That's the joke. 🔔",
     )

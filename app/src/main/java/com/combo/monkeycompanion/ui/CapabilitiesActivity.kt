@@ -23,7 +23,7 @@ import com.combo.monkeycompanion.powers.CapGroup
 import com.combo.monkeycompanion.powers.Capabilities
 import com.combo.monkeycompanion.powers.Perm
 
-/** "What can Settai do?" (v10.38.17: Material 3): every phone power, grouped, with on/off switches and permission status + one-tap grant. */
+/** "What can PopPal do?" (v10.38.17: Material 3): every phone power, grouped, with on/off switches and permission status + one-tap grant. */
 @SuppressLint("SetTextI18n")
 class CapabilitiesActivity : androidx.activity.ComponentActivity() {
     private var rev by androidx.compose.runtime.mutableIntStateOf(0)
@@ -51,24 +51,24 @@ class CapabilitiesActivity : androidx.activity.ComponentActivity() {
     @androidx.compose.runtime.Composable
     private fun Screen(@Suppress("UNUSED_PARAMETER") r: Int) {
         val s = ChatHub.settings
-        SettaiScreen("What can Set-Tai do?", onBack = { finish() }, rev = r) {
+        SettaiScreen("What can PopPal do?", onBack = { finish() }, rev = r) {
             SNote("Every brain (online, on-device or none) can use these. Anything that changes or opens something asks Yes/No in ${nm}'s bubble first. Just ask in your own words: \"volume 40\", \"brightness up\", \"silent mode\", \"wake me at 6\", \"next song\", \"turn on wifi\".")
             SCard("Special access") {
-                for (p in Perm.entries.filter { it != Perm.NONE && (it != Perm.ACCESSIBILITY || com.combo.monkeycompanion.brain.Distribution.screenAgent) }) PermRow(p.label, p.granted(this@CapabilitiesActivity)) {
+                for (p in Perm.entries.filter { it != Perm.NONE && (it != Perm.ACCESSIBILITY || com.combo.monkeycompanion.brain.Distribution.screenAgent) && it.inBuild(this@CapabilitiesActivity) }) PermRow(p.label, p.granted(this@CapabilitiesActivity)) {
                     runCatching { startActivity(p.grantIntent(this@CapabilitiesActivity).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 }
             }
             SSubhead("Agent powers")
             SNote("Bigger powers that let ${nm} act more like a phone assistant. All are OFF until you switch them on. Anything that changes something in another app or sends anything asks Yes/No first. ${NM} never sends on its own.")
-            for (g in CapGroup.entries.filter { it.optIn && (it != CapGroup.SCREEN || com.combo.monkeycompanion.brain.Distribution.screenAgent) }) AgentCard(g, r)
+            for (g in CapGroup.entries.filter { it.optIn && (it != CapGroup.SCREEN || com.combo.monkeycompanion.brain.Distribution.screenAgent) && it.name !in com.combo.monkeycompanion.brain.Distribution.offGroups }) AgentCard(g, r)
             SSecondary("Reported replies") { startActivity(android.content.Intent(this@CapabilitiesActivity, ReportsActivity::class.java)) }
             SSubhead("Everyday powers")
-            for (g in CapGroup.entries.filter { !it.optIn && (it != CapGroup.SCREEN || com.combo.monkeycompanion.brain.Distribution.screenAgent) }) {
-                val caps = Capabilities.all.filter { it.group == g }
+            for (g in CapGroup.entries.filter { !it.optIn && (it != CapGroup.SCREEN || com.combo.monkeycompanion.brain.Distribution.screenAgent) && it.name !in com.combo.monkeycompanion.brain.Distribution.offGroups }) {
+                val caps = Capabilities.all.filter { it.group == g && it.inBuild }
                 SCard(g.label) {
                     SSwitch("Allowed", s.groupEnabled(g)) { s.setGroupEnabled(g, it); rev++ }
                     for (c in caps) {
-                        val needs = c.needs.filter { it != Perm.NONE }
+                        val needs = c.needs.filter { it != Perm.NONE && it.inBuild(this@CapabilitiesActivity) }
                         val missing = needs.filter { !it.granted(this@CapabilitiesActivity) }
                         val line = "• ${c.title}" + (if (c.change) "  (asks first)" else "  (reads)") +
                             if (needs.isNotEmpty()) "\n   needs: " + needs.joinToString { it.label + if (it.granted(this@CapabilitiesActivity)) " ✓" else " ✗" } else ""
@@ -94,7 +94,7 @@ class CapabilitiesActivity : androidx.activity.ComponentActivity() {
             androidx.compose.material3.AlertDialog(onDismissRequest = { a11yAsk = false },
                 title = { androidx.compose.material3.Text("Let ${nm} drive your screen?") },
                 text = {
-                    androidx.compose.material3.Text(getString(com.combo.monkeycompanion.R.string.a11y_description) + "\n\nOn the next screen pick \"Set-Tai screen agent\" and switch it on." +
+                    androidx.compose.material3.Text(getString(com.combo.monkeycompanion.R.string.a11y_description) + "\n\nOn the next screen pick \"PopPal screen agent\" and switch it on." +
                         "\n\nGreyed out / \"Restricted setting\"? Android 13+ blocks this for apps installed from an APK file. Open App info > ⋮ (top right) > Allow restricted settings, then come back.")
                 },
                 confirmButton = { androidx.compose.material3.TextButton(onClick = { a11yAsk = false; runCatching { startActivity(Perm.ACCESSIBILITY.grantIntent(this)) } }) { androidx.compose.material3.Text("I agree, open settings") } },
@@ -152,7 +152,7 @@ class CapabilitiesActivity : androidx.activity.ComponentActivity() {
                 }
                 if (!ok) SNote("Without exact alarms, timed routines may run a few minutes late.")
             }
-            val caps = Capabilities.all.filter { it.group == g }
+            val caps = Capabilities.all.filter { it.group == g && it.inBuild }
             if (caps.isNotEmpty()) androidx.compose.material3.Text(caps.joinToString("\n") { "• " + it.title + if (it.change) "  (asks first)" else "" })
             AgentExtrasPanel(this@CapabilitiesActivity, g)
         }

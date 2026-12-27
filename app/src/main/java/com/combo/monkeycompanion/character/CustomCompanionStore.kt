@@ -90,6 +90,20 @@ object CustomCompanionStore {
         return ch
     }
 
+    /** v10.97.20: save a change (e.g. a costume from Outfits) without making this the active character. */
+    fun update(ctx: Context, spec: CustomCompanionSpec): CustomCharacter {
+        installBridge()
+        val ch = CustomCompanionRegistry.register(spec)
+        val app = ctx.applicationContext
+        val json = spec.toJson()
+        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("spec_${spec.id}", json).apply()
+        runCatching {
+            val dir = File(app.filesDir, "companions").apply { mkdirs() }
+            File(dir, "${spec.id}.settai.json").writeText(json)
+        }
+        return ch
+    }
+
     fun saveAsNewCompanion(ctx: Context, baseSpec: CustomCompanionSpec): CustomCharacter {
         init(ctx)
         val p = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -99,6 +113,16 @@ object CustomCompanionStore {
         val newSpec = baseSpec.copy(id = "custom_$nextIdx")
         return save(ctx, newSpec)
     }
+
+    /** v10.90.8: characters to offer in pickers. A "custom" body only shows once the user has saved it
+     *  (v10.91.2: there is no built-in sample any more; this also hides a Studio draft that wasn't saved). */
+    fun pickable(ctx: Context): List<com.combo.monkeycompanion.character.Character> =
+        com.combo.monkeycompanion.character.CharacterRegistry.allWithCustom.filter {
+            !it.id.startsWith("custom") || isSaved(ctx, it.id) || it.id == com.combo.monkeycompanion.character.CharacterRegistry.current.id
+        }
+
+    fun isSaved(ctx: Context, id: String): Boolean =
+        ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).contains("spec_$id")
 
     fun activeSpec(ctx: Context): CustomCompanionSpec {
         init(ctx)

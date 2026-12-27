@@ -36,9 +36,9 @@ object SleepNag {
 
     fun line(level: Int, characterId: String): String {
         val l = when (level) {
-            1 -> listOf("*yaaawn* It's late machan… 😴", "Hmm, it's past 11:30. Sleepy-time?")
+            1 -> listOf("*yaaawn* It's getting late, friend… 😴", "Hmm, it's past 11:30. Sleepy-time?")
             2 -> listOf("I'm lying down now. Phone down also? 🛏️", "Even the reels are sleeping. You?")
-            3 -> listOf("Tomorrow-you will be SO angry at tonight-you 😤😴", "Amma would scold us both. Sleep pannu!")
+            3 -> listOf("Tomorrow-you will be SO angry at tonight-you 😤😴", "Come on, time to sleep! 😴")
             else -> listOf("I'm calling the sleep police 🚨😴 Last warning!", "Okay I'm switching off the moon. Goodnight! 🌙")
         }
         val tag = when (characterId) { "superboy" -> " (Hero rule #1: sleep)"; "armour" -> " (Suit in night mode)"; "mask" -> " (Mask going to sleep too)"; else -> "" }

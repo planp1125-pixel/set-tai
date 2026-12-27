@@ -20,10 +20,20 @@ object ThinkingWords {
         "hollowman" to listOf("Echo… echo… thinking…", "Floating through ideas…", "Haunting the answer…", "Whispering to myself…"),
         "surfer" to listOf("Riding the wave…", "Waiting for the big one…", "Catching an idea…", "Paddling out…"),
         "skater" to listOf("Rolling it around…", "Doing a kickflip of thought…", "Grinding on it…", "Picking up speed…"),
+        "robot" to listOf("Processing… beep boop", "Computing… 🤖", "Loading thoughts… 42%", "Whirr… thinking…"),
+        "skeleton" to listOf("Rattling my brain… oh wait 💀", "Thinking… clack clack", "Hmm, bone-storming…", "Let me skull it over…"),
+        "genie" to listOf("Consulting the lamp…", "Rubbing my head for ideas… 🪔", "Shazoom… thinking…", "Hmm, wish processing…"),
+        "rangoli" to listOf("Joining the dots…", "Thinking in colours… 🎨", "One more loop…", "Hmm, which colour…"),
+        "dragon" to listOf("Rawr, thinking…", "Warming up my brain…", "Puffing it over… 💨", "Smoke means thinking…"),
+        "parrot" to listOf("Kee-kee, thinking…", "Checking my satchel…", "Sorting the letters…", "Flapping it over…"),
         "mermaid" to listOf("Blowing thought bubbles…", "Diving for an answer…", "Asking the fishes…", "Swimming through ideas…"),
+        "ghost" to listOf("Floating through ideas…", "Oooo… thinking…", "Peeking through the walls…", "Fluffing my sheet…"),
+        "natya" to listOf("Counting the beats…", "Tha ka dhi mi… thinking…", "Finding the rhythm…", "Practising an answer…"),
+        "firefly" to listOf("Blink blink… thinking…", "Lighting up an idea…", "Asking the stars…", "Glowing on it…"),
         "billa" to listOf("Licking my paw… thinking…", "Purring over it…", "Stalking the answer…", "Nine lives, one idea…"),
         "chittu" to listOf("Sniffing out the answer…", "Nibbling on it…", "Running in my wheel…", "Squeak… thinking…"),
         "gajju" to listOf("Thinking with my big brain…", "Remembering everything…", "Trunk-storming…", "Stomping through ideas…"),
+        "alien" to listOf("Scanning Earthling logic… 🛸", "Consulting my three eyes…", "Beaming up an answer… ✨", "Beep-zorp… thinking…"),
     )
 
     /** Its own random numbers: never the companion frame loop's (GoldenTraceTest). */
