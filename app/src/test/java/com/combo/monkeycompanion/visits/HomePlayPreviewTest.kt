@@ -127,13 +127,25 @@ class HomePlayPreviewTest {
     }
 
     @Test fun newUsersHearAboutTheLockedPowers() {
-        assertEquals("I know 3 more tricks! ⭐ Earn 8 stars for the next one.", StarRules.moreTricks(3, 8))
-        assertEquals("I know 1 more trick! ⭐ Earn 20 stars for the next one.", StarRules.moreTricks(1, 20))
+        assertEquals("I know 3 more tricks! ⭐ 8 more stars to your next power.", StarRules.moreTricks(3, 12, 1))
+        assertEquals("I know 1 more trick! 🎁 You have a pick ready: open PopPal to unlock one.", StarRules.moreTricks(1, 12, 0))
         assertFalse(StarRules.teaseNow(1, 0)); assertFalse(StarRules.teaseNow(2, 0))
         assertTrue(StarRules.teaseNow(3, 0)); assertTrue(StarRules.teaseNow(6, 4))
         assertFalse("peeks stop after a few", StarRules.teaseNow(9, StarRules.TEASE_MAX))
         assertEquals("🎉 I learned Colour show! Double-tap me to see it.", StarRules.learnedLine("Professor", "Colour show", mine = true))
         assertEquals("🎉 Natya learned Rain dance! Find it in Play.", StarRules.learnedLine("Natya", "Rain dance", mine = false))
+    }
+
+    @Test fun starsHowAndEarnPreview() {
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        ctx.getSharedPreferences("settai_stars", 0).edit().clear().putInt("total", 12).commit()
+        draw("stars-how.png") {
+            Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                HeartStrip(0, stars = 12, nextUnlock = "your next power" to 20)
+                StarEarnChip(StarEarn(1, StarRules.watchedReason("Priya")))
+                StarEarnChip(StarEarn(1, StarRules.PLAY_REASON, pickReady = true))
+            }
+        }
     }
 
     @Test fun sendNoticePreview() {
@@ -173,20 +185,42 @@ class HomePlayPreviewTest {
         assertTrue(later.keys.isEmpty())
     }
 
-    @Test fun everyCharacterStartsWithOnePowerAndTheRestOpenOneByOne() {
-        val ladder = Stars.ladder
-        assertTrue(ladder.zipWithNext().all { (a, b) -> b.goal > a.goal })
-        val kaaval = CharacterRegistry.byId("kaaval")!!
-        assertEquals("Karuppasamy's thunder is the last power", kaaval.hiddenPowers.first().id, ladder.last().powerId)
-        for (ch in CharacterRegistry.all.filter { it.id != "chittu" }) {
-            val first = Stars.freePower(ch) ?: continue
-            assertTrue("${ch.id}'s first power is open", ladder.none { it.characterId == ch.id && it.powerId == first.id })
-        }
+    @Test fun everyTenStarsGiveAPickAndOnePowerOpensFreeEachDay() {
+        assertEquals(1, StarRules.picksEarned(12)); assertEquals(8, StarRules.starsToNextPick(12))
+        assertEquals(0, StarRules.picksLeft(12, 1))
+        assertEquals("8 more stars to your next power", StarRules.lockLine(12, 1))
+        assertEquals("You have a pick ready: tap Unlock", StarRules.lockLine(12, 0))
+        // the free daily order spreads across characters: everyone's second power before anyone's third, the thunder last
+        val order = StarRules.dailyOrder(listOf(Triple("a", listOf("a1", "a2", "a3"), emptyList()),
+            Triple("b", listOf("b1", "b2"), emptyList()), Triple("k", listOf("k1", "k2"), listOf("thunder"))))
+        assertEquals(listOf("a:a2", "b:b2", "k:k2", "a:a3", "k:thunder"), order)
+        val day = java.time.LocalDate.of(2026, 12, 27)
+        assertEquals("a:a2", StarRules.dailyNext(order, emptySet(), null, day))
+        assertEquals("b:b2", StarRules.dailyNext(order, setOf("a:a2"), "2026-12-26", day))
+        assertEquals("one a day", null, StarRules.dailyNext(order, setOf("a:a2"), "2026-12-27", day))
+
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        ctx.getSharedPreferences("settai_stars", 0).edit().clear().putInt("total", 10).commit()
         val natya = CharacterRegistry.byId("natya")!!
-        val steps = ladder.filter { it.characterId == natya.id }
-        assertEquals(Stars.powersOf(natya).size - 1, steps.size)
-        assertEquals(steps.map { it.key }, StarRules.crossed(steps, 0, 10_000).map { it.key })
-        assertTrue("tests run unlocked", Stars.powerSends(null, natya, Stars.powersOf(natya).last()))
+        val second = Stars.powersOf(natya)[1]
+        assertTrue("the first power is open", Stars.powerOpen(ctx, natya, Stars.freePower(natya)!!))
+        assertFalse(Stars.powerOpen(ctx, natya, second))
+        assertEquals(1, Stars.picksLeft(ctx))
+        assertTrue(Stars.pick(ctx, natya, second))
+        assertTrue(Stars.powerOpen(ctx, natya, second))
+        assertEquals(0, Stars.picksLeft(ctx))
+        assertFalse("no pick left", Stars.pick(ctx, natya, Stars.powersOf(natya).last()))
+        assertTrue(Stars.dailyCheck(ctx))
+        assertFalse("only one free power a day", Stars.dailyCheck(ctx))
+        assertTrue("tests without a phone run unlocked", Stars.powerSends(null, natya, Stars.powersOf(natya).last()))
+    }
+
+    @Test fun aFriendWatchingEarnsAtMostFiveADay() {
+        val day = java.time.LocalDate.of(2026, 12, 27)
+        var l = StarRules.Ledger()
+        for (f in listOf("a", "b", "c", "d", "e", "f", "g")) l = StarRules.friendWatched(l, f, day).first
+        assertEquals(5, l.total)
+        assertEquals(1, StarRules.friendDay(l, "a", day).second)
     }
 
     @Test fun guestStarsTravelInThePowerField() {
@@ -283,7 +317,7 @@ class HomePlayPreviewTest {
     @Test fun lockedCardsPreview() {
         CharacterRegistry.select("natya")
         val ctx = org.robolectric.RuntimeEnvironment.getApplication()
-        ctx.getSharedPreferences("settai_stars", 0).edit().putString("launch", "monkey").putInt("total", 7).commit()
+        ctx.getSharedPreferences("settai_stars", 0).edit().clear().putInt("total", 7).putBoolean("how_seen", true).commit()
         val natya = CharacterRegistry.current
         assertTrue("the first power plays and sends from day one", Stars.powerSends(ctx, natya, Stars.freePower(natya)!!))
         assertFalse("later powers wait for their stars", Stars.powerSends(ctx, natya, Stars.powersOf(natya).last()))

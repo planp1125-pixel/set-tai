@@ -361,6 +361,7 @@ class SettaiDesignActivity : ComponentActivity() {
             var celebrate by remember { mutableStateOf<Pair<String, String>?>(null) }
             val starRev by com.combo.monkeycompanion.visits.Stars.changed.collectAsState()
             LaunchedEffect(starRev, lifecycle) {
+                if (lifecycle == Lifecycle.State.RESUMED) runCatching { com.combo.monkeycompanion.visits.Stars.dailyCheck(this@SettaiDesignActivity) }   // v10.120.4 today's free power
                 if (lifecycle == Lifecycle.State.RESUMED && celebrate == null)
                     celebrate = com.combo.monkeycompanion.visits.Stars.takeCelebration(this@SettaiDesignActivity)
             }
@@ -377,6 +378,7 @@ class SettaiDesignActivity : ComponentActivity() {
                     characterDetails = null
                 }
             }
+            Box(Modifier.fillMaxSize()) {
             Scaffold(topBar = {
                 Column {
                     PopPalTopBar(page, requestCount, bellCount, selectedCharacter,
@@ -561,7 +563,9 @@ class SettaiDesignActivity : ComponentActivity() {
                                                 val goal = com.combo.monkeycompanion.visits.Stars.nextGoal(this@SettaiDesignActivity, selected)
                                                 if (goal != null) Text("$open of $all powers open (" +
                                                     (com.combo.monkeycompanion.visits.Stars.freePower(selected)?.title ?: "its first") +
-                                                    " is free). 🔒 The next one opens at $goal stars.",
+                                                    " is free). 🔒 " + (com.combo.monkeycompanion.visits.Stars.powersOf(selected)
+                                                        .firstNotNullOfOrNull { com.combo.monkeycompanion.visits.Stars.powerLockLine(this@SettaiDesignActivity, selected, it) } ?: "") +
+                                                    ". One power also opens free every day.",
                                                     color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall,
                                                     textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                             }
@@ -674,6 +678,9 @@ class SettaiDesignActivity : ComponentActivity() {
                     }
                 }
             }
+            // v10.120.4 the small "+1 ⭐" popup when stars come in
+            com.combo.monkeycompanion.visits.StarEarnPill(Modifier.align(Alignment.TopCenter).padding(top = 76.dp))
+            }
         }
     }
 
@@ -698,7 +705,7 @@ class SettaiDesignActivity : ComponentActivity() {
                                 if (mine || isMain) Text(when {
                                     mine && isMain -> "Mine · Main"
                                     mine -> "Mine"
-                                    goal != null -> "Main · 🔒 $goal★"
+                                    goal != null -> "Main · 🔒 ${com.combo.monkeycompanion.visits.Stars.openCount(this@SettaiDesignActivity, character).let { "${it.first}/${it.second}" }}"
                                     else -> "Main"
                                 }, style = MaterialTheme.typography.labelSmall)
                                 else if (goal != null) Text("🔒 $goal★", style = MaterialTheme.typography.labelSmall,

@@ -378,7 +378,7 @@ internal fun CharacterPowersPanel(character: Character) {
         Text("Send ${character.name}’s powers", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         val (openNow, allNow) = remember(character.id, starRev) { Stars.openCount(context, character) }
         if (!custom && allNow > 0) Hint(if (openNow >= allNow) "All ${allNow} powers are open."
-            else "$openNow of $allNow powers open. Stars open the rest one by one, each shows its count below.")
+            else "$openNow of $allNow powers open. One power opens free every day, and every ${StarRules.PICK_EVERY} stars let you pick one.")
         if (!mine && custom) Hint("Start with ${character.name} to send these to friends.")
         else if (!mine) Hint("Your ${CharacterRegistry.current.name} brings ${character.name} along as a guest star.")
         cards.forEach { card ->
@@ -417,7 +417,7 @@ internal fun PlayPowersTab(
     var open by remember(openFace) { mutableStateOf(openFace) }
     val starRev by Stars.changed.collectAsState()
     val stars = remember(starRev) { Stars.total(context) }
-    Hint("Pick a character, then a power. Every character has one power open; stars open the rest. ⭐ You have $stars stars.")
+    Hint("Pick a character, then a power. Every character has one power open, one more opens free each day, and every ${StarRules.PICK_EVERY} stars let you pick one. ⭐ You have $stars stars.")
     if (recent.isNotEmpty()) {
         Text("Recent", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -476,7 +476,7 @@ private fun FaceTile(face: PowerFace, modifier: Modifier, goal: Int?, stars: Int
                 PowerFace.Everyone -> "Shared"
                 else -> "Guest$open"
             }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            if (goal != null) LinearProgressIndicator(progress = { (stars.toFloat() / goal).coerceIn(0f, 1f) },
+            if (goal != null) LinearProgressIndicator(progress = { (1f - (goal - stars).toFloat() / StarRules.PICK_EVERY).coerceIn(0f, 1f) },
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp).fillMaxWidth().height(4.dp))
         }
     }
@@ -488,7 +488,9 @@ internal data class PowerCard(val kind: VisitKind, val note: String, val title: 
                               /** v10.116 stars: why it can't be sent yet ("Earn 20 stars to unlock"), null = it can. */
                               val lockedLabel: String? = null,
                               /** A locked character's one free power can still be previewed. */
-                              val canPreview: Boolean = false)
+                              val canPreview: Boolean = false,
+                              /** v10.120.4 "character:power" when a pick is ready to open this locked power. */
+                              val unlockKey: String? = null)
 
 internal fun powerCards(context: Context?, face: PowerFace): List<PowerCard> = when (face) {
     is PowerFace.Mine -> characterCards(context, face.character)
@@ -508,13 +510,15 @@ internal fun characterCards(context: Context?, ch: Character, guest: Boolean = f
     val days = context?.let { KaruppuThunderRules.daysLeft(KaruppuThunderRules.nextSendAt(it)) } ?: 0
     val hidden = ch.hiddenPowers.map { it.id }.toSet()
     val powers = Stars.powersOf(ch)
+    val picks = context?.let { Stars.picksLeft(it) } ?: 0
     return powers.mapNotNull { pw ->
         val id = note(pw.id) ?: return@mapNotNull null
         val lock = Stars.powerLockLine(context, ch, pw)
+        val key = "${ch.id}:${pw.id}".takeIf { lock != null && picks > 0 }
         if (pw.id in hidden) PowerCard(VisitKind.POWER, id, pw.title, "${pw.blurb}. Once a week.", "🌩️", days,
-            lockedLabel = lock, canPreview = lock == null)
+            lockedLabel = lock, canPreview = lock == null, unlockKey = key)
         else PowerCard(VisitKind.POWER, id, pw.title, pw.blurb, if (pw.id == powers.first().id) "🎁" else "✨",
-            lockedLabel = lock, canPreview = lock == null)
+            lockedLabel = lock, canPreview = lock == null, unlockKey = key)
     } + (if (powers.isEmpty() && !guest) listOf(PowerCard(VisitKind.POWER, "", VisitKind.POWER.label,
         "Your character’s superpower", VisitKind.POWER.emoji)) else emptyList())
 }
@@ -572,6 +576,11 @@ internal fun PowerCardRow(card: PowerCard, enabled: Boolean, known: Boolean = tr
             }, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 color = if (justSent != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 fontWeight = if (justSent != null) FontWeight.Bold else null)
+            // v10.120.4 a pick is ready: open this power now
+            card.unlockKey?.let { key ->
+                val context = LocalContext.current
+                Button(onClick = { Stars.pickKey(context, key) }, contentPadding = PaddingValues(horizontal = 18.dp)) { Text("🔓 Unlock with a pick") }
+            }
             if (card.lockedLabel == null || card.canPreview) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!known || card.lockedLabel != null) {
                     Button(onClick = preview, contentPadding = PaddingValues(horizontal = 18.dp)) { Text("👀 Preview") }
@@ -652,7 +661,7 @@ internal const val MAX_FRIENDS_PER_SEND = 10
 @Composable
 internal fun FriendPicker(peers: List<VisitPeer>, label: String, registered: Boolean, multi: Boolean = true,
                           close: () -> Unit, pick: (List<VisitProfile>) -> Unit) {
-    val ordered = remember(peers) { pickerOrder(peers) }
+    val ordered = remember(peers) { if (FireStreak.SHOWN) pickerOrder(peers) else peers.sortedByDescending { it.latest } }
     var ticked by remember { mutableStateOf(setOf<String>()) }
     AlertDialog(onDismissRequest = close,
         dismissButton = { TextButton(onClick = close) { Text("Cancel") } },
@@ -671,7 +680,7 @@ internal fun FriendPicker(peers: List<VisitPeer>, label: String, registered: Boo
                     val on = handle in ticked
                     ListItem(headlineContent = { Text(peer.profile.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         supportingContent = {
-                            val bits = listOfNotNull(peer.streak.takeIf { it > 0 }?.let { "🔥 $it" },
+                            val bits = if (!FireStreak.SHOWN) emptyList() else listOfNotNull(peer.streak.takeIf { it > 0 }?.let { "🔥 $it" },
                                 "ends tonight".takeIf { streakEndsTonight(peer) })
                             if (bits.isNotEmpty()) Text(bits.joinToString(" · "))
                         },
@@ -727,7 +736,8 @@ internal fun UnlockCelebration(characterId: String, powerId: String, close: () -
         dismissButton = { TextButton(onClick = close) { Text("Later") } },
         title = {
             val title = ch?.let { c -> (c.powers + c.hiddenPowers).firstOrNull { it.id == powerId }?.title }
-            Text(if (ch != null && title != null) "🎉 ${ch.name} learned $title!" else "🎉 You unlocked $name!",
+            val daily = remember(characterId, powerId) { Stars.isDaily(context, characterId, powerId) }
+            Text((if (daily) "🎁 Today's free power!\n" else "") + if (ch != null && title != null) "🎉 ${ch.name} learned $title!" else "🎉 You unlocked $name!",
                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         },
         text = {

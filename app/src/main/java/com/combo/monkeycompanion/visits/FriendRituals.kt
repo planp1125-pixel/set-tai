@@ -42,6 +42,13 @@ internal object FriendRituals {
         val edit = p.edit()
         for (peer in home.peers) {
             val handle = peer.profile.handle; val name = peer.profile.displayName
+            // v10.120.4 stars only: the day's exchange (the server's streak going up) earns a star; no streak notifications
+            if (!FireStreak.SHOWN) {
+                val before = p.getInt("fday:$handle", -1)
+                if (before >= 0 && peer.streak > before) runCatching { Stars.friendDay(context, handle, name) }
+                edit.putInt("fday:$handle", peer.streak)
+                continue
+            }
             StreakRules.reminder(handle, name, peer.streak, peer.streakEndsAt, now, hour, p.getLong("remind:$handle", 0L))?.let { r ->
                 if (post(context, "streak:$handle", "🔥 Keep your streak with $name", StreakRules.reminderText(r), handle)) edit.putLong("remind:$handle", r.endsAt)
             }

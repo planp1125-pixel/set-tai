@@ -607,7 +607,10 @@ internal class VisitClient(
                 archive.saveReceipts(result.receipts)
             }
             // v10.117: a friend watched your surprise: a star (one per friend per day)
-            watched.distinct().forEach { handle -> runCatching { Stars.friendWatched(app, handle) } }
+            if (watched.isNotEmpty()) {
+                val names = runCatching { cachedChats()?.peers?.associate { it.profile.handle to it.profile.displayName } }.getOrNull().orEmpty()
+                watched.distinct().forEach { handle -> runCatching { Stars.friendWatched(app, handle, name = names[handle]) } }
+            }
             if (result.messages.size < 100 && result.receipts.size < 100) break
         }
         chatsChanged.update { it + 1 }

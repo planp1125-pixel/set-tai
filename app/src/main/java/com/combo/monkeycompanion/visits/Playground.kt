@@ -187,11 +187,11 @@ internal fun Playground(
     val starRev by Stars.changed.collectAsState()
     val streak = remember(now / 600_000, starRev) { heartStreak(context) }
     val stars = remember(starRev) { Stars.total(context) }
-    val next = remember(starRev) { Stars.next(context) }
+    val toNext = remember(starRev) { Stars.starsToNextPick(context) }
     var wheelFor by remember { mutableStateOf<VisitProfile?>(null) }
     HomeContent(
         peers = peers, me = home?.profile ?: VisitProfile("me", CharacterRegistry.current.id, "You"),
-        heartStreak = streak, stars = stars, nextUnlock = next?.let { Stars.powerName(it.characterId, it.powerId) to it.goal },
+        heartStreak = streak, stars = stars, nextUnlock = ("your next power" to stars + toNext).takeIf { Stars.lockedPowers(context).isNotEmpty() },
         part = dayPart(java.time.LocalTime.now().hour), switches = switches, now = now,
         registered = registered, enabled = enabled, openAi = openAi, changeBrain = changeBrain, open = open,
         surprise = { wheelFor = it }, quickSend = send, setStatus = setStatus, invite = invite, safety = safety,
@@ -280,7 +280,7 @@ internal fun HomeContent(
                             row.forEachIndexed { index, peer ->
                                 val handle = peer.profile.handle
                                 FriendInScene(peer, switchedTo = switches[handle]?.let { characterName(peer.profile) },
-                                    endsTonight = streakEndsTonight(peer, now), bubble = bubbleFor == handle,
+                                    endsTonight = FireStreak.SHOWN && streakEndsTonight(peer, now), bubble = bubbleFor == handle,
                                     highlighted = overTile == handle, night = part == DayPart.NIGHT,
                                     modifier = Modifier.weight(1f).padding(top = if (index == 1) 0.dp else 34.dp)
                                         .onGloballyPositioned { tiles[handle] = it.boundsInRoot() },
@@ -376,28 +376,119 @@ internal fun HomeContent(
 @Composable
 internal fun HeartStrip(@Suppress("UNUSED_PARAMETER") streak: Int, modifier: Modifier = Modifier, stars: Int? = null,
                         nextUnlock: Pair<String, Int>? = null) {
-    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("⭐", fontSize = 30.sp)
-            Column(Modifier.weight(1f)) {
-                val n = stars ?: 0
-                Text("$n ${if (n == 1) "star" else "stars"}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text(if (nextUnlock == null) "Every power is open" else "Stars open new powers", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val starRev by Stars.changed.collectAsState()
+    val picks = remember(starRev) { Stars.picksLeft(context) }
+    var how by remember(starRev) { mutableStateOf(!Stars.howSeen(context)) }
+    var picking by remember { mutableStateOf(false) }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Surface(onClick = { how = !how }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("⭐", fontSize = 30.sp)
+                Column(Modifier.weight(1f)) {
+                    val n = stars ?: 0
+                    Text("$n ${if (n == 1) "star" else "stars"}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(if (nextUnlock == null) "Every power is open" else "Tap to see how stars work", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (picks > 0 && nextUnlock != null) Button(onClick = { picking = true }, contentPadding = PaddingValues(horizontal = 14.dp)) {
+                    Text(if (picks == 1) "🎁 Pick a power" else "🎁 Pick ($picks)")
+                } else if (nextUnlock != null) Column(Modifier.width(150.dp), horizontalAlignment = Alignment.End) {
+                    val (_, goal) = nextUnlock
+                    val have = stars ?: 0
+                    val left = (goal - have).coerceAtLeast(0)
+                    Text("Next power", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary, maxLines = 1)
+                    LinearProgressIndicator(progress = { (1f - left.toFloat() / StarRules.PICK_EVERY).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).height(6.dp), color = Color(0xFFE0561B),
+                        trackColor = Color(0xFFFFD9C2))
+                    Text("$left more ${if (left == 1) "star" else "stars"}", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
-            if (nextUnlock != null) Column(Modifier.width(150.dp), horizontalAlignment = Alignment.End) {
-                val (name, goal) = nextUnlock
-                val have = stars ?: 0
-                Text("Next: $name", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                LinearProgressIndicator(progress = { (have.toFloat() / goal).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).height(6.dp), color = Color(0xFFE0561B),
-                    trackColor = Color(0xFFFFD9C2))
-                val left = (goal - have).coerceAtLeast(0)
-                Text("$left more ${if (left == 1) "star" else "stars"}", style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (how) StarsHowCard { how = false; Stars.markHowSeen(context) }
+    }
+    if (picking) PickPowerSheet { picking = false }
+}
+
+/** v10.120.4 the short "how stars work" card: shown once on Home, and again when the star strip is tapped. */
+@Composable
+internal fun StarsHowCard(close: () -> Unit) {
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text("How you earn stars", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            listOf(
+                "Play with your character: +1, the first time each day",
+                "A friend watches your surprise: +1, up to ${StarRules.WATCHED_DAILY_CAP} a day",
+                "You and a friend both send something that day: +1 for each friend",
+                "A new Slingshot star: +1 each, up to ${StarRules.SLING_DAILY_CAP} a day",
+            ).forEach { Text("⭐ $it", style = MaterialTheme.typography.bodySmall) }
+            Text("Every ${StarRules.PICK_EVERY} stars, you pick any locked power to open. One power also opens free every day.",
+                style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+            TextButton(onClick = close, modifier = Modifier.align(Alignment.End)) { Text("Got it") }
+        }
+    }
+}
+
+/** v10.120.4 "Pick a power to unlock!": every locked power, character by character, each with Unlock. */
+@Composable
+internal fun PickPowerSheet(close: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val starRev by Stars.changed.collectAsState()
+    val picks = remember(starRev) { Stars.picksLeft(context) }
+    val locked = remember(starRev) { Stars.lockedPowers(context).groupBy { it.first } }
+    LaunchedEffect(picks) { if (picks <= 0) close() }
+    AlertDialog(onDismissRequest = close,
+        confirmButton = { TextButton(onClick = close) { Text("Later") } },
+        title = { Text("🎁 Pick a power to unlock") },
+        text = {
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                item { Text(if (picks == 1) "You have 1 pick. Choose any power below." else "You have $picks picks.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                locked.forEach { (ch, list) ->
+                    item(ch.id) { Text(ch.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(top = 6.dp)) }
+                    list.forEach { (_, pw) ->
+                        item(ch.id + ":" + pw.id) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(pw.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(pw.blurb, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                TextButton(onClick = { Stars.pick(context, ch, pw) }, enabled = picks > 0) { Text("Unlock") }
+                            }
+                        }
+                    }
+                }
             }
+        })
+}
+
+/** v10.120.4 the small "+1 ⭐ what earned it" popup, for a few seconds after stars come. */
+@Composable
+internal fun StarEarnPill(modifier: Modifier = Modifier) {
+    val earn by Stars.lastEarn.collectAsState()
+    var shown by remember { mutableStateOf<StarEarn?>(null) }
+    LaunchedEffect(earn) {
+        val e = earn ?: return@LaunchedEffect
+        if (System.nanoTime() - e.id > 60_000_000_000L) return@LaunchedEffect   // only fresh ones
+        shown = e; kotlinx.coroutines.delay(3_500); if (shown == e) shown = null
+    }
+    shown?.let { e -> StarEarnChip(e, modifier) }
+}
+
+@Composable
+internal fun StarEarnChip(e: StarEarn, modifier: Modifier = Modifier) {
+    Surface(modifier, shape = RoundedCornerShape(50), color = Color(0xFFFFF3C4), shadowElevation = 4.dp) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("+${e.amount} ⭐", fontWeight = FontWeight.Bold, color = Color(0xFF8A5A00))
+            Text(e.reason + if (e.pickReady) " · 🎁 Pick a power!" else "", style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFF3A2A00), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -510,7 +601,7 @@ private fun FriendInScene(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(profile.displayName, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color(0xFF1F1B2E), modifier = Modifier.widthIn(max = 70.dp))
-                if (peer.streak > 0) Text("🔥${peer.streak}", style = MaterialTheme.typography.labelLarge,
+                if (FireStreak.SHOWN && peer.streak > 0) Text("🔥${peer.streak}", style = MaterialTheme.typography.labelLarge,
                     color = Color(0xFFE0561B), fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }

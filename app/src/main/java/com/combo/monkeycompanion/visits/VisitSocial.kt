@@ -62,7 +62,7 @@ internal fun FriendsOnStage(peers: List<VisitPeer>, open: (VisitProfile) -> Unit
                         ChatAvatar(profile, Modifier.size(42.dp))
                         Text(profile.displayName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(profile.status?.label ?: "No status", style = MaterialTheme.typography.bodySmall)
-                        Text(if (peer.streak == 1) "1-day streak" else "${peer.streak}-day streak",
+                        if (FireStreak.SHOWN) Text(if (peer.streak == 1) "1-day streak" else "${peer.streak}-day streak",
                             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     }
                     IconButton(onClick = { safety(profile) }, modifier = Modifier.align(Alignment.TopEnd).size(38.dp)) {
@@ -319,7 +319,7 @@ internal fun ActivityPage(
                 modifier = Modifier.clickable { open(peer.profile) })
         }
     }
-    val ending = home?.peers.orEmpty().filter { streakEndingSoon(it) }
+    val ending = if (!FireStreak.SHOWN) emptyList() else home?.peers.orEmpty().filter { streakEndingSoon(it) }
     if (ending.isNotEmpty()) {
         HorizontalDivider()
         Text("Streaks ending soon", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)

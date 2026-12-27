@@ -388,8 +388,8 @@ internal fun FriendChats(
                     items(home?.peers.orEmpty(), key = { it.profile.handle }) { peer ->
                         val row = if (friendsOnly) peer.copy(
                             preview = listOfNotNull(characterName(peer.profile), peer.profile.status?.label,
-                                "ends tonight".takeIf { streakEndsTonight(peer) },
-                                peer.streak.takeIf { it > 0 }?.let { "$it-day streak" })
+                                "ends tonight".takeIf { FireStreak.SHOWN && streakEndsTonight(peer) },
+                                peer.streak.takeIf { FireStreak.SHOWN && it > 0 }?.let { "$it-day streak" })
                                 .joinToString(" · ").ifEmpty { null },
                             previewAt = 0,
                         ) else peer
@@ -704,7 +704,7 @@ private fun ChatThread(
                             Text("That was ${Stars.powerName(id, powerId)}.", fontWeight = FontWeight.SemiBold)
                             val ch = com.combo.monkeycompanion.character.CharacterRegistry.byId(id)
                             val pw = ch?.let { c -> Stars.powersOf(c).firstOrNull { it.id == powerId } }
-                            Text((if (ch != null && pw != null) Stars.powerLockLine(context, ch, pw) else null)?.let { "$it it for yourself" }
+                            Text((if (ch != null && pw != null) Stars.powerLockLine(context, ch, pw) else null)?.let { "Locked for you: $it. One power also opens free every day." }
                                 ?: "Send one back!", style = MaterialTheme.typography.bodySmall)
                         }
                         TextButton(onClick = { guestHint = null; surpriseSheetOpen = true }) { Text("Send a surprise back") }

@@ -2751,7 +2751,7 @@ class MonkeyView(
         ChatHub.addListener(this)
         if (host != null && !wp) com.combo.monkeycompanion.agent.Proactive.canShow = { canShowPipe() }
         com.combo.monkeycompanion.agent.ScreenAgent.addListener(drivingListener)
-        if (host != null && !wp) com.combo.monkeycompanion.visits.Stars.unlockListeners.add(unlockListener)
+        if (host != null && !wp) { com.combo.monkeycompanion.visits.Stars.unlockListeners.add(unlockListener); com.combo.monkeycompanion.visits.Stars.earnListeners.add(earnListener) }
         ChatHub.bodyState = { bodyState() }
         controller.quipRequester = { requestQuip() }
         refreshQuipSettings()
@@ -2977,7 +2977,7 @@ class MonkeyView(
         }
         ChatHub.removeListener(this)
         com.combo.monkeycompanion.agent.ScreenAgent.removeListener(drivingListener)
-        com.combo.monkeycompanion.visits.Stars.unlockListeners.remove(unlockListener)
+        com.combo.monkeycompanion.visits.Stars.unlockListeners.remove(unlockListener); com.combo.monkeycompanion.visits.Stars.earnListeners.remove(earnListener)
         if (v5On) { stage.stop(); ChatHub.localIntent = null }
         if (host != null && !wp) {
             com.combo.monkeycompanion.fun5.Stage.onImeChanged = null
@@ -8316,7 +8316,16 @@ class MonkeyView(
             val ch = com.combo.monkeycompanion.character.CharacterRegistry.byId(charId) ?: return@post
             val title = (ch.powers + ch.hiddenPowers).firstOrNull { it.id == powerId }?.title ?: return@post
             if (hiddenTab || exiting || host == null || wp) return@post
-            say(com.combo.monkeycompanion.visits.StarRules.learnedLine(ch.name, title, ch.id == character.id), 5000L)
+            val daily = runCatching { com.combo.monkeycompanion.visits.Stars.isDaily(context, charId, powerId) }.getOrDefault(false)
+            val line = com.combo.monkeycompanion.visits.StarRules.learnedLine(ch.name, title, ch.id == character.id)
+            say(if (daily) "🎁 Today's free power! $line" else line, 5000L)
+        }
+    }
+    /** v10.120.4 the small "+1 ⭐ what earned it" note on the floating character. */
+    private val earnListener: (com.combo.monkeycompanion.visits.StarEarn) -> Unit = { e ->
+        ui.post {
+            if (hiddenTab || exiting || host == null || wp) return@post
+            sayInfo("+${e.amount} ⭐ ${e.reason}" + if (e.pickReady) "\n🎁 You can pick a power to unlock in PopPal!" else "", 3500L)
         }
     }
 
