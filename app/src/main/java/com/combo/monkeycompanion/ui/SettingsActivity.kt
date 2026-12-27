@@ -313,6 +313,8 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
                         })
                     }
                 } else {
+                    // v10.121 mobile number and "People who have my number can find me"
+                    com.combo.monkeycompanion.visits.PhoneSettings(client, busy, ::attempt)
                     DiscoverySettings(client, busy, ::attempt)
                     DestinationRow("Blocked accounts", expanded = false) { if (!busy) showBlocked = true }
                 }

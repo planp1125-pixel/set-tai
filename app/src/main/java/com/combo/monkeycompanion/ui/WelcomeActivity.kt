@@ -9,6 +9,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -51,6 +53,8 @@ class WelcomeActivity : ComponentActivity() {
             var googleToken by remember { mutableStateOf<String?>(null) }
             var busy by remember { mutableStateOf(false) }
             var error by remember { mutableStateOf<String?>(null) }
+            // v10.121: new users sign in with Google; "start without an account" shows only if Google sign-in fails
+            var googleFailed by remember { mutableStateOf(false) }
             fun finishOrAskVisits(makeCharacter: Boolean) {
                 if (Settings.canDrawOverlays(this@WelcomeActivity)) {
                     done(this@WelcomeActivity, makeCharacter)
@@ -61,12 +65,12 @@ class WelcomeActivity : ComponentActivity() {
             }
             Box(Modifier.fillMaxSize().background(bg).systemBarsPadding()) {
                 when (step) {
-                    0 -> Welcome(busy, error,
+                    0 -> Welcome(busy, error, googleFailed,
                         google = {
                             busy = true; error = null
                             lifecycleScope.launch {
                                 val token = runCatching { GoogleSignIn.idToken(this@WelcomeActivity) }.getOrNull()
-                                if (token == null) { busy = false; error = "Google sign-in didn't finish. You can start without an account."; return@launch }
+                                if (token == null) { busy = false; googleFailed = true; error = "Google sign-in didn't finish. Try again, or start without an account."; return@launch }
                                 // an existing account comes straight back (new phone / reinstall)
                                 if (runCatching { client.restoreWithGoogle(token) }.isSuccess && client.savedName != null) {
                                     busy = false
@@ -75,7 +79,7 @@ class WelcomeActivity : ComponentActivity() {
                             }
                         },
                         guest = { step = 1 })
-                    1 -> NameStep(client, busy, error, back = { step = 0 }) { name, username, who ->
+                    1 -> NameStep(client, busy, error, back = { step = 0 }) { name, username, who, phone ->
                         busy = true; error = null
                         lifecycleScope.launch {
                             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("who", who).apply()
@@ -85,6 +89,8 @@ class WelcomeActivity : ComponentActivity() {
                                     client.syncName()
                                     if (username.isNotEmpty()) client.discovery(VisitDiscovery(username, true))
                                     googleToken?.let { runCatching { client.linkGoogle(it) } }
+                                    // v10.121: the number lets friends who saved it find you; a server without it set up skips it
+                                    phone?.let { runCatching { client.savePhone(it) } }
                                 }
                             }
                             busy = false
@@ -106,7 +112,7 @@ class WelcomeActivity : ComponentActivity() {
         }
     }
 
-    @Composable private fun Welcome(busy: Boolean, error: String?, google: () -> Unit, guest: () -> Unit) {
+    @Composable private fun Welcome(busy: Boolean, error: String?, googleFailed: Boolean, google: () -> Unit, guest: () -> Unit) {
         val cast = remember { CharacterRegistry.all }
         var index by remember { mutableIntStateOf(0) }
         // v10.82: PopPal is for adults (18+); this must be ticked before going on
@@ -140,19 +146,25 @@ class WelcomeActivity : ComponentActivity() {
                 Text("I'm 18 or older", color = text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
             // v10.70.2: hidden until Google sign-in is set up (client ID in the build), so nobody hits an error
-            if (com.combo.monkeycompanion.BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank()) Button(onClick = google, enabled = !busy && adult, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(28.dp),
+            val googleReady = com.combo.monkeycompanion.BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank()
+            if (googleReady) Button(onClick = google, enabled = !busy && adult, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(28.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF1F1F1F))) {
                 Text(if (busy) "Signing in…" else "G   Continue with Google", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
             }
-            OutlinedButton(onClick = guest, enabled = !busy && adult, modifier = Modifier.padding(top = 12.dp).fillMaxWidth().height(56.dp),
+            if (!googleReady || googleFailed) OutlinedButton(onClick = guest, enabled = !busy && adult, modifier = Modifier.padding(top = 12.dp).fillMaxWidth().height(56.dp),
                 shape = RoundedCornerShape(28.dp)) { Text("Start without an account", color = text, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+            else Text("Signing in keeps your friends if you change phones.", color = muted, fontSize = 13.sp,
+                textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
             Text("Your photo never leaves your phone.", color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
         }
     }
 
     @Composable private fun NameStep(client: VisitClient, busy: Boolean, error: String?, back: () -> Unit,
-                                     next: (String, String, String) -> Unit) {
+                                     next: (String, String, String, String?) -> Unit) {
         var name by remember { mutableStateOf(client.savedName.orEmpty()) }
+        var phone by remember { mutableStateOf(client.savedPhone.orEmpty()) }
+        val country = remember { com.combo.monkeycompanion.visits.PhoneNumbers.country(this@WelcomeActivity) }
+        val phoneE164 = com.combo.monkeycompanion.visits.PhoneNumbers.normalize(phone, country)
         var username by remember { mutableStateOf("") }
         var who by remember { mutableStateOf("man") }
         var free by remember { mutableStateOf<Boolean?>(null) }
@@ -164,7 +176,8 @@ class WelcomeActivity : ComponentActivity() {
             delay(450)
             free = runCatching { client.findUser(clean) == null }.getOrNull()
         }
-        Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)) {
             TextButton(onClick = back, enabled = !busy) { Text("‹ Back", color = muted, fontSize = 16.sp) }
             Text("What should friends call you?", color = text, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
             Text("Friends find you by your username, like on Instagram.", color = muted, fontSize = 15.sp)
@@ -180,6 +193,11 @@ class WelcomeActivity : ComponentActivity() {
                 }
                 Text(hint.first, color = hint.second, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
+            // v10.121: mobile number, offered from the SIM; friends who saved it see you in "From your contacts"
+            if (client.configured) com.combo.monkeycompanion.visits.PhoneNumberField(phone, { phone = it }, enabled = !busy,
+                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = text, unfocusedTextColor = text,
+                    focusedBorderColor = ok, unfocusedBorderColor = line, focusedLabelColor = muted, unfocusedLabelColor = muted,
+                    cursorColor = accent, focusedSupportingTextColor = muted, unfocusedSupportingTextColor = muted))
             Text("What should your character look like?", color = muted, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("man" to "Man", "woman" to "Woman", "boy" to "Boy", "girl" to "Girl").forEach { (id, label) ->
@@ -193,10 +211,11 @@ class WelcomeActivity : ComponentActivity() {
                     }
                 }
             }
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(8.dp))
             error?.let { Text(it, color = accent, fontSize = 13.sp) }
-            Button(onClick = { next(name.trim(), if (validUser) clean else "", who) },
-                enabled = !busy && name.trim().length >= 2 && (username.isEmpty() || (validUser && free != false)),
+            Button(onClick = { next(name.trim(), if (validUser) clean else "", who, phoneE164) },
+                enabled = !busy && name.trim().length >= 2 && (username.isEmpty() || (validUser && free != false)) &&
+                    (phone.isBlank() || phoneE164 != null),
                 modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(28.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = bg)) {
                 Text(if (busy) "Saving…" else "Next: make my character", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)

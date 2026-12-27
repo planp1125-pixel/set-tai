@@ -454,6 +454,17 @@ internal fun FriendsTop(
         }
     }
 
+    // v10.121: link Google and add a number, for accounts made before sign-in was needed
+    SaveAccountCard(client, busy, attempt, notice)
+    // v10.121: friends from your contacts (who's on PopPal, and WhatsApp invites for the rest)
+    ContactFriendsSection(client, me.username, friends, pending, busy) { person ->
+        attempt {
+            notice(client.requestFriend(person.handle))
+            sent = sent + person.handle
+            requestsTick++
+        }
+    }
+
     // requests right here
     val incoming = requests.filter { it.incoming }
     if (incoming.isNotEmpty()) {

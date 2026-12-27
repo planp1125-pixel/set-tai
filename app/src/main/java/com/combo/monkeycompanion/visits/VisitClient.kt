@@ -45,6 +45,8 @@ internal data class VisitPeer(
     val profile: VisitProfile, val unread: Int, val latest: Long, val preview: String? = null, val previewAt: Long = 0,
     val streak: Int = 0, val streakEndsAt: Long? = null, val missedVisits: Int = 0, val unreadPreview: String? = null,
 )
+/** v10.121 your mobile number on the friend server (kept there only as a keyed hash) and "find me by my number". */
+internal data class VisitPhone(val saved: Boolean = false, val verified: Boolean = false, val findable: Boolean = true)
 internal data class VisitDiscovery(val username: String = "", val discoverable: Boolean = false, val hasCollege: Boolean = false)
 internal data class VisitAcceptance(val id: Long, val profile: VisitProfile, val acceptedAt: Long)
 internal data class VisitRequest(val id: Long, val incoming: Boolean, val profile: VisitProfile)
@@ -367,6 +369,22 @@ internal class VisitApi(
         val result = call("discovery", body)
         return VisitDiscovery(result.stringOrNull("username").orEmpty(), result.optBoolean("discoverable"), result.optBoolean("has_college"))
     }
+
+    // v10.121 mobile number: only SHA-256 of the E.164 number is sent
+    suspend fun phone(hash: String? = null, remove: Boolean = false, findable: Boolean? = null): VisitPhone {
+        val body = if (hash == null && !remove && findable == null) null else JSONObject().apply {
+            if (remove) put("hash", JSONObject.NULL) else if (hash != null) put("hash", hash)
+            if (findable != null) put("findable", findable)
+        }
+        val result = call("phone", body)
+        return VisitPhone(result.optBoolean("phone"), result.optBoolean("verified"), result.optBoolean("findable", true))
+    }
+
+    /** Hashed contact numbers in, the PopPal accounts they belong to out (hash to profile). */
+    suspend fun matchContacts(hashes: List<String>): List<Pair<String, VisitProfile>> =
+        call("contacts/match", JSONObject().put("hashes", JSONArray(hashes))).getJSONArray("matches").objects().map {
+            it.getString("hash") to it.getJSONObject("profile").profile()
+        }
 
     suspend fun findUser(username: String): VisitProfile? =
         call("search", query = listOf("username" to username)).optJSONObject("profile")?.profile()
@@ -816,6 +834,24 @@ internal class VisitClient(
     suspend fun disconnect(handle: String) = api.disconnect(handle).also { FriendRituals.forget(app, handle) }
     suspend fun discovery(draft: VisitDiscovery? = null, collegeCode: String? = null) = api.discovery(draft, collegeCode)
     suspend fun findUser(username: String) = api.findUser(username)
+
+    // v10.121 mobile number and contacts. The number itself stays on this phone (to show it in Settings).
+    val savedPhone: String? get() = preferences.getString("phone:$endpoint", null)
+    suspend fun phone(): VisitPhone = api.phone().also {
+        if (!it.saved) preferences.edit().remove("phone:$endpoint").apply()
+    }
+    suspend fun savePhone(e164: String, findable: Boolean? = null): VisitPhone =
+        api.phone(hash = PhoneNumbers.hash(e164), findable = findable).also {
+            preferences.edit().putString("phone:$endpoint", e164).apply()
+            ContactFriends.forget()
+        }
+    suspend fun removePhone(): VisitPhone = api.phone(remove = true).also {
+        preferences.edit().remove("phone:$endpoint").apply()
+    }
+    suspend fun setFindableByPhone(on: Boolean): VisitPhone = api.phone(findable = on)
+    /** The server takes 200 at a time. */
+    suspend fun matchContacts(hashes: List<String>): List<Pair<String, VisitProfile>> =
+        hashes.chunked(200).flatMap { api.matchContacts(it) }
     suspend fun college() = api.college()
     suspend fun requests() = api.requests()
     suspend fun requestFriend(handle: String): String {

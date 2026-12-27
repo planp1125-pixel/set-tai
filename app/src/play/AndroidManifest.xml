@@ -14,7 +14,7 @@
          v10.97.24: notification access (the "What you missed" reader of other apps' notifications) is left out too. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" tools:node="remove" />
-    <uses-permission android:name="android.permission.READ_CONTACTS" tools:node="remove" />
+    <!-- v10.121: READ_CONTACTS is back for "Find friends from contacts" (Friends page); only hashed numbers leave the phone -->
     <uses-permission android:name="android.permission.READ_CALENDAR" tools:node="remove" />
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:node="remove" />
     <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:node="remove" />
