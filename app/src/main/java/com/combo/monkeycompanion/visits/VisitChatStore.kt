@@ -315,6 +315,22 @@ internal class VisitChatStore(context: Context, path: String, private val now: (
         }
     }
 
+    /**
+     * v10.119.2: the same account on another phone already read everything from [peer] (the server says nothing is
+     * unread): what this phone still holds as unseen was seen there, so it is not shown or notified again here.
+     * A visit playing right now (OVERLAY) is left alone.
+     */
+    fun seenElsewhere(peer: String): Int {
+        val db = writableDatabase
+        val count = db.rawQuery("SELECT COUNT(*) FROM messages WHERE peer = ? AND incoming = 1 AND seen = 0 AND delivery IN (?, ?, ?)",
+            arrayOf(peer, VisitDelivery.PENDING.value.toString(), VisitDelivery.IN_APP.value.toString(), VisitDelivery.NOTIFICATION.value.toString()))
+            .use { it.moveToFirst(); it.getInt(0) }
+        if (count > 0) db.execSQL(
+            "UPDATE messages SET seen = 1, delivery = ? WHERE peer = ? AND incoming = 1 AND seen = 0 AND delivery IN (?, ?, ?)",
+            arrayOf<Any>(VisitDelivery.STAGE.value, peer, VisitDelivery.PENDING.value, VisitDelivery.IN_APP.value, VisitDelivery.NOTIFICATION.value))
+        return count
+    }
+
     fun requeuePeerForOverlay(peer: String) {
         writableDatabase.execSQL(
             "UPDATE messages SET delivery = ?, missed = 0 WHERE peer = ? AND incoming = 1 AND seen = 0 AND delivery IN (?, ?)",

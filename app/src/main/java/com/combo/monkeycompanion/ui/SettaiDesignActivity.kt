@@ -358,7 +358,7 @@ class SettaiDesignActivity : ComponentActivity() {
             val ink = MaterialTheme.colorScheme.onSurface
             val muted = MaterialTheme.colorScheme.onSurfaceVariant
             // v10.117 stars: a short celebration when a character unlocks, ending on "Send it to a friend"
-            var celebrate by remember { mutableStateOf<String?>(null) }
+            var celebrate by remember { mutableStateOf<Pair<String, String>?>(null) }
             val starRev by com.combo.monkeycompanion.visits.Stars.changed.collectAsState()
             LaunchedEffect(starRev, lifecycle) {
                 if (lifecycle == Lifecycle.State.RESUMED && celebrate == null)
@@ -370,8 +370,8 @@ class SettaiDesignActivity : ComponentActivity() {
                     page = 2; characterDetails = null; detailPanel = null
                 }
             }
-            celebrate?.let { id ->
-                com.combo.monkeycompanion.visits.UnlockCelebration(id, close = { celebrate = null }) {
+            celebrate?.let { (characterId, powerId) ->
+                com.combo.monkeycompanion.visits.UnlockCelebration(characterId, powerId, close = { celebrate = null }) {
                     celebrate = null
                     page = 3
                     characterDetails = null
@@ -556,12 +556,12 @@ class SettaiDesignActivity : ComponentActivity() {
                                                 }
                                                 Text(selected.name, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                                                 Text(if (selected.id == selectedCharacter) "Main character" else selected.tagline, color = muted)
-                                                // v10.117 stars: free as your companion; its powers unlock with stars
-                                                val goal = if (com.combo.monkeycompanion.visits.Stars.unlocked(this@SettaiDesignActivity, selected.id)) null
-                                                    else com.combo.monkeycompanion.visits.Stars.goal(this@SettaiDesignActivity, selected.id)
-                                                if (goal != null) Text("Free to use as your companion, with one free power (" +
+                                                // v10.119.2 stars: one power open from day one, the others open one by one
+                                                val (open, all) = com.combo.monkeycompanion.visits.Stars.openCount(this@SettaiDesignActivity, selected)
+                                                val goal = com.combo.monkeycompanion.visits.Stars.nextGoal(this@SettaiDesignActivity, selected)
+                                                if (goal != null) Text("$open of $all powers open (" +
                                                     (com.combo.monkeycompanion.visits.Stars.freePower(selected)?.title ?: "its first") +
-                                                    "). 🔒 Earn $goal stars to unlock its other powers and send them to friends.",
+                                                    " is free). 🔒 The next one opens at $goal stars.",
                                                     color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall,
                                                     textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                             }
@@ -694,8 +694,7 @@ class SettaiDesignActivity : ComponentActivity() {
                                 style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Box(Modifier.heightIn(min = 18.dp)) {
                                 // v10.117 stars: a locked character shows how many stars unlock its powers
-                                val goal = if (com.combo.monkeycompanion.visits.Stars.unlocked(this@SettaiDesignActivity, character.id)) null
-                                    else com.combo.monkeycompanion.visits.Stars.goal(this@SettaiDesignActivity, character.id)
+                                val goal = com.combo.monkeycompanion.visits.Stars.nextGoal(this@SettaiDesignActivity, character)
                                 if (mine || isMain) Text(when {
                                     mine && isMain -> "Mine · Main"
                                     mine -> "Mine"

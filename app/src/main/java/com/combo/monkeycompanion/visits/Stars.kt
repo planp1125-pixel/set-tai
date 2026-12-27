@@ -9,31 +9,34 @@ import kotlinx.coroutines.flow.update
 import java.time.LocalDate
 
 /**
- * v10.117 stars (guest powers plan, step 3). Every character is free as your companion; sending its powers to friends
- * needs it unlocked, with stars earned by:
+ * v10.117 stars (guest powers plan, step 3), v10.119.2: stars are the only new counter, and they unlock powers one by
+ * one. Every character starts with one power open (play it on your screen and send it to friends from day one); each
+ * of its other powers opens at its own star count. Stars come from:
  * - a friend watching a surprise you sent: 1 star, at most one per friend per day;
- * - keeping your heart streak (a day you played with your character): 1 star a day;
+ * - the first time you play with your character each day: 1 star;
  * - each new Slingshot star you win on a level: 1 star, at most [SLING_DAILY_CAP] a day.
- * The total only goes up: missing a day never takes stars away or locks a character again. A starter set is open to
- * everyone, and the character you used when this build first ran stays unlocked for you. Custom characters are never
- * locked. A locked character plays one free power on your own phone; its other powers stay hidden until unlocked.
- * Kaaval Veeran's thunder scene with Karuppasamy is the last unlock.
- * The starter set, the order and the counts are placeholders for Manikandan to tune.
+ * The total only goes up. The character you used when stars first came stays fully open for you; custom characters are
+ * never locked. Kaaval Veeran's thunder scene with Karuppasamy is the last power to open.
+ * The order and the counts are placeholders for Manikandan to tune.
  */
 internal object StarRules {
     const val SLING_DAILY_CAP = 3
-    const val KARUPPU = "karuppu"
-    /** Placeholder starter set, open to everyone from day one. */
-    val STARTER = listOf("monkey", "superboy", "angel", "devil", "mermaid", "skater")
-    const val FIRST_GOAL = 10
-    const val STEP = 5
-    const val KARUPPU_EXTRA = 10
+    const val FIRST_GOAL = 5
+    const val STEP = 3
 
-    /** Every other built-in character with its goal (rising along a fixed order), then Karuppu last. */
-    fun ladder(allIds: List<String>): List<Pair<String, Int>> {
-        val rest = allIds.filter { it !in STARTER && it != "chittu" }
-        val steps = rest.mapIndexed { i, id -> id to FIRST_GOAL + STEP * i }
-        return steps + (KARUPPU to (steps.lastOrNull()?.second ?: FIRST_GOAL) + KARUPPU_EXTRA)
+    /** One power that opens with stars. */
+    data class Step(val characterId: String, val powerId: String, val goal: Int) {
+        val key get() = "$characterId:$powerId"
+    }
+
+    /**
+     * The fixed order: character by character, each one's powers after its first, rising by [STEP]; hidden powers
+     * (Karuppasamy's thunder) at the very end. [characters] = (id, power ids in order, hidden power ids).
+     */
+    fun ladder(characters: List<Triple<String, List<String>, List<String>>>): List<Step> {
+        val main = characters.flatMap { (id, powers, _) -> powers.drop(1).map { id to it } }
+        val hidden = characters.flatMap { (id, _, h) -> h.map { id to it } }
+        return (main + hidden).mapIndexed { i, (c, p) -> Step(c, p, FIRST_GOAL + STEP * i) }
     }
 
     data class Ledger(val total: Int = 0, val keys: Set<String> = emptySet())
@@ -44,8 +47,8 @@ internal object StarRules {
     /** A friend watched a surprise you sent: one star per friend per day. */
     fun friendWatched(l: Ledger, handle: String, day: LocalDate): Pair<Ledger, Int> = award(l, "w:$day:$handle")
 
-    /** You kept your heart streak today: one star a day. */
-    fun heartDay(l: Ledger, day: LocalDate): Pair<Ledger, Int> = award(l, "h:$day")
+    /** You played with your character today: one star a day. */
+    fun playDay(l: Ledger, day: LocalDate): Pair<Ledger, Int> = award(l, "h:$day")
 
     /** [newStars] new Slingshot stars: one star each, at most [SLING_DAILY_CAP] a day. */
     fun sling(l: Ledger, newStars: Int, day: LocalDate): Pair<Ledger, Int> {
@@ -68,9 +71,8 @@ internal object StarRules {
         })
     }
 
-    /** The goals passed when the total went from [before] to [after]. */
-    fun crossed(ladder: List<Pair<String, Int>>, before: Int, after: Int): List<String> =
-        ladder.filter { (_, goal) -> goal in (before + 1)..after }.map { it.first }
+    /** The powers opened when the total went from [before] to [after]. */
+    fun crossed(ladder: List<Step>, before: Int, after: Int): List<Step> = ladder.filter { it.goal in (before + 1)..after }
 }
 
 internal object Stars {
@@ -79,57 +81,77 @@ internal object Stars {
     val changed = MutableStateFlow(0)
 
     private fun p(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    private val builtIn: List<String> get() = CharacterRegistry.all.map { it.id }
-    val ladder: List<Pair<String, Int>> get() = StarRules.ladder(builtIn)
+    private fun builtIn(id: String) = CharacterRegistry.all.any { it.id == id }
+
+    /** A character's powers in their opening order: the first is open from day one. */
+    fun powersOf(ch: Character): List<Superpower> = (VisitPowerShow.sendable(ch) + ch.hiddenPowers).distinctBy { it.id }
+
+    val ladder: List<StarRules.Step> by lazy {
+        StarRules.ladder(CharacterRegistry.all.filter { it.id != "chittu" }.map { ch ->
+            Triple(ch.id, VisitPowerShow.sendable(ch).map { it.id }, ch.hiddenPowers.map { it.id })
+        })
+    }
 
     fun total(c: Context): Int = p(c).getInt("total", 0)
 
-    /** Called once from App: remembers the character you use when this build first runs, and gates own-screen powers. */
+    /** Called once from App: remembers the character you use when stars first come, and gates own-screen powers. */
     fun init(c: Context) {
         if (!p(c).contains("launch")) p(c).edit().putString("launch", CharacterRegistry.current.id).apply()
         // Unit tests drive every character's powers; the gate is for real phones only.
         if (android.os.Build.FINGERPRINT == "robolectric") return
         val app = c.applicationContext
-        com.combo.monkeycompanion.brain.PowerPrefs.gate = { ch, pw -> powerPlays(app, ch, pw) }
+        com.combo.monkeycompanion.brain.PowerPrefs.gate = { ch, pw -> powerOpen(app, ch, pw) }
     }
 
     fun launchCharacter(c: Context): String? = p(c).getString("launch", null)
 
-    /** The stars needed for [id], or null when it is open (starter set, launch-day character, a custom one). */
-    fun goal(c: Context?, id: String): Int? {
-        if (id != StarRules.KARUPPU && id !in builtIn) return null
-        if (id in StarRules.STARTER) return null
-        if (c != null && id == launchCharacter(c)) return null
-        return ladder.firstOrNull { it.first == id }?.second
+    /** The stars [pw] of [ch] needs, or null when it is open anyway (a first power, the launch character, a custom one). */
+    fun powerGoal(c: Context?, ch: Character, pw: Superpower): Int? {
+        if (!builtIn(ch.id)) return null
+        if (c != null && ch.id == launchCharacter(c)) return null
+        return ladder.firstOrNull { it.characterId == ch.id && it.powerId == pw.id }?.goal
     }
 
-    fun unlocked(c: Context?, id: String): Boolean {
-        val g = goal(c, id) ?: return true
+    /** May [pw] play on your screen and be sent to friends? (Event-only powers outside the ladder always play.) */
+    fun powerOpen(c: Context?, ch: Character, pw: Superpower): Boolean {
+        val g = powerGoal(c, ch, pw) ?: return true
         return c == null || total(c) >= g
     }
 
-    /** "Earn 20 stars to unlock". */
-    fun lockLine(c: Context?, id: String): String? = goal(c, id)?.takeIf { !unlocked(c, id) }?.let { "Earn $it stars to unlock" }
+    fun powerPlays(c: Context?, ch: Character, pw: Superpower) = powerOpen(c, ch, pw)
+    fun powerSends(c: Context?, ch: Character, pw: Superpower) = powerOpen(c, ch, pw)
 
-    /** The one power a locked character plays on your own phone (its first sendable one, for now). */
-    fun freePower(ch: Character): Superpower? = VisitPowerShow.sendable(ch).firstOrNull() ?: ch.powers.firstOrNull()
+    /** "Earn 20 stars to unlock", or null when it is open. */
+    fun powerLockLine(c: Context?, ch: Character, pw: Superpower): String? =
+        powerGoal(c, ch, pw)?.takeIf { !powerOpen(c, ch, pw) }?.let { "Earn $it stars to unlock" }
 
-    private fun isHidden(ch: Character, pw: Superpower) = ch.hiddenPowers.any { it.id == pw.id }
+    /** The free power every character starts with. */
+    fun freePower(ch: Character): Superpower? = powersOf(ch).firstOrNull() ?: ch.powers.firstOrNull()
 
-    /** May [pw] play on your own screen? Unlocked: all; locked: its free power only; Karuppu: only once unlocked. */
-    fun powerPlays(c: Context?, ch: Character, pw: Superpower): Boolean {
-        if (isHidden(ch, pw)) return unlocked(c, ch.id) && unlocked(c, StarRules.KARUPPU)
-        return unlocked(c, ch.id) || pw.id == freePower(ch)?.id
+    /** (open, all) powers of [ch]. */
+    fun openCount(c: Context?, ch: Character): Pair<Int, Int> {
+        val all = powersOf(ch)
+        return all.count { powerOpen(c, ch, it) } to all.size
     }
 
-    /** May you send [pw] to friends? Only from an unlocked character (and Karuppu once he is unlocked). */
-    fun powerSends(c: Context?, ch: Character, pw: Superpower): Boolean =
-        unlocked(c, ch.id) && (!isHidden(ch, pw) || unlocked(c, StarRules.KARUPPU))
+    /** The star count of [ch]'s next power to open, or null when all are open. */
+    fun nextGoal(c: Context?, ch: Character): Int? = powersOf(ch).filterNot { powerOpen(c, ch, it) }.mapNotNull { powerGoal(c, ch, it) }.minOrNull()
 
-    /** The next goal still ahead: (id, goal). */
-    fun next(c: Context): Pair<String, Int>? = ladder.firstOrNull { (id, _) -> !unlocked(c, id) }
+    /** The next power still ahead on the ladder. */
+    fun next(c: Context): StarRules.Step? = ladder.firstOrNull { step ->
+        val ch = CharacterRegistry.byId(step.characterId) ?: return@firstOrNull false
+        val pw = powersOf(ch).firstOrNull { it.id == step.powerId } ?: return@firstOrNull false
+        !powerOpen(c, ch, pw)
+    }
 
-    fun nameOf(id: String): String = if (id == StarRules.KARUPPU) "Karuppasamy" else CharacterRegistry.byId(id)?.name ?: id
+    fun nameOf(id: String): String = CharacterRegistry.byId(id)?.name ?: id
+
+    /** "Natya’s Rain dance". */
+    fun powerName(characterId: String, powerId: String): String {
+        val ch = CharacterRegistry.byId(characterId) ?: return powerId
+        val title = (ch.powers + ch.hiddenPowers).firstOrNull { it.id == powerId }?.title ?: powerId
+        return "${ch.name}’s $title"
+    }
 
     private fun ledger(c: Context) = StarRules.Ledger(total(c), p(c).getStringSet("keys", emptySet()).orEmpty())
 
@@ -138,7 +160,8 @@ internal object Stars {
         val (after0, got) = change(before)
         if (got <= 0) return 0
         val after = StarRules.pruned(after0, LocalDate.now())
-        val newly = StarRules.crossed(ladder, before.total, after.total).filter { goal(c, it) != null }
+        val launch = launchCharacter(c)
+        val newly = StarRules.crossed(ladder, before.total, after.total).filter { it.characterId != launch }.map { it.key }
         val pending = (p(c).getString("pending", "").orEmpty().split(',').filter { it.isNotBlank() } + newly).distinct()
         p(c).edit().putInt("total", after.total).putStringSet("keys", after.keys).putString("pending", pending.joinToString(",")).apply()
         changed.update { it + 1 }
@@ -146,15 +169,15 @@ internal object Stars {
     }
 
     fun friendWatched(c: Context, handle: String, day: LocalDate = LocalDate.now()) = apply(c) { StarRules.friendWatched(it, handle, day) }
-    fun heartDay(c: Context, day: LocalDate = LocalDate.now()) = apply(c) { StarRules.heartDay(it, day) }
+    fun playDay(c: Context, day: LocalDate = LocalDate.now()) = apply(c) { StarRules.playDay(it, day) }
     fun sling(c: Context, newStars: Int, day: LocalDate = LocalDate.now()) =
         if (newStars <= 0) 0 else apply(c) { StarRules.sling(it, newStars, day) }
 
-    /** The next character to celebrate ("You unlocked Natya!"), once. */
-    fun takeCelebration(c: Context): String? {
-        val list = p(c).getString("pending", "").orEmpty().split(',').filter { it.isNotBlank() }
-        val first = list.firstOrNull() ?: return null
+    /** The next power to celebrate ("You unlocked Natya’s Rain dance!"), once: (character id, power id). */
+    fun takeCelebration(c: Context): Pair<String, String>? {
+        val list = p(c).getString("pending", "").orEmpty().split(',').filter { it.contains(':') }
+        val first = list.firstOrNull() ?: run { p(c).edit().remove("pending").apply(); return null }
         p(c).edit().putString("pending", list.drop(1).joinToString(",")).apply()
-        return first
+        return first.substringBefore(':') to first.substringAfter(':')
     }
 }

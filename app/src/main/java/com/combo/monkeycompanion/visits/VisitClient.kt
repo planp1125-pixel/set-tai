@@ -592,7 +592,13 @@ internal class VisitClient(
 
     suspend fun syncChats(): VisitHome = chatSyncLock.withLock {
         val account = home()
-        withContext(Dispatchers.IO) { archive.saveHome(account) }
+        withContext(Dispatchers.IO) {
+            archive.saveHome(account)
+            // v10.119.2: one account on two phones: what the other phone already read is not shown again here
+            for (peer in account.peers.filter { it.unread == 0 }) {
+                if (archive.seenElsewhere(peer.profile.handle) > 0) VisitNotifications.clear(app, peer.profile.handle)
+            }
+        }
         for (page in 0 until 8) {
             val (after, receiptsAfter) = withContext(Dispatchers.IO) { archive.cursor() to archive.receiptCursor() }
             val result = api.syncPage(after, receiptsAfter)

@@ -123,8 +123,8 @@ class HomePlayPreviewTest {
         val (again, none) = StarRules.friendWatched(l, "priya", day)
         assertEquals("one star per friend per day", 0, none)
         l = StarRules.friendWatched(again, "bala", day).first
-        l = StarRules.heartDay(l, day).first
-        assertEquals(0, StarRules.heartDay(l, day).second)
+        l = StarRules.playDay(l, day).first
+        assertEquals(0, StarRules.playDay(l, day).second)
         val (afterSling, got) = StarRules.sling(l, 5, day)
         assertEquals("Slingshot gives at most 3 a day", 3, got)
         assertEquals(0, StarRules.sling(afterSling, 2, day).second)
@@ -134,15 +134,20 @@ class HomePlayPreviewTest {
         assertTrue(later.keys.isEmpty())
     }
 
-    @Test fun theLadderRisesAndKaruppuIsLast() {
-        val ladder = StarRules.ladder(CharacterRegistry.all.map { it.id })
-        assertTrue(ladder.none { it.first in StarRules.STARTER })
-        assertEquals(StarRules.KARUPPU, ladder.last().first)
-        assertTrue(ladder.zipWithNext().all { (a, b) -> b.second > a.second })
-        assertEquals(listOf("natya"), StarRules.crossed(ladder.filter { it.first == "natya" }, 0, 500))
+    @Test fun everyCharacterStartsWithOnePowerAndTheRestOpenOneByOne() {
+        val ladder = Stars.ladder
+        assertTrue(ladder.zipWithNext().all { (a, b) -> b.goal > a.goal })
+        val kaaval = CharacterRegistry.byId("kaaval")!!
+        assertEquals("Karuppasamy's thunder is the last power", kaaval.hiddenPowers.first().id, ladder.last().powerId)
+        for (ch in CharacterRegistry.all.filter { it.id != "chittu" }) {
+            val first = Stars.freePower(ch) ?: continue
+            assertTrue("${ch.id}'s first power is open", ladder.none { it.characterId == ch.id && it.powerId == first.id })
+        }
         val natya = CharacterRegistry.byId("natya")!!
-        val free = Stars.freePower(natya)!!
-        assertTrue("tests run unlocked", Stars.powerSends(null, natya, free))
+        val steps = ladder.filter { it.characterId == natya.id }
+        assertEquals(Stars.powersOf(natya).size - 1, steps.size)
+        assertEquals(steps.map { it.key }, StarRules.crossed(steps, 0, 10_000).map { it.key })
+        assertTrue("tests run unlocked", Stars.powerSends(null, natya, Stars.powersOf(natya).last()))
     }
 
     @Test fun guestStarsTravelInThePowerField() {
@@ -207,7 +212,7 @@ class HomePlayPreviewTest {
                 switches = mapOf("priya" to id("natya")), now = now, registered = true, enabled = true, openAi = {},
                 changeBrain = null, open = {}, surprise = {}, quickSend = { _, _, _ -> }, setStatus = {}, invite = {},
                 safety = {}, showList = {}, modifier = Modifier.fillMaxSize().padding(pad), initialBubble = bubble,
-                stars = 12, nextUnlock = "Professor" to 20)
+                stars = 12, nextUnlock = "Natya’s Rain dance" to 20)
         }
     }
 
@@ -241,9 +246,8 @@ class HomePlayPreviewTest {
         val ctx = org.robolectric.RuntimeEnvironment.getApplication()
         ctx.getSharedPreferences("settai_stars", 0).edit().putString("launch", "monkey").putInt("total", 7).commit()
         val natya = CharacterRegistry.current
-        assertFalse(Stars.unlocked(ctx, natya.id))
-        assertTrue(Stars.powerPlays(ctx, natya, Stars.freePower(natya)!!))
-        assertFalse(Stars.powerSends(ctx, natya, Stars.freePower(natya)!!))
+        assertTrue("the first power plays and sends from day one", Stars.powerSends(ctx, natya, Stars.freePower(natya)!!))
+        assertFalse("later powers wait for their stars", Stars.powerSends(ctx, natya, Stars.powersOf(natya).last()))
         val cards = characterCards(ctx, natya)
         draw("play-locked-cards.png") {
             Scaffold(topBar = { PopPalTopBar(3, 0, 0, natya.id, {}, {}, {}, {}) }, bottomBar = { PopPalNavBar(3) {} }) { pad ->

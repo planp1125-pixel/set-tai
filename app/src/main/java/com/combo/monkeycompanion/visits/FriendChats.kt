@@ -465,7 +465,7 @@ private fun ChatThread(
     var replay by remember { mutableStateOf<VisitMessage?>(null) }
     var replayProgress by remember { mutableFloatStateOf(0f) }
     var surpriseSheetOpen by remember { mutableStateOf(false) }
-    var guestHint by remember { mutableStateOf<String?>(null) }
+    var guestHint by remember { mutableStateOf<Pair<String, String>?>(null) }
     LaunchedEffect(guestHint) { if (guestHint != null) { delay(7_000); guestHint = null } }
     var goodMorningOpen by remember { mutableStateOf(false) }
     var goodMorningRev by remember { mutableIntStateOf(0) }
@@ -678,7 +678,10 @@ private fun ChatThread(
                     if (actingOnStage(playing, actsForFriend)) StageActor(checkNotNull(playing), peer.displayName, canPlay,
                         Modifier.fillMaxWidth().height(stage), onProgress = { activeFx, p -> replayProgress = if (activeFx) p else 0f }) {
                         // v10.118: after a guest star you don't have yet, a small card says how close you are to it
-                        playing?.guestId?.takeIf { !Stars.unlocked(context, it) }?.let { guestHint = it }
+                        playing?.takeIf { it.guestId != null }?.let { m ->
+                            val ch = m.showCharacter(); val pw = VisitPowerShow.powerFor(ch, m.showPowerId())
+                            if (pw != null && !Stars.powerOpen(context, ch, pw)) guestHint = ch.id to pw.id
+                        }
                         replayProgress = 0f; replay = null
                     }
                     else LivingCharacter(peer, friendState, Modifier.size(stage))
@@ -693,13 +696,16 @@ private fun ChatThread(
                     Text("You", style = MaterialTheme.typography.labelSmall)
                 }
             }
-            guestHint?.let { id ->
+            guestHint?.let { (id, powerId) ->
                 Surface(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.secondaryContainer) {
                     Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("That was ${Stars.nameOf(id)}.", fontWeight = FontWeight.SemiBold)
-                            Text("${Stars.lockLine(context, id) ?: "Unlock"} ${Stars.nameOf(id)}", style = MaterialTheme.typography.bodySmall)
+                            Text("That was ${Stars.powerName(id, powerId)}.", fontWeight = FontWeight.SemiBold)
+                            val ch = com.combo.monkeycompanion.character.CharacterRegistry.byId(id)
+                            val pw = ch?.let { c -> Stars.powersOf(c).firstOrNull { it.id == powerId } }
+                            Text((if (ch != null && pw != null) Stars.powerLockLine(context, ch, pw) else null)?.let { "$it it for yourself" }
+                                ?: "Send one back!", style = MaterialTheme.typography.bodySmall)
                         }
                         TextButton(onClick = { guestHint = null; surpriseSheetOpen = true }) { Text("Send a surprise back") }
                     }

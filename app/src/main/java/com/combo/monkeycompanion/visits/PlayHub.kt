@@ -328,7 +328,7 @@ internal fun PlayPowersTab(
     var open by remember(openFace) { mutableStateOf(openFace) }
     val starRev by Stars.changed.collectAsState()
     val stars = remember(starRev) { Stars.total(context) }
-    Hint("Pick a character, then a power. Guest stars come with your character. ⭐ You have $stars stars.")
+    Hint("Pick a character, then a power. Every character has one power open; stars open the rest. ⭐ You have $stars stars.")
     if (recent.isNotEmpty()) {
         Text("Recent", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -343,8 +343,9 @@ internal fun PlayPowersTab(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             row.forEach { face ->
                 val ch = (face as? PowerFace.Mine)?.character ?: (face as? PowerFace.Guest)?.character
-                val goal = ch?.let { if (Stars.unlocked(context, it.id)) null else Stars.goal(context, it.id) }
-                FaceTile(face, Modifier.weight(1f), goal, stars) {
+                val goal = ch?.let { Stars.nextGoal(context, it) }
+                val counts = ch?.let { Stars.openCount(context, it) }
+                FaceTile(face, Modifier.weight(1f), goal, stars, counts) {
                     open = face
                 }
             }
@@ -356,7 +357,7 @@ internal fun PlayPowersTab(
 }
 
 @Composable
-private fun FaceTile(face: PowerFace, modifier: Modifier, goal: Int?, stars: Int, onClick: () -> Unit) {
+private fun FaceTile(face: PowerFace, modifier: Modifier, goal: Int?, stars: Int, counts: Pair<Int, Int>?, onClick: () -> Unit) {
     val guest = face is PowerFace.Guest
     Surface(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(18.dp),
         color = when (face) {
@@ -364,7 +365,7 @@ private fun FaceTile(face: PowerFace, modifier: Modifier, goal: Int?, stars: Int
             PowerFace.Everyone -> MaterialTheme.colorScheme.tertiaryContainer
             else -> MaterialTheme.colorScheme.surfaceContainerHigh
         }) {
-        Column(Modifier.padding(vertical = 8.dp, horizontal = 4.dp).alpha(if (guest && goal != null) 0.5f else 1f),
+        Column(Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) {
                 when (face) {
@@ -380,12 +381,11 @@ private fun FaceTile(face: PowerFace, modifier: Modifier, goal: Int?, stars: Int
                 is PowerFace.Guest -> if (face.character.id == "billa") "Billa" else face.character.name
                 PowerFace.Everyone -> "Everyone"
             }, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(when {
-                face is PowerFace.Mine && goal != null -> "You · 🔒 $goal★"
-                face is PowerFace.Mine -> "You"
-                face == PowerFace.Everyone -> "Shared"
-                goal != null -> "🔒 $goal★"
-                else -> "Guest star"
+            val open = counts?.let { (o, all) -> if (o < all) " · $o/$all" else "" }.orEmpty()
+            Text(when (face) {
+                is PowerFace.Mine -> "You$open"
+                PowerFace.Everyone -> "Shared"
+                else -> "Guest$open"
             }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             if (goal != null) LinearProgressIndicator(progress = { (stars.toFloat() / goal).coerceIn(0f, 1f) },
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp).fillMaxWidth().height(4.dp))
@@ -410,30 +410,23 @@ internal fun powerCards(context: Context?, face: PowerFace): List<PowerCard> = w
 }
 
 /**
- * v10.117 a character's power cards with their locks: unlocked = all send; locked = its one free power can be
- * previewed ("Free power. Earn 20 stars to send it") and the rest show "Earn 20 stars to unlock"; Karuppu's thunder
- * waits for the last goal. [context] null (tests) = everything unlocked.
+ * v10.119.2 a character's power cards with their locks: its first power is open from day one (preview and send); each
+ * other power shows "Earn N stars to unlock" until the stars reach its count. [context] null (tests) = all open.
  */
 internal fun characterCards(context: Context?, ch: Character, guest: Boolean = false): List<PowerCard> {
     // v10.118 guest stars: another character's power travels as "g__natya__rain"; one that can't is left out
     fun note(id: String): String? = if (guest) GuestPower.encode(ch.id, id) else id
     val days = context?.let { KaruppuThunderRules.daysLeft(KaruppuThunderRules.nextSendAt(it)) } ?: 0
-    val goal = if (Stars.unlocked(context, ch.id)) null else Stars.goal(context, ch.id)
-    val free = Stars.freePower(ch)
-    val karuppuGoal = if (Stars.unlocked(context, StarRules.KARUPPU)) null else Stars.goal(context, StarRules.KARUPPU)
-    val sendable = VisitPowerShow.sendable(ch)
-    return sendable.mapNotNull { pw ->
-        val isFree = pw.id == free?.id
+    val hidden = ch.hiddenPowers.map { it.id }.toSet()
+    val powers = Stars.powersOf(ch)
+    return powers.mapNotNull { pw ->
         val id = note(pw.id) ?: return@mapNotNull null
-        PowerCard(VisitKind.POWER, id, pw.title, pw.blurb, "✨",
-            lockedLabel = goal?.let { if (isFree) "Free power. Earn $it stars to send it" else "Earn $it stars to unlock" },
-            canPreview = goal == null || isFree)
-    } + ch.hiddenPowers.mapNotNull { pw ->
-        val g = goal ?: karuppuGoal
-        val id = note(pw.id) ?: return@mapNotNull null
-        PowerCard(VisitKind.POWER, id, pw.title, "${pw.blurb}. Once a week.", "🌩️", days,
-            lockedLabel = g?.let { "Earn $it stars to unlock" }, canPreview = g == null)
-    } + (if (sendable.isEmpty() && !guest) listOf(PowerCard(VisitKind.POWER, "", VisitKind.POWER.label,
+        val lock = Stars.powerLockLine(context, ch, pw)
+        if (pw.id in hidden) PowerCard(VisitKind.POWER, id, pw.title, "${pw.blurb}. Once a week.", "🌩️", days,
+            lockedLabel = lock, canPreview = lock == null)
+        else PowerCard(VisitKind.POWER, id, pw.title, pw.blurb, if (pw.id == powers.first().id) "🎁" else "✨",
+            lockedLabel = lock, canPreview = lock == null)
+    } + (if (powers.isEmpty() && !guest) listOf(PowerCard(VisitKind.POWER, "", VisitKind.POWER.label,
         "Your character’s superpower", VisitKind.POWER.emoji)) else emptyList())
 }
 
@@ -631,28 +624,25 @@ internal fun PreviewStage(message: VisitMessage, close: () -> Unit) {
 }
 
 /**
- * v10.117 the unlock moment: "You unlocked Natya!" with Natya dancing, ending on Send. That first send needs no
- * preview, because the celebration already showed her.
+ * v10.119.2 the unlock moment: "You unlocked Natya’s Rain dance!" with Natya dancing, ending on Send. That first send
+ * needs no preview, because the celebration already showed it.
  */
 @Composable
-internal fun UnlockCelebration(id: String, close: () -> Unit, send: () -> Unit) {
+internal fun UnlockCelebration(characterId: String, powerId: String, close: () -> Unit, send: () -> Unit) {
     val context = LocalContext.current
-    val ch = CharacterRegistry.byId(if (id == StarRules.KARUPPU) "kaaval" else id)
-    val name = Stars.nameOf(id)
-    LaunchedEffect(id) {
-        if (ch != null) (VisitPowerShow.sendable(ch) + ch.hiddenPowers).forEach { PowerSeen.mark(context, VisitKind.POWER, it.id) }
-    }
+    val ch = CharacterRegistry.byId(characterId)
+    val name = Stars.powerName(characterId, powerId)
+    LaunchedEffect(characterId, powerId) { PowerSeen.mark(context, VisitKind.POWER, powerId) }
     AlertDialog(onDismissRequest = close,
-        confirmButton = { Button(onClick = send) { Text(if (id == StarRules.KARUPPU) "Send the thunder" else "Send $name to a friend") } },
+        confirmButton = { Button(onClick = send) { Text("Send it to a friend") } },
         dismissButton = { TextButton(onClick = close) { Text("Later") } },
         title = { Text("🎉 You unlocked $name!", textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
         text = {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (ch != null) AndroidView(factory = { CharacterPreviewView(it, ch).also { v -> v.state = com.combo.monkeycompanion.brain.MonkeyState.DANCE } },
                     modifier = Modifier.size(170.dp))
-                Text(if (id == StarRules.KARUPPU) "Kaaval Veeran’s thunder scene with Karuppasamy is yours to send now (once a week)."
-                    else "All of $name’s powers are yours now, on your screen and to send to friends.",
-                    textAlign = TextAlign.Center)
+                Text(if (ch != null && ch.hiddenPowers.any { it.id == powerId }) "Yours to play and to send to friends (once a week)."
+                    else "Yours now, on your screen and to send to friends.", textAlign = TextAlign.Center)
             }
         })
 }

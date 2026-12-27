@@ -191,7 +191,7 @@ internal fun Playground(
     var wheelFor by remember { mutableStateOf<VisitProfile?>(null) }
     HomeContent(
         peers = peers, me = home?.profile ?: VisitProfile("me", CharacterRegistry.current.id, "You"),
-        heartStreak = streak, stars = stars, nextUnlock = next?.let { Stars.nameOf(it.first) to it.second },
+        heartStreak = streak, stars = stars, nextUnlock = next?.let { Stars.powerName(it.characterId, it.powerId) to it.goal },
         part = dayPart(java.time.LocalTime.now().hour), switches = switches, now = now,
         registered = registered, enabled = enabled, openAi = openAi, changeBrain = changeBrain, open = open,
         surprise = { wheelFor = it }, quickSend = send, setStatus = setStatus, invite = invite, safety = safety,
@@ -369,32 +369,32 @@ internal fun HomeContent(
     }
 }
 
-/** Your heart streak, your stars and your next unlock ("Next: Professor, 8 more stars"). */
+/**
+ * v10.119.2 the stars strip: stars are the only new counter (the heart is just your character's heart again).
+ * Your stars, and the next power they open ("Next: Natya’s Rain dance, 3 more stars").
+ */
 @Composable
-internal fun HeartStrip(streak: Int, modifier: Modifier = Modifier, stars: Int? = null, nextUnlock: Pair<String, Int>? = null) {
+internal fun HeartStrip(@Suppress("UNUSED_PARAMETER") streak: Int, modifier: Modifier = Modifier, stars: Int? = null,
+                        nextUnlock: Pair<String, Int>? = null) {
     Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                Text(if (streak > 0) "❤️" else "🤍", fontSize = 32.sp)
-                if (streak > 0) Text(if (streak > 99) "99+" else streak.toString(), color = Color.White, fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(bottom = 3.dp))
-            }
+            Text("⭐", fontSize = 30.sp)
             Column(Modifier.weight(1f)) {
-                Text(if (streak > 0) "$streak-day heart streak" else "Play with your character today",
-                    style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(if (stars == null) "⭐ Stars come in the next update" else "⭐ $stars ${if (stars == 1) "star" else "stars"}",
-                    style = MaterialTheme.typography.bodySmall,
+                val n = stars ?: 0
+                Text("$n ${if (n == 1) "star" else "stars"}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(if (nextUnlock == null) "Every power is open" else "Stars open new powers", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (stars != null && nextUnlock != null) Column(Modifier.width(118.dp), horizontalAlignment = Alignment.End) {
+            if (nextUnlock != null) Column(Modifier.width(150.dp), horizontalAlignment = Alignment.End) {
                 val (name, goal) = nextUnlock
+                val have = stars ?: 0
                 Text("Next: $name", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                LinearProgressIndicator(progress = { (stars.toFloat() / goal).coerceIn(0f, 1f) },
+                LinearProgressIndicator(progress = { (have.toFloat() / goal).coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).height(6.dp), color = Color(0xFFE0561B),
                     trackColor = Color(0xFFFFD9C2))
-                val left = (goal - stars).coerceAtLeast(0)
+                val left = (goal - have).coerceAtLeast(0)
                 Text("$left more ${if (left == 1) "star" else "stars"}", style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
