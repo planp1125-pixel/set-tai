@@ -49,6 +49,7 @@ internal fun sharePopPalText(username: String, packageName: String = "com.planpl
 internal fun sharePopPal(context: Context, username: String) {
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, sharePopPalText(username))
     context.startActivity(Intent.createChooser(send, "Share PopPal"))
+    runCatching { Stars.sharedApp(context) }   // v10.120.6 +10 stars, once a day
 }
 
 internal fun openOverlayPermission(context: Context) {

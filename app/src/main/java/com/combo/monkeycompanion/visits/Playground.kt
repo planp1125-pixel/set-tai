@@ -424,7 +424,8 @@ internal fun StarsHowCard(close: () -> Unit) {
                 "Play with your character: +1, the first time each day",
                 "A friend watches your surprise: +1, up to ${StarRules.WATCHED_DAILY_CAP} a day",
                 "You and a friend both send something that day: +1 for each friend",
-                "A new Slingshot star: +1 each, up to ${StarRules.SLING_DAILY_CAP} a day",
+                "A new Slingshot level star: +1 each, up to ${StarRules.SLING_PER_LEVEL} per level, first win only",
+                "Share PopPal or a video clip: +${StarRules.SHARE_STARS} each, once a day",
             ).forEach { Text("⭐ $it", style = MaterialTheme.typography.bodySmall) }
             Text("You also get a daily gift of ${StarRules.DAILY_GIFT} ⭐, even on days you don’t open PopPal. Open any locked power for ${StarRules.POWER_COST} ⭐.",
                 style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)

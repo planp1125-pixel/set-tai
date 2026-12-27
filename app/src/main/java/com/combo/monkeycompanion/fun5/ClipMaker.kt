@@ -99,6 +99,7 @@ object ClipMaker {
         val send = Intent(Intent.ACTION_SEND).setType("video/mp4").putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_TEXT, caption)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         ctx.startActivity(Intent.createChooser(send, "Share the clip").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        runCatching { com.combo.monkeycompanion.visits.Stars.sharedClip(ctx) }   // v10.120.6 +10 stars, once a day
     }
 }
 

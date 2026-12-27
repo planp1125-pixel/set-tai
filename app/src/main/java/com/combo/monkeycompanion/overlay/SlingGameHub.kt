@@ -104,7 +104,7 @@ object SlingGameHub {
         val oldStars = p.getInt("stars_$level", 0)
         val bestStars = maxOf(st, oldStars)
         // v10.117: each new star on a level earns a star (3 a day at most), and a finished round counts as playing today
-        runCatching { com.combo.monkeycompanion.visits.Stars.sling(ctx, bestStars - oldStars) }
+        runCatching { com.combo.monkeycompanion.visits.Stars.sling(ctx, level, bestStars - oldStars) }
         runCatching { com.combo.monkeycompanion.fun5.Fun5Store.addXp(ctx, com.combo.monkeycompanion.v5.Friendship.Source.GAME) }
         val e = p.edit().putInt("stars_$level", bestStars).putInt("best_$level", maxOf(score, p.getInt("best_$level", 0)))
         var opened: Int? = null

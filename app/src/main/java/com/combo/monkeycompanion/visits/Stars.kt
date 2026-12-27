@@ -22,6 +22,10 @@ import java.time.LocalDate
  */
 internal object StarRules {
     const val SLING_DAILY_CAP = 3
+    /** v10.120.6 a Slingshot level gives at most its 3 stars, the first time each is won. */
+    const val SLING_PER_LEVEL = 3
+    /** v10.120.6 sharing PopPal, or sharing a video clip: this many stars, once a day each. */
+    const val SHARE_STARS = 10
     /** v10.120.4 a friend watching your surprise earns at most this many stars a day. */
     const val WATCHED_DAILY_CAP = 5
     /** v10.120.4 opening a locked power costs this many stars. */
@@ -80,20 +84,31 @@ internal object StarRules {
     fun friendDayReason(name: String) = "You and $name both sent something today"
     const val PLAY_REASON = "Your first play today"
     fun slingReason(n: Int) = if (n == 1) "A new Slingshot star" else "$n new Slingshot stars"
+    const val SHARE_APP_REASON = "You shared PopPal"
+    const val SHARE_CLIP_REASON = "You shared a clip"
 
     /** You played with your character today: one star a day. */
     fun playDay(l: Ledger, day: LocalDate): Pair<Ledger, Int> = award(l, "h:$day")
 
-    /** [newStars] new Slingshot stars: one star each, at most [SLING_DAILY_CAP] a day. */
-    fun sling(l: Ledger, newStars: Int, day: LocalDate): Pair<Ledger, Int> {
+    /**
+     * v10.120.6 [newStars] level stars won for the first time on [level]: one star each, at most [SLING_PER_LEVEL] per
+     * level (a level's stars count once, so replaying never earns again).
+     */
+    fun sling(l: Ledger, level: Int, newStars: Int): Pair<Ledger, Int> {
         var ledger = l
         var got = 0
-        for (slot in 1..SLING_DAILY_CAP) {
+        for (slot in 1..SLING_PER_LEVEL) {
             if (got >= newStars) break
-            val (next, n) = award(ledger, "s:$day:$slot")
+            val (next, n) = award(ledger, "sl:$level:$slot")
             ledger = next; got += n
         }
         return ledger to got
+    }
+
+    /** v10.120.6 sharing PopPal or a video clip: [SHARE_STARS] stars, once a day each. */
+    fun shared(l: Ledger, what: String, day: LocalDate): Pair<Ledger, Int> {
+        val key = "x:$day:$what"
+        return if (key in l.keys) l to 0 else Ledger(l.total + SHARE_STARS, l.keys + key) to SHARE_STARS
     }
 
     /** Keys older than a week are only for de-duplication, so they can go (the total stays). */
@@ -256,8 +271,10 @@ internal object Stars {
         if (android.os.Build.FINGERPRINT != "robolectric") runCatching { dailyCheck(c) }
         return apply(c, StarRules.PLAY_REASON) { StarRules.playDay(it, day) }
     }
-    fun sling(c: Context, newStars: Int, day: LocalDate = LocalDate.now()) =
-        if (newStars <= 0) 0 else apply(c, StarRules.slingReason(newStars.coerceAtMost(StarRules.SLING_DAILY_CAP))) { StarRules.sling(it, newStars, day) }
+    fun sling(c: Context, level: Int, newStars: Int) =
+        if (newStars <= 0) 0 else apply(c, StarRules.slingReason(newStars.coerceAtMost(StarRules.SLING_PER_LEVEL))) { StarRules.sling(it, level, newStars) }
+    fun sharedApp(c: Context, day: LocalDate = LocalDate.now()) = apply(c, StarRules.SHARE_APP_REASON) { StarRules.shared(it, "app", day) }
+    fun sharedClip(c: Context, day: LocalDate = LocalDate.now()) = apply(c, StarRules.SHARE_CLIP_REASON) { StarRules.shared(it, "clip", day) }
 
     /**
      * v10.119.3 the line after a power, the first [StarRules.TRICKS_TIMES] times per character, while it still has

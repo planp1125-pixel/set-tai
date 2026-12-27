@@ -176,13 +176,17 @@ class HomePlayPreviewTest {
         l = StarRules.friendWatched(again, "bala", day).first
         l = StarRules.playDay(l, day).first
         assertEquals(0, StarRules.playDay(l, day).second)
-        val (afterSling, got) = StarRules.sling(l, 5, day)
-        assertEquals("Slingshot gives at most 3 a day", 3, got)
-        assertEquals(0, StarRules.sling(afterSling, 2, day).second)
+        val (afterSling, got) = StarRules.sling(l, 4, 5)
+        assertEquals("a Slingshot level gives at most its 3 stars", 3, got)
+        assertEquals("each level star counts once", 0, StarRules.sling(afterSling, 4, 2).second)
+        assertEquals(2, StarRules.sling(afterSling, 5, 2).second)
         assertEquals(6, afterSling.total)
-        val later = StarRules.pruned(afterSling, day.plusDays(30))
-        assertEquals("old keys go, the total stays", 6, later.total)
-        assertTrue(later.keys.isEmpty())
+        val (shared, ten) = StarRules.shared(afterSling, "clip", day)
+        assertEquals(10, ten); assertEquals(0, StarRules.shared(shared, "clip", day).second)
+        assertEquals(10, StarRules.shared(shared, "app", day).second)
+        val later = StarRules.pruned(shared, day.plusDays(30))
+        assertEquals("old keys go, the total stays", 16, later.total)
+        assertTrue("dated keys go; a level's stars stay counted", later.keys.all { it.startsWith("sl:") })
     }
 
     @Test fun aDailyGiftPilesUpAndTenStarsOpenAnyPower() {
