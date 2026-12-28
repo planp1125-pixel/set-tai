@@ -153,6 +153,7 @@ private tailrec fun Context.activity(): Activity? = when (this) {
 internal fun rememberPhoneHint(onNumber: (String) -> Unit): () -> Unit {
     val context = LocalContext.current
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        if (result.resultCode != Activity.RESULT_OK || result.data == null) return@rememberLauncherForActivityResult
         val activity = context.activity() ?: return@rememberLauncherForActivityResult
         runCatching { Identity.getSignInClient(activity).getPhoneNumberFromIntent(result.data) }.getOrNull()
             ?.takeIf { it.isNotBlank() }?.let(onNumber)
@@ -180,16 +181,24 @@ internal const val PHONE_WHY = "Friends who saved your number can find you on Po
 internal fun PhoneNumberField(value: String, change: (String) -> Unit, enabled: Boolean = true, offerHint: Boolean = true,
                               colors: TextFieldColors = OutlinedTextFieldDefaults.colors()) {
     val context = LocalContext.current
-    val hint = rememberPhoneHint { picked -> change(picked) }
+    val country = remember { PhoneNumbers.country(context) }
+    // v10.122: the SIM's number is shown the same way as a typed one (+91 98765 43210)
+    val hint = rememberPhoneHint { picked -> change(PhoneNumbers.normalize(picked, country)?.let(PhoneNumbers::pretty) ?: picked) }
     var asked by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) { if (offerHint && value.isBlank() && !asked) { asked = true; hint() } }
-    val country = remember { PhoneNumbers.country(context) }
     val bad = value.isNotBlank() && PhoneNumbers.normalize(value, country) == null
     OutlinedTextField(value, { change(it.filter { c -> c.isDigit() || c in "+ -()" }.take(20)) }, enabled = enabled,
         label = { Text("Mobile number") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp), colors = colors, isError = bad,
         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone),
-        supportingText = { Text(if (bad) "That doesn't look like a mobile number" else PHONE_WHY) },
+        supportingText = {
+            val number = PhoneNumbers.normalize(value, country)
+            Text(when {
+                bad -> "That doesn't look like a mobile number"
+                number != null -> "✓ ${PhoneNumbers.pretty(number)}. $PHONE_WHY"
+                else -> PHONE_WHY
+            })
+        },
         trailingIcon = { TextButton(onClick = hint, enabled = enabled) { Text("Use SIM") } })
 }
 
@@ -217,9 +226,14 @@ internal fun ContactFriendsSection(
     LaunchedEffect(granted, tick) {
         if (!granted) return@LaunchedEffect
         loading = true; failed = null
+        runCatching { client.syncPhone() }
         runCatching { ContactFriends.find(context, client, force = tick > 0) }
             .onSuccess { result = it }
-            .onFailure { failed = it.message?.takeIf { m -> "set up" in m || "today" in m } ?: "Couldn't check your contacts. Try again." }
+            .onFailure { failed = when {
+                it is VisitServerException && it.status == 503 -> "Friends from contacts start once PopPal's server update is live."
+                it is VisitServerException && it.status == 429 -> it.message ?: "Try again tomorrow."
+                else -> "Couldn't check your contacts. Try again."
+            } }
         loading = false
     }
     if (explain) AlertDialog(onDismissRequest = { explain = false },
@@ -292,54 +306,75 @@ private fun ContactRow(title: String, subtitle: String, profile: VisitProfile?, 
     }
 }
 
-/** v10.121 Settings: your mobile number (add, change, remove) and "People who have my number can find me". */
+/** v10.121 Settings: your mobile number (add, change, remove) and "People who have my number can find me".
+ *  v10.122: the number shows from this phone even when the server can't be reached or isn't updated yet. */
 @Composable
 internal fun PhoneSettings(client: VisitClient, busy: Boolean, attempt: (suspend () -> Unit) -> Unit) {
     val context = LocalContext.current
     var state by remember { mutableStateOf<VisitPhone?>(null) }
+    var serverNote by remember { mutableStateOf<String?>(null) }
+    var saved by remember { mutableStateOf(client.savedPhone) }
     var editing by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf("") }
     var note by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { runCatching { client.phone() }.onSuccess { state = it } }
+    var reload by remember { mutableIntStateOf(0) }
+    LaunchedEffect(reload) {
+        runCatching { client.phone() }
+            .onSuccess { state = it; serverNote = null }
+            .onFailure { serverNote = phoneServerNote(it) }
+        saved = client.savedPhone
+    }
     val country = remember { PhoneNumbers.country(context) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Mobile number", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             val current = state
-            val saved = client.savedPhone
-            when {
-                current == null -> Text("Loading…", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                editing || !current.saved -> {
-                    PhoneNumberField(draft, { draft = it }, enabled = !busy, offerHint = editing && draft.isBlank())
-                    val number = PhoneNumbers.normalize(draft, country)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(enabled = !busy && number != null, onClick = {
-                            attempt {
+            val hasNumber = saved != null || current?.saved == true
+            if (editing || !hasNumber) {
+                PhoneNumberField(draft, { draft = it }, enabled = !busy, offerHint = editing && draft.isBlank())
+                val number = PhoneNumbers.normalize(draft, country)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(enabled = !busy && number != null, onClick = {
+                        attempt {
+                            try {
                                 state = client.savePhone(number!!)
-                                editing = false; draft = ""; note = "Number saved"
+                                serverNote = null
+                                note = "Number saved"
+                            } catch (e: java.io.IOException) {
+                                // kept on this phone; it goes to the server by itself later
+                                serverNote = phoneServerNote(e)
+                                note = "Number saved on this phone"
                             }
-                        }) { Text("Save number") }
-                        if (editing) TextButton(onClick = { editing = false; draft = "" }) { Text("Cancel") }
-                    }
-                }
-                else -> {
-                    Text(saved?.let { PhoneNumbers.pretty(it) } ?: "Saved", style = MaterialTheme.typography.bodyLarge)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(enabled = !busy, onClick = { editing = true; draft = saved.orEmpty() }) { Text("Change") }
-                        TextButton(enabled = !busy, onClick = {
-                            attempt { state = client.removePhone(); note = "Number removed" }
-                        }) { Text("Remove") }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("People who have my number can find me")
-                            Text("They see you under \"From your contacts\" and can send a friend request.",
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            saved = client.savedPhone
+                            editing = false; draft = ""
                         }
-                        Switch(checked = current.findable, enabled = !busy, onCheckedChange = { on ->
-                            attempt { state = client.setFindableByPhone(on) }
-                        })
+                    }) { Text("Save number") }
+                    if (editing) TextButton(onClick = { editing = false; draft = "" }) { Text("Cancel") }
+                }
+            } else {
+                Text(saved?.let { PhoneNumbers.pretty(it) } ?: "Saved", style = MaterialTheme.typography.bodyLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(enabled = !busy, onClick = { editing = true; draft = saved.orEmpty() }) { Text("Change") }
+                    TextButton(enabled = !busy, onClick = {
+                        attempt { state = client.removePhone(); saved = null; note = "Number removed" }
+                    }) { Text("Remove") }
+                }
+                if (current != null && current.saved) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("People who have my number can find me")
+                        Text("They see you under \"From your contacts\" and can send a friend request.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    Switch(checked = current.findable, enabled = !busy, onCheckedChange = { on ->
+                        attempt { state = client.setFindableByPhone(on) }
+                    })
+                }
+            }
+            serverNote?.let { message ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(message, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = { reload++ }) { Text("Retry") }
                 }
             }
             note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
@@ -348,6 +383,12 @@ internal fun PhoneSettings(client: VisitClient, busy: Boolean, attempt: (suspend
         }
     }
 }
+
+/** Plain words for why the number couldn't reach the server. */
+internal fun phoneServerNote(error: Throwable): String =
+    if (error is VisitServerException && error.status == 503)
+        "Saved on this phone. Friends can find you by it once PopPal's server update is live."
+    else "Couldn't reach PopPal, so your number is saved on this phone for now."
 
 /**
  * v10.121 for people who started before sign-in was needed: one card on the Friends page to link Google (so a new phone
@@ -361,7 +402,7 @@ internal fun SaveAccountCard(client: VisitClient, busy: Boolean, attempt: (suspe
     var google by remember { mutableStateOf(client.googleLinked) }
     var phoneSaved by remember { mutableStateOf(client.savedPhone != null) }
     var draft by remember { mutableStateOf("") }
-    LaunchedEffect(Unit) { runCatching { client.phone() }.onSuccess { phoneSaved = it.saved } }
+    LaunchedEffect(Unit) { runCatching { client.phone() }.onSuccess { phoneSaved = it.saved || client.savedPhone != null } }
     val needGoogle = GoogleSignIn.available && !google
     if (closed || (!needGoogle && phoneSaved)) return
     val country = remember { PhoneNumbers.country(context) }
@@ -389,7 +430,11 @@ internal fun SaveAccountCard(client: VisitClient, busy: Boolean, attempt: (suspe
                 PhoneNumberField(draft, { draft = it }, enabled = !busy, offerHint = false)
                 val number = PhoneNumbers.normalize(draft, country)
                 Button(enabled = !busy && number != null, modifier = Modifier.fillMaxWidth(), onClick = {
-                    attempt { client.savePhone(number!!); phoneSaved = true; notice("Number saved") }
+                    attempt {
+                        val sent = runCatching { client.savePhone(number!!) }
+                        phoneSaved = true
+                        notice(sent.exceptionOrNull()?.let { phoneServerNote(it) } ?: "Number saved")
+                    }
                 }) { Text("Save number") }
             }
         }

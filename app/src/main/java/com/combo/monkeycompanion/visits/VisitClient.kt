@@ -836,17 +836,36 @@ internal class VisitClient(
     suspend fun findUser(username: String) = api.findUser(username)
 
     // v10.121 mobile number and contacts. The number itself stays on this phone (to show it in Settings).
+    // v10.122: the number is kept on the phone first, even when the server can't take it yet (for example before the
+    // server update is live), and sent again later by [syncPhone]. Before, a failed save left nothing to show.
     val savedPhone: String? get() = preferences.getString("phone:$endpoint", null)
-    suspend fun phone(): VisitPhone = api.phone().also {
-        if (!it.saved) preferences.edit().remove("phone:$endpoint").apply()
-    }
-    suspend fun savePhone(e164: String, findable: Boolean? = null): VisitPhone =
-        api.phone(hash = PhoneNumbers.hash(e164), findable = findable).also {
-            preferences.edit().putString("phone:$endpoint", e164).apply()
-            ContactFriends.forget()
+    /** True while the saved number still has to reach the server. */
+    val phonePending: Boolean get() = preferences.getBoolean("phone_pending:$endpoint", false)
+    suspend fun phone(): VisitPhone {
+        syncPhone()
+        return api.phone().also {
+            if (!it.saved && !phonePending) preferences.edit().remove("phone:$endpoint").apply()
         }
-    suspend fun removePhone(): VisitPhone = api.phone(remove = true).also {
-        preferences.edit().remove("phone:$endpoint").apply()
+    }
+    suspend fun savePhone(e164: String, findable: Boolean? = null): VisitPhone {
+        preferences.edit().putString("phone:$endpoint", e164).putBoolean("phone_pending:$endpoint", true).apply()
+        ContactFriends.forget()
+        return api.phone(hash = PhoneNumbers.hash(e164), findable = findable).also {
+            preferences.edit().putBoolean("phone_pending:$endpoint", false).apply()
+        }
+    }
+    /** Sends a number that was saved on this phone but didn't reach the server yet. Quiet if it still can't. */
+    suspend fun syncPhone(): Boolean {
+        val number = savedPhone ?: return false
+        if (!phonePending) return true
+        return runCatching { api.phone(hash = PhoneNumbers.hash(number)) }
+            .onSuccess { preferences.edit().putBoolean("phone_pending:$endpoint", false).apply() }.isSuccess
+    }
+    suspend fun removePhone(): VisitPhone {
+        // a number that never reached the server only needs to go from this phone
+        if (!phonePending) api.phone(remove = true)
+        preferences.edit().remove("phone:$endpoint").remove("phone_pending:$endpoint").apply()
+        return VisitPhone()
     }
     suspend fun setFindableByPhone(on: Boolean): VisitPhone = api.phone(findable = on)
     /** The server takes 200 at a time. */
