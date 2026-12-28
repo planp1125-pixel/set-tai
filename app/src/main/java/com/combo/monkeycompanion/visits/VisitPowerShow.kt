@@ -92,6 +92,29 @@ internal class VisitPowerShow private constructor(
     /** v10.100: the friend's phone is in dark mode. */
     private fun darkMode(): Boolean = (android.content.res.Resources.getSystem().configuration.uiMode and
         android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+    /**
+     * v10.121.3 sounds the show asks for (volume, rate): Karuppu's thunder cracks at each lightning strike and rumbles
+     * far off before the first, as on the sender's phone. The view that hosts the show plays them.
+     */
+    var onThunder: ((Float, Float) -> Unit)? = null
+    private var thunderK = -1f
+    private fun thunderSound(ph: PowerPhase?, k: Float) {
+        if (power.id != com.combo.monkeycompanion.rig.KaavalFx.THUNDER || ph != PowerPhase.CHARGE) { thunderK = -1f; return }
+        val play = onThunder
+        if (play != null && thunderK >= 0f && k > thunderK) {
+            for ((i, at) in com.combo.monkeycompanion.character.KaavalVeeran.STRIKES.withIndex())
+                if (thunderK < at && k >= at) runCatching { play(if (i == 1) 1f else 0.7f, if (i == 1) 0.9f else 1.06f) }
+            val far = com.combo.monkeycompanion.character.KaavalVeeran.RUMBLE
+            if (thunderK < far && k >= far) runCatching { play(0.3f, 0.6f) }
+        }
+        thunderK = k
+    }
+
+    /** Tests: the body is drawn here too, on its own, in the same frame (to check nothing covers it). */
+    internal var debugBody: Canvas? = null
+    internal val debugPose: Pose get() = pose
+    internal val debugFlying: Boolean get() = flying
+
     private val hand = FloatArray(2)
     private val eye = FloatArray(2)
     private var lastMs = -1L
@@ -151,19 +174,23 @@ internal class VisitPowerShow private constructor(
             character.fill(pose, MonkeyState.IDLE, t, t, anim, wear)
         }
         rig.layout(pose, nx, ny, scale, facing)
-        // v10.100: Pei Kutti's lights-out, Minmini's night-light, and Zorp's UFO beam/disco draw BEHIND the body
-        val fxBehind = power.id == "peiboo" || power.id == "nightswarm" || power.id == "nightheart" || com.combo.monkeycompanion.rig.ZoeFx.isPainting(power.id) || power.id == "tractor_beam" || power.id == "ufo_disco"
-        if (flying && fxBehind && screenFx.wants(flight.phase)) drawFx(canvas, w, h, nx, ny, t, density)
         (renderer as? com.combo.monkeycompanion.rig.MinminiRenderer)?.night = darkMode()
         (renderer as? com.combo.monkeycompanion.rig.SkeletonRenderer)?.night = darkMode()
         (renderer as? com.combo.monkeycompanion.rig.AlienRenderer)?.night = darkMode()
-        if (flying) drawClones(canvas, w, nx, ny, t, flight.phase, scale)
-        renderer.draw(canvas, rig, pose, t)
         if (flying) {
             emitter.frame(rig, pose, power, flight.phase, flight.index, flight.k, vx, vy, facing, scale, frameDt)
-            if (!fxBehind && screenFx.wants(flight.phase)) drawFx(canvas, w, h, nx, ny, t, density)
+            thunderSound(flight.phase, flight.k)
         } else if (particles.active) particles.update(frameDt)
+        // v10.121.3: the layers in the same order as the sender's own home screen: particles, then the power's screen
+        // effect, then the body on top. Before this only a few effects went behind the body (Pei Kutti, Minmini, Zoe,
+        // Zorp), so the ones that light or darken the whole screen covered it on the friend's phone and in Play's
+        // preview: Karuppu's thunder painted its white flash and near-black night over Karuppasamy, so only the
+        // lightning was seen. Particles were drawn over the body too.
         particles.draw(canvas)
+        if (flying && screenFx.wants(flight.phase)) drawFx(canvas, w, h, nx, ny, t, density)
+        if (flying) drawClones(canvas, w, nx, ny, t, flight.phase, scale)
+        renderer.draw(canvas, rig, pose, t)
+        debugBody?.let { renderer.draw(it, rig, pose, t) }
     }
 
     /**

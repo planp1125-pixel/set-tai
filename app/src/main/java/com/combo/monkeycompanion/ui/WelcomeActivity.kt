@@ -151,7 +151,7 @@ class WelcomeActivity : ComponentActivity() {
                 colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF1F1F1F))) {
                 Text(if (busy) "Signing in…" else "G   Continue with Google", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
             }
-            if (!googleReady || googleFailed) OutlinedButton(onClick = guest, enabled = !busy && adult, modifier = Modifier.padding(top = 12.dp).fillMaxWidth().height(56.dp),
+            if (!googleReady || googleFailed || com.combo.monkeycompanion.DemoBuild.ON) OutlinedButton(onClick = guest, enabled = !busy && adult, modifier = Modifier.padding(top = 12.dp).fillMaxWidth().height(56.dp),
                 shape = RoundedCornerShape(28.dp)) { Text("Start without an account", color = text, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
             else Text("Signing in keeps your friends if you change phones.", color = muted, fontSize = 13.sp,
                 textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
