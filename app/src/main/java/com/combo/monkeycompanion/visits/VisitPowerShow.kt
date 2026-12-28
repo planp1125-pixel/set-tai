@@ -189,6 +189,9 @@ internal class VisitPowerShow private constructor(
         particles.draw(canvas)
         if (flying && screenFx.wants(flight.phase)) drawFx(canvas, w, h, nx, ny, t, density)
         if (flying) drawClones(canvas, w, nx, ny, t, flight.phase, scale)
+        // tests: a first body pass brings the renderer's own per-frame state (hand points it keeps from the last draw)
+        // up to this frame, so the show's body and the body on its own come out the same
+        debugBody?.let { renderer.draw(it, rig, pose, t); it.drawColor(android.graphics.Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR) }
         renderer.draw(canvas, rig, pose, t)
         debugBody?.let { renderer.draw(it, rig, pose, t) }
     }
