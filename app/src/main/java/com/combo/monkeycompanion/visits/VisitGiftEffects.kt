@@ -889,7 +889,10 @@ internal class VisitFullScreenFxView(
     private val density = resources.displayMetrics.density
     private val fx = VisitFullScreenEffects(message.kind, message.character)
     /** v10.90.8: a ✨ Superpower plays the sender's real power here instead of the rings. */
-    private val show = VisitPowerShow.of(message)
+    private val show = VisitPowerShow.of(message)?.also { sh ->
+        // v10.121.3 Karuppu's thunder sounds on the friend's phone (and in Play's preview) as on the sender's
+        sh.onThunder = { vol, rate -> runCatching { com.combo.monkeycompanion.audio.Sfx.play(context, com.combo.monkeycompanion.audio.Sfx.S.THUNDER, vol, rate) } }
+    }
     private val showMs = if (show != null) VisitPowerShow.durationMs(message) ?: 0L else 0L
     private var progress = 0f
 
