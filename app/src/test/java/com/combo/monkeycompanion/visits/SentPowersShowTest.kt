@@ -38,7 +38,7 @@ class SentPowersShowTest {
     /** Every (character, power) a friend can be sent: each character's own powers plus its rare hidden ones. */
     private fun everyPower() = CharacterRegistry.all.flatMap { ch -> Stars.powersOf(ch).map { ch to it } }
 
-    private class Frame(val body: Int, val covered: Int, val karuppu: Boolean)
+    private class Frame(val body: Int, val covered: Int, val karuppu: Boolean, val at: Long = 0, val note: String = "")
 
     /** Plays one sent power through to the end and gives, per frame, how many solid body pixels were covered. */
     private fun play(m: VisitMessage, stepMs: Long = 200L): List<Frame> {
@@ -54,16 +54,16 @@ class SentPowersShowTest {
             sb.eraseColor(Color.TRANSPARENT); bb.eraseColor(Color.TRANSPARENT)
             show.draw(sc, w.toFloat(), h.toFloat(), t, density)
             sb.getPixels(sp, 0, w, 0, 0, w, h); bb.getPixels(bp, 0, w, 0, 0, w, h)
-            var body = 0; var covered = 0
+            var body = 0; var covered = 0; var sample = ""
             for (i in bp.indices) {
                 val b = bp[i]
                 if (Color.alpha(b) < 255) continue
                 body++
                 val s = sp[i]
                 val d = max(abs(Color.red(s) - Color.red(b)), max(abs(Color.green(s) - Color.green(b)), abs(Color.blue(s) - Color.blue(b))))
-                if (d > 24) covered++
+                if (d > 24) { covered++; if (sample.isEmpty()) sample = "x=${i % w} y=${i / w} body=${Integer.toHexString(b)} show=${Integer.toHexString(s)}" }
             }
-            out += Frame(body, covered, show.debugPose.kvKaruppu > 0.5f)
+            out += Frame(body, covered, show.debugPose.kvKaruppu > 0.5f, t, sample)
             t += stepMs
         }
         show.debugBody = null
@@ -93,7 +93,7 @@ class SentPowersShowTest {
             played++
             val worst = play(m).filter { it.body > 0 }.maxByOrNull { it.covered.toFloat() / it.body } ?: continue
             // tiny rounding at anti-aliased edges is fine; a covered body is not
-            if (worst.covered > max(3, worst.body / 200)) bad += "${ch.id}/${pw.id}: ${worst.covered} of ${worst.body} body px covered"
+            if (worst.covered > max(3, worst.body / 200)) bad += "${ch.id}/${pw.id}: ${worst.covered} of ${worst.body} body px covered at ${worst.at} ms, ${worst.note}"
         }
         assertTrue("some powers were played ($played)", played > 50)
         assertTrue("powers that hide the character on the friend's phone:\n" + bad.joinToString("\n"), bad.isEmpty())
