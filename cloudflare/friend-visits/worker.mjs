@@ -34,8 +34,6 @@ const gifts = new Map([
 const nonAnimatedKinds = ["text", "heart", "safe", "smile"];
 const nonAnimatedList = nonAnimatedKinds.map(() => "?").join(", ");
 const nonAnimatedSet = new Set(nonAnimatedKinds);
-// v10.117: powers are surprises; watching one counts for the sender's streak day.
-const surpriseKinds = new Set(["crack", "power", "dragon_fire", "ufo_beam"]);
 const giftNoteLimit = 80;
 function formatEffectLabel(kind) {
   const words = kind.split("_").filter(Boolean).map((w) => (w === "ufo" || w === "ai" || w === "dj" ? w.toUpperCase() : w));
@@ -1005,10 +1003,8 @@ export class Visits {
         "SELECT 1 FROM messages WHERE id = ? AND recipient = ? AND sender = ?", body.id, me, peer
       ).length, 400, "Invalid read position.");
       this.storage.transactionSync(() => {
-        const [changed] = this.rows("UPDATE messages SET read_at = ? WHERE id = ? AND read_at IS NULL RETURNING sender, kind", Date.now(), body.id);
+        const [changed] = this.rows("UPDATE messages SET read_at = ? WHERE id = ? AND read_at IS NULL RETURNING sender", Date.now(), body.id);
         if (changed) this.sql.exec("INSERT OR REPLACE INTO message_receipts (message_id, sender) VALUES (?, ?)", body.id, changed.sender);
-        // v10.117: a surprise (power) counts toward the fire streak as the sender's part of the day once it is watched
-        if (changed && surpriseKinds.has(changed.kind)) this.recordStreak(changed.sender, me);
       });
       return {};
     }
