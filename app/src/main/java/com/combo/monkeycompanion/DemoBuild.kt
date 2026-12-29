@@ -6,7 +6,7 @@ package com.combo.monkeycompanion
  * Keep this false in every normal build.
  */
 object DemoBuild {
-    private const val DEMO = false
+    private const val DEMO = true
     /** Off in unit tests, which check the real locks. */
     val ON: Boolean get() = DEMO && android.os.Build.FINGERPRINT != "robolectric"
     /** The star balance a demo shows. */
