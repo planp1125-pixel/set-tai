@@ -168,8 +168,25 @@ internal fun formatWireCharacterName(raw: String): String {
     }
 }
 
+/**
+ * v10.123.1: friend requests, search, contacts and college lists get the sender's look from the friend server's public
+ * profile, which keeps only the drawing (no name or id). The parser needs a name, so a made character came back as
+ * nothing and every such sender was drawn as Pogo. A missing name and id are filled in here before parsing.
+ */
+internal fun visitLookJson(appearance: String): String {
+    val open = appearance.indexOf('{')
+    if (open < 0) return appearance
+    val fill = buildString {
+        if (!appearance.contains("\"name\"")) append("\"name\":\"Buddy\",")
+        if (!Regex("\"id\"\\s*:").containsMatchIn(appearance)) append("\"id\":\"custom_friend\",")
+    }
+    if (fill.isEmpty()) return appearance
+    val rest = appearance.substring(open + 1)
+    return appearance.substring(0, open + 1) + (if (rest.trimStart().startsWith("}")) fill.dropLast(1) else fill) + rest
+}
+
 private fun renderVisitCharacter(character: String, appearance: String?): Character =
-    appearance?.let { CustomCompanionSpec.fromJson(it) }
+    appearance?.let { CustomCompanionSpec.fromJson(visitLookJson(it)) }
         ?.let { CustomCharacter(it.copy(facePortraitBase64 = "", faceGridColors = emptyList(), torsoGridColors = emptyList())) }
         ?: CharacterRegistry.all.firstOrNull { it.id == character } ?: CharacterRegistry.byId("monkey")!!
 

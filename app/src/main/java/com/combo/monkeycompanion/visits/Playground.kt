@@ -162,7 +162,9 @@ internal fun heartStreak(context: android.content.Context, today: java.time.Loca
 
 /** A friend's character name for "Priya is now Natya!". */
 internal fun characterName(profile: VisitProfile): String =
-    CharacterRegistry.byId(profile.character)?.name ?: runCatching { profile.renderCharacter().name }.getOrDefault("a new character")
+    // v10.123.1: a made character travels as "monkey" plus its look, so the look comes first (it said "Pogo")
+    (if (profile.appearance != null) runCatching { profile.renderCharacter() }.getOrNull()?.takeIf { it !is com.combo.monkeycompanion.character.MonkeyCharacter }?.name else null)
+        ?: CharacterRegistry.byId(profile.character)?.name ?: runCatching { profile.renderCharacter().name }.getOrDefault("a new character")
 
 @Composable
 internal fun Playground(

@@ -287,18 +287,24 @@ test("exact usernames, private profiles, and opt-in college discovery reveal onl
   await ravi("discovery", { username: "ravi_12", discoverable: true, college_code: "group-separate" });
   assert.equal((await anu("search?username=may")).profile, null);
   const found = (await anu("search?username=Maya_12")).profile;
-  assert.deepEqual(Object.keys(found).sort(), ["appearance", "character", "display_name", "handle", "username"]);
+  assert.deepEqual(Object.keys(found).sort(), ["appearance", "character", "display_name", "handle", "username", "wardrobe"]);
   assert.deepEqual(JSON.parse(found.appearance), { facePortraitBase64: "", skinColor: 1000 });
   await maya("profile", {
     character: "monkey",
     appearance: JSON.stringify({
       facePortraitBase64: "", skinColor: 1000, hairStyle: "SHORT_SWEPT", glasses: true,
       lookShapes: "v4|sample", analysisSummary: "private text", suggestionPrompt: "secret prompt",
+      name: "Mani", id: "custom_3", relationship: "self", playfulness: 0.9,
+      faceMesh: "m1|abc", faceShape: "oval", beardStyle: "goatee", hairTrace: "t1|xyz", companionScale: 1.3, ownMoustache: true,
     }),
+    wardrobe: "hat;",
   });
-  assert.deepEqual(JSON.parse((await anu("search?username=Maya_12")).profile.appearance), {
+  const updated = (await anu("search?username=Maya_12")).profile;
+  assert.deepEqual(JSON.parse(updated.appearance), {
     facePortraitBase64: "", skinColor: 1000, hairStyle: "SHORT_SWEPT", glasses: true, lookShapes: "v4|sample",
+    faceMesh: "m1|abc", faceShape: "oval", beardStyle: "goatee", hairTrace: "t1|xyz", companionScale: 1.3, ownMoustache: true,
   });
+  assert.equal(updated.wardrobe, "hat;");
   assert.deepEqual((await anu("college")).peers.map((p) => p.username), ["maya_12"]);
   await maya("discovery", { username: "maya_12", discoverable: false });
   assert.deepEqual((await anu("college")).peers, []);
@@ -650,7 +656,7 @@ test("a saved mobile number lets contacts find you, without the server keeping n
   const contacts = ["+919876543210", "+919811111111", "+919822222222", "+919800000000"].map(numberHash);
   const { matches } = await anu("contacts/match", { hashes: contacts });
   assert.deepEqual(matches.map((m) => [m.hash, m.profile.handle]), [[contacts[0], "maya"]]);
-  assert.deepEqual(Object.keys(matches[0].profile).sort(), ["appearance", "character", "display_name", "handle", "username"]);
+  assert.deepEqual(Object.keys(matches[0].profile).sort(), ["appearance", "character", "display_name", "handle", "username", "wardrobe"]);
 
   // maya never turned on username search, but a contact match may still send her a request
   await ravi("requests", { peer: "maya" }, 404);

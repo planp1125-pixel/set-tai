@@ -643,15 +643,21 @@ export class Visits {
       for (const color of ["skinColor", "hairColor", "outfitColor", "accentColor", "pantsColor"]) {
         if (Number.isInteger(spec[color])) safe[color] = spec[color];
       }
-      for (const str of ["gender", "ageGroup", "hairStyle", "facialHair", "outfitStyle", "bodyBuild", "faceMode", "lookShapes"]) {
+      // v10.123.1: the whole drawing (face shape, beard, traced hair, body size), still without the name or personality
+      for (const str of ["gender", "ageGroup", "hairStyle", "facialHair", "outfitStyle", "bodyBuild", "faceMode", "lookShapes",
+        "faceMesh", "faceShape", "eyeStyle", "moustacheShape", "beardStyle", "beardTone", "hairTrace", "flightStyle"]) {
         if (typeof spec[str] === "string" && spec[str].length <= 4500) safe[str] = spec[str];
       }
-      for (const flag of ["glasses", "darkLenses", "hairBow", "jasmine", "wings", "cape"]) {
+      for (const num of ["bodyWidthScale", "heightScale", "shoulderScale", "companionScale", "faceOffsetX", "faceOffsetY", "faceZoomScale"]) {
+        if (Number.isFinite(spec[num])) safe[num] = spec[num];
+      }
+      for (const flag of ["glasses", "darkLenses", "hairBow", "jasmine", "wings", "cape", "hasBindi", "cheekStubble", "ownMoustache"]) {
         if (typeof spec[flag] === "boolean") safe[flag] = spec[flag];
       }
       appearance = JSON.stringify(safe);
     }
-    return { handle, character, display_name, username, appearance };
+    // v10.123.1: the outfit switches too (hat, cape...), so a request shows what the sender really wears
+    return { handle, character, display_name, username, appearance, wardrobe: row.wardrobe ?? null };
   }
 
   discovery(me) {
