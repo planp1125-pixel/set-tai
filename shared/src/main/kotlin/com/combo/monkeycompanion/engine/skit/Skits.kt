@@ -84,13 +84,13 @@ object SkitLibrary {
             )),
         Skit("dance_battle", "Dance Battle", listOf(r("hollowman"), ANY),
             listOf(
-                Beat(0, MonkeyState.DANCE, "*glides backwards* Can you do THIS, {1}? 🕺✨", 2.0f, "🎶"),
+                Beat(0, MonkeyState.DANCE, "*glides across the floor* Can you do THIS, {1}? 🕺✨", 2.0f, "🎶"),
                 Beat(1, MonkeyState.DANCE, "Watch my dance moves! 💃", 1.8f, "🎶", Move.TOWARD),
-                Beat(0, MonkeyState.GIGGLE, "*tips hat… nobody under it* Hee-hee! 🎩", 1.6f, "🎩"),
+                Beat(0, MonkeyState.GIGGLE, "*tips hat… nobody under it* Hehe! 🎩", 1.6f, "🎩"),
             ),
             listOf(
                 Ending(0.6f, listOf(Beat(1, MonkeyState.STARTLED, "Where's your HEAD?! 😱", 1.8f, "❗"), Beat(0, MonkeyState.WAVE, "Left it at home. Too heavy 😎", 1.6f))),
-                Ending(0.4f, listOf(Beat(1, MonkeyState.DANCE, "Okay okay, teach me the slide! 🕺", 1.6f, null, Move.TOWARD), Beat(0, MonkeyState.HAPPY_PAT, "Lesson one: be smooth ✨", 1.6f))),
+                Ending(0.4f, listOf(Beat(1, MonkeyState.DANCE, "Okay okay, teach me the slide! 🕺", 1.6f, null, Move.TOWARD), Beat(0, MonkeyState.HAPPY_PAT, "Lesson one: forget your feet ✨", 1.6f))),
             )),
         Skit("devil_vanish", "Now You See Me", listOf(r("devil"), ANY),
             listOf(

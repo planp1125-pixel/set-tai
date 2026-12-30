@@ -17,7 +17,7 @@ object CharacterHumor {
         "armour" to listOf("My suit needs an update. Apparently sarcasm has a patch.", "I ran a diagnostic. Result: spectacularly overqualified for standing here.", "The helmet's smart. The person looking for it? Wearing it."),
         "mask" to listOf("I pulled a rabbit from my hat. It charged me rent.", "My disguise was perfect. Even the mirror asked who I was.", "Secret mission: find the snack I hid from myself."),
         "rocketgirl" to listOf("Rocket parking is easy. It's the reverse gear that's exciting.", "I asked for more space. Mission control took that literally.", "My countdown got nervous. It needed a launch break."),
-        "hollowman" to listOf("I won hide-and-seek. Nobody noticed.", "My moonwalk left no footprints. Very on-brand.", "The spotlight keeps asking where I am. I call that stage presence."),
+        "hollowman" to listOf("I won hide-and-seek. Nobody noticed.", "My ghost glide left no footprints. Very on-brand.", "The spotlight keeps asking where I am. I call that stage presence."),
         "surfer" to listOf("I waved at the ocean. It waved back. Very polite.", "My board is bored. Time to catch a wave!", "I tried surfing the web. My board got stuck in a tab."),
         "skater" to listOf("My board and I had a falling-out. Mostly falling.", "I nailed that trick! The pavement would like a word.", "Four wheels, two feet, one wildly optimistic landing."),
         "robot" to listOf("I tried to download a sense of humour. 3% complete.", "My antenna gets two channels. Both cartoons.", "I'm not lazy, I'm in power-saving mode."),

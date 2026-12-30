@@ -14,7 +14,7 @@ class FriendshipAnswerTest {
         assertTrue(d, d.contains("97% of the way to level 8") || d.contains("96% of the way to level 8"))
         assertTrue(d, d.contains("level 8 unlocks flower garland"))
         assertTrue(d, d.contains("Best friends forever"))
-        assertTrue(d, d.contains("already unlocked") && d.contains("moonwalk"))
+        assertTrue(d, d.contains("already unlocked") && d.contains("ghost glide"))
     }
 
     @Test fun atTheTopEverythingIsUnlocked() {

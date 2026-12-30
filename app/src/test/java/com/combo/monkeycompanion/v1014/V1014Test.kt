@@ -32,8 +32,8 @@ class V1014Test {
         assertEquals("surfer", CharacterRegistry.byId("surfing girl")!!.id)
     }
 
-    @Test fun mainPowerFirstIsMoonwalkAndBigWave() {
-        assertSame(MoonwalkPower, HollowMan.signaturePower)
+    @Test fun mainPowerFirstIsGhostGlideAndBigWave() {
+        assertSame(GhostGlidePower, HollowMan.signaturePower)
         assertSame(BigWavePower, SurferGirl.signaturePower)
         assertTrue(HollowMan.powers.size >= 4); assertTrue(SurferGirl.powers.size >= 3)
     }
@@ -50,8 +50,8 @@ class V1014Test {
             val secs = plan.sumOf { it.secs.toDouble() }
             assertTrue("${p.id} lasts $secs s", secs in 2.0..(if (p === BigWavePower) 11.5 else 9.0))   // v10.22: a real surf ride takes a bit longer
         }
-        // moonwalk crosses the screen
-        val mw = MoonwalkPower.plan(0.15f, 0f, false, Random(1)).first { it.phase == PowerPhase.FLY }
+        // the ghost glide crosses the screen
+        val mw = GhostGlidePower.plan(0.15f, 0f, false, Random(1)).first { it.phase == PowerPhase.FLY }
         assertTrue(abs(mw.tx - 0.15f) > 0.6f)
         // v10.22 big wave: a real surf ride on the water (low on the screen), gliding across and back, carving
         val bw = BigWavePower.plan(0.3f, 0f, false, Random(1)).filter { !it.ty.isNaN() }
@@ -63,12 +63,12 @@ class V1014Test {
         ch.fill(p, s, t, 0.5f, c, Wear(ch)); return p
     }
 
-    @Test fun moonwalkFacesAwayWhileGlidingAndHeelPopsAlternate() {
-        val p = pose(HollowMan, MonkeyState.POWER, 1f, MoonwalkPower, PowerPhase.FLY, 0.5f)
-        assertEquals(1f, p.hmMoon, 0f)
+    @Test fun ghostGlideFacesForwardWhileGlidingAndHeelPopsAlternate() {
+        val p = pose(HollowMan, MonkeyState.POWER, 1f, GhostGlidePower, PowerPhase.FLY, 0.5f)
+        assertEquals("v10.123: no moonwalk, he faces the way he glides", 0f, p.hmMoon, 0f)
         var lUp = 0; var rUp = 0
         for (i in 0 until 60) {
-            val q = pose(HollowMan, MonkeyState.POWER, i / 30f, MoonwalkPower, PowerPhase.FLY, 0.5f)
+            val q = pose(HollowMan, MonkeyState.POWER, i / 30f, GhostGlidePower, PowerPhase.FLY, 0.5f)
             if (q.legLLift > 4f) lUp++; if (q.legRLift > 4f) rUp++
             assertFalse("never both feet up", q.legLLift > 4f && q.legRLift > 4f)
         }

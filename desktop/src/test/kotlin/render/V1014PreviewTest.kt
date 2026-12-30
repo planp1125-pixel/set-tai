@@ -35,11 +35,11 @@ class V1014PreviewTest {
 
     @Test fun hollowMan() = sheet(HollowMan, listOf(
         Shot("idle groove", MonkeyState.IDLE, 1.0f),
-        Shot("moonwalk", MonkeyState.POWER, 2.2f, MoonwalkPower, PowerPhase.FLY, 0.5f),
-        Shot("toe stand", MonkeyState.POWER, 3f, MoonwalkPower, PowerPhase.POSE, 0.5f),
+        Shot("ghost glide", MonkeyState.POWER, 2.2f, GhostGlidePower, PowerPhase.FLY, 0.5f),
+        Shot("star freeze", MonkeyState.POWER, 3f, GhostGlidePower, PowerPhase.POSE, 0.5f),
         Shot("spin", MonkeyState.POWER, 3f, DanceSpinPower, PowerPhase.POSE, 0.3f),
         Shot("hat tip", MonkeyState.POWER, 3f, HatTipPower, PowerPhase.POSE, 0.5f),
-        Shot("lean", MonkeyState.POWER, 3f, GravityLeanPower, PowerPhase.POSE, 0.55f),
+        Shot("jelly wobble", MonkeyState.POWER, 3f, JellyWobblePower, PowerPhase.POSE, 0.55f),
     ), "v1014-hollowman.png")
 
     @Test fun surfer() = sheet(SurferGirl, listOf(

@@ -5,23 +5,27 @@ import kotlin.random.Random
 // v10.14 Echo (invisible dancer) and Wavy powers (same sealed family as the other powers).
 // Each plan is pure data; the dance/surf poses live in the characters' adapt() (keyed on the power id + phase).
 
-/** Echo's signature: a hat-tip wind-up, then a long, smooth moonwalk glide across the floor and a toe-stand finish. */
-object MoonwalkPower : Superpower("moonwalk", "Moonwalk", "Glides backwards across the whole screen, then freezes up on his toes", emptySet()) {
-    override val startLines get() = listOf("Hee-hee! Watch the floor… 🕺", "Smooth mode: ON 🎩", "Shamone! Backwards we go ✨", "Floor is ice, I am nice 😎")
-    override val landLines get() = listOf("*toe stand* …and FREEZE. 🕴️", "Super smooth, right? 😎", "The floor is still shining ✨")
+/**
+ * Echo's signature. v10.123: the ghost glide, his own move (it was a moonwalk): a hat-tip wind-up, then he slides FORWARD
+ * across the whole floor on popping feet, facing where he goes, and lands in a star-jump freeze. The id stays "moonwalk"
+ * so friends on older builds still recognise a sent power.
+ */
+object GhostGlidePower : Superpower("moonwalk", "Ghost glide", "Slides across the whole screen on invisible feet, then lands in a star-jump freeze", emptySet()) {
+    override val startLines get() = listOf("Hehe! Watch the floor… 🕺", "Glide mode: ON 🎩", "Here I go, no feet needed ✨", "Floor is ice, I am nice 😎")
+    override val landLines get() = listOf("*star jump* …and FREEZE! ⭐", "Did you see my feet? Neither did I 😎", "The floor is still shining ✨")
     override val crashChance get() = 0f
     override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random): List<PowerStep> {
         val far = if (x0 < 0.5f) 0.9f else 0.1f
         return listOf(
             PowerStep(PowerPhase.DROOP, 0.6f, x0, 0f),                // anticipation: crouch + hat tip (DROOP = stay put, no fx)
             PowerStep(PowerPhase.FLY, 3.4f, far, 0f, 0f),             // the glide (level, eased in and out)
-            PowerStep(PowerPhase.POSE, 1.3f),                         // toe stand
+            PowerStep(PowerPhase.POSE, 1.3f),                         // star-jump freeze
         )
     }
 }
 
-/** Echo: a fast double spin that ends on his toes (clothes swirl, hat stays put by a miracle). */
-object DanceSpinPower : Superpower("dancespin", "Spin & freeze", "A double spin, a kick and a toe-stand freeze", emptySet()) {
+/** Echo: a fast double spin that ends in a star-jump freeze (clothes swirl, hat stays put by a miracle). */
+object DanceSpinPower : Superpower("dancespin", "Spin & freeze", "A double spin, a kick and a star-jump freeze", emptySet()) {
     override val startLines get() = listOf("Spin time! 🌀", "Round and round! 🕺", "Hoo! 🌀🎩")
     override val landLines get() = listOf("*freeze* 🕴️", "Dizzy? Me? Never 😵‍💫… okay little bit")
     override val crashChance get() = 0f
@@ -36,10 +40,13 @@ object HatTipPower : Superpower("hattip", "Hat tip", "Lifts his hat to you: ther
     override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 2.9f))
 }
 
-/** Echo: the big impossible forward lean, feet glued to the floor, then he snaps back up. */
-object GravityLeanPower : Superpower("lean", "Impossible lean", "Leans way forward on glued feet, then springs back", emptySet()) {
-    override val startLines get() = listOf("Gravity? Never heard of it 😎", "Leeeean… 🕴️", "Physics, please look away 🙈")
-    override val landLines get() = listOf("*snaps back* Ta-da! ✨", "Feet still glued 👞✨")
+/**
+ * Echo. v10.123: the jelly wobble (it was a forward lean on glued feet): his empty clothes wobble side to side like
+ * jelly, arms flopping, faster and faster, then he snaps still. The id stays "lean" for older builds.
+ */
+object JellyWobblePower : Superpower("lean", "Jelly wobble", "His empty clothes wobble like jelly, faster and faster, then snap still", emptySet()) {
+    override val startLines get() = listOf("Jelly mode! 🍮", "No bones, no problem 😎", "Wobble wobble… 🕺")
+    override val landLines get() = listOf("*snaps still* Ta-da! ✨", "Set like a good jelly 🍮✨")
     override val crashChance get() = 0f
     override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 2.9f))
 }

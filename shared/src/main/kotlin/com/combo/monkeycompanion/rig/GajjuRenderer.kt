@@ -13,9 +13,10 @@ import kotlin.math.max
 import kotlin.math.sin
 
 /**
- * v10.1 Gajju: a chibi baby elephant on the shared biped rig. Big dome head, huge flappy ears, big glossy baby eyes,
- * a short curly trunk, a hair tuft, a chubby body on stubby legs with big round feet, and white bird wings spread
- * out sideways (fast flaps in the air, lazy near the floor). Soft dark-plum outlines; no cheek blush.
+ * v10.1 Gajju: a chibi baby elephant on the shared biped rig. Big dome head, small soft ears that hang close to the
+ * cheeks (v10.123: they never flap like wings; only his white bird wings fly him), big glossy baby eyes, a short curly
+ * trunk, a hair tuft, a chubby body on stubby legs with big round feet, and white bird wings spread out sideways (fast
+ * flaps in the air, lazy near the floor). Soft dark-plum outlines; no cheek blush.
  */
 class GajjuRenderer : MonkeyRenderer() {
     companion object {
@@ -50,7 +51,7 @@ class GajjuRenderer : MonkeyRenderer() {
 
     init { outline.color = INK }
 
-    /** v10.11: his big head + flappy ears (out to x 72) + tuft, scaled by [HEAD_SCALE] like he draws them. */
+    /** v10.11: his big head + ears + tuft, scaled by [HEAD_SCALE] like he draws them (box kept from the old, wider ears). */
     override val faceBox: FloatArray = floatArrayOf(-76f * HEAD_SCALE, -94f * HEAD_SCALE, 76f * HEAD_SCALE, 12f * HEAD_SCALE)
 
     private val headShader = RadialGradient(-14f, -56f, 64f, intArrayOf(SKIN_LIGHT, SKIN, SKIN_DARK), floatArrayOf(0f, 0.62f, 1f), Shader.TileMode.CLAMP)
@@ -67,19 +68,23 @@ class GajjuRenderer : MonkeyRenderer() {
         close()
     }
 
-    /** Right ear (head space, attached at the head's side): a big rounded D that hangs down to the cheeks. */
+    /**
+     * v10.123 right ear (head space, tucked in at the head's side): a small soft ear, narrower than it is tall, that
+     * hangs close to the cheek and ends in a gentle rounded point at the bottom. It sticks out only ~13 units past the
+     * head (the old one was a huge D out to x 69), so he no longer reads as a big-eared flying cartoon elephant.
+     */
     private val ear = Path().apply {
-        moveTo(30f, -64f)
-        cubicTo(46f, -74f, 68f, -64f, 69f, -40f)
-        cubicTo(70f, -16f, 56f, 2f, 38f, -3f)
-        cubicTo(33f, -5f, 30f, -10f, 31f, -18f)
+        moveTo(33f, -60f)
+        cubicTo(42f, -66f, 54f, -60f, 54f, -46f)
+        cubicTo(54f, -34f, 50f, -20f, 41f, -13f)
+        cubicTo(37f, -12f, 34f, -17f, 34f, -24f)
         close()
     }
     private val earInner = Path().apply {
-        moveTo(36f, -59f)
-        cubicTo(48f, -66f, 62f, -58f, 62f, -40f)
-        cubicTo(63f, -22f, 54f, -8f, 42f, -10f)
-        cubicTo(38f, -12f, 37f, -16f, 37f, -22f)
+        moveTo(37f, -55f)
+        cubicTo(43f, -59f, 49f, -55f, 49f, -45f)
+        cubicTo(49f, -36f, 46f, -26f, 41f, -20f)
+        cubicTo(39f, -20f, 38f, -23f, 38f, -28f)
         close()
     }
 
@@ -211,17 +216,17 @@ class GajjuRenderer : MonkeyRenderer() {
 
     private fun drawEars(c: Canvas) {
         val ae = anim
-        val flap = if (ae == null) 0.1f * sin(now * 3.6f)
-            else 0.1f * sin(now * 3.6f) + ae.appendageAngle(com.combo.monkeycompanion.engine.anim.Appendage.EARS) * 0.006f
-        val flapFast = 0.22f * pose.dvAura.coerceIn(0f, 1f) * sin(now * 24f)   // v10.24 swipe: big ears flap fast like wings
+        // v10.123: a small, slow sway only (they follow his moves a little); no wing-like flapping, even when he flies
+        val sway = if (ae == null) 0.04f * sin(now * 2.4f)
+            else 0.04f * sin(now * 2.4f) + ae.appendageAngle(com.combo.monkeycompanion.engine.anim.Appendage.EARS) * 0.003f
         for (s in intArrayOf(-1, 1)) {
             c.save(); c.scale(s.toFloat(), 1f)
-            c.translate(30f, -34f); c.scale(1f + flap + flapFast, 1f - (flap + flapFast) * 0.4f); c.translate(-30f, 34f)
+            c.translate(34f, -40f); c.rotate(sway * 40f); c.scale(1f + sway, 1f); c.translate(-34f, 40f)
             fill.shader = null; fill.color = SKIN
             c.drawPath(ear, fill); c.drawPath(ear, outline)
             fill.color = EAR_IN; c.drawPath(earInner, fill)
             stroke.shader = null; stroke.color = EAR_IN_DARK; stroke.strokeWidth = 2.4f
-            tmp.reset(); tmp.moveTo(44f, -52f); tmp.quadTo(54f, -38f, 47f, -18f); c.drawPath(tmp, stroke)
+            tmp.reset(); tmp.moveTo(43f, -50f); tmp.quadTo(47f, -40f, 43f, -27f); c.drawPath(tmp, stroke)
             c.restore()
         }
     }
@@ -379,14 +384,14 @@ class GajjuRenderer : MonkeyRenderer() {
     }
 }
 
-/** Gajju peeking out of the edge tab: lavender head, a big pink ear, one shiny baby eye pair and the curly trunk. */
+/** Gajju peeking out of the edge tab: lavender head, a small pink ear, one shiny baby eye pair and the curly trunk. */
 object GajjuPeek : PeekFace("gajju") {
     override fun drawFace(c: Canvas, wear: Wear?, s: State) {
         val tw = s.tw; val cy = s.cy
         val flap = if (s.peeking) sin(s.t * 6f) * 0.1f * tw else 0f
-        // big ear behind the head
-        fill(GajjuRenderer.SKIN); r.set(-0.85f * tw, cy - 1.05f * tw - flap, 0.2f * tw, cy + 0.05f * tw); c.drawOval(r, paint)
-        fill(GajjuRenderer.EAR_IN); r.inset(0.17f * tw, 0.17f * tw); c.drawOval(r, paint)
+        // v10.123 a small ear just behind the head (it used to be a huge oval)
+        fill(GajjuRenderer.SKIN); r.set(-0.78f * tw, cy - 0.78f * tw - flap * 0.3f, -0.22f * tw, cy - 0.02f * tw); c.drawOval(r, paint)
+        fill(GajjuRenderer.EAR_IN); r.inset(0.12f * tw, 0.13f * tw); c.drawOval(r, paint)
         fill(GajjuRenderer.SKIN); c.drawCircle(0f, cy, tw * 0.62f, paint)
         // curly trunk pointing into the screen
         stroke(GajjuRenderer.SKIN, 0.24f * tw)

@@ -15,7 +15,7 @@ object SwipeTravel {
     enum class Style(val secs: Float, val hovers: Boolean, val label: String) {
         SURF(3.4f, true, "surf show"),
         DIVE_POP(1.7f, false, "jump into the screen, pop out"),
-        MOONWALK(1.9f, false, "moonwalk + spin glide"),
+        GLIDE(1.9f, false, "slide-step glide + spin"),   // v10.123 Echo (was a moonwalk)
         /** v10.26 Gajju: heavy little elephant, flies with great difficulty (frantic flaps, wobbles, a scary dip, relief). */
         EAR_FLAP(2.4f, true, "clumsy baby-elephant flight"),
         SHEET_TRICK(2.6f, false, "bedsheet magic trick"),
@@ -58,7 +58,7 @@ object SwipeTravel {
     fun styleFor(id: String, custom: Boolean): Style? = when (id) {
         "surfer" -> Style.SURF
         "monkey" -> Style.DIVE_POP
-        "hollowman" -> Style.MOONWALK
+        "hollowman" -> Style.GLIDE
         "gajju" -> Style.EAR_FLAP
         "mask" -> Style.SHEET_TRICK
         "billa" -> Style.POUNCE
@@ -259,7 +259,7 @@ object SwipeTravel {
                     f.alpha = if (gone) 0f else 1f
                     f.sparkle = bell(0.5f, 0.75f, k)
                 }
-                Style.MOONWALK -> { f.x = lerpX(ss(0f, 1f, k)); f.y = lerpY(ss(0f, 0.4f, k)); f.atTarget = true }
+                Style.GLIDE -> { f.x = lerpX(ss(0f, 1f, k)); f.y = lerpY(ss(0f, 0.4f, k)); f.atTarget = true }
                 Style.EAR_FLAP -> {   // v10.26: heavy! a slow start, wobbles, a scary dip half way, then flaps back up
                     val e = ss(0.12f, 1f, k)
                     val lift = 60f * u * sin(ss(0.1f, 1f, k) * PI.toFloat())
@@ -402,13 +402,13 @@ object SwipeTravel {
                     else { p.armLRaise = 150f * (1f - ss(0.8f, 1f, k)) + 20f; p.armRRaise = p.armLRaise; p.eyesHappy = if (k > 0.8f) 1f else 0f }
                     p.mouthOpen = 0.5f * bell(0.1f, 0.4f, k)
                 }
-                Style.MOONWALK -> {
-                    p.hmMoon = if (k < 0.4f || k > 0.62f) 1f else 0f
+                Style.GLIDE -> {   // v10.123: slides forward facing where he goes, a spin in the middle, a star-jump end
+                    p.hmMoon = 0f
                     p.spinX = if (k in 0.4f..0.62f) cos(ss(0.4f, 0.62f, k) * 4f * PI.toFloat()) else 1f
                     p.legLSwing = 22f * sin(t * 11f); p.legRSwing = -22f * sin(t * 11f)
                     p.legLLift = 6f * maxOf(0f, sin(t * 11f)); p.legRLift = 6f * maxOf(0f, -sin(t * 11f))
                     p.armLRaise = 40f + 20f * sin(t * 11f); p.armRRaise = 40f - 20f * sin(t * 11f)
-                    if (k > 0.9f) { p.armRRaise = 150f; p.headRot = -8f }   // freeze pose
+                    if (k > 0.9f) { p.armLRaise = 135f; p.armRRaise = 135f; p.legLSwing = 16f; p.legRSwing = -16f; p.legLLift = 0f; p.legRLift = 0f }   // star-jump freeze
                 }
                 Style.EAR_FLAP -> {   // straining: legs kicking, worried eyes, a gasp in the dip, a happy sigh at the end
                     p.shadow = 0f; p.dvAura = 1f - ss(0.9f, 1f, k); p.bodyRot = 10f

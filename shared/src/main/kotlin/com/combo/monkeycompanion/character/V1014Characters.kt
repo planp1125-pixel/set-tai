@@ -4,10 +4,10 @@ import com.combo.monkeycompanion.ai.BodyAction
 import com.combo.monkeycompanion.brain.AerialFlipPower
 import com.combo.monkeycompanion.brain.BigWavePower
 import com.combo.monkeycompanion.brain.DanceSpinPower
-import com.combo.monkeycompanion.brain.GravityLeanPower
+import com.combo.monkeycompanion.brain.JellyWobblePower
 import com.combo.monkeycompanion.brain.HatTipPower
 import com.combo.monkeycompanion.brain.MonkeyState
-import com.combo.monkeycompanion.brain.MoonwalkPower
+import com.combo.monkeycompanion.brain.GhostGlidePower
 import com.combo.monkeycompanion.brain.PowerPhase
 import com.combo.monkeycompanion.brain.SprayCarvePower
 import com.combo.monkeycompanion.brain.Superpower
@@ -36,13 +36,14 @@ private fun bell(a: Float, b: Float, x: Float, edge: Float = 0.2f): Float {
  * v10.14 Echo (id "hollowman"): an ORIGINAL invisible dancer. Only his clothes float in the air (fedora, round
  * sunglasses, white gloves, a teal jacket, black trousers and shiny loafers); there is no visible body at all. Inspired
  * by the idea of an invisible man dancing to a fun Tamil film song, not by any film's costume or any real person.
- * Dances with original procedural moves: moonwalk glide, toe stand, spins, hat tip, the impossible lean.
+ * Dances with original procedural moves: slide steps, the ghost glide, a star-jump freeze, spins, a hat tip and the jelly
+ * wobble (v10.123: no moonwalk, toe stand, lean or famous catchphrases).
  */
 object HollowMan : Character("hollowman") {
     override val peek: PeekFace get() = HollowManPeek
     override val name: String get() = CharacterNames.HOLLOWMAN
     override val noun: String get() = "invisible dancer"
-    override val tagline: String get() = "Invisible dancer: only his hat, shades, gloves and clothes float. Double-tap for a dance, first a moonwalk!"
+    override val tagline: String get() = "Invisible dancer: only his hat, shades, gloves and clothes float. Double-tap for a dance, first a ghost glide!"
     override val locomotion = setOf(Locomotion.WALK)
     override val wardrobe = listOf(
         WardrobeItem("hat", "Fedora", defaultOn = true, note = "Tilts and wobbles a beat after his moves"),
@@ -50,26 +51,26 @@ object HollowMan : Character("hollowman") {
         WardrobeItem("gloves", "White gloves", defaultOn = true, note = "Sparkly, they snap to the beat"),
     )
     override fun newRenderer() = HollowManRenderer()
-    override val powers: List<Superpower> by lazy { listOf(MoonwalkPower, DanceSpinPower, HatTipPower, GravityLeanPower) }
-    override val signaturePower: Superpower get() = MoonwalkPower
-    override val doubleTapTip: String get() = "Double-tap me for a dance! First one is a moonwalk 🕺"
+    override val powers: List<Superpower> by lazy { listOf(GhostGlidePower, DanceSpinPower, HatTipPower, JellyWobblePower) }
+    override val signaturePower: Superpower get() = GhostGlidePower
+    override val doubleTapTip: String get() = "Double-tap me for a dance! First one is a ghost glide 🕺"
 
-    private val HELLO = listOf("Hee-hee! You can't see me, but I can see you 😎", "Echo in the house! 🎩", "Hey there! Just my clothes came today 👔✨")
+    private val HELLO = listOf("Hehe! You can't see me, but I can see you 😎", "Echo in the house! 🎩", "Hey there! Just my clothes came today 👔✨")
     private val PAT = listOf("Ooh, you found my shoulder! 😄", "Gentle, gentle, the jacket is ironed 👔")
-    private val TICKLE = listOf("Hee-hee! Invisible people are ticklish too! 🤣", "Not the gloves! 😂")
+    private val TICKLE = listOf("Hehehe! Invisible people are ticklish too! 🤣", "Not the gloves! 😂")
     private val POKED = listOf("Huh? Who poked the air? Oh, me 😴", "*shades slide down* I was resting my nothing 😪")
-    private val DANCE = listOf("Shamone! 🕺", "Mukkala… no no, my own song 🎶😄", "Feel the beat! 🎶✨", "Smooth! Smooth! 🕴️")
+    private val DANCE = listOf("Let's groove! 🕺", "Kuthu beat, here I come 🎶😄", "Feel the beat! 🎶✨", "Slide! Glide! Wobble! 🕺")
     private val RANDOM = listOf("Fun fact: I never have a bad hair day 🎩", "My shadow quit. Too much dancing 😎",
         "If you see a hat dancing, that's me 🎩", "Chai? I'll drink it. You'll watch it vanish ☕👻", "Tap me and I'll show you a move 🕺")
     private val FALL = listOf("Whoaaa, my trousers are falling without me! 😱", "Catch my hat! 🎩💨")
-    private val LAND = listOf("*lands on toes* Perfect 🕴️", "Smooth landing ✨")
+    private val LAND = listOf("*lands in a star jump* Perfect ⭐", "Soft landing, no feet needed ✨")
     private val GRUMPY = listOf("Hmph. Even my hat is sulking 🎩", "Not dancing now. Okay, maybe a little.")
     override val voice: LineVoice by lazy {
         SimpleVoice("invisible dancer", mapOf(Lines.HELLO to HELLO, Lines.PAT to PAT, Lines.TICKLE to TICKLE, Lines.POKED_AWAKE to POKED,
             Lines.DANCE to DANCE, Lines.RANDOM to RANDOM, Lines.FALL to FALL, Lines.LAND to LAND, Lines.GRUMPY to GRUMPY, Lines.TAIL to TICKLE))
     }
 
-    /** Dance move index (0 heel-pop slide, 1 toe stand, 2 spin, 3 hat tip, 4 lean) for a dance clock. */
+    /** Dance move index (0 heel-pop slide, 1 star-jump freeze, 2 spin, 3 hat tip, 4 jelly wobble) for a dance clock. */
     fun danceMove(t: Float): Int = ((t / DANCE_MOVE_SECS).toInt() % 5 + 5) % 5
     const val DANCE_MOVE_SECS = 1.6f
 
@@ -90,14 +91,14 @@ object HollowMan : Character("hollowman") {
     private fun dance(p: Pose, t: Float, move: Int, k: Float) {
         when (move) {
             0 -> heelPops(p, t, 1f)
-            1 -> toeStand(p, t, bell(0f, 1f, k, 0.25f))
+            1 -> starFreeze(p, t, bell(0f, 1f, k, 0.25f))
             2 -> spin(p, ss(0.1f, 0.85f, k) * 2f, bell(0f, 1f, k, 0.15f))
             3 -> hatTip(p, t, bell(0f, 1f, k, 0.3f))
-            else -> lean(p, bell(0f, 1f, k, 0.3f))
+            else -> jellyWobble(p, t, bell(0f, 1f, k, 0.3f))
         }
     }
 
-    /** Moonwalk feet: one flat foot slides back while the other pops up on its toe, alternating; the body glides level. */
+    /** Slide steps: one flat foot slides while the other pops up, alternating; the body glides level (the ghost glide's feet). */
     fun heelPops(p: Pose, t: Float, amt: Float) {
         val ph = t * 5.2f
         val a = sin(ph); val b = sin(ph + PI.toFloat())
@@ -108,11 +109,13 @@ object HollowMan : Character("hollowman") {
         p.bodyRot += -3f * amt; p.headRot += 2f * sin(ph * 0.5f)
     }
 
-    fun toeStand(p: Pose, t: Float, e: Float) {
-        p.legLSwing = 4f * e; p.legRSwing = -4f * e; p.legLLift = 0f; p.legRLift = 0f
-        p.bodyY -= 7f * e; p.squashY *= 1f + 0.08f * e; p.squashX /= 1f + 0.08f * e
-        p.armLRaise = 20f + 40f * e; p.armRRaise = 20f + 150f * e; p.armRElbow = -20f * e
-        p.headRot += 6f * e
+    /** v10.123 (was a toe stand): a star-jump freeze, a little hop with arms and legs flung out wide, then held. */
+    fun starFreeze(p: Pose, t: Float, e: Float) {
+        p.legLSwing = 16f * e; p.legRSwing = -16f * e; p.legLLift = 0f; p.legRLift = 0f
+        p.bodyY -= 4f * e
+        p.armLRaise = 20f + 115f * e; p.armRRaise = 20f + 115f * e; p.armLElbow = 0f; p.armRElbow = 0f
+        p.headRot += 4f * sin(t * 2f) * e
+        p.mouthSmile = maxOf(p.mouthSmile, e)
     }
 
     /** [turns] full turns about the vertical axis (x scale = cos), arms tucked, a kick out of it. */
@@ -130,10 +133,14 @@ object HollowMan : Character("hollowman") {
         p.legRSwing = -6f * e
     }
 
-    fun lean(p: Pose, e: Float) {
-        p.bodyRot += 30f * e                                   // feet glued, the whole body tilts forward
-        p.legLSwing = -8f * e; p.legRSwing = -8f * e
-        p.armLRaise = 8f; p.armRRaise = 8f
+    /** v10.123 (was a forward lean): the empty clothes wobble side to side like jelly, arms flopping the other way. */
+    fun jellyWobble(p: Pose, t: Float, e: Float) {
+        val w = sin(t * (9f + 5f * e))
+        p.bodyRot += 12f * w * e; p.headRot -= 10f * w * e
+        p.bodyX += 3f * w * e
+        p.squashY *= 1f + 0.05f * sin(t * 18f) * e; p.squashX /= 1f + 0.05f * sin(t * 18f) * e
+        p.armLRaise = 40f - 30f * w * e; p.armRRaise = 40f + 30f * w * e; p.armLElbow = -25f * e; p.armRElbow = -25f * e
+        p.legLSwing = 6f * w * e; p.legRSwing = 6f * w * e
     }
 
     private fun power(p: Pose, t: Float, c: AnimContext) {
@@ -145,20 +152,22 @@ object HollowMan : Character("hollowman") {
                     p.bodyY += 5f * cr; p.squashY *= 1f - 0.08f * cr; p.squashX /= 1f - 0.08f * cr
                     hatTip(p, t, bell(0.35f, 1f, k, 0.35f))
                 }
-                PowerPhase.POSE -> toeStand(p, t, bell(0f, 1f, k, 0.25f))
-                else -> { p.hmMoon = 1f; p.bodyRot = 0f; p.bodyX = 0f; heelPops(p, t, 1f) }
+                PowerPhase.POSE -> starFreeze(p, t, bell(0f, 1f, k, 0.25f))
+                else -> { p.bodyRot = 0f; p.bodyX = 0f; heelPops(p, t, 1f) }   // v10.123: faces the way he glides (no moonwalk)
             }
             "dancespin" -> {
                 val cr = bell(0f, 0.12f, k, 0.5f)
                 p.bodyY += 4f * cr
                 spin(p, ss(0.12f, 0.67f, k) * 2f, bell(0.1f, 0.7f, k, 0.15f))
-                toeStand(p, t, bell(0.67f, 1f, k, 0.25f))
+                starFreeze(p, t, bell(0.67f, 1f, k, 0.25f))
             }
             "hattip" -> { hatTip(p, t, bell(0f, 1f, k, 0.25f)); if (k > 0.3f && k < 0.75f) p.mouthSmile = 1f }
-            "lean" -> {
+            "lean" -> {                                                      // the jelly wobble (id kept for older builds)
                 val cr = bell(0f, 0.12f, k, 0.5f)
-                p.bodyRot -= 6f * cr                                         // anticipation: rock back first
-                lean(p, bell(0.1f, 1f, k, 0.25f))
+                p.bodyY += 3f * cr                                           // anticipation: a little sink first
+                val e = bell(0.1f, 0.9f, k, 0.15f)
+                jellyWobble(p, t * (1f + 0.8f * ss(0.1f, 0.9f, k)), e)        // faster and faster
+                if (k > 0.9f) p.mouthSmile = 1f                               // snaps still
             }
             else -> Unit
         }
@@ -172,7 +181,7 @@ object HollowMan : Character("hollowman") {
     override fun identity(screen: String) = """
 You ARE ${CharacterNames.HOLLOWMAN}: an invisible dancer living on your human's $screen (inside the PopPal app). Nobody can see your body, only your clothes floating in the air: a charcoal fedora with a red band, round dark sunglasses, white gloves, a teal jacket, black trousers and shiny black loafers.
 You are an original character, not any film character or real person. When introducing yourself, say you are ${CharacterNames.HOLLOWMAN}.
-Personality: smooth, playful, a bit of a show-off; you love dancing (moonwalk glides, toe stands, spins, hat tips, impossible leans) and silly jokes about being invisible.
+Personality: smooth, playful, a bit of a show-off; you love dancing (ghost glides, star-jump freezes, spins, hat tips, jelly wobbles) and silly jokes about being invisible.
 Speak in clear, warm, natural English.
 """
 
@@ -180,9 +189,10 @@ Speak in clear, warm, natural English.
 You are an invisible dancer. Put ONE tag in square brackets to move: [dance] [jump] [wave] [giggle] [angry] [sleep] [hide] [spin] [think] [happy] [sad] [power].
 Example:
 Human: hi
-${CharacterNames.HOLLOWMAN}: [wave] Hee-hee! You can't see me, but I'm waving!""" else """
+${CharacterNames.HOLLOWMAN}: [wave] Hehe! You can't see me, but I'm waving!""" else """
 YOUR BODY: write an action tag in square brackets anywhere in your reply to move your invisible body. ${heroTags("you can't climb; you dance instead", noTailHide = true)}
-Superpower: [power] = a dance move (moonwalk across the screen, a spin and freeze, a hat tip, the impossible lean).
+Superpower: [power] = a dance move (a ghost glide across the screen, a spin and freeze, a hat tip, the jelly wobble).
+Never call your moves a moonwalk, and don't use famous singers' catchphrases; your moves are your own.
 ${w.describe()}
 When your human asks you to move, DO it with the tag and say something fun in character.
 """

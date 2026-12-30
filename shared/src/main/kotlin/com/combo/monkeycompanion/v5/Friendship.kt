@@ -25,7 +25,7 @@ object Friendship {
         Unlock(4, "trick_backflip", "Backflip trick", "trick"),
         Unlock(5, "wear_crown", "Friendship crown", "wardrobe"),
         Unlock(6, "gag_selfie", "Selfie gag", "gag"),
-        Unlock(7, "trick_moonwalk", "Moonwalk", "trick"),
+        Unlock(7, "trick_moonwalk", "Ghost glide", "trick"),   // v10.123 renamed (id kept for saved progress)
         Unlock(8, "wear_garland", "Flower garland", "wardrobe"),
         Unlock(10, "lines_bestie", "Best-friend lines", "lines"),
     )

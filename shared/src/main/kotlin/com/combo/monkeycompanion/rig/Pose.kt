@@ -153,7 +153,7 @@ class Pose {
     var rbThrust by slot(0f)       // 0..1 the rocket's tail flame burst (swipe launch / boost)
     var rgReach by slot(0f)        // 0..1 her right hand reaches down to light the bottle's fuse
     // v10.14 Echo + Wavy (visual only; never motion slots)
-    var hmMoon by slot(0f)         // 0..1 moonwalk: the body faces AWAY from the way it glides
+    var hmMoon by slot(0f)         // 0..1 the body faces AWAY from the way it glides (v10.123: nothing sets it any more)
     var hmHatTip by slot(0f)       // 0..1 hat lifted off the (invisible) head by the right glove
     var spinX by slot(1f)          // cos of a spin about the vertical axis (1 = front, -1 = back), x scale
     var flipS by slot(0f)          // sin / cos of an aerial flip (blend-safe: no 360 -> 0 snap)

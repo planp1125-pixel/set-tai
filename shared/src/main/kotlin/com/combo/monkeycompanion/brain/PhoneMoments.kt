@@ -91,7 +91,7 @@ object PhoneMoments {
             else -> listOf("Bye current 😢👋", "Nooo, the current left us 😢👋")
         }.random(rnd)
         Moment.FULL -> when (characterId) {
-            "hollowman" -> listOf("100%! Invisible muscles, fully charged 💪🎩", "Full power! Moonwalk battery ready 🕺🔋")
+            "hollowman" -> listOf("100%! Invisible muscles, fully charged 💪🎩", "Full power! Glide battery ready 🕺🔋")
             "devil" -> listOf("100%! Full black-magic power 😈💪", "Fully charged! Time for tricks ✨😈")
             "surfer" -> listOf("100%! Ready for the biggest wave 💪🌊", "Full charge! Surf's up all day 🏄‍♀️🔋")
             else -> listOf("100%! Look at these muscles 💪", "Full charge! Feeling strong, buddy 💪🔋")

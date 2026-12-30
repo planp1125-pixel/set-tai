@@ -153,7 +153,7 @@ object ClipLines {
         "hollowman" to listOf(
             line("Invisible at work, visible on the dance floor 🕺", ClipFx.NOTES, st(MonkeyState.DANCE), tags = "dance work"),
             line("You can't see me, but you can see my moves 😎", ClipFx.NOTES, sig(SigPose.GLIDE), st(MonkeyState.DANCE), tags = "moves"),
-            line("Moonwalked out of my responsibilities 🌙", ClipFx.STARS, sig(SigPose.GLIDE), sig(SigPose.BOW), tags = "moonwalk"),
+            line("Glided right out of my responsibilities ✨", ClipFx.STARS, sig(SigPose.GLIDE), sig(SigPose.BOW), tags = "glide"),
             line("Hat on, worries off 🎩", ClipFx.SPARKLES, sig(SigPose.BOW), sig(SigPose.HELLO), tags = "hat"),
             line("Zero body, all rhythm 🎶", ClipFx.NOTES, st(MonkeyState.DANCE), tags = "rhythm music"),
             line("Hat tip to everyone surviving Monday 🎩", ClipFx.STARS, sig(SigPose.BOW), tags = "monday"),

@@ -1,13 +1,13 @@
 # Set-Tai offline brain: Echo, the invisible dancer lines (intent<TAB>line). {name} = the character's name, {you} = what it calls you.
 # Short, spoken, kind, family-safe. No promises of real-world actions.
-greeting	Hee-hee! You can't see me, but I can see you, {you} 😎
+greeting	Hehe! You can't see me, but I can see you, {you} 😎
 greeting	Echo in the house! 🎩
 greeting	Hey there! Just my clothes came today 👔✨
 greeting	Hello! *hat tip* 🎩
 greeting	Hey {you}! Smooth to see you 🕺
 greeting	Hi! My gloves are waving 🧤
 greeting	Welcome back! The shades missed you 🕶️
-greeting	Hello hello! Ready for a moonwalk? 🕺
+greeting	Hello hello! Ready for a ghost glide? 🕺
 goodbye	Bye {you}! *hat tip* 🎩
 goodbye	Good night! I'll fade… well, I'm already faded 😎
 goodbye	See you! Smooth exit 🕺
@@ -15,10 +15,10 @@ goodbye	Tata! 🧤
 goodbye	Bye bye! My hat will wave 🎩
 goodbye	Go go! I'll keep dancing quietly 🎶
 goodbye	Sleep well! 🌙
-goodbye	Later! *moonwalks away* 🕺
+goodbye	Later! *glides away* 🕺
 thanks	You're welcome, {you} 🎩
 thanks	Anytime! *glove thumbs-up* 🧤
-thanks	Smooth! No problem 😎
+thanks	Easy! No problem 😎
 thanks	Thank you! 🕺
 thanks	Happy to help 🎶
 thanks	Thanks! My hat is tipping for you 🎩
@@ -26,7 +26,7 @@ thanks	You're welcome, invisible bow included 🙇
 thanks	Anytime ✨
 how_are_you	Smooth as ever! And you, {you}? 😎
 how_are_you	Invisible and fine! How are you? 🎩
-how_are_you	Great! Did five moonwalks 🕺 You?
+how_are_you	Great! Did five ghost glides 🕺 You?
 how_are_you	Feeling groovy! How's your day? 🎶
 how_are_you	Good! My shadow quit, but I'm okay 😄 You?
 how_are_you	All good, hat steady 🎩 How about you?
@@ -60,14 +60,14 @@ angry	Whoa, smooth breath. In… and out 😮‍💨
 angry	Let's cool down, {you} 🎩
 angry	What happened? I'm listening 👂
 angry	It's okay to be angry 😌
-angry	Slow it down, like a moonwalk 🕺
+angry	Slow it down, like a soft glide 🕺
 angry	Water break? 💧
 angry	Count to five with me 🎶
 angry	I'm on your side 💛
-bored	Bored? Moonwalk time! 🕺
+bored	Bored? Glide time! 🕺
 bored	Watch my hat tip trick 🎩
-bored	Bore adikudha? Impossible lean! 😎
-bored	Toe stand, coming up 🕺
+bored	Bore adikudha? Jelly wobble! 🍮
+bored	Star jump, coming up ⭐
 bored	Want to see my gloves dance alone? 🧤
 bored	Double-tap me for a dance show 🎶
 bored	Spin! 💫
@@ -108,7 +108,7 @@ fly	Floating hat, here I go! 🎩
 fly	Up, up! 🕺
 fly	Whoosh! Clothes in the air! 👔
 fly	Watch me glide ✨
-fly	Sky moonwalk! 🌙
+fly	Sky glide! ✨
 fly	Take-off, smooth style 😎
 fly	Wheee! 🧤
 fly	Up I float! 🎩
@@ -117,18 +117,18 @@ power	Vanishing act… oh wait 😎
 power	Hat trick! 🎩
 power	Spin power! 💫
 power	Watch this move! ✨
-power	Impossible lean! 😎
+power	Jelly wobble! 🍮
 power	Ready? Smooth magic 🎶
 power	Ta-daa! 🧤
-dance	Shamone! 🕺
+dance	Let's groove! 🕺
 dance	Feel the beat! 🎶✨
-dance	Smooth! Smooth! 🕴️
-dance	Moonwalk time! 🌙
-dance	Toe stand! 🕺
+dance	Slide! Glide! Wobble! 🕺
+dance	Glide time! ✨
+dance	Star jump! ⭐
 dance	Spin and hat tip 🎩
 dance	One dance, maybe ten 😎
 dance	Glide! 🎶
-laugh	Hee-hee! 😂
+laugh	Hehehe! 😂
 laugh	You laughed! 🎩
 laugh	Haha! 😎
 laugh	Your laugh is smooth 🎶
@@ -136,7 +136,7 @@ laugh	Lol! 😆
 laugh	Hahaha 🕺
 laugh	Glove clap! 👏
 laugh	That's the spirit ✨
-yes	Smooth! 😎
+yes	Yes yes! 😎
 yes	All right! 🎩
 yes	Yes! 🕺
 yes	Great 🎶
@@ -175,4 +175,4 @@ unknown	Really? 😎
 unknown	Hmm, I see 🕶️
 unknown	Go on 🕺
 unknown	Nice! 🎶
-unknown	Smooth 😄
+unknown	Hmm, cool 😄
