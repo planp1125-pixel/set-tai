@@ -736,3 +736,20 @@ test("delete my account removes everything the server keeps about it, and friend
   // The username is free again for someone new.
   await maya("register", { handle: "maya", character: "billa" });
 });
+
+test("the owner page installs as a phone app and shows nothing without the key", async () => {
+  const env = { OWNER_STATS_KEY: "k".repeat(40), VISITS: { idFromName: (n) => n, get: () => ({ fetch: () => new Response("{}") }) } };
+  const get = (p) => worker.fetch(new Request("https://visits.example" + p), env);
+  const page = await (await get("/owner")).text();
+  assert.match(page, /rel="manifest" href="\/owner\/manifest.json"/);
+  const manifest = await (await get("/owner/manifest.json")).json();
+  assert.equal(manifest.display, "standalone");
+  assert.deepEqual(manifest.icons.map((i) => i.sizes), ["192x192", "512x512"]);
+  for (const size of [192, 512]) {
+    const icon = new Uint8Array(await (await get(`/owner/icon-${size}.png`)).arrayBuffer());
+    assert.deepEqual([...icon.slice(1, 4)], [80, 78, 71]);   // "PNG"
+  }
+  assert.equal((await get("/owner/sw.js")).headers.get("Content-Type"), "text/javascript");
+  assert.equal((await get("/owner/nope")).status, 404);
+  assert.equal((await get("/v1/owner/stats")).status, 401);
+});

@@ -1,4 +1,4 @@
-import { ownerPage } from "./owner-page.mjs";
+import { ownerAppFile, ownerPage } from "./owner-page.mjs";
 import { verifyGoogleIdToken, GoogleTokenError } from "./google-auth.mjs";
 import { createFcmSender } from "./fcm.mjs";
 
@@ -234,6 +234,10 @@ export default {
       } });
     }
     if (request.method === "GET" && path === "/owner") return ownerPage();
+    if (request.method === "GET" && path.startsWith("/owner/")) {
+      const file = ownerAppFile(path);
+      if (file) return file;
+    }
     if (path === ownerStatsRoute &&
         !(await ownerAuthorized(request.headers.get("Authorization"), env.OWNER_STATS_KEY))) {
       return json({ error: "Owner key required." }, 401);
