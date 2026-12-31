@@ -17,7 +17,17 @@ object RocketFeetPower : Superpower("rocket_feet", "Rocket feet", "Flames sputte
     override val startLines get() = listOf("Rocket boots: engage! 🚀", "3… 2… 1… *sputter* 🔥")
     override val landLines get() = listOf("Battery 4%. Worth it 🔋", "Landing… mostly successful 🤖")
     override val crashChance get() = 0f
-    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 3.0f))
+    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random): List<PowerStep> {
+        val far = if (x0 < 0.5f) 0.85f else 0.15f   // v10.125 flies a loop round the screen on his foot rockets
+        val home = y0.coerceIn(0f, 0.8f)
+        return listOf(
+            PowerStep(PowerPhase.DROOP, 0.5f, x0, home),
+            PowerStep(PowerPhase.FLY, 1.3f, 0.5f, 0.6f, 0.1f),
+            PowerStep(PowerPhase.FLY, 1.3f, far, 0.4f, -0.1f),
+            PowerStep(PowerPhase.FLY, 1.2f, x0, home, 0.05f),
+            PowerStep(PowerPhase.POSE, 0.7f),
+        )
+    }
 }
 
 /** Tries to transform; an umbrella, a spring and a toaster pop out, he collapses into bolts and rebuilds himself. */
@@ -25,5 +35,5 @@ object TransformGlitchPower : Superpower("transform_glitch", "Transform glitch",
     override val startLines get() = listOf("Transform mode! *whirr* 🤖", "Watch me become a super car! 🚗")
     override val landLines get() = listOf("Error 404: car not found 😅", "That was… the plan. Yes 🤖", "Rebooting dignity… ✅")
     override val crashChance get() = 0f
-    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 3.6f))
+    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 4.4f))
 }

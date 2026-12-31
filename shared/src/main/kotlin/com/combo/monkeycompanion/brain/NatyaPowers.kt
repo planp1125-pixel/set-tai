@@ -22,6 +22,7 @@ object FilmiStarPower : Superpower("filmistar", "Filmi star switch", "A flash, h
 
 /** Silk pop: in her classical silk she puts on sunglasses and does a pop street dance (glides, toe stand, leans, robot pops, spins, a freeze). */
 object SilkPopPower : Superpower("silkpop", "Silk pop", "Sunglasses on, and a pop street dance in her classical silk: glides, a toe stand, leans, robot pops, spins and a freeze", emptySet()) {
+    override val isMove get() = true   // v10.125 a cute move, not a power to send
     override val startLines get() = listOf("Shades on 😎✨", "Classical outside, pop inside! 😎💃", "Silk and shades, let's go! 😎")
     override val landLines get() = listOf("…and freeze! 😎", "Did you see my glide?! ✨", "Bharatanatyam meets street dance 😎💃")
     override val crashChance get() = 0f
@@ -65,6 +66,7 @@ object GhungrooStompPower : Superpower("ghungroo", "Ghungroo stomp", "Quick rhyt
 
 /** Twirl: she spins round twice, the pleated fan flares and gold sparkles circle her. */
 object NatyaTwirlPower : Superpower("natyatwirl", "Twirl", "She spins round twice, the pleats flare and gold sparkles circle her", emptySet()) {
+    override val isMove get() = true   // v10.125 a cute move, not a power to send
     override val startLines get() = listOf("Wheee, twirl time! 🌀", "Round and round! 💫", "Watch the pleats fly! ✨")
     override val landLines get() = listOf("Whoa, the room is spinning 😵‍💫😆", "Ta-da! 💫", "Perfect landing! …almost 😅")
     override val crashChance get() = 0f

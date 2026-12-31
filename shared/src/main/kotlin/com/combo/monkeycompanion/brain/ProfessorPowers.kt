@@ -38,6 +38,7 @@ object ColourShowPower : Superpower("colourshow", "Colour show", "He pours one f
 
 /** Eureka!: a hop, a finger up and a light bulb pops on over his head. */
 object EurekaPower : Superpower("eureka", "Eureka!", "A hop, a finger in the air and a light bulb over his head", emptySet()) {
+    override val isMove get() = true   // v10.125 a cute move, not a power to send
     override val startLines get() = listOf("EUREKA! 💡", "I've got it! I've GOT it! 💡🤓", "Aha! 💡")
     override val landLines get() = listOf("Now… what was it again? 🤔", "Genius 💡😎", "Write that down, class! 📝")
     override val crashChance get() = 0f

@@ -40,5 +40,5 @@ object SeeThroughPower : Superpower("seethrough", "See-through", "Fades until sh
     override val startLines get() = listOf("Now you see me… 👻", "Going invisible! Well, almost 😅", "Shhh, I'm see-through 🤫")
     override val landLines get() = listOf("…now you see me again! 👻", "Back! Did you see right through me? 😆", "Invisible mode: off ✨")
     override val crashChance get() = 0f
-    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 3.4f))
+    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 4.6f))
 }

@@ -46,6 +46,7 @@ object FloatBuddyPower : Superpower("floatbuddy", "Float a buddy", "Lifts a near
 
 /** Crackling red spell sparks from both hands, a little fizzle-pop at the end. */
 object SpellSparksPower : Superpower("spellsparks", "Spell sparks", "Red magic sparks crackle from his fingers", emptySet()) {
+    override val isMove get() = true   // v10.125 a cute move, not a power to send
     override val startLines get() = listOf("Fizz… crackle… ✨😈", "Secret spell, don't tell anyone 🤫", "Finger fireworks! ✨")
     override val landLines get() = listOf("*pop* …oops, that one tickled 😆", "Spell complete! I think 😏")
     override val crashChance get() = 0f
@@ -57,7 +58,7 @@ object ShadowClonePower : Superpower("shadowclone", "Shadow clones", "Two shadow
     override val startLines get() = listOf("Three of me? Trouble x3 😈😈😈", "Shadow friends, come out! 🌑", "Me, myself and me ✨")
     override val landLines get() = listOf("Shadows back to bed 🌑😴", "Only one of me now. For now 😏")
     override val crashChance get() = 0f
-    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 3.2f))
+    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 4.4f))
 }
 
 /** Floats up high (no hat, no broom, just magic), cross-legged, then drifts back down. */
@@ -84,6 +85,7 @@ object FireballPower : Superpower("fireball", "Fireball throw", "Winds up and hu
 
 /** v10.17: juggles three little balls, faster and faster, then catches them all. */
 object JugglePower : Superpower("devjuggle", "Juggling balls", "Juggles three balls and catches them all", emptySet()) {
+    override val isMove get() = true   // v10.125 a cute move, not a power to send
     override val startLines get() = listOf("Watch this! 🤹😈", "One, two, three… magic hands! 🤹")
     override val landLines get() = listOf("Didn't drop a single one 😎", "Ta-daa! Clap now 👏😈")
     override val crashChance get() = 0f

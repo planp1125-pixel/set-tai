@@ -21,7 +21,7 @@ object GlowHeartPower : Superpower("glowheart", "Glowing heart", "Little lights 
     override val startLines get() = listOf("A heart, made of light 💛", "Watch this, it's for you ✨", "Glow, glow, little heart 💛")
     override val landLines get() = listOf("Sent with love 💛", "It's flying to your friend ✨", "Did you feel it? 💛")
     override val crashChance get() = 0f
-    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 3.6f))
+    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 5.0f))
 }
 
 /**
@@ -43,5 +43,5 @@ object LampFlashPower : Superpower("lampflash", "Lamp flash", "Her little tail l
     override val startLines get() = listOf("Blink blink! ✨", "Lamp on! 💡", "Watch my light! ✨")
     override val landLines get() = listOf("Brightest bug in town 😎", "Hehe, I'm a tiny torch 🔦", "Blink complete ✨")
     override val crashChance get() = 0f
-    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 2.6f))
+    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 5.2f))
 }

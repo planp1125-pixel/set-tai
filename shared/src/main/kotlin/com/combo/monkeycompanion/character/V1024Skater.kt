@@ -76,19 +76,27 @@ object SkaterGirl : Character("skater") {
         val k = c.powerK
         when (c.power?.id) {
             "kickflip" -> {
-                val h1 = bell(0.1f, 0.3f, k); val h2 = bell(0.38f, 0.62f, k); val h3 = bell(0.68f, 0.9f, k)
+                val kk = (k / 0.72f).coerceAtMost(1f)   // v10.125 the flips, then a long "TA-DA!" (BoostFx)
+                val h1 = bell(0.1f, 0.3f, kk); val h2 = bell(0.38f, 0.62f, kk); val h3 = bell(0.68f, 0.9f, kk)
                 p.bodyY += -40f * h1 - 55f * h2 - 55f * h3
-                p.dvSpell = if (k < 0.66f) ss(0.42f, 0.58f, k) else ss(0.72f, 0.86f, k)
+                p.dvSpell = if (kk < 0.66f) ss(0.42f, 0.58f, kk) else ss(0.72f, 0.86f, kk)
                 p.armLRaise = 60f + 70f * maxOf(h2, h3); p.armRRaise = 50f + 70f * maxOf(h1, h3)
                 p.bodyRot = -10f * h1
-                if (k > 0.9f) { p.armLRaise = 150f; p.armRRaise = 150f; p.eyesHappy = 1f }
+                if (kk > 0.9f) { p.armLRaise = 150f; p.armRRaise = 150f; p.eyesHappy = 1f }
                 p.mouthSmile = 1f
             }
-            "grind" -> {
-                val e = bell(0f, 1f, k)
-                p.bodyY += 6f * e; p.squashY = 1f - 0.12f * e; p.squashX = 1f / p.squashY
-                p.armLRaise = 80f; p.armRRaise = 100f; p.bodyRot = 8f * e + 2f * sin(t * 20f) * e
+            "grind" -> {   // v10.125 DROOP: drops onto the rail, FLY: grinds it the whole way across, POSE: pops off, happy
+                val e = when (c.powerPhase) {
+                    com.combo.monkeycompanion.brain.PowerPhase.DROOP -> ss(0f, 1f, k)
+                    com.combo.monkeycompanion.brain.PowerPhase.FLY -> 1f
+                    else -> 1f - ss(0f, 0.6f, k)
+                }
+                p.legLSwing = -18f; p.legRSwing = 20f; p.legLLift = 0f; p.legRLift = 0f; p.shadow = 1f
+                p.bodyY += -8f + 10f * e; p.squashY = 1f - 0.12f * e; p.squashX = 1f / p.squashY
+                p.armLRaise = 80f; p.armRRaise = 100f; p.armLElbow = -20f; p.armRElbow = -20f
+                p.bodyRot = 8f * e + 2f * sin(t * 20f) * e
                 p.surfSpray = e; p.mouthSmile = 1f
+                if (c.powerPhase == com.combo.monkeycompanion.brain.PowerPhase.POSE && k > 0.4f) p.eyesHappy = 1f
             }
             "boardspin" -> {
                 val h = bell(0.15f, 0.8f, k)

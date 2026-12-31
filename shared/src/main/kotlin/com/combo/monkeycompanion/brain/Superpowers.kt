@@ -74,6 +74,8 @@ sealed class Superpower(
     open val crashChance: Float get() = 0.3f
     /** v4.1: false = only triggered by an event (e.g. Bolt's low-battery droop), never at random. */
     open val randomPick: Boolean get() = true
+    /** v10.125: a small cute move (still in menus and the random pick) that isn't offered as a power to send to friends. */
+    open val isMove: Boolean get() = false
     fun has(k: PowerKit) = k in kits
 
     /** Jet boots, swoops, palm rings, thud landing. Crash variant: sputtering engine, splat, sooty face. */
@@ -435,4 +437,17 @@ class PowerFlight {
         const val CRASH_HIT = 0.16f
         const val CRASH_SLIDE = 0.55f
     }
+}
+
+/**
+ * v10.125 Billa & Chittu's cartoon show as a power to send: after the friend says yes, a whole little chase episode
+ * (one of the 2,400 mix-and-match dramas, picked from the message) plays across their screen. Send-only: it is never
+ * played on your own home screen as a double-tap power (Shows has the home-screen version).
+ */
+object CartoonShowPower : Superpower("cartoon_show", "Billa & Chittu show", "A whole little Billa-and-Chittu cartoon plays on your friend's screen", emptySet()) {
+    override val startLines get() = listOf("Showtime! 🎬", "Billa and Chittu, action! 🐱🐭", "Popcorn ready? 🍿")
+    override val landLines get() = listOf("That's all, folks! 🎬", "Did you laugh? 😆", "Billa never learns 🐱")
+    override val crashChance get() = 0f
+    override val randomPick get() = false
+    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: kotlin.random.Random) = listOf(PowerStep(PowerPhase.POSE, 1f))
 }

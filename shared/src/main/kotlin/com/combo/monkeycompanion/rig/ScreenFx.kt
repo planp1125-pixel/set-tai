@@ -39,6 +39,9 @@ class ScreenFx {
 
     /** True when [phase] wants the screen layer. */
     fun wants(phase: PowerPhase?) = phase != null && phase.screenFx
+    /** v10.125: also the phases a strong power draws on the whole screen ([BoostFx], [WideClones]). */
+    fun wants(phase: PowerPhase?, power: com.combo.monkeycompanion.brain.Superpower?) =
+        wants(phase) || BoostFx.handles(power?.id, phase)
 
     /**
      * [w],[h] screen size; [cx],[cy] the monkey's feet; [hx],[hy] his raised hand (bolt start);
@@ -61,6 +64,9 @@ class ScreenFx {
              /** v10.100: the phone is in dark mode (Minmini's night-light swarm is deeper). Pei Kutti's flicker and Minmini's swarm reuse CHARGE, told apart by [powerId]. */
              dark: Boolean = false) {
         if (powerId?.startsWith("sig_") == true) { SignatureFx.draw(c, sigFx, w, h, k, t, cx, cy, hx, hy, s, facing, fill, stroke, path); return }
+        if (BoostFx.handles(powerId, phase)) {   // v10.125 strong powers
+            BoostFx.draw(c, w, h, powerId!!, phase!!, k, t, cx, cy, hx, hy, ex, ey, s, facing, dark, paintText); return
+        }
         if (phase == PowerPhase.CHARGE && ZoeFx.isPainting(powerId)) { ZoeFx.power(c, w, h, powerId, k, t, hx, hy, s, paintText, fill, stroke, path); return }   // v10.114
         if (phase == PowerPhase.CHARGE && powerId == "peiboo") { flicker(c, w, h, k, t); return }
         if (phase == PowerPhase.CHARGE && powerId == "nightswarm") { swarm(c, w, h, k, t, cx, cy, s, dark); return }
@@ -330,11 +336,21 @@ class ScreenFx {
     private fun slowMo(c: Canvas, w: Float, h: Float, k: Float, t: Float, crashed: Boolean, cx: Float, cy: Float, s: Float) {
         val f = smooth(k / 0.1f) * (1f - smooth((k - 0.88f) / 0.12f))
         if (f <= 0.01f) return
-        fill.color = Color.rgb(0x10, 0x40, 0x22); fill.alpha = (60 * f).toInt(); c.drawRect(0f, 0f, w, h, fill)
+        // v10.125 the whole screen goes grey and slow under a big ticking clock; colour snaps back with a flash at the end
+        fill.color = Color.rgb(0x60, 0x66, 0x70); fill.alpha = (120 * f).toInt(); c.drawRect(0f, 0f, w, h, fill)
+        val clk = 70f * s; val ccx = w / 2f; val ccy = h * 0.2f
+        fill.color = Color.WHITE; fill.alpha = (70 * f).toInt(); c.drawCircle(ccx, ccy, clk, fill)
+        stroke.color = Color.WHITE; stroke.alpha = (200 * f).toInt(); stroke.strokeWidth = 5f * s; c.drawCircle(ccx, ccy, clk, stroke)
+        for (i in 0 until 12) { val ang = i * PI.toFloat() / 6f; stroke.strokeWidth = 3f * s
+            c.drawLine(ccx + cos(ang) * clk * 0.82f, ccy + sin(ang) * clk * 0.82f, ccx + cos(ang) * clk * 0.95f, ccy + sin(ang) * clk * 0.95f, stroke) }
+        val hand = -PI.toFloat() / 2f + k * 0.6f * PI.toFloat()   // the second hand barely moves
+        stroke.strokeWidth = 4f * s; c.drawLine(ccx, ccy, ccx + cos(hand) * clk * 0.78f, ccy + sin(hand) * clk * 0.78f, stroke)
+        stroke.strokeWidth = 6f * s; c.drawLine(ccx, ccy, ccx + cos(-PI.toFloat() / 3f) * clk * 0.5f, ccy + sin(-PI.toFloat() / 3f) * clk * 0.5f, stroke)
+        if (k > 0.86f) { fill.color = Color.WHITE; fill.alpha = (150 * (1f - smooth((k - 0.86f) / 0.12f))).toInt(); c.drawRect(0f, 0f, w, h, fill) }
         stroke.color = Color.rgb(0x7C, 0xFF, 0xA0); stroke.alpha = (22 * f).toInt(); stroke.strokeWidth = 1f * s
         var y = (t * 20f * s) % (6f * s); while (y < h) { c.drawLine(0f, y, w, y, stroke); y += 6f * s }
         text.color = Color.rgb(0x9C, 0xFF, 0xB8); text.alpha = (180 * f).toInt(); text.textSize = 16f * s
-        c.drawText("SLOW-MO", w / 2f, 60f * s, text)
+        c.drawText("SLOW-MO", w / 2f, h * 0.2f + 100f * s, text)
         if (banana.isEmpty) { banana.moveTo(-14f, -4f); banana.quadTo(0f, 12f, 14f, -4f); banana.quadTo(0f, 4f, -14f, -4f); banana.close() }
         // Three bananas cross the screen at chest height, slowly, with motion trails.
         for (i in 0 until 3) {

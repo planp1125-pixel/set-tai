@@ -33,11 +33,12 @@ object WhirlwindPower : Superpower("whirlwind", "Whirlwind", "Figure-eights over
     override val startLines get() = listOf("Figure-eight time! 8️⃣🌀", "Whoosh whoosh! 💨", "Hold on to your phone! 🌪️")
     override val landLines get() = listOf("Did you count the eights? 😄", "Whew, windy! 💨", "Spin complete! 🌀")
     override val crashChance get() = 0f
-    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 4.4f))
+    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 5.4f))
 }
 
 /** The silambam salute: the stick across her chest, the tip to the floor, a bow. */
 object SilambamSalutePower : Superpower("salute", "Silambam salute", "The stick across her chest, its tip to the floor, and a respectful bow", emptySet()) {
+    override val isMove get() = true   // v10.125 a cute move, not a power to send
     override val startLines get() = listOf("Vanakkam! 🙏🥢", "First, respect! 🙏", "A salute for you 🙏")
     override val landLines get() = listOf("Ready to practise! 💪", "Vanakkam 🙏😊", "Now we can begin 🥢")
     override val crashChance get() = 0f

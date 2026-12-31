@@ -36,6 +36,8 @@ object Billa : Character("billa") {
     override val powers: List<Superpower> by lazy {
         listOf(Superpower.NinjaSettai, Superpower.KovamMode, Superpower.RocketMonkey, Superpower.IceMonkey)
     }
+    /** v10.125 send the Billa & Chittu cartoon show to a friend */
+    override val sendOnlyPowers: List<Superpower> get() = listOf(com.combo.monkeycompanion.brain.CartoonShowPower)
 
     private val HELLO = listOf("Meow there! Billa is on patrol 🐱", "*stretches claws* Any mice or snacks around here? 😼", "Purr… your screen is my rooftop now 🐾")
     private val POKED = listOf("Meow?! Watch the whiskers! 😾", "Hey! I was mid-scheme! 🐱")
@@ -100,6 +102,8 @@ object Chittu : Character("chittu") {
     override val powers: List<Superpower> by lazy {
         listOf(SpeedBlurPower, Superpower.SuperBanana, Superpower.Magician, Superpower.TimeFreeze)
     }
+    /** v10.125 send the Billa & Chittu cartoon show to a friend */
+    override val sendOnlyPowers: List<Superpower> get() = listOf(com.combo.monkeycompanion.brain.CartoonShowPower)
 
     private val HELLO = listOf("Squeak-hello! Chittu is here! 🐭🧀", "*twitches whiskers* Is the coast clear of Billa? 👀🐭", "Tiny paws, big brains! What's the plan today? ✨")
     private val POKED = listOf("*squeak!* Hehe, that tickles my whiskers! 🐭", "Careful, I'll drop my cheese wedge! 🧀")

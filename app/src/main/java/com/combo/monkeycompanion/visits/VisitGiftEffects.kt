@@ -893,7 +893,9 @@ internal class VisitFullScreenFxView(
         // v10.121.3 Karuppu's thunder sounds on the friend's phone (and in Play's preview) as on the sender's
         sh.onThunder = { vol, rate -> runCatching { com.combo.monkeycompanion.audio.Sfx.play(context, com.combo.monkeycompanion.audio.Sfx.S.THUNDER, vol, rate) } }
     }
-    private val showMs = if (show != null) VisitPowerShow.durationMs(message) ?: 0L else 0L
+    /** v10.125 Billa & Chittu's cartoon show, sent as a Superpower. */
+    private val cartoon = VisitCartoonShow.of(message)
+    private val showMs = if (show != null || cartoon != null) VisitPowerShow.durationMs(message) ?: 0L else 0L
     private var progress = 0f
 
     fun updateProgress(value: Float) {
@@ -909,6 +911,7 @@ internal class VisitFullScreenFxView(
 
     override fun onDraw(canvas: Canvas) {
         if (progress <= 0f) return
+        if (cartoon != null) { cartoon.draw(canvas, width.toFloat(), height.toFloat(), (progress * showMs).toLong(), density); return }
         if (show != null) {
             show.draw(canvas, width.toFloat(), height.toFloat(), (progress * showMs).toLong(), density)
             return

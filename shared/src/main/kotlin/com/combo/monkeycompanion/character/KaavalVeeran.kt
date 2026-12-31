@@ -381,7 +381,11 @@ object KaavalVeeran : Character("kaaval") {
             "patrol" -> patrol(p, k, t)
             "whistle" -> whistle(p, k, t)
             "karuppu_thunder" -> if (c.powerPhase == PowerPhase.CHARGE) thunder(p, k, t) else salute(p, 0.45f + k * 1.35f, 1.8f, t)
-            "nightride" -> { ride(p, t, ss(0f, 0.15f, k) * (1f - ss(0.85f, 1f, k)), 2.2f); p.kvRear = bell(0.4f, 0.6f, k) }
+            "nightride" -> when (c.powerPhase) {   // v10.125 mounts, gallops right across the screen, rears up at the end
+                PowerPhase.DROOP -> ride(p, t, ss(0f, 1f, k), 2.2f)
+                PowerPhase.FLY -> { ride(p, t, 1f, 3.2f); p.shadow = 1f }
+                else -> { ride(p, t, 1f - ss(0.75f, 1f, k), 2.2f); p.kvRear = bell(0.05f, 0.6f, k) }
+            }
             else -> Unit
         }
     }

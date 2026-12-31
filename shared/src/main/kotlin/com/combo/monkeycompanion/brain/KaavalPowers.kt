@@ -42,7 +42,11 @@ object NightRidePower : Superpower("nightride", "Night ride", "Vellai the white 
     override val startLines get() = listOf("Vellai, let's go! 🐴💨", "Hee-haa! Night ride! 🏮🐴", "Clip-clop, clip-clop! 🐴")
     override val landLines get() = listOf("Good girl, Vellai 🐴💛", "What a ride! 😎", "Back on duty 🏮")
     override val crashChance get() = 0f
-    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 4f))
+    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random): List<PowerStep> {
+        val far = if (x0 < 0.5f) 0.88f else 0.12f   // v10.125 Vellai gallops right across the screen
+        val home = y0.coerceIn(0f, 0.8f)
+        return listOf(PowerStep(PowerPhase.DROOP, 0.6f, x0, home), PowerStep(PowerPhase.FLY, 2.8f, far, home, 0f), PowerStep(PowerPhase.POSE, 1.2f))
+    }
 }
 
 

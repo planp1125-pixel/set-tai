@@ -144,16 +144,18 @@ object Zorp : Character("alien") {
             } else {
                 p.dvFire = 0.5f; p.eyesHappy = 1f; p.mouthSmile = 1f
             }
-            "clumsy_spin" -> {
-                val spin = plateauA(0.08f, 0.68f, k, 0.12f)
-                val dizzy = ssA(0.14f, 0.25f, k) * (1f - ssA(0.80f, 0.94f, k))
-                p.spinX = if (k in 0.08f..0.64f) cos(ssA(0.08f, 0.64f, k) * 6f * PI.toFloat()) else 1f
-                p.bodyRot = 24f * sin(t * 14f) * spin + 10f * sin(t * 5f) * dizzy
-                p.bodyY += -16f * spin + 4f * sin(t * 11f) * dizzy
-                p.dvPortal = dizzy
-                p.dvFire = spin * 0.9f
-                p.armLRaise = 115f * dizzy + 25f; p.armRRaise = 115f * dizzy + 25f
-                if (k > 0.88f) { p.eyesHappy = 1f; p.mouthSmile = 1f; p.armRRaise = 148f }
+            "clumsy_spin" -> if (c.powerPhase == PowerPhase.FLY) {   // v10.125 spinning out of control, bouncing off the walls
+                p.spinX = cos(t * 14f)
+                p.bodyRot = 24f * sin(t * 14f)
+                p.bodyY += 4f * sin(t * 11f)
+                p.dvPortal = 1f; p.dvFire = 0.9f
+                p.armLRaise = 140f + 20f * sin(t * 13f); p.armRRaise = 140f + 20f * sin(t * 13f + 1f)
+                p.mouthOpen = 0.6f; p.eyeOpen = 1.3f
+            } else {   // POSE: dizzy for a moment, then plays it cool
+                val dizzy = 1f - ssA(0.15f, 0.55f, k)
+                p.bodyRot = 10f * sin(t * 5f) * dizzy; p.dvPortal = dizzy
+                p.armLRaise = 25f + 115f * dizzy; p.armRRaise = p.armLRaise
+                if (k > 0.6f) { p.eyesHappy = 1f; p.mouthSmile = 1f; p.armRRaise = 148f }
             }
             else -> Unit
         }

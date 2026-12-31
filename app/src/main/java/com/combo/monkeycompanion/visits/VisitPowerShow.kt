@@ -40,12 +40,14 @@ internal class VisitPowerShow private constructor(
         private val ID = Regex("^[a-z0-9_]{2,40}$")
 
         /** Powers the sender can pick (event-only ones like Bolt's low-battery droop are left out). */
-        fun sendable(character: Character): List<Superpower> = character.powers.filter { it.randomPick }
+        fun sendable(character: Character): List<Superpower> =
+            character.powers.filter { it.randomPick && !it.isMove } + character.sendOnlyPowers   // v10.125 moves stay home; shows are send-only
 
         fun cleanId(raw: String?): String? = raw?.trim()?.takeIf { ID.matches(it) }
 
         fun powerFor(character: Character, id: String?): Superpower? =
-            character.powers.firstOrNull { it.id == id } ?: character.hiddenPowers.firstOrNull { it.id == id } ?: sendable(character).firstOrNull()
+            character.powers.firstOrNull { it.id == id } ?: character.hiddenPowers.firstOrNull { it.id == id }
+                ?: character.sendOnlyPowers.firstOrNull { it.id == id } ?: sendable(character).firstOrNull()
 
         private fun planFor(power: Superpower, seed: Long): List<PowerStep> =
             power.plan(START_X, 0f, false, Random(seed))
@@ -53,6 +55,7 @@ internal class VisitPowerShow private constructor(
         /** How long the reveal lasts for this message, or null when it isn't a real-power show. */
         fun durationMs(message: VisitMessage): Long? {
             if (message.kind != VisitKind.POWER) return null
+            VisitCartoonShow.durationMs(message)?.let { return it }   // v10.125 the Billa & Chittu show runs the whole episode
             val pw = runCatching { powerFor(message.showCharacter(), message.showPowerId()) }.getOrNull() ?: return null
             val secs = planFor(pw, message.id).fold(0f) { a, s -> a + s.secs }
             return (secs * 1000f).toLong().coerceAtLeast(2_000L) + TAIL_MS
@@ -60,6 +63,7 @@ internal class VisitPowerShow private constructor(
 
         fun of(message: VisitMessage): VisitPowerShow? {
             if (message.kind != VisitKind.POWER) return null
+            if (VisitCartoonShow.isCartoon(message)) return null   // v10.125 played by VisitCartoonShow
             return runCatching {
                 // v10.118 guest stars: the sender's character steps aside and the guest plays its own power
                 val guest = GuestPower.decode(message.power) != null
@@ -87,6 +91,9 @@ internal class VisitPowerShow private constructor(
         screenFx.powerId = power.id
         screenFx.draw(canvas, w, h, flight.phase, flight.k, t, flight.crashed, nx, ny, hand[0], hand[1], density,
             eye[0], eye[1], if (facing < 0f) -1 else 1, dark = darkMode())
+        // v10.125 Natya's five mirror clones and Kutti Satan's shadow clones use the whole screen
+        if (com.combo.monkeycompanion.rig.WideClones.handles(power.id))
+            com.combo.monkeycompanion.rig.WideClones.draw(canvas, renderer, rig, pose, t, power.id, w, h, nx, ny, 0f, 0f)
     }
 
     /** v10.100: the friend's phone is in dark mode. */
@@ -187,7 +194,7 @@ internal class VisitPowerShow private constructor(
         // preview: Karuppu's thunder painted its white flash and near-black night over Karuppasamy, so only the
         // lightning was seen. Particles were drawn over the body too.
         particles.draw(canvas)
-        if (flying && screenFx.wants(flight.phase)) drawFx(canvas, w, h, nx, ny, t, density)
+        if (flying && screenFx.wants(flight.phase, power)) drawFx(canvas, w, h, nx, ny, t, density)   // v10.125 strong powers too
         if (flying) drawClones(canvas, w, nx, ny, t, flight.phase, scale)
         // tests: a first body pass brings the renderer's own per-frame state (hand points it keeps from the last draw)
         // up to this frame, so the show's body and the body on its own come out the same
@@ -204,6 +211,7 @@ internal class VisitPowerShow private constructor(
     private fun drawClones(canvas: Canvas, w: Float, nx: Float, ny: Float, t: Float, ph: PowerPhase, scale: Float) {
         val cl = pose.clones
         if (cl <= 0.02f) return
+        if (com.combo.monkeycompanion.rig.WideClones.handles(power.id)) return   // v10.125 drawn across the screen (drawFx)
         if (ph == PowerPhase.DODGE || ph == PowerPhase.BLUR) {
             for (i in 3 downTo 1) {
                 canvas.saveLayerAlpha(null, (70 * cl / i).toInt())

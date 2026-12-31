@@ -22,7 +22,7 @@ object LampHopPower : Superpower("lamp_hop", "Lamp hop", "Whooshes into his lamp
     override val startLines get() = listOf("Back in a puff! 🪔", "Whoosh! Into the lamp! 💨")
     override val landLines get() = listOf("Ta-da! Did you miss me? 😄", "Lamp's a bit tight these days 😅")
     override val crashChance get() = 0f
-    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 3.0f))
+    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 4.2f))
 }
 
 /** Spins round, smoke rings and sparkles whirling around him. */
@@ -30,5 +30,5 @@ object SmokeSwirlPower : Superpower("smoke_swirl", "Smoke swirl", "Spins round i
     override val startLines get() = listOf("Genie twirl! 🌀", "Smoke rings, coming up! 💨✨")
     override val landLines get() = listOf("Phew, dizzy genie 😵‍💫", "Magic, no? ✨")
     override val crashChance get() = 0f
-    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 2.8f))
+    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 4.6f))
 }

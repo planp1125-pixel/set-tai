@@ -6165,7 +6165,7 @@ class MonkeyView(
     // ---------------- v4 show-off screen effects ----------------
     private val screenFx = ScreenFx()
     private var liftCount = -1
-    private fun screenFxOn() = powerOn && screenFx.wants(flight.phase)
+    private fun screenFxOn() = powerOn && screenFx.wants(flight.phase, curPower)   // v10.125 strong powers too
 
     /** Screen-space effects (lightning, crack, frost, giant eye, slow-mo). [c] is in screen pixels. */
     private fun drawScreenFx(c: Canvas) {
@@ -6179,6 +6179,10 @@ class MonkeyView(
         screenFx.draw(c, h.screenWidth().toFloat(), h.screenHeight().toFloat(), flight.phase, flight.k, t, flight.crashed,
             feetX, feetY, tmpA[0] + winX, handY + winY, d, tmpB[0] + winX, tmpB[1] + winY, if (renderFacing() < 0f) -1 else 1, liftCount,
             dark = darkMode())
+        // v10.125 Natya's five mirror clones and Kutti Satan's shadow clones use the whole screen
+        val pid = curPower?.id
+        if (WideCloneHost.on(pid)) com.combo.monkeycompanion.rig.WideClones.draw(c, renderer, rig, drawPose, t, pid!!,
+            h.screenWidth().toFloat(), h.screenHeight().toFloat(), ox + boxW / 2f, oy + boxH - groundPad, winX.toFloat(), winY.toFloat())
     }
 
     /** v10.100: the phone is in dark mode (Minmini glows brighter, her night-light swarm is deeper). */
@@ -6354,6 +6358,7 @@ class MonkeyView(
     private fun drawClones(canvas: Canvas) {
         val cl = drawPose.clones
         if (cl <= 0.02f || !powerOn) return
+        if (WideCloneHost.on(curPower?.id)) return   // v10.125 drawn across the screen instead (drawScreenFx)
         val ph = flight.phase
         val gx = ox + boxW / 2f; val gy = oy + boxH - groundPad
         if (ph == com.combo.monkeycompanion.brain.PowerPhase.DODGE || ph == com.combo.monkeycompanion.brain.PowerPhase.BLUR) {
@@ -10250,3 +10255,6 @@ class MonkeyView(
         val DT_POWER_HINTS = listOf("Tap the 💬 button to chat with me! Double-tap me for a power ⚡", "Psst… 💬 to talk, double-tap me for a surprise power! ⚡")
     }
 }
+
+/** v10.125 the powers whose clones are drawn across the whole screen by the screen-effects pass. */
+private object WideCloneHost { fun on(id: String?) = com.combo.monkeycompanion.rig.WideClones.handles(id) }

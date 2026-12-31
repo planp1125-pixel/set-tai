@@ -10,7 +10,7 @@ object HealingGlowPower : Superpower("angelheal", "Healing sparkle", "Golden hea
     override val startLines get() = listOf("A little sparkle for you ✨😇", "Feel better, okay? 💛", "Healing hug, coming up! ✨")
     override val landLines get() = listOf("All better now 😇💛", "There! Shiny and happy ✨", "Glow complete. You're welcome 😊")
     override val crashChance get() = 0f
-    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 3.4f))
+    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 4.6f))
 }
 
 /** Lifts her halo, spins it like a golden ring with sparkles, and puts it back. */
@@ -18,7 +18,7 @@ object HaloSpinPower : Superpower("halospin", "Halo spin", "Spins her golden hal
     override val startLines get() = listOf("Watch my halo! 😇", "Round and round ✨", "Halo trick! 💫")
     override val landLines get() = listOf("And… back on! 😇", "Didn't even drop it 💫")
     override val crashChance get() = 0f
-    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 2.8f))
+    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 4.4f))
 }
 
 /** Flies up and across with fast wing flaps, then glides back down. */

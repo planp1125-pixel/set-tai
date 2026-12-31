@@ -25,7 +25,7 @@ object FlagPlantPower : Superpower("flagplant", "Plant a flag", "He drifts down,
     override val startLines get() = listOf("I claim this screen! 🚩", "Flag time! ⭐", "One small step… 👣")
     override val landLines get() = listOf("Appu was here! ⭐🚩", "A flag for you 🫡", "This screen is now a planet 🪐")
     override val crashChance get() = 0f
-    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 4.2f))
+    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 4.6f))
 }
 
 /** A slow space walk: long floaty strides in the air, a somersault halfway, and a wave. */

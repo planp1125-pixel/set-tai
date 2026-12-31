@@ -83,18 +83,22 @@ object TinkuBot : Character("robot") {
             } else {
                 p.armRRaise = 150f; p.eyesHappy = 1f; p.mouthSmile = 1f
             }
-            "rocket_feet" -> {
-                val crouch = plateauB(0f, 0.16f, k, 0.4f)
-                val up = ssB(0.12f, 0.35f, k) * (1f - ssB(0.75f, 0.92f, k))
-                val sputter = if (k in 0.5f..0.58f) 0.15f else 1f
-                p.dvFire = (ssB(0.08f, 0.14f, k) * (1f - ssB(0.88f, 0.95f, k))) * sputter
-                p.bodyY += 6f * crouch - 48f * up + (if (sputter < 1f) 8f else 0f) + 4f * sin(t * 17f) * up
-                p.bodyRot = 8f * sin(t * 6f) * up
-                p.armLRaise = 60f * up + 20f; p.armRRaise = 60f * up + 20f
-                p.squashY *= 1f - 0.12f * crouch; p.squashX /= 1f - 0.12f * crouch
-                val land = plateauB(0.9f, 1f, k, 0.4f); p.squashY *= 1f - 0.15f * land; p.squashX /= 1f - 0.15f * land
-                p.mouthOpen = 0.5f * up; p.eyeOpen = 1f + 0.2f * up
-                if (sputter < 1f) { p.eyeOpen = 1.3f; p.mouthOpen = 0.8f }
+            "rocket_feet" -> if (c.powerPhase == PowerPhase.FLY) {   // v10.125 flying a loop round the screen
+                p.dvFire = 1f
+                p.bodyY += 4f * sin(t * 17f); p.bodyRot = 8f * sin(t * 6f)
+                p.armLRaise = 85f; p.armRRaise = 85f; p.armLElbow = -10f; p.armRElbow = -10f
+                p.legLSwing = 4f; p.legRSwing = -4f; p.legLLift = 0f; p.legRLift = 0f
+                p.mouthOpen = 0.5f; p.eyeOpen = 1.2f; p.shadow = 0.4f
+            } else if (c.powerPhase == PowerPhase.DROOP) {   // crouch, the rockets sputter on
+                val crouch = ssB(0f, 0.6f, k)
+                p.dvFire = 0.7f * ssB(0.5f, 1f, k) * (if ((t * 12f).toInt() % 3 == 0) 0.4f else 1f)
+                p.squashY *= 1f - 0.12f * crouch; p.squashX /= 1f - 0.12f * crouch; p.bodyY += 6f * crouch
+                p.armLRaise = 20f + 30f * crouch; p.armRRaise = 20f + 30f * crouch; p.eyeOpen = 1.2f
+            } else {   // POSE: a thud landing, then arms up, pleased with himself
+                val land = ssB(0f, 0.2f, k) * (1f - ssB(0.3f, 0.7f, k))
+                p.squashY *= 1f - 0.15f * land; p.squashX /= 1f - 0.15f * land
+                p.armLRaise = 20f + 120f * ssB(0.5f, 0.8f, k); p.armRRaise = p.armLRaise
+                if (k > 0.6f) { p.eyesHappy = 1f; p.mouthSmile = 1f }
             }
             "transform_glitch" -> {
                 // whirr-spin, gadgets pop out, sparks, collapse into a heap, rebuild

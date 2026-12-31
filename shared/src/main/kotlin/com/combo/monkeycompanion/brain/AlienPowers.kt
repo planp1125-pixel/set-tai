@@ -33,5 +33,13 @@ object ClumsySpinPower : Superpower("clumsy_spin", "Clumsy spin", "Loses control
     override val startLines get() = listOf("Watch this super cool UFO trick— WHOA! 🛸😵", "Left lever? No, RIGHT lever! 🛸💫")
     override val landLines get() = listOf("Totally meant to do that! 😎🛸", "Parking is hard on Earth 😅🛸", "Still dizzy… how many fingers am I holding up? 😵💚")
     override val crashChance get() = 0f
-    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 3.2f))
+    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(
+        // v10.125 the saucer spins out of control and bounces off all four sides of the screen
+        PowerStep(PowerPhase.FLY, 0.7f, 0.92f, 0.7f, 0.05f),
+        PowerStep(PowerPhase.FLY, 0.6f, 0.08f, 0.85f, -0.05f),
+        PowerStep(PowerPhase.FLY, 0.6f, 0.9f, 0.3f, 0.05f),
+        PowerStep(PowerPhase.FLY, 0.6f, 0.1f, 0.12f, -0.05f),
+        PowerStep(PowerPhase.FLY, 0.8f, x0, y0.coerceIn(0f, 0.8f), 0.05f),
+        PowerStep(PowerPhase.POSE, 1.0f),
+    )
 }

@@ -17,7 +17,7 @@ object FallApartPower : Superpower("fall_apart", "Fall apart", "Collapses into a
     override val startLines get() = listOf("Uh oh… *clatter* 💀", "Whoops, my bones! 🦴")
     override val landLines get() = listOf("Back together! Wait… that's my elbow 😅", "All bones present! Mostly 💀")
     override val crashChance get() = 0f
-    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 3.6f))
+    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 4.6f))
 }
 
 /** Throws his own skull up like a ball, catches it and pops it back on backwards, then fixes it. */
@@ -25,5 +25,5 @@ object HeadTossPower : Superpower("head_toss", "Head toss", "Tosses his own skul
     override val startLines get() = listOf("Heads up! Literally 💀", "Watch this trick! 🤹")
     override val landLines get() = listOf("Ta-da! Wait, why is everything behind me? 😵", "Caught it! Head-ache though 💀")
     override val crashChance get() = 0f
-    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 3.0f))
+    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 3.6f))
 }

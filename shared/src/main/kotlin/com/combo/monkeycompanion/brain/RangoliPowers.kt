@@ -22,7 +22,7 @@ object PetalShowerPower : Superpower("petal_shower", "Flower shower", "Throws ma
     override val startLines get() = listOf("Flowers for you! 🌼", "Petal rain! 🌸🌼", "Catch them if you can! 🌺")
     override val landLines get() = listOf("Smells like a temple festival 🌼", "Hehe, petals in my braid now 🌸")
     override val crashChance get() = 0f
-    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 3.2f))
+    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 4.8f))
 }
 
 /** Twirls round and round, her pavadai flaring out, leaving a ring of coloured powder on the floor. */
@@ -30,5 +30,5 @@ object ColourTwirlPower : Superpower("colour_twirl", "Pavadai twirl", "Twirls so
     override val startLines get() = listOf("Twirl time! 💃", "Watch my pavadai fly! 🌀", "Round and round! 🎨")
     override val landLines get() = listOf("Whoa, dizzy… but pretty! 😵‍💫🌸", "A colour ring for you! 🌈")
     override val crashChance get() = 0f
-    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 2.8f))
+    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 4.4f))
 }

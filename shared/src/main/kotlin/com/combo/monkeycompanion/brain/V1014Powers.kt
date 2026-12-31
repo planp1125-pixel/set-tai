@@ -26,6 +26,7 @@ object GhostGlidePower : Superpower("moonwalk", "Ghost glide", "Slides across th
 
 /** Echo: a fast double spin that ends in a star-jump freeze (clothes swirl, hat stays put by a miracle). */
 object DanceSpinPower : Superpower("dancespin", "Spin & freeze", "A double spin, a kick and a star-jump freeze", emptySet()) {
+    override val isMove get() = true   // v10.125 a cute move, not a power to send
     override val startLines get() = listOf("Spin time! 🌀", "Round and round! 🕺", "Hoo! 🌀🎩")
     override val landLines get() = listOf("*freeze* 🕴️", "Dizzy? Me? Never 😵‍💫… okay little bit")
     override val crashChance get() = 0f
@@ -37,7 +38,7 @@ object HatTipPower : Superpower("hattip", "Hat tip", "Lifts his hat to you: ther
     override val startLines get() = listOf("For you, my friend 🎩", "*tips hat* Hello there 🎩", "Gentleman mode 🎩✨")
     override val landLines get() = listOf("Yes, nobody inside. Surprise! 👻🎩", "Hat back on. Looking sharp 😎")
     override val crashChance get() = 0f
-    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 2.9f))
+    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 4.2f))
 }
 
 /**
@@ -48,7 +49,7 @@ object JellyWobblePower : Superpower("lean", "Jelly wobble", "His empty clothes 
     override val startLines get() = listOf("Jelly mode! 🍮", "No bones, no problem 😎", "Wobble wobble… 🕺")
     override val landLines get() = listOf("*snaps still* Ta-da! ✨", "Set like a good jelly 🍮✨")
     override val crashChance get() = 0f
-    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 2.9f))
+    override fun plan(x0: Float, y0: Float, crash: Boolean, rnd: Random) = listOf(PowerStep(PowerPhase.POSE, 4.2f))
 }
 
 /**

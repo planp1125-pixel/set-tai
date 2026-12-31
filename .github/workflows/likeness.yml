@@ -64,7 +64,7 @@ jobs:
           FACE=()
           if [ "$FACE_TESTS" = on ]; then
             FACE=(--tests '*LookTracerTest*' --tests '*PortraitAppearanceTest*' --tests '*CustomCompanionStudioTest*' --tests '*PhotoBeardTest*'
-                  --tests '*SlingGameViewTest*' --tests '*VisitPowerShowTest*' --tests '*V1027FeelTest*')
+                  --tests '*SlingGameViewTest*' --tests '*VisitPowerShowTest*' --tests '*StrongPowersTest*' --tests '*GoldenTraceTest*' --tests '*V1027FeelTest*')
           fi
           echo "Slow and face / photo tests: $FACE_TESTS"
           ./gradlew --init-script "$RUNNER_TEMP/ci.init.gradle.kts" :app:testFullDebugUnitTest \
