@@ -83,9 +83,10 @@ internal data class VisitMessage(
         // v10.118 a guest star: known when this phone has that character and power
         GuestPower.decode(power)?.let { (guest, id) ->
             val ch = CharacterRegistry.all.firstOrNull { it.id == guest } ?: return true
-            return ch.powers.none { it.id == id } && ch.hiddenPowers.none { it.id == id }
+            return ch.powers.none { it.id == id } && ch.hiddenPowers.none { it.id == id } && ch.sendOnlyPowers.none { it.id == id }
         }
-        return hasUnknownCharacter || renderCharacter().let { ch -> ch.powers.none { it.id == power } && ch.hiddenPowers.none { it.id == power } }
+        return hasUnknownCharacter || renderCharacter().let { ch ->
+            ch.powers.none { it.id == power } && ch.hiddenPowers.none { it.id == power } && ch.sendOnlyPowers.none { it.id == power } }
     }
 
     fun renderCharacter(): Character = renderVisitCharacter(character, appearance)

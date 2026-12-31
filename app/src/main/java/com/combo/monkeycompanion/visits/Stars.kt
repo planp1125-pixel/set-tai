@@ -253,7 +253,7 @@ internal object Stars {
     /** "Natya’s Rain dance". */
     fun powerName(characterId: String, powerId: String): String {
         val ch = CharacterRegistry.byId(characterId) ?: return powerId
-        val title = (ch.powers + ch.hiddenPowers).firstOrNull { it.id == powerId }?.title ?: powerId
+        val title = (ch.powers + ch.hiddenPowers + ch.sendOnlyPowers).firstOrNull { it.id == powerId }?.title ?: powerId
         return "${ch.name}’s $title"
     }
 

@@ -8319,7 +8319,7 @@ class MonkeyView(
     private val unlockListener: (String, String) -> Unit = { charId, powerId ->
         ui.post {
             val ch = com.combo.monkeycompanion.character.CharacterRegistry.byId(charId) ?: return@post
-            val title = (ch.powers + ch.hiddenPowers).firstOrNull { it.id == powerId }?.title ?: return@post
+            val title = (ch.powers + ch.hiddenPowers + ch.sendOnlyPowers).firstOrNull { it.id == powerId }?.title ?: return@post
             if (hiddenTab || exiting || host == null || wp) return@post
             say(com.combo.monkeycompanion.visits.StarRules.learnedLine(ch.name, title, ch.id == character.id), 5000L)
         }

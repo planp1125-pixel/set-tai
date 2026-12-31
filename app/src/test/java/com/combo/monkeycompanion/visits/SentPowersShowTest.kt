@@ -87,6 +87,7 @@ class SentPowersShowTest {
         var played = 0
         for ((ch, pw) in everyPower()) {
             val m = msg(ch.id, pw.id)
+            if (VisitCartoonShow.isCartoon(m)) { assertFalse(m.hasUnknownPower); continue }   // v10.125 a whole cartoon (StrongPowersTest)
             val show = VisitPowerShow.of(m)
             if (show == null || show.power.id != pw.id) { bad += "${ch.id}/${pw.id}: the friend's phone plays ${show?.power?.id}"; continue }
             if (m.hasUnknownPower) { bad += "${ch.id}/${pw.id}: the friend's phone calls it unknown"; continue }
@@ -106,6 +107,7 @@ class SentPowersShowTest {
             assertTrue("the friend server accepts $wire", Regex("^[a-z0-9_]{2,40}$").matches(wire))
             val m = msg("monkey", wire)
             assertFalse("$wire is known on the friend's phone", m.hasUnknownPower)
+            if (VisitCartoonShow.isCartoon(m)) { assertNotNull(VisitCartoonShow.of(m)); continue }   // v10.125 the cartoon show as a guest
             val show = VisitPowerShow.of(m)
             assertNotNull(show)
             if (m.showCharacter().id != ch.id || show!!.power.id != pw.id) bad += "$wire plays ${m.showCharacter().id}/${show?.power?.id}"
