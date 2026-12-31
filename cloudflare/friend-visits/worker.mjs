@@ -51,6 +51,7 @@ const contactDailyHashes = 3000;
 const contactMatchLifetime = 30 * dayMs;
 const accountsPerNumber = 3;
 const ownerStatsRoute = "/v1/owner/stats";
+const usageDays = 60;
 
 function htmlPage(body) {
   return new Response(body, {
@@ -84,13 +85,14 @@ const privacyPolicyPage = `<!doctype html><html lang="en"><head><meta charset="u
   <li><strong>Mobile number (optional):</strong> If you add your number, we keep only a scrambled code made from it (a keyed hash), not the number itself, so friends who saved your number can find you. You can turn &ldquo;People who have my number can find me&rdquo; off or remove the number in Settings.</li>
   <li><strong>Contacts (only if you allow it):</strong> To show which of your contacts already use PopPal, the app turns each number into a scrambled code on your phone and sends only those codes. Names and numbers never leave your phone. We check the codes and do not store them; we keep only which PopPal accounts matched, for 30 days, so you can send them a friend request.</li>
   <li><strong>Push Notification Token:</strong> A Firebase Cloud Messaging (FCM) device token used solely to wake your phone when a friend sends a message or friend request. Message text is never sent through Firebase.</li>
+  <li><strong>Usage counts:</strong> which days your account sent something, and how many of each kind of surprise were sent each day (never the message text). We use this only to see whether PopPal keeps being fun for friends, and remove it after 60 days.</li>
 </ul>
 <h2>3. How We Use &amp; Protect Data</h2>
-<p>All network traffic is encrypted in transit over HTTPS/TLS. We do not sell your personal data, run third-party ad trackers, or share your messages with advertisers.</p>
+<p>All network traffic is encrypted in transit over HTTPS/TLS. Messages are not end-to-end encrypted yet: our server stores them so they can be delivered, and removes them 7 days after they are read. We do not sell your personal data, run third-party ad trackers, or share your messages with advertisers.</p>
 <h2>4. Age Requirement</h2>
 <p>PopPal is intended for users aged 18 and older.</p>
 <h2>5. Account &amp; Data Deletion</h2>
-<p>You can request full deletion of your account and all associated server data at any time. See our <a href="/delete-account">Account Deletion page</a>.</p>
+<p>You can delete your account and all associated server data at any time, in the app under Settings &rarr; Delete my account, or see our <a href="/delete-account">Account Deletion page</a>.</p>
 <h2>6. Contact</h2>
 <p>Questions? Email us at <a href="mailto:planp1125@gmail.com">planp1125@gmail.com</a>.</p>
 </body></html>`;
@@ -100,7 +102,11 @@ const deleteAccountPage = `<!doctype html><html lang="en"><head><meta charset="u
 <h1>Delete Your PopPal Account</h1>
 <p class="muted">Developer: PlanP Labs (planplabs.com)</p>
 <div class="card">
-  <strong>How to request deletion:</strong>
+  <strong>Fastest way, inside the app:</strong>
+  <p>Open PopPal &rarr; <strong>Settings</strong> &rarr; <strong>Delete my account</strong>. Everything on our server is removed at once.</p>
+</div>
+<div class="card">
+  <strong>Or by email:</strong>
   <p>Email <a href="mailto:planp1125@gmail.com?subject=Delete%20PopPal%20Account">planp1125@gmail.com</a> from your Google Sign-In email (or include your PopPal <strong>@username</strong> and display name) with the subject <strong>Delete PopPal Account</strong>.</p>
 </div>
 <h2>What Gets Deleted</h2>
@@ -112,7 +118,7 @@ const deleteAccountPage = `<!doctype html><html lang="en"><head><meta charset="u
 </ul>
 <p>Photos you used in Character Studio are stored only on your device and are removed automatically when you clear app data or uninstall PopPal.</p>
 <h2>Timeline</h2>
-<p>Deletion requests are processed within <strong>7 days</strong>, and all server records are permanently removed with no retention period.</p>
+<p>Deleting in the app is immediate. Email requests are processed within <strong>7 days</strong>, and all server records are permanently removed with no retention period.</p>
 </body></html>`;
 
 function json(value, status = 200) {
@@ -315,6 +321,16 @@ export class Visits {
       CREATE TABLE IF NOT EXISTS contact_matches (
         owner TEXT NOT NULL, peer TEXT NOT NULL, matched INTEGER NOT NULL, PRIMARY KEY(owner, peer)
       );
+      -- v10.124 usage counts for the owner page (never message text). Rows older than 60 days are removed.
+      CREATE TABLE IF NOT EXISTS send_days (handle TEXT NOT NULL, day INTEGER NOT NULL, PRIMARY KEY(handle, day));
+      CREATE INDEX IF NOT EXISTS send_days_day ON send_days(day);
+      CREATE TABLE IF NOT EXISTS pair_send_days (
+        low TEXT NOT NULL, high TEXT NOT NULL, day INTEGER NOT NULL, PRIMARY KEY(low, high, day)
+      );
+      CREATE INDEX IF NOT EXISTS pair_send_days_day ON pair_send_days(day);
+      CREATE TABLE IF NOT EXISTS kind_days (day INTEGER NOT NULL, kind TEXT NOT NULL, sends INTEGER NOT NULL,
+        PRIMARY KEY(day, kind));
+      CREATE TABLE IF NOT EXISTS deleted_days (day INTEGER PRIMARY KEY, accounts INTEGER NOT NULL);
     `);
     // Existing visits have a read cursor but no timestamp. Give those messages seven days from migration.
     const columns = new Set(this.rows("PRAGMA table_info(messages)").map(({ name }) => name));
@@ -376,6 +392,7 @@ export class Visits {
     });
     this.sql.exec("DELETE FROM invites WHERE expires <= ?", now);
     this.sql.exec("DELETE FROM contact_matches WHERE matched <= ?", now - contactMatchLifetime);
+    this.pruneUsage();
     await this.scheduleCleanup();
   }
 
@@ -842,6 +859,79 @@ export class Visits {
       dayAt(), kind === "created" ? 1 : 0, kind === "used" ? 1 : 0);
   }
 
+  /** v10.124: who sent on which day (kept 60 days) and how many of each kind, for the owner page only. */
+  countSend(me, peer, kind) {
+    const day = dayAt();
+    const [low, high] = [me, peer].sort();
+    this.sql.exec("INSERT OR IGNORE INTO send_days VALUES (?, ?)", me, day);
+    this.sql.exec("INSERT OR IGNORE INTO pair_send_days VALUES (?, ?, ?)", low, high, day);
+    this.sql.exec(`INSERT INTO kind_days VALUES (?, ?, 1) ON CONFLICT(day, kind) DO UPDATE SET sends = kind_days.sends + 1`,
+      day, kind);
+  }
+
+  pruneUsage() {
+    const old = dayAt() - usageDays;
+    this.sql.exec("DELETE FROM send_days WHERE day < ?", old);
+    this.sql.exec("DELETE FROM pair_send_days WHERE day < ?", old);
+    this.sql.exec("DELETE FROM kind_days WHERE day < ?", old);
+    this.sql.exec("DELETE FROM deleted_days WHERE day < ?", old);
+  }
+
+  /** Do people come back? For each of the last 14 sign-up days: how many joined, sent anything, and sent again later. */
+  usage() {
+    const day = dayAt();
+    const [pairs] = this.rows(`SELECT
+      COUNT(DISTINCT CASE WHEN day = ? THEN low || ' ' || high END) AS pairs_today,
+      COUNT(DISTINCT CASE WHEN day >= ? THEN low || ' ' || high END) AS pairs_this_week,
+      COUNT(DISTINCT CASE WHEN day >= ? THEN low || ' ' || high END) AS pairs_this_month FROM pair_send_days`, day, day - 6, day - 29);
+    const [senders] = this.rows(`SELECT COUNT(DISTINCT CASE WHEN day = ? THEN handle END) AS senders_today,
+      COUNT(DISTINCT CASE WHEN day >= ? THEN handle END) AS senders_this_week FROM send_days`, day, day - 6);
+    // A pair is "steady" when it sent something on 3 or more different days in the last 7.
+    const [steady] = this.rows(`SELECT COUNT(*) AS steady_pairs FROM (
+      SELECT low, high FROM pair_send_days WHERE day >= ? GROUP BY low, high HAVING COUNT(*) >= 3)`, day - 6);
+    const kinds = this.rows(`SELECT kind, SUM(sends) AS sends FROM kind_days WHERE day >= ? GROUP BY kind ORDER BY sends DESC`, day - 6);
+    const cohorts = this.rows(`SELECT CAST(p.created_at / ? AS INTEGER) AS joined, COUNT(*) AS joined_users,
+        COUNT(CASE WHEN EXISTS (SELECT 1 FROM send_days s WHERE s.handle = p.handle) THEN 1 END) AS sent_any,
+        COUNT(CASE WHEN EXISTS (SELECT 1 FROM send_days s WHERE s.handle = p.handle AND s.day = CAST(p.created_at / ? AS INTEGER) + 1) THEN 1 END) AS back_day_1,
+        COUNT(CASE WHEN EXISTS (SELECT 1 FROM send_days s WHERE s.handle = p.handle AND s.day BETWEEN CAST(p.created_at / ? AS INTEGER) + 7 AND CAST(p.created_at / ? AS INTEGER) + 13) THEN 1 END) AS back_week_2
+      FROM profiles p WHERE p.created_at IS NOT NULL AND p.created_at >= ? GROUP BY joined ORDER BY joined DESC`,
+      dayMs, dayMs, dayMs, dayMs, (day - 13) * dayMs).map((row) => ({ ...row, joined: new Date(row.joined * dayMs).toISOString().slice(0, 10) }));
+    const [deleted] = this.rows("SELECT COALESCE(SUM(accounts), 0) AS accounts_deleted_month FROM deleted_days WHERE day >= ?", day - 29);
+    return { ...pairs, ...senders, ...steady, ...deleted, kinds_this_week: kinds, signups_last_14_days: cohorts };
+  }
+
+  /**
+   * v10.124 "Delete my account" from inside the app: everything the server keeps about this account goes at once.
+   * Friends keep only what is already on their own phones.
+   */
+  deleteAccount(me, body) {
+    requireValue(body?.confirm === "DELETE", 400, "Confirm the deletion first.");
+    this.storage.transactionSync(() => {
+      const mine = "SELECT id FROM messages WHERE sender = ? OR recipient = ?";
+      this.sql.exec(`DELETE FROM message_receipts WHERE message_id IN (${mine}) OR sender = ?`, me, me, me);
+      this.sql.exec("DELETE FROM messages WHERE sender = ? OR recipient = ?", me, me);
+      this.sql.exec("DELETE FROM reads WHERE owner = ? OR peer = ?", me, me);
+      this.sql.exec("DELETE FROM links WHERE low = ? OR high = ?", me, me);
+      this.sql.exec("DELETE FROM pair_days WHERE low = ? OR high = ?", me, me);
+      this.sql.exec("DELETE FROM pair_send_days WHERE low = ? OR high = ?", me, me);
+      this.sql.exec("DELETE FROM send_days WHERE handle = ?", me);
+      this.sql.exec("DELETE FROM friend_requests WHERE sender = ? OR recipient = ?", me, me);
+      this.sql.exec("DELETE FROM blocks WHERE owner = ? OR peer = ?", me, me);
+      this.sql.exec("DELETE FROM reports WHERE reporter = ? OR peer = ?", me, me);
+      this.sql.exec("DELETE FROM invites WHERE owner = ?", me);
+      this.sql.exec("UPDATE invites SET redeemed_by = NULL WHERE redeemed_by = ?", me);
+      this.sql.exec("DELETE FROM action_settings WHERE owner = ?", me);
+      this.sql.exec("DELETE FROM google_accounts WHERE handle = ?", me);
+      this.sql.exec("DELETE FROM push_tokens WHERE handle = ?", me);
+      this.sql.exec("DELETE FROM phone_numbers WHERE handle = ?", me);
+      this.sql.exec("DELETE FROM contact_matches WHERE owner = ? OR peer = ?", me, me);
+      this.sql.exec("DELETE FROM limits WHERE subject = ?", me);
+      this.sql.exec("DELETE FROM profiles WHERE handle = ?", me);
+      this.sql.exec(`INSERT INTO deleted_days VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET accounts = deleted_days.accounts + 1`, dayAt());
+    });
+    return { deleted: true };
+  }
+
   stats() {
     const day = dayAt();
     const today = day * dayMs;
@@ -861,7 +951,8 @@ export class Visits {
     const [phones] = this.rows("SELECT COUNT(*) AS users_with_phone FROM phone_numbers");
     const colleges = this.rows(`SELECT SUBSTR(college, 1, 16) AS college_id, COUNT(*) AS users FROM profiles
       WHERE college IS NOT NULL GROUP BY college ORDER BY college_id`);
-    return { ...users, ...traffic, ...requests, ...invites, ...reports, ...google, ...phones, users_per_college_code: colleges };
+    return { ...users, ...traffic, ...requests, ...invites, ...reports, ...google, ...phones, usage: this.usage(),
+      users_per_college_code: colleges };
   }
 
   async createInvite(me) {
@@ -1057,6 +1148,7 @@ export class Visits {
         const [message] = this.rows(`INSERT INTO messages (sender, recipient, character, body, nonce, sent, kind, appearance, wardrobe, power, journey)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, me, peer, character, text, body.nonce, Date.now(), kind, appearance, wardrobe, power, journey ? 1 : 0);
         if (!isAnimated) this.recordStreak(me, peer);
+        this.countSend(me, peer, kind);
         return { id: message.id, journey };
       });
       this.queuePush(peer, { type: "message", peer: me, id: String(result.id) });
@@ -1091,6 +1183,7 @@ export class Visits {
       if (account.active_at == null || dayAt(account.active_at) !== dayAt(now)) {
         this.sql.exec("UPDATE profiles SET active_at = ? WHERE handle = ?", now, me);
       }
+      if (method === "POST" && path === "/v1/account/delete") return json(this.deleteAccount(me, body));
       if (method === "POST" && path === "/v1/google/link") return json(await this.linkGoogle(me, body));
       if (method === "POST" && path === "/v1/push/register") return json(this.savePushToken(me, body));
       if (path === "/v1/phone") {

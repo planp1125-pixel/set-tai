@@ -444,6 +444,11 @@ internal class VisitApi(
         call("friends/$handle/report", JSONObject().put("reason", reason))
     }
 
+    /** v10.124: the server removes the account and everything it keeps about it. */
+    suspend fun deleteAccount() {
+        call("account/delete", JSONObject().put("confirm", "DELETE"))
+    }
+
     suspend fun history(handle: String): VisitHistory {
         val result = call("messages/$handle")
         return VisitHistory(result.getJSONArray("messages").objects().map { it.message() }, result.optLong("firstUnread"))
@@ -899,6 +904,33 @@ internal class VisitClient(
         VisitNotifications.clearRequest(app, id)
     }
     suspend fun report(handle: String, reason: String) = api.report(handle, reason)
+
+    /**
+     * v10.124 Settings > Delete my account. The server deletes the account first (profile, username, friends,
+     * messages, requests, Google link, number, push token); only then does this phone forget its friend data:
+     * chats, sign-in key and friend settings. Your character, stars and powers stay on the phone.
+     * A server that doesn't know the request yet answers 404, and nothing is removed.
+     */
+    suspend fun deleteAccount() = avatarLock.withLock {
+        if (registered) api.deleteAccount()
+        withContext(Dispatchers.IO) { forgetAccountOnThisPhone() }
+    }
+
+    private fun forgetAccountOnThisPhone() {
+        FriendVisitService.stop(app)
+        VisitNotifications.forgetAll(app)
+        VisitChatStore.forget(app, endpoint)
+        synchronized(tokenLock) {
+            val scope = MessageDigest.getInstance("SHA-256").digest(endpoint.toByteArray())
+                .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            AtomicFile(File(app.noBackupFilesDir, "visit-$scope")).delete()
+        }
+        preferences.edit().clear().commit()
+        for (name in listOf("settai_proposals", "settai_friend_looks")) {
+            app.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
+        }
+        lastAvatar = null
+    }
     suspend fun setStatus(status: VisitStatus) = api.setStatus(status)
     suspend fun blocks() = chatSyncLock.withLock {
         api.blocks().also { accounts ->

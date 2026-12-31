@@ -432,7 +432,8 @@ test("owner stats protect counts, separate actions, and status and streak stay b
   const response = await stats(ownerKey);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("Cache-Control"), "no-store");
-  const { users_per_college_code: college, ...counts } = await response.json();
+  const { users_per_college_code: college, usage, ...counts } = await response.json();
+  assert.equal(usage.pairs_today, 1);
   assert.deepEqual(counts, {
     users_total: 3, users_today: 1, users_with_google: 0, users_with_phone: 0, active_today: 3, active_this_week: 3, messages_today: 2, actions_today: 1,
     requests_sent: 1, requests_accepted: 1, invites_today: 1, invites_used: 1, reports_today: 1
@@ -701,4 +702,37 @@ test("phone numbers wait for the server secret before they are accepted", async 
   await anu("phone", { hash: numberHash("+919876543210") }, 503);
   await anu("contacts/match", { hashes: [numberHash("+919876543210")] }, 503);
   assert.deepEqual((await anu("contacts/match", { hashes: [] })).matches, []);
+});
+
+test("delete my account removes everything the server keeps about it, and friends just lose the link", async (t) => {
+  const { anu, maya, ravi, stats: rawStats, ownerKey } = setup(t);
+  const stats = async () => (await (await rawStats(ownerKey)).json()).usage;
+  const users = async () => (await (await rawStats(ownerKey)).json()).users_total;
+  await anu("register", { handle: "anu", character: "monkey" });
+  await maya("register", { handle: "maya", character: "billa" });
+  await ravi("register", { handle: "ravi", character: "chittu" });
+  await maya("invites/redeem", await anu("invites", {}));
+  await ravi("invites/redeem", await maya("invites", {}));
+  await anu("messages/maya", { character: "monkey", text: "hi", nonce: randomUUID() });
+  await maya("messages/anu", { character: "billa", text: "hello", nonce: randomUUID() });
+  await anu("messages/maya", { character: "monkey", kind: "dance", nonce: randomUUID() });
+  let s = await stats();
+  assert.equal(s.pairs_today, 1);
+  assert.equal(s.senders_today, 2);
+  assert.deepEqual(s.kinds_this_week.map((k) => k.kind).sort(), ["dance", "text"]);
+  assert.equal(s.signups_last_14_days[0].joined_users, 3);
+  assert.equal(s.signups_last_14_days[0].sent_any, 2);
+
+  await maya("account/delete", {}, 400);
+  assert.deepEqual(await maya("account/delete", { confirm: "DELETE" }), { deleted: true });
+  await maya("home", undefined, 401);
+  assert.deepEqual((await anu("home")).peers, []);
+  assert.deepEqual((await ravi("home")).peers, []);
+  s = await stats();
+  assert.equal(await users(), 2);
+  assert.equal(s.pairs_today, 0);
+  assert.equal(s.senders_today, 1);
+  assert.equal(s.accounts_deleted_month, 1);
+  // The username is free again for someone new.
+  await maya("register", { handle: "maya", character: "billa" });
 });

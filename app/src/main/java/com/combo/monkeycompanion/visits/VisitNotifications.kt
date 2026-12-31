@@ -36,6 +36,13 @@ internal object VisitNotifications {
             .setPeriodic(15 * 60_000L).setPersisted(true).build())
     }
 
+    /** v10.124 Delete my account: stop the message check and remove every friend notification. */
+    fun forgetAll(context: Context) {
+        context.getSystemService(JobScheduler::class.java).cancel(jobId)
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.activeNotifications.filter { it.id == jobId }.forEach { manager.cancel(it.tag, it.id) }
+    }
+
     fun clear(context: Context, peer: String) {
         context.getSystemService(NotificationManager::class.java).cancel(peer, jobId)
     }

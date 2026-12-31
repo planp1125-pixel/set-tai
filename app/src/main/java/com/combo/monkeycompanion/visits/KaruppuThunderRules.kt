@@ -18,7 +18,7 @@ internal object KaruppuThunderRules {
      * TESTING: the test switch starts ON, so every double-tap plays the scene and the weekly limit is off.
      * RELEASE: set this to false so it comes only now and then (and can be sent once a week).
      */
-    const val TEST_DEFAULT = true
+    const val TEST_DEFAULT = false   // v10.124: release setting (the test switch in Settings can still turn it on)
 
     private fun prefs(context: Context) = context.getSharedPreferences("settai_v3", Context.MODE_PRIVATE)
 

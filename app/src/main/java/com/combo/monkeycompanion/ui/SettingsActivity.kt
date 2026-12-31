@@ -224,6 +224,7 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
         var showBlocked by rememberSaveable { mutableStateOf(false) }
         var blockedOptions by remember { mutableStateOf<VisitProfile?>(null) }
         var google by remember { mutableStateOf(client.googleLinked) }
+        var confirmDelete by remember { mutableStateOf(false) }
         val scope = rememberCoroutineScope()
         fun attempt(task: suspend () -> Unit) {
             if (busy) return
@@ -317,7 +318,38 @@ class SettingsActivity : androidx.activity.ComponentActivity() {
                     com.combo.monkeycompanion.visits.PhoneSettings(client, busy, ::attempt)
                     DiscoverySettings(client, busy, ::attempt)
                     DestinationRow("Blocked accounts", expanded = false) { if (!busy) showBlocked = true }
+                    // v10.124 Delete my account (Play asks for this inside the app as well as on the web)
+                    TextButton(enabled = !busy, onClick = { confirmDelete = true }) {
+                        Text("Delete my account", color = MaterialTheme.colorScheme.error)
+                    }
                 }
+                if (confirmDelete) AlertDialog(
+                    onDismissRequest = { confirmDelete = false },
+                    title = { Text("Delete your PopPal account?") },
+                    text = {
+                        Text("This removes your username, friends, chats, friend requests, Google link and mobile number " +
+                            "from PopPal for good. Friends can't send you visits any more. It can't be undone.\n\n" +
+                            "Your character, stars and powers stay on this phone.")
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            confirmDelete = false
+                            attempt {
+                                try {
+                                    client.deleteAccount()
+                                } catch (e: VisitServerException) {
+                                    if (e.status == 404) throw VisitServerException(
+                                        "The PopPal server isn't updated for this yet. Email planp1125@gmail.com " +
+                                            "with the subject \"Delete PopPal Account\" and we'll delete it within 7 days.", 404)
+                                    throw e
+                                }
+                                name = null; registered = false; google = false; peers = emptyList()
+                                message = "Your PopPal account was deleted."
+                            }
+                        }) { Text("Delete forever", color = MaterialTheme.colorScheme.error) }
+                    },
+                    dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Keep my account") } },
+                )
             } else if (name != null) {
                 TextButton(enabled = !busy, onClick = {
                     attempt { client.syncName(); registered = client.registered }

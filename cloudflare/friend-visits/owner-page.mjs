@@ -21,7 +21,7 @@ dt{font-size:.9rem}dd{font-size:1.65rem;margin:4px 0 0;font-weight:bold}#college
 </head>
 <body>
 <main>
-<header><h1>Settai activity</h1><p>Counts are grouped by UTC day.</p></header>
+<header><h1>PopPal activity</h1><p>Counts are grouped by UTC day.</p></header>
 <form id="unlock" method="post">
 <label for="key">Owner key</label>
 <div><input id="key" type="password" required autocomplete="off" minlength="32" maxlength="128"><button>View stats</button></div>
@@ -29,6 +29,9 @@ dt{font-size:.9rem}dd{font-size:1.65rem;margin:4px 0 0;font-weight:bold}#college
 <p id="error" role="status"></p>
 <section id="results" hidden>
 <h2>Activity</h2><dl id="totals"></dl>
+<h2>Do friends keep using it?</h2><dl id="usage"></dl>
+<h2>What people sent this week</h2><dl id="kinds"></dl>
+<h2>New users (last 14 days): joined / sent anything / came back next day / came back in week 2</h2><dl id="cohorts"></dl>
 <h2>Users per college code</h2><dl id="colleges"></dl>
 </section>
 </main>
@@ -37,6 +40,11 @@ const labels = {
   users_total:"Total users", users_today:"New users today", active_today:"Active today", active_this_week:"Active this week",
   messages_today:"Messages today", actions_today:"Actions today", requests_sent:"Requests sent",
   requests_accepted:"Requests accepted", invites_today:"Invites created today", invites_used:"Invites used", reports_today:"Reports today"
+};
+const usageLabels = {
+  pairs_today:"Friend pairs who sent today", pairs_this_week:"Pairs who sent this week", pairs_this_month:"Pairs who sent in 30 days",
+  steady_pairs:"Steady pairs (3+ days of the last 7)", senders_today:"People who sent today", senders_this_week:"People who sent this week",
+  accounts_deleted_month:"Accounts deleted (30 days)"
 };
 const form = document.getElementById("unlock");
 const key = document.getElementById("key");
@@ -65,6 +73,11 @@ form.addEventListener("submit", async (event) => {
     }
     const data = await response.json();
     document.getElementById("totals").replaceChildren(...Object.entries(labels).map(([field, label]) => cell(label, data[field])));
+    const u = data.usage || {};
+    document.getElementById("usage").replaceChildren(...Object.entries(usageLabels).map(([field, label]) => cell(label, u[field] ?? 0)));
+    document.getElementById("kinds").replaceChildren(...(u.kinds_this_week || []).map(k => cell(k.kind, k.sends)));
+    document.getElementById("cohorts").replaceChildren(...(u.signups_last_14_days || []).map(c =>
+      cell(c.joined, c.joined_users + " / " + c.sent_any + " / " + c.back_day_1 + " / " + c.back_week_2)));
     document.getElementById("colleges").replaceChildren(
       ...data.users_per_college_code.map(group => cell(group.college_id, group.users))
     );

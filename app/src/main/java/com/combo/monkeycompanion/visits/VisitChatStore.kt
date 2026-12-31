@@ -423,6 +423,15 @@ internal class VisitChatStore(context: Context, path: String, private val now: (
         private const val fields = "id, sender, character, body, kind, appearance, wardrobe, sent, recipient, seen, delivery, receipt, power"
         private val stores = mutableMapOf<String, VisitChatStore>()
 
+        /** v10.124 Delete my account: close and remove this server's chat archive from the phone. */
+        @Synchronized
+        fun forget(context: Context, endpoint: String) {
+            val scope = MessageDigest.getInstance("SHA-256").digest(endpoint.toByteArray()).joinToString("") { "%02x".format(it) }
+            val file = File(context.noBackupFilesDir, "settai-chats-$scope.db")
+            stores.remove(file.path)?.close()
+            android.database.sqlite.SQLiteDatabase.deleteDatabase(file)
+        }
+
         @Synchronized
         fun open(context: Context, endpoint: String): VisitChatStore {
             val scope = MessageDigest.getInstance("SHA-256").digest(endpoint.toByteArray()).joinToString("") { "%02x".format(it) }
