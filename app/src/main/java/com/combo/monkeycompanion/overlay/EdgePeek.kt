@@ -16,6 +16,8 @@ import com.combo.monkeycompanion.rig.MonkeyRenderer
 import com.combo.monkeycompanion.rig.MonkeyRig
 import com.combo.monkeycompanion.rig.Pose
 import kotlin.math.exp
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
 
 /**
@@ -69,6 +71,7 @@ internal class EdgePeek {
         duck: Float = 0f,
     ) {
         this.blink = blink; this.look = look; this.duck = duck
+        if (character.id == "chameleon") { chameleon(c, side, edge, along, head, out, t, talk, door); return }
         if (side == 2 || door) {
             drawPeek(c, character, renderer, wear, side, edge, along, head, out, t, talk, binoculars, gap, door)
             return
@@ -88,6 +91,32 @@ internal class EdgePeek {
     }
 
     private val frame = Matrix()
+
+    /**
+     * v10.130 Camo is drawn from the side, so he peeps like a real chameleon: nose first, straight out of the edge (from the
+     * bottom he looks up), one big eye rolling about. The shared way showed a huge turned-over body instead.
+     */
+    private fun chameleon(c: Canvas, side: Int, edge: Float, along: Float, head: Float, out: Float, t: Float, talk: Float, door: Boolean) {
+        val k = out.coerceIn(0f, 1f); val z = head / 112f; val art = com.combo.monkeycompanion.rig.ChameleonArt
+        val shown = (if (door) 104f * k else lerp(61f, 104f, k)) * (1f - 0.7f * duck.coerceIn(0f, 1f)); val from = if (side == 2) -1 else side
+        frame.reset(); frame.setScale(z, z)
+        if (side == 2) frame.postRotate(-90f) else if (side == 1) frame.postScale(-1f, 1f)
+        if (side == 2) frame.postTranslate(along, edge) else frame.postTranslate(edge, along)
+        c.save()
+        if (side != 2) drawEdgeShadeSide(c, from, edge, along, head) else drawEdgeShade(c, edge, along, head / 2f)
+        val big = 100_000f
+        when (side) { 1 -> c.clipRect(-big, -big, edge, big); -1 -> c.clipRect(edge, -big, big, big); else -> c.clipRect(-big, -big, big, edge) }
+        c.concat(frame)
+        val ex = (art.gaze(t, 1) + look).coerceIn(-1f, 1f); val ey = art.gazeY
+        art.peep(c, t, art.RAINBOW, shown, ex, ey, (1f - blink).coerceIn(0f, 1f), talk); c.restore()
+        pt[0] = shown - 52f; pt[1] = 0f; frame.mapPoints(pt); headX = pt[0]; headY = pt[1]; pt[0] = 0f; pt[1] = 66f; frame.mapPoints(pt); handX = pt[0]; handY = pt[1]
+        headBox.set(shown - 104f, -70f, shown, 48f); frame.mapRect(headBox)
+    }
+    private fun drawEdgeShadeSide(c: Canvas, side: Int, edge: Float, y: Float, head: Float) {
+        val w = 0.28f * head; val x1 = if (side == 1) edge - w else edge + w
+        gapPaint.shader = LinearGradient(edge, 0f, x1, 0f, Color.argb(64, 0x20, 0x14, 0x0C), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+        c.drawRoundRect(RectF(min(edge, x1), y - 1.1f * head, max(edge, x1), y + 1.1f * head), w, w, gapPaint); gapPaint.shader = null
+    }
     private var blink = 0f
     private var look = 0f
     private var duck = 0f
@@ -129,7 +158,7 @@ internal class EdgePeek {
         if (bottom) {
             // Eye level: the edge runs across the nose (talking: across the neck, so the mouth and chin show).
             // v10.97.24: at rest a duck pulls the head down behind the edge, then it pops back up
-            val vis = lerp(0f, 0.34f + 0.62f * rise, k) - 0.62f * duck.coerceIn(0f, 1f)
+            val vis = peekLift(character) + lerp(0f, 0.34f + 0.62f * rise, k) - 0.62f * duck.coerceIn(0f, 1f)
             tx = along; ty = edge - vis * r
         } else {
             // Door half open: about two thirds of the head and the near half of the body come out.
@@ -186,7 +215,11 @@ internal class EdgePeek {
      * rig (Puff's dragon head with its horns, Gajju's big ears), so they are scaled down to match the rest; Skye's slim head a little up. Out on
      * the screen they still use the size set in the app.
      */
-    private fun peekSize(ch: Character): Float = when (ch.id) { "dragon" -> 0.6f; "gajju" -> 0.5f; "rocketgirl" -> 1.3f; else -> 1f }
+    private fun peekSize(ch: Character): Float = when (ch.id) { "dragon" -> 0.6f; "gajju" -> 0.5f; "rocketgirl" -> 1.3f
+        "auto" -> 0.52f; "panda" -> 0.57f; "hen" -> 0.62f; "frog" -> 0.84f   // v10.130 the newest ones too (they filled the whole tab)
+        else -> 1f }
+    /** v10.130 lifts a head whose eyes sit low (in head radii), so a resting peek shows them over the edge like everyone else's. */
+    private fun peekLift(ch: Character): Float = when (ch.id) { "auto" -> 0.34f; "panda" -> 0.62f; "hen" -> 0.52f; else -> 0f }
 
     /** 0 = at eye level, 1 = lifted to talk; eased between frames. */
     private var rise = 0f

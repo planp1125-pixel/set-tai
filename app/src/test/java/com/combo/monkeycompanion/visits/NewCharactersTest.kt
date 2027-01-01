@@ -29,11 +29,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import kotlin.random.Random
 
 /** v10.127 Paati, Auto Anna, Bubbu, Tavvu and Clucky: known everywhere, and every power draws on the whole screen. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = android.app.Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class NewCharactersTest {
     private val both = listOf(Paati, AutoAnna, Bubbu, Tavvu, Clucky, Camo)
 
@@ -53,7 +55,7 @@ class NewCharactersTest {
         for (ch in both) for (pw in ch.powers) {
             fx.powerId = pw.id
             val plan = pw.plan(0.3f, 0f, false, Random(5)); assertTrue(pw.id, plan.any { FunFx.handles(pw.id, it.phase) })
-            for (step in plan) { var k = 0f; while (k <= 1f) { if (fx.wants(step.phase, pw)) fx.draw(c, 540f, 1100f, step.phase, k, k * step.secs, false, 160f, 1000f, 150f, 900f, 2f, 170f, 880f, 1); k += 0.04f } }
+            for ((leg, step) in plan.withIndex()) { fx.leg = leg; var k = 0f; while (k <= 1f) { if (fx.wants(step.phase, pw)) fx.draw(c, 540f, 1100f, step.phase, k, k * step.secs, false, 160f, 1000f, 150f, 900f, 2f, 170f, 880f, 1); k += 0.04f } }
         }
     }
 
@@ -73,6 +75,33 @@ class NewCharactersTest {
         for (s in MonkeyState.entries) for (i in 0..40) {
             assertTrue(Camo.styleFor(s, i * 3f, false, true) in listOf(ChameleonArt.GLASS, ChameleonArt.FULL))
             assertTrue(Camo.styleFor(s, i * 3f, true, false) !in see)
+        }
+    }
+
+    @Test fun camoReallyStepsAndHisFeetKeepUpWithTheGround() {
+        val a = AnimContext(); a.walkDp = 34f; val p = Pose(); val w = Wear(Camo)
+        fun turns(st: Float): Float { p.reset(); Camo.fill(p, MonkeyState.WALK, st, st, a, w); assertEquals(0f, p.bodyRot, 0.01f); assertEquals(1f, p.dvSpell, 0.01f); return p.phase }
+        val perSecond = turns(3f) - turns(2f); val dp = ChameleonArt.STRIDE * 0.66f * CharacterProfiles.of(Camo).drawScale
+        assertEquals(34f, perSecond * dp, 0.5f); assertTrue(CharacterProfiles.of(Camo).walksScreenEdges && !Wear(Camo).has("branch"))
+    }
+
+    /** v10.130 no giant copies: Camo and Tavvu stay on the screen themselves, at their own size, all through their powers. */
+    @Test fun camoAndTavvuDoTheirPowersThemselves() {
+        for ((ch, ids) in listOf(Camo to listOf("bug_catch", "light_show", "paint_screen"), Tavvu to listOf("tongue_catch", "glass_splat"))) for (pw in ch.powers.filter { it.id in ids }) {
+            val a = AnimContext(); a.power = pw; val p = Pose()
+            for ((leg, step) in pw.plan(0.78f, 0f, false, Random(3)).withIndex()) for (i in 0..20) {
+                a.powerLeg = leg; a.powerPhase = step.phase; a.powerK = i / 20f; p.reset(); ch.fill(p, MonkeyState.POWER, i * 0.1f, i * 0.1f, a, Wear(ch))
+                assertTrue("${pw.id} $leg $i", p.fade > 0.99f && p.size in 0.9f..1.15f)
+            }
+        }
+    }
+
+    @Test fun theNewOnesHideAtTheSameSizeAsTheOthers() {
+        for (ch in both) {
+            val n = 700; val b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888); val r = ch.newRenderer(); val w = Wear(ch); r.wear = w
+            com.combo.monkeycompanion.overlay.EdgePeek().draw(Canvas(b), ch, r, w, 2, 500f, 350f, head = 132f, out = 0f, t = 0.35f, gap = false)
+            var lo = n; var hi = 0; for (y in 0 until 500 step 3) for (x in 0 until n step 3) if ((b.getPixel(x, y) ushr 24) > 120) { lo = minOf(lo, x); hi = maxOf(hi, x) }
+            assertTrue("${ch.id} ${hi - lo}", hi - lo in 90..210)   // 30 to 70 dp, like everybody else
         }
     }
 

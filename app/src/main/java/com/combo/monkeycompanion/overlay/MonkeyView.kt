@@ -3265,7 +3265,7 @@ class MonkeyView(
         if (showOn) facingAnim += (showFrame.facing - facingAnim) * min(1f, dt * 18f)
 
         val ws = com.combo.monkeycompanion.mind.MindHub.world.state
-        controller.worldSpeed = ws.speedMultiplier
+        controller.worldSpeed = ws.speedMultiplier; controller.ownWalkDp = profile.walkDp
         taraRopeStep(dt)   // v10.110 Tightrope Tara: her rope's physics, before her pose reads it
         character.fill(target, controller.state, t, controller.stateTime, controller.anim, wear)
         if (smoothAnim) {
@@ -3617,7 +3617,10 @@ class MonkeyView(
     private fun ease(k: Float): Float { val c = k.coerceIn(0f, 1f); return c * c * (3f - 2f * c) }
 
     private fun renderFacing(): Float =
-        if (abs(facingAnim) < 0.06f) 0.06f * (if (facingAnim < 0) -1f else 1f) else facingAnim
+        edgeTurn() * (if (abs(facingAnim) < 0.06f) 0.06f * (if (facingAnim < 0) -1f else 1f) else facingAnim)
+
+    /** v10.130 a side-view body (Camo) turned onto the right wall or the top edge: mirrored, so he walks head first there too. */
+    private fun edgeTurn(): Float = if (profile.sideBody && !climber.active && !falling && impact == null && (surf.kind == SK.WALL_R || surf.kind == SK.CEIL)) -1f else 1f
 
     /** Hit test in view coordinates. */
     private fun hitTest(x: Float, y: Float): TouchZone {
@@ -6181,6 +6184,7 @@ class MonkeyView(
         tmpB[0] = 0f; tmpB[1] = -41f; rig.head.mapPoints(tmpB)     // eyes (heat vision / breath)
         val handY = if (flight.phase == PowerPhase.LIFT) { rig.headTop(tmpPt); tmpPt[1] } else tmpA[1]   // the card rests on the raised gloves
         screenFx.powerId = curPower?.id
+        screenFx.aim(renderer, rig, drawPose, winX.toFloat(), winY.toFloat(), flight.index)
         screenFx.sigFx = controller.anim.sig?.fx ?: 0
         screenFx.draw(c, h.screenWidth().toFloat(), h.screenHeight().toFloat(), flight.phase, flight.k, t, flight.crashed,
             feetX, feetY, tmpA[0] + winX, handY + winY, d, tmpB[0] + winX, tmpB[1] + winY, if (renderFacing() < 0f) -1 else 1, liftCount,
@@ -7392,6 +7396,7 @@ class MonkeyView(
         val edgeRot = bodyEdgeRot()
         if (edgeRot != 0f) {
             canvas.rotate(edgeRot, ox + boxW / 2f, oy + boxH / 2f)
+            if (profile.sideBody && surf.wall) canvas.translate(0f, -5f * d)   // v10.130 his feet right on the edge, not past it
         }
         impact?.let { ip ->   // v10.20: squash flat against the glass / under the top edge / on the floor
             if (ip.rot != 0f) canvas.rotate(ip.rot, ox + boxW / 2f, oy + boxH / 2f)
@@ -8349,7 +8354,7 @@ class MonkeyView(
             say("🔒 ${pw.title}: ${line ?: "earn more stars to unlock"}", 3500L)
             return
         }
-        if (locked) { teasing = pw; ui.postDelayed(teaserStop, 1_200L) }
+        if (locked) { teasing = pw; ui.postDelayed(teaserStop, (pw.peekSecs * 1000f).toLong()) }
         lastPowerBegun = pw
         val crash = Random.nextFloat() < pw.crashChance
         com.combo.monkeycompanion.ai.BodySense.record("I used my power " + pw.title, com.combo.monkeycompanion.ai.BodySense.Feeling.PUFFED)
@@ -8363,7 +8368,7 @@ class MonkeyView(
         endTyping(); pages.clear(); beats.clear(); thinkingBubble = false; chatBtnUntil = 0f; hintUntil = 0f
         restGoIn = -1f
         val a = controller.anim
-        a.power = pw; a.crashed = false; a.powerPhase = flight.phase; a.powerK = 0f; a.speed = 0f; a.heading = 0f
+        a.powerLeg = 0; a.power = pw; a.crashed = false; a.powerPhase = flight.phase; a.powerK = 0f; a.speed = 0f; a.heading = 0f
         controller.play(MonkeyState.POWER)
         if (pw == Superpower.Magician) {
             val n = runCatching { com.combo.monkeycompanion.agent.NotifStore.count }.getOrDefault(0)
@@ -8406,7 +8411,7 @@ class MonkeyView(
         mx = nx; my = ny
         val a = controller.anim
         val ph = flight.phase; val k = flight.k
-        a.powerPhase = ph; a.powerK = k; a.crashed = flight.crashed
+        a.powerPhase = ph; a.powerK = k; a.powerLeg = flight.index; a.crashed = flight.crashed
         thunderSound(pw.id, ph, k)
         // v10.106 a signature intro / exit: each leg borrows its own power's pose and effect (part of it) and fades the body
         val sigShow = pw as? com.combo.monkeycompanion.brain.SignatureShow
@@ -8424,9 +8429,11 @@ class MonkeyView(
         a.speed = (sp / (900f * d)).coerceIn(0f, 1f)
         val moving = ph == PowerPhase.FLY || ph == PowerPhase.SPUTTER || ph == PowerPhase.TAKEOFF ||
             (ph == PowerPhase.CRASH && k < PowerFlight.CRASH_HIT) || (sigShow != null && ph == PowerPhase.BLUR)
-        if (moving && sp > 40f * d) {
+        if (pw.looks != 0) controller.face(pw.looks.toFloat())
+        val slow = if (profile.sideBody) 0.2f else 1f   // v10.130 Camo turns round even when he only walks
+        if (moving && sp > 40f * d * slow) {
             a.heading = Math.toDegrees(kotlin.math.atan2(abs(powerVx).toDouble(), (-powerVy).toDouble())).toFloat()
-            if (abs(powerVx) > 60f * d) controller.face(if (powerVx > 0f) 1f else -1f)
+            if (pw.looks == 0 && abs(powerVx) > 60f * d * slow) controller.face(if (powerVx > 0f) 1f else -1f)
         }
         if (flight.index != powerLineAt) {
             powerLineAt = flight.index
@@ -8446,7 +8453,7 @@ class MonkeyView(
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             say(Lines.pick(pw.crashLines), 2400L); com.combo.monkeycompanion.ai.BodySense.record("I crashed / wiped out during " + pw.title, com.combo.monkeycompanion.ai.BodySense.Feeling.SORE)
         }
-        if (ph == PowerPhase.LAND && k >= 0.5f && !landSaid) {
+        if (ph == PowerPhase.LAND && k >= 0.5f && !landSaid && (flight.step?.secs ?: 1f) > 0.1f) {
             landSaid = true
             feelThud(0.55f) { performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY) }   // thud (v10.27: felt by weight)
             if (flight.lastPhase == PowerPhase.LAND && entrancePipe == null && sigShow == null) say(Lines.pick(pw.landLines), 2600L)

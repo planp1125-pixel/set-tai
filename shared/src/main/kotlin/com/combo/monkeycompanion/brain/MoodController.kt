@@ -46,6 +46,8 @@ class MoodController(private val speech: Speech, private val body: MonkeyBody?) 
     private var nextDecision = 2.5f
     private var walkTarget = 0f
     private var walkSpeedDp = 70f
+    /** v10.130 this character walks at his own speed (dp per second) on every edge; null = the usual speeds. */
+    var ownWalkDp: Float? = null
 
     /** Times (seconds, monotonic) of recent bad touches. */
     private val badTouches = ArrayDeque<Float>()
@@ -298,7 +300,8 @@ class MoodController(private val speech: Speech, private val body: MonkeyBody?) 
             return if (next != null) next() else toIdle()
         }
         facing = if (walkTarget > b.centerX()) 1f else -1f
-        walkSpeedDp = when { edge.isWall -> 42f; edge == Edge.TOP -> 50f; else -> 70f } * speedFactor
+        walkSpeedDp = (ownWalkDp ?: when { edge.isWall -> 42f; edge == Edge.TOP -> 50f; else -> 70f }) * speedFactor
+        anim.walkDp = walkSpeedDp * worldSpeed
         anim.walkSpeed = speedFactor
         anim.angryWalk = angry
         enter(MonkeyState.WALK, 0f)

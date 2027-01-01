@@ -7,16 +7,18 @@ import kotlin.math.hypot
 import kotlin.math.sin
 
 /**
- * v10.129 Camo (id "chameleon"): the chameleon of [ChameleonArt] on his branch, which he takes everywhere.
- * Pose slots: dvPortal = his light style (see ChameleonArt), dvAura = the near front foot waves 0..1. No RNG.
+ * v10.129 Camo (id "chameleon"): the chameleon of [ChameleonArt].
+ * Pose: code = his light style (see ChameleonArt), phase = his step cycle in turns, dvAura = the near front foot waves 0..1,
+ * dvSpell = walking 0..1, dvClone = lying down 0..1, dvFire = standing on his branch. No RNG.
  */
 class ChameleonRenderer : V1014BodyRenderer() {
     override val skin = Color.rgb(0x6C, 0xCC, 0x58)
     override val skinShade = Color.rgb(0x3E, 0x9C, 0x52)
     override val hair = Color.rgb(0x3E, 0x9C, 0x52)
-    private val BOX = floatArrayOf(-8f, -121f, 92f, -5f)
+    companion object { /** His drawing is a little left-heavy (the tail), so it stands this far to the right. */ const val SHIFT = 8f }
+    private val BOX = floatArrayOf(-6f, -84f, 98f, 30f)
     override val faceBox: FloatArray get() = BOX
-    override val flipPivotY: Float get() = -50f
+    override val flipPivotY: Float get() = -com.combo.monkeycompanion.character.Camo.PIVOT + 32f
 
     override fun drawJets(c: Canvas, rig: MonkeyRig, p: Pose, t: Float) = Unit
     override fun drawTorsoExtras(c: Canvas, rig: MonkeyRig, p: Pose, t: Float) = Unit
@@ -29,14 +31,16 @@ class ChameleonRenderer : V1014BodyRenderer() {
     override fun drawLegs(c: Canvas, rig: MonkeyRig) = Unit
     override fun drawArms(c: Canvas, rig: MonkeyRig) = Unit
     override fun drawTorso(c: Canvas, rig: MonkeyRig) {
-        val p = pose; c.save(); c.concat(rig.hips); c.translate(-2f, 32f)
+        val p = pose; c.save(); c.concat(rig.hips); c.translate(SHIFT, 32f)
         // each eye rolls on its own; a real look (a tap, a friend) pulls both the same way
         val pull = (hypot(p.lookX, p.lookY) / 4f).coerceIn(0f, 1f)
         val ax = ChameleonArt.gaze(now, 1); val ay = ChameleonArt.gazeY; val bx = ChameleonArt.gaze(now, 2); val by = ChameleonArt.gazeY
         fun to(a: Float, l: Float) = a + (l / 4f - a) * pull
-        ChameleonArt.draw(c, now, p.dvPortal.toInt(), to(ax, p.lookX), to(ay, p.lookY), to(bx, p.lookX), to(by, p.lookY), p.eyeOpen, p.eyesHappy > 0.5f || p.wink > 0.5f, p.mouthOpen, p.headRot, p.dvAura)
+        ChameleonArt.draw(c, now, p.code, to(ax, p.lookX), to(ay, p.lookY), to(bx, p.lookX), to(by, p.lookY), p.eyeOpen, p.eyesHappy > 0.5f || p.wink > 0.5f, p.mouthOpen, p.headRot, p.dvAura,
+            p.dvSpell.coerceIn(0f, 1f), p.phase, p.dvClone.coerceIn(0f, 1f), p.dvFire > 0.5f)
         c.restore()
     }
+    override fun mouthPoint(rig: MonkeyRig, p: Pose, out: FloatArray): Boolean { out[0] = ChameleonArt.mouthX(p.headRot) + SHIFT; out[1] = ChameleonArt.mouthY(p.headRot) + 32f; rig.hips.mapPoints(out); return true }
     override fun drawHeadBase(c: Canvas, p: Pose, t: Float) = Unit
     override fun drawCheeks(c: Canvas, p: Pose) = Unit
     override fun drawEyes(c: Canvas, p: Pose) = Unit

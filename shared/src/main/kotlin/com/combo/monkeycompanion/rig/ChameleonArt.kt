@@ -18,8 +18,9 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * v10.129 the chameleon: an ORIGINAL cartoon, side view, sitting on a branch and looking right. Lowest point at 0,0,
- * about 208 tall and 180 wide. His skin is divided by dark lines into little boxes, in [LINES] columns from head to tail
+ * v10.129 the chameleon: an ORIGINAL cartoon, side view, looking right. v10.130: he stands on his own four feet, which are
+ * at y 0 (the branch is only an outfit now), really steps when he walks, and his tail is a soft spring that curls, sways
+ * and unrolls. About 158 tall and 198 wide. His skin is divided by dark lines into little boxes, in [LINES] columns from head to tail
  * tip and up to [ROWS] rows. The BOXES light up, not the lines: every style is only a rule "how bright and which colour is
  * the box in column i, row j now", like a wall of serial lights. GLASS styles draw him
  * see-through: on the phone the real wallpaper shows through, so nothing ever reads the screen. Pure functions of time.
@@ -99,31 +100,66 @@ internal object ChameleonArt {
     private fun bez(a: Float, b: Float, c: Float, d: Float, u: Float): Float { val v = 1f - u; return v * v * v * a + 3f * v * v * u * b + 3f * v * u * u * c + u * u * u * d }
     private fun backX(u: Float) = bez(20f, -6f, -58f, -70f, u); private fun backY(u: Float) = bez(-134f, -166f, -156f, -92f, u)
     private fun bellyX(u: Float) = bez(30f, 8f, -36f, -66f, u); private fun bellyY(u: Float) = bez(-80f, -60f, -56f, -72f, u)
-    private fun tailAt(u: Float, curl: Float): FloatArray {   // rump, down behind the branch, then a tight curl
-        if (u < 0.42f) { val k = u / 0.42f; return floatArrayOf(bez(-60f, -82f, -88f, -58f, k), bez(-88f, -62f, 20f, 22f, k), 10.5f - 3.4f * k) }
-        val k = (u - 0.42f) / 0.58f; val rad = 20f * (1f - k) + 3.2f * k; val a = (PI / 2).toFloat() - k * (PI * 3.3).toFloat() + curl * k; return floatArrayOf(-58f + cos(a) * rad, 2f + sin(a) * rad, 7.1f - 3.3f * k)
+    // ── the tail: a chain of little links, each bent a bit more than the last, so it can sway, unroll and roll up ──
+    private const val TN = 60
+    private val tx = FloatArray(TN + 1); private val ty = FloatArray(TN + 1)
+    /** Bend the tail for time [t]; [walk] 0..1 = it swings more and opens a little, [low] 0..1 = asleep, rolled up tight. */
+    private fun bendTail(t: Float, walk: Float, low: Float) {
+        val calm = 1f - 0.75f * low; val sway = calm * ((0.20f + 0.10f * walk) * sin(t * 1.9f) + 0.07f * sin(t * 3.1f + 1f))
+        val flick = fr(t / 5.3f).let { if (it < 0.3f) sin(it / 0.3f * PI.toFloat()) else 0f } * calm * (1f - walk)      // now and then it unrolls and rolls back in
+        val roll = 1f + 0.10f * calm * sin(t * 1.3f + 0.6f) - 0.31f * flick - 0.10f * walk + 0.05f * low
+        var g = (PI * 0.96).toFloat() + sway * 0.8f + 0.16f * flick; var x = -58f; var y = -84f; tx[0] = x; ty[0] = y; val step = 168f / TN
+        for (i in 1..TN) {   // heading g: PI = back; turning down and then in under itself
+            val u = i / TN.toFloat(); val r0 = if (u < 0.12f) 90f else 23.5f - 18.2f * ((u - 0.12f) / 0.88f).let { it * (1.55f - 0.55f * it) }
+            g -= step / r0 * roll; g += calm * 0.030f * sin(t * 2.6f - u * 7f); x += cos(g) * step; y += sin(g) * step; tx[i] = x; ty[i] = y
+        }
     }
-    private fun ribbon(curl: Float) {
-        tail.reset(); val n = 80; for (side in intArrayOf(1, -1)) for (j in 0..n) { val i = if (side > 0) j else n - j; val u = i / n.toFloat(); val a = tailAt(u, curl); val b = tailAt(min(1f, u + 0.01f), curl); val a0 = tailAt(min(u, 0.99f), curl); val dx = b[0] - a0[0]; val dy = b[1] - a0[1]; val d = max(0.01f, hypot(dx, dy)); val x = a[0] + side * dy / d * a[2]; val y = a[1] - side * dx / d * a[2]; if (side > 0 && j == 0) tail.moveTo(x, y) else tail.lineTo(x, y) }; tail.close()
+    private fun tailW(u: Float) = 10.5f - 7f * u
+    private val td = FloatArray(3); private val tb = FloatArray(2)
+    private fun tailAt(u: Float): FloatArray { val q0 = u.coerceIn(0f, 1f) * TN; val i = min(TN - 1, q0.toInt()); val k = q0 - i; td[0] = tx[i] + (tx[i + 1] - tx[i]) * k; td[1] = ty[i] + (ty[i + 1] - ty[i]) * k; td[2] = tailW(u); return td }
+    private fun tailSide(u: Float, sg: Float, grow: Float) { val i = min(TN - 1, (u.coerceIn(0f, 1f) * TN).toInt()); val a = tailAt(u); val dx = tx[min(TN, i + 1)] - tx[max(0, i - 1)]; val dy = ty[min(TN, i + 1)] - ty[max(0, i - 1)]; val d = max(0.01f, hypot(dx, dy)); tb[0] = a[0] + sg * dy / d * (a[2] + grow); tb[1] = a[1] - sg * dx / d * (a[2] + grow) }
+    private fun ribbon(from: Int) {   // glass: only from where it leaves his body, or you would see its root through him
+        tail.reset(); for (side in intArrayOf(1, -1)) for (j in from..TN) { val i = if (side > 0) j else TN + from - j; tailSide(i / TN.toFloat(), side.toFloat(), 0f); if (side > 0 && j == from) tail.moveTo(tb[0], tb[1]) else tail.lineTo(tb[0], tb[1]) }
+        tail.close(); tail.addCircle(tx[TN], ty[TN], tailW(1f), Path.Direction.CW)
     }
+
+    // ── the walk ──
+    /** How far he comes forward in one full step cycle, in art units. */
+    const val STRIDE = 46f
+    private const val STANCE = 0.62f
+    private const val GROUND = -24f        // the floor, before the shift in draw()
+    private var footDx = 0f; private var footUp = 0f
+    /** One foot at [ph] (turns): on the floor it slides back with the ground, then it lifts and reaches forward again. */
+    private fun step(ph: Float, walk: Float) {
+        val k = fr(ph); val half = STRIDE * STANCE / 2f
+        if (k < STANCE) { footDx = half - 2f * half * (k / STANCE); footUp = 0f } else { val u = (k - STANCE) / (1f - STANCE); val e = u * u * (3f - 2f * u); footDx = -half + 2f * half * e; footUp = 12f * sin(u * PI.toFloat()) }
+        footDx *= walk; footUp *= walk
+    }
+    /** Where the tip of his mouth is (art units, feet at 0,0) when his head is turned by [nod] degrees. */
+    fun mouthX(nod: Float): Float { val a = Math.toRadians(nod.toDouble()).toFloat(); return 16f + 70f * cos(a) - 12f * sin(a) }
+    fun mouthY(nod: Float): Float { val a = Math.toRadians(nod.toDouble()).toFloat(); return -104f + 70f * sin(a) + 12f * cos(a) - GROUND }
 
     /**
      * Draw him. [ex],[ey] = where the near eye looks, [fx],[fy] the far one (-1..1; they move on their own). [open] eyelid,
-     * [mouth] 0..1, [nod] head tilt in degrees, [lift] the near front foot waves 0..1, [branch] = with the branch.
+     * [mouth] 0..1, [nod] head tilt in degrees, [lift] the near front foot waves 0..1. [walk] 0..1 = stepping, [phase] = the
+     * step cycle in turns (one turn = [STRIDE] forward), [low] 0..1 = lying down, [branch] = standing on his branch (an outfit).
      */
-    fun draw(c: Canvas, t: Float, style: Int, ex: Float, ey: Float, fx: Float, fy: Float, open: Float, happy: Boolean, mouth: Float, nod: Float, lift: Float, branch: Boolean = true) {
-        val glass = glassy(style); val sk = skin(style, t); val ink = if (glass) Color.argb(215, 255, 255, 255) else mix(sk, Color.rgb(0x14, 0x24, 0x24), 0.72f); val curl = 0.22f * sin(t * 1.7f); val br = 1.4f * sin(t * 2f)
-        f.shader = null; f.alpha = 255; c.save(); c.translate(0f, -29f); ribbon(curl)   // the tail hangs below the branch
+    fun draw(c: Canvas, t: Float, style: Int, ex: Float, ey: Float, fx: Float, fy: Float, open: Float, happy: Boolean, mouth: Float, nod: Float, lift: Float, walk: Float = 0f, phase: Float = 0f, low: Float = 0f, branch: Boolean = false) {
+        val glass = glassy(style); val sk = skin(style, t); val ink = if (glass) Color.argb(215, 255, 255, 255) else mix(sk, Color.rgb(0x14, 0x24, 0x24), 0.72f); val br = 1.4f * sin(t * 2f)
+        f.shader = null; f.alpha = 255; c.save(); c.translate(0f, -GROUND - (if (branch) 15f else 0f)); if (branch) branch(c); bendTail(t, walk, low); ribbon(if (glass) 5 else 0)
+        // his body rocks forward and back over his feet, the way chameleons walk; the feet stay where they are
+        val bx = walk * 2.6f * sin(phase * 4f * PI.toFloat()); val by = low * 15f - walk * 1.6f * abs(sin(phase * 2f * PI.toFloat()))
+        fun legAt(hx: Float, hy: Float, fx0: Float, ph: Float, idx: Int, knee: Float, far: Boolean, up: Float) { step(phase + ph, walk); leg(c, style, t, hx + bx, hy + by, fx0 + footDx, GROUND - 14f - footUp, idx, sk, ink, glass, far, up, knee) }
+        c.save(); c.translate(bx, by)
         fun fillIt(p: Path, top: Float, bot: Float, dark: Float = 0f) { if (glass) { f.color = Color.argb(30, 255, 255, 255); c.drawPath(p, f) } else { val b = if (dark > 0f) mix(sk, Color.rgb(0x10, 0x30, 0x2C), dark) else sk; f.color = Color.BLACK; f.alpha = 255; f.shader = LinearGradient(0f, top, 0f, bot, intArrayOf(mix(b, Color.WHITE, 0.26f), b, mix(b, Color.rgb(0x10, 0x38, 0x30), 0.24f)), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP); c.drawPath(p, f); f.shader = null } }
         fun edge(p: Path, w: Float = 3f) { if (glass) { l.color = Color.argb(80, 20, 40, 60); l.strokeWidth = w + 1.6f; c.drawPath(p, l) }; l.color = ink; l.strokeWidth = if (glass) w * 0.78f else w; c.drawPath(p, l) }
         // tail and its rings
-        fillIt(tail, -96f, 30f); c.save(); c.clipPath(tail); val rings = LINES - HEAD_LINES - RIBS
-        for (k in rings - 1 downTo 0) { val u0 = 0.05f + 0.95f * k / rings; val u1 = 0.05f + 0.95f * (k + 1) / rings; val m = (u0 + u1) / 2f
-            fun side(u: Float, sg: Float): FloatArray { val a = tailAt(u, curl); val b = tailAt(u + 0.01f, curl); val a0 = tailAt(min(u, 0.99f), curl); val d = max(0.01f, hypot(b[0] - a0[0], b[1] - a0[1])); return floatArrayOf(a[0] + sg * (b[1] - a0[1]) / d * (a[2] + 1f), a[1] - sg * (b[0] - a0[0]) / d * (a[2] + 1f)) }
-            val p0 = side(u0, 1f); val p1 = side(u1, 1f); val p2 = side(u1, -1f); val p3 = side(u0, -1f); corners(p0[0], p0[1], p1[0], p1[1], p2[0], p2[1], p3[0], p3[1]); box(c, style, HEAD_LINES + RIBS + k, if (m > 2f) 0 else 1, t, sk, 2f) }; c.restore(); edge(tail)
-        // far legs, darker, behind the branch
-        leg(c, style, t, 6f, -80f, 2f, -60f, 12f, 46f, 9, sk, ink, glass, true, 0f); leg(c, style, t, -34f, -76f, -18f, -66f, -20f, 41f, 9, sk, ink, glass, true, 0f)
-        if (branch) branch(c)
+        fillIt(tail, -96f, -30f); c.save(); c.clipPath(tail); val rings = LINES - HEAD_LINES - RIBS
+        for (k in rings - 1 downTo 0) { val u0 = 0.05f + 0.95f * k / rings; val u1 = 0.05f + 0.95f * (k + 1) / rings
+            tailSide(u0, 1f, 1f); val ax = tb[0]; val ay = tb[1]; tailSide(u1, 1f, 1f); val qx = tb[0]; val qy = tb[1]; tailSide(u1, -1f, 1f); val dx = tb[0]; val dy = tb[1]; tailSide(u0, -1f, 1f); corners(ax, ay, qx, qy, dx, dy, tb[0], tb[1]); box(c, style, HEAD_LINES + RIBS + k, 1, t, sk, 2f) }; c.restore(); edge(tail); c.restore()
+        // far legs, darker
+        legAt(4f, -82f, 10f, 0.03f, 9, -1f, true, 0f); legAt(-36f, -80f, -20f, 0.53f, 9, 1f, true, 0f)
+        c.save(); c.translate(bx, by)
         // spikes along the back: soft little leaves
         for (k in 0..11) { val u = 0.07f + k * 0.073f; val x = backX(u); val y = backY(u) + br * 0.4f; val a = atan2(backY(u + 0.02f) - backY(u), backX(u + 0.02f) - backX(u)); val h = (if (k < 3) 8f + k * 2f else 14f - (k - 3) * 0.95f); c.save(); c.translate(x, y); c.rotate(Math.toDegrees(a.toDouble()).toFloat() + 180f); q.reset(); q.moveTo(-5.2f, 2f); q.quadTo(-7f, -h * 0.7f, -2.5f, -h); q.quadTo(5f, -h * 0.6f, 5.2f, 2f); q.close(); if (glass) f.color = Color.argb(36, 255, 255, 255) else f.color = if (style == FULL) mix(sk, Color.rgb(0x80, 0x30, 0x60), 0.42f) else Color.rgb(0xF0, 0x92, 0x7C); c.drawPath(q, f); edge(q, 2.3f); c.restore() }
         // body with its light lines
@@ -134,11 +170,24 @@ internal object ChameleonArt {
         c.restore(); edge(body)
         if (!glass) { f.color = Color.argb(70, 255, 255, 255); c.save(); c.translate(-26f, -139f); c.rotate(-8f); r.set(-17f, -3.6f, 17f, 3.6f); c.drawOval(r, f); c.restore() }
         // near hind leg with a round thigh, near front leg
-        leg(c, style, t, -48f, -84f, -28f, -68f, -42f, 39f, 10, sk, ink, glass, false, 0f); leg(c, style, t, 14f, -84f, 36f, -66f, 26f, 48f, 6, sk, ink, glass, false, lift)
-        head(c, t, style, sk, ink, glass, ex, ey, fx, fy, open, happy, mouth, nod, ::fillIt, ::edge); c.restore()
+        c.restore(); legAt(-48f, -84f, -46f, 0f, 10, 1f, false, 0f); legAt(14f, -84f, 28f, 0.5f, 6, -1f, false, lift)
+        c.save(); c.translate(bx, by); head(c, t, style, sk, ink, glass, ex, ey, fx, fy, open, happy, mouth, nod + walk * 1.8f * sin(phase * 4f * PI.toFloat() + 1f), ::fillIt, ::edge); c.restore(); c.restore()
+    }
+    /**
+     * v10.130 only his head, for peeping round a screen edge: the edge is at x 0 and he looks along +x. [out] = how much of
+     * his head (in art units from the tip of his nose) is past the edge, middle of the eye at y 0.
+     */
+    fun peep(c: Canvas, t: Float, style: Int, out: Float, ex: Float, ey: Float, open: Float, mouth: Float) {
+        val sk = skin(style, t); val ink = mix(sk, Color.rgb(0x14, 0x24, 0x24), 0.72f); f.shader = null; f.alpha = 255
+        c.save(); c.translate(out - 92f, 113f)
+        fun fillIt(p: Path, top: Float, bot: Float, dark: Float) { val b = if (dark > 0f) mix(sk, Color.rgb(0x10, 0x30, 0x2C), dark) else sk; f.color = Color.BLACK; f.shader = LinearGradient(0f, top, 0f, bot, intArrayOf(mix(b, Color.WHITE, 0.26f), b, mix(b, Color.rgb(0x10, 0x38, 0x30), 0.24f)), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP); c.drawPath(p, f); f.shader = null }
+        fun edge(p: Path, w: Float) { l.color = ink; l.strokeWidth = w; c.drawPath(p, l) }
+        head(c, t, style, sk, ink, false, ex, ey, ex, ey, open, false, mouth, 0f, ::fillIt, ::edge); c.restore()
+        // two toes holding on to the edge, below his chin
+        for (s in intArrayOf(0, 1)) { r.set(-9f, 54f + s * 13f, 15f - s * 2f, 66f + s * 13f); f.color = mix(sk, Color.WHITE, 0.14f); c.drawRoundRect(r, 6f, 6f, f); l.color = ink; l.strokeWidth = 2.7f; c.drawRoundRect(r, 6f, 6f, l) }
     }
     /** Top of the branch at [x]. */
-    private fun perch(x: Float) = -46f - 0.1f * x
+    private fun perch(x: Float) = GROUND - 1f
     private fun branch(c: Canvas) {
         q.reset(); q.moveTo(-84f, perch(-84f) - 1f); q.cubicTo(-40f, perch(-40f) - 3f, 30f, perch(30f) + 3f, 86f, perch(86f) - 5f); q.quadTo(91f, perch(86f) + 1f, 86f, perch(86f) + 7f); q.cubicTo(30f, perch(30f) + 18f, -40f, perch(-40f) + 13f, -84f, perch(-84f) + 15f); q.close()
         f.color = Color.BLACK; f.alpha = 255; f.shader = LinearGradient(0f, -60f, 0f, -30f, Color.rgb(0xC8, 0x92, 0x5C), Color.rgb(0x8A, 0x58, 0x32), Shader.TileMode.CLAMP); c.drawPath(q, f); f.shader = null; l.color = Color.rgb(0x54, 0x36, 0x22); l.strokeWidth = 3f; c.drawPath(q, l)
@@ -146,12 +195,16 @@ internal object ChameleonArt {
         l.color = Color.rgb(0x7A, 0x4C, 0x2A); l.strokeWidth = 1.8f; c.drawLine(-62f, perch(-62f) + 6f, -44f, perch(-44f) + 5f, l); c.drawLine(-4f, perch(-4f) + 9f, 14f, perch(14f) + 9f, l); c.drawLine(50f, perch(50f) + 5f, 70f, perch(70f) + 3f, l)
         for (s in intArrayOf(0, 1)) { c.save(); c.translate(72f + s * 5f, perch(74f) - 3f); c.rotate(22f + s * 46f); q.reset(); q.moveTo(0f, 0f); q.quadTo(-7f, -9f, 0f, -19f); q.quadTo(7f, -9f, 0f, 0f); q.close(); f.color = Color.rgb(0x8C, 0xD0, 0x50); c.drawPath(q, f); l.color = Color.rgb(0x4A, 0x80, 0x2A); l.strokeWidth = 2f; c.drawPath(q, l); c.restore() }
     }
-    /** One leg: hip ([x0],[y0]) to knee ([kx],[ky]) to a two-toed mitten holding the branch at [fx0]. */
-    private fun leg(c: Canvas, style: Int, t: Float, x0: Float, y0: Float, kx: Float, ky: Float, fx0: Float, unused: Float, idx: Int, sk: Int, ink: Int, glass: Boolean, far: Boolean, lift: Float) {
-        val col = if (far) mix(sk, Color.rgb(0x10, 0x34, 0x30), 0.32f) else sk; val fx = fx0 + lift * 34f; val fy = perch(fx0) - 1f - lift * (34f + 7f * sin(t * 13f)); val kxx = kx + lift * 4f; val kyy = ky - lift * 4f; val thick = if (far) 11f else 13f
-        fun limb(w: Float, colr: Int) { l.color = colr; l.strokeWidth = w; q.reset(); q.moveTo(x0, y0); q.quadTo(kxx * 0.55f + x0 * 0.45f + 5f, (kyy + y0) / 2f - 6f, kxx, kyy); q.lineTo(fx, fy); c.drawPath(q, l) }
+    /**
+     * One leg of two bones: hip ([x0],[y0]) to the ankle ([ax],[ay]), the knee bending forward ([side] 1) or back (-1), and a
+     * two-toed mitten on the floor. [lift] 0..1 = this foot is up, waving.
+     */
+    private fun leg(c: Canvas, style: Int, t: Float, x0: Float, y0: Float, ax: Float, ay: Float, idx: Int, sk: Int, ink: Int, glass: Boolean, far: Boolean, lift: Float, side: Float) {
+        val col = if (far) mix(sk, Color.rgb(0x10, 0x34, 0x30), 0.32f) else sk; val fx = ax + lift * 32f; val fy = ay - lift * (36f + 7f * sin(t * 13f)); val thick = if (far) 11f else 13f
+        val ddx = fx - x0; val ddy = fy - y0; val dist = max(8f, hypot(ddx, ddy)); val half = min(dist / 2f, 27.6f); val out = kotlin.math.sqrt(max(0f, 28f * 28f - half * half)).coerceAtMost(17f); val kxx = x0 + ddx / 2f + side * ddy / dist * out; val kyy = y0 + ddy / 2f - side * ddx / dist * out
+        fun limb(w: Float, colr: Int) { l.color = colr; l.strokeWidth = w; q.reset(); q.moveTo(x0, y0); q.lineTo(kxx, kyy); q.lineTo(fx, fy); c.drawPath(q, l) }
         val thigh = !far && x0 < -40f
-        if (glass) { limb(thick, Color.argb(44, 255, 255, 255)) } else { if (thigh) { c.save(); c.translate(x0 + 5f, y0 + 5f); c.rotate(28f); r.set(-15f, -19f, 15f, 17f); f.color = mix(col, Color.WHITE, 0.1f); c.drawOval(r, f); l.color = ink; l.strokeWidth = 3f; c.drawOval(r, l); c.restore() }; limb(thick + 6f, ink); limb(thick, mix(col, Color.WHITE, if (far) 0f else 0.1f)) }
+        if (glass) { limb(thick + 3f, Color.argb(30, 20, 40, 60)); limb(thick, Color.argb(110, 255, 255, 255)) } else { if (thigh) { c.save(); c.translate(x0 + 5f, y0 + 5f); c.rotate(28f); r.set(-15f, -19f, 15f, 17f); f.color = mix(col, Color.WHITE, 0.1f); c.drawOval(r, f); l.color = ink; l.strokeWidth = 3f; c.drawOval(r, l); c.restore() }; limb(thick + 6f, ink); limb(thick, mix(col, Color.WHITE, if (far) 0f else 0.1f)) }
         if (!far && (lit(style) || style == PLAIN)) for (k in 0..1) { val u0 = 0.16f + 0.36f * k; val u1 = u0 + 0.36f; val dx = fx - kxx; val dy = fy - kyy; val d = max(1f, hypot(dx, dy)); val nx = dy / d * thick * 0.5f; val ny = -dx / d * thick * 0.5f; corners(kxx + dx * u0 + nx, kyy + dy * u0 + ny, kxx + dx * u0 - nx, kyy + dy * u0 - ny, kxx + dx * u1 - nx, kyy + dy * u1 - ny, kxx + dx * u1 + nx, kyy + dy * u1 + ny); box(c, style, idx + k, k, t, sk, 2f) }
         for (s in intArrayOf(-1, 1)) { c.save(); c.translate(fx + s * 5.4f, fy + 4f); c.rotate(-s * 12f); r.set(-6.2f, -8.5f, 6.2f, 10.5f); f.color = if (glass) Color.argb(46, 255, 255, 255) else mix(col, Color.WHITE, if (far) 0f else 0.14f); c.drawOval(r, f); l.color = ink; l.strokeWidth = if (glass) 2.1f else 2.7f; c.drawOval(r, l); c.restore() }
     }
@@ -184,5 +237,31 @@ internal object ChameleonArt {
         if (mouth > 0.1f) { val m = mouth.coerceIn(0.4f, 1f); q.reset(); q.moveTo(89f, -93f); q.cubicTo(72f, -84f, 56f, -82f, 42f, -86f); q.cubicTo(50f, -86f + 17f * m, 76f, -86f + 17f * m, 89f, -93f); q.close(); f.color = Color.rgb(0xC4, 0x40, 0x5A); c.drawPath(q, f); c.save(); c.clipPath(q); f.color = Color.rgb(0xFF, 0x96, 0xA8); c.drawCircle(64f, -72f, 9f, f); c.restore(); c.drawPath(q, l) }
         else { q.reset(); q.moveTo(90f, -93f); q.cubicTo(74f, -82f, 56f, -79f, 41f, -86f); q.quadTo(37.5f, -88f, 37f, -91.5f); c.drawPath(q, l) }
         c.restore()
+    }
+}
+
+/** v10.130 the bug hunt, shared by his body (Camo) and the screen (FunFx), so head, tongue and bugs always agree. */
+internal object BugHunt {
+    const val N = 7
+    const val START = 0.07f
+    const val EACH = 0.116f
+    const val END = START + N * EACH
+    /** How steeply each bug flies above his mouth (degrees), and how far out on that line (1 = near the screen's edge). */
+    val UP = floatArrayOf(68f, 26f, 80f, 48f, 9f, 75f, 62f)
+    val FAR = floatArrayOf(0.74f, 0.9f, 0.94f, 0.72f, 0.9f, 0.56f, 0.96f)
+    val COLOURS = intArrayOf(Color.rgb(0xFF, 0x46, 0x5A), Color.rgb(0xFF, 0xC8, 0x28), Color.rgb(0x3C, 0xC8, 0xFF), Color.rgb(0x6A, 0xE0, 0x50), Color.rgb(0xFF, 0x6A, 0xD0), Color.rgb(0xFF, 0x8A, 0x2A), Color.WHITE)
+    private fun ss(a: Float, b: Float, x: Float): Float { val u = ((x - a) / (b - a)).coerceIn(0f, 1f); return u * u * (3f - 2f * u) }
+    fun cur(k: Float): Int { val q = (k - START) / EACH; return if (q >= 0f && q < N) q.toInt() else -1 }
+    fun part(k: Float): Float { val q = (k - START) / EACH; return q - floor(q) }
+    /** 0..1 how far the tongue is out. */
+    fun reach(k: Float): Float { if (cur(k) < 0) return 0f; val u = part(k); return ss(0.24f, 0.38f, u) * (1f - ss(0.46f, 0.7f, u)) }
+    private fun tilt(i: Int) = if (i < 0 || i >= N) 0f else -(UP[i] * 0.5f).coerceAtMost(32f)
+    /** His head turns to the next bug first, holds still for the shot, and then looks for another one. */
+    fun nod(k: Float): Float { val q = (k - START) / EACH; if (q <= -1f) return 0f; val i = floor(q).toInt(); val e = ss(0f, 0.2f, q - i); val a = tilt(i - 1); return a + (tilt(i) - a) * e }
+    /** His colours now: each bug's colour runs from his mouth to the tip of his tail. */
+    fun style(k: Float): Int {
+        val q = (k - START) / EACH; val eaten = if (q < 0.7f) -1 else min(N - 1, floor(q - 0.7f).toInt()); if (eaten < 0) return ChameleonArt.PLAIN
+        val run = ((q - 0.7f - eaten) / 0.5f).coerceIn(0f, 1f); if (eaten == N - 1 && run >= 0.5f) return ChameleonArt.RAINBOW
+        ChameleonArt.eatNew = COLOURS[eaten]; ChameleonArt.eatOld = if (eaten == 0) Color.rgb(0x6C, 0xCC, 0x58) else COLOURS[eaten - 1]; ChameleonArt.eatK = run; return ChameleonArt.EAT
     }
 }

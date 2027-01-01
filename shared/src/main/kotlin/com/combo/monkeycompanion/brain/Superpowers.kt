@@ -76,6 +76,10 @@ sealed class Superpower(
     open val randomPick: Boolean get() = true
     /** v10.125: a small cute move (still in menus and the random pick) that isn't offered as a power to send to friends. */
     open val isMove: Boolean get() = false
+    /** v10.130 how long a locked power plays as a peek before it stops (longer when he first walks into place). */
+    open val peekSecs: Float get() = 1.2f
+    /** v10.130 which way he looks on the screen all through this power: 1 right, -1 left, 0 = the way he moves. */
+    open val looks: Int get() = 0
     fun has(k: PowerKit) = k in kits
 
     /** Jet boots, swoops, palm rings, thud landing. Crash variant: sputtering engine, splat, sooty face. */

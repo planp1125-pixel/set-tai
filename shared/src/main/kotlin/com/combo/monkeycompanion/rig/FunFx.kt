@@ -35,7 +35,8 @@ object FunFx {
     private const val TAU = (2.0 * PI).toFloat()
 
     fun handles(id: String?, phase: PowerPhase?): Boolean = when (id) {
-        "flying_slipper", "paati_feast", "bad_eyes", "traffic_jam", "crazy_meter", "panda_bowling", "bamboo_forest", "five_minutes", "tongue_catch", "glass_splat", "rain_party", "egg_shooter", "cross_road", "mystery_egg", "bug_catch", "light_show", "now_you_see_me", "paint_screen" -> phase == PowerPhase.POSE
+        "flying_slipper", "paati_feast", "bad_eyes", "traffic_jam", "crazy_meter", "panda_bowling", "bamboo_forest", "five_minutes", "rain_party", "egg_shooter", "cross_road", "mystery_egg" -> phase == PowerPhase.POSE
+        "tongue_catch", "glass_splat", "bug_catch", "light_show", "now_you_see_me", "paint_screen" -> phase != null   // v10.130 the body moves through its own legs
         "zigzag_ride" -> phase == PowerPhase.DROOP || phase == PowerPhase.FLY || phase == PowerPhase.POSE
         else -> false
     }
@@ -71,6 +72,10 @@ object FunFx {
         fill.color = Color.rgb(0xFF, 0xD8, 0x3C); c.drawCircle(x, y, q * 0.38f, fill)
     }
 
+    // v10.130 the real body, for effects that start on it (set by ScreenFx.aim before each draw)
+    private var mouthX = Float.NaN; private var mouthY = Float.NaN; private var unit = 0f; private var leg = -1
+    fun body(mx: Float, my: Float, u: Float, l: Int) { mouthX = mx; mouthY = my; unit = u; leg = l }
+
     fun draw(c: Canvas, w: Float, h: Float, id: String, phase: PowerPhase, k: Float, t: Float, cx: Float, cy: Float, hx: Float, hy: Float, s: Float, facing: Int) {
         fill.shader = null; fill.alpha = 255; line.shader = null; line.alpha = 255
         when (id) {
@@ -83,16 +88,16 @@ object FunFx {
             "panda_bowling" -> bowling(c, w, h, k, t, cx, cy, s)
             "bamboo_forest" -> forest(c, w, h, k, t, hx, hy, s)
             "five_minutes" -> fiveMinutes(c, w, h, k, t, s)
-            "tongue_catch" -> tongue(c, w, h, k, t, s)
-            "glass_splat" -> splat(c, w, h, k, t, cx, cy, s)
+            "tongue_catch" -> tongue(c, w, h, phase, k, t, cx, cy, s, facing)
+            "glass_splat" -> splat(c, w, h, phase, k, t, cx, cy, s)
             "rain_party" -> rainParty(c, w, h, k, t, s)
             "egg_shooter" -> eggs(c, w, h, k, t, cx, cy, s)
             "cross_road" -> road(c, w, h, k, t, cx, cy, s)
             "mystery_egg" -> mystery(c, w, h, k, t, s)
-            "bug_catch" -> bugs(c, w, h, k, t, s)
-            "light_show" -> lightShow(c, w, h, k, t, s)
-            "now_you_see_me" -> hideSeek(c, w, h, k, t, cx, cy, s)
-            "paint_screen" -> paintScreen(c, w, h, k, t, s)
+            "bug_catch" -> bugs(c, w, h, phase, k, t, cx, cy, s, facing)
+            "light_show" -> if (phase == PowerPhase.DROOP) lightShow(c, w, h, k, t, s)
+            "now_you_see_me" -> if (phase == PowerPhase.DROOP) hideSeek(c, w, h, k, t, cx, cy, s, facing)
+            "paint_screen" -> paintScreen(c, w, h, k, t, cx, cy, s)
         }
         fill.shader = null; fill.alpha = 255; line.shader = null; line.alpha = 255
     }
@@ -464,43 +469,41 @@ object FunFx {
 
     // ───────────── Tavvu ─────────────
 
-    /** Flies to catch: where each one is zapped (screen fractions) and when. */
-    private val FX = floatArrayOf(0.2f, 0.8f, 0.3f, 0.72f, 0.5f)
-    private val FY = floatArrayOf(0.3f, 0.2f, 0.12f, 0.38f, 0.24f)
-    private const val ZAP0 = 0.2f
-    private const val ZAPS = 0.1f
+    /**
+     * v10.130 a tongue from his real mouth ([x0],[y0]) to ([x1],[y1]), straight as an arrow. The body is drawn over this, so
+     * Camo's comes out of his lips; Tavvu draws the first bit over his own face (FrogRenderer) at the same width.
+     */
+    private fun lick(c: Canvas, x0: Float, y0: Float, x1: Float, y1: Float, wide: Float) {
+        line.color = Color.rgb(0xB0, 0x36, 0x54); line.strokeWidth = wide * 1.36f; c.drawLine(x0, y0, x1, y1, line); line.color = Color.rgb(0xFF, 0x86, 0x9C); line.strokeWidth = wide; c.drawLine(x0, y0, x1, y1, line); line.color = Color.argb(140, 255, 255, 255); line.strokeWidth = wide * 0.22f; c.drawLine(x0, y0, x1, y1, line)
+        fill.shader = null; fill.color = Color.rgb(0xB0, 0x36, 0x54); c.drawCircle(x1, y1, wide * 1.25f, fill); fill.color = Color.rgb(0xFF, 0x86, 0x9C); c.drawCircle(x1, y1, wide * 1.02f, fill)
+    }
+    /** How far it is from ([x],[y]) to the edge of the free space along the angle whose cosine / sine (up) are given. */
+    private fun room(w: Float, h: Float, x: Float, y: Float, cs: Float, up: Float, pad: Float): Float {
+        val a = if (cs > 0.02f) (w - pad - x) / cs else if (cs < -0.02f) (x - pad) / -cs else 1e6f; val b = if (up > 0.02f) (y - h * 0.09f) / up else 1e6f
+        return min(a, b).coerceAtLeast(40f)
+    }
 
-    private fun tongue(c: Canvas, w: Float, h: Float, k: Float, t: Float, s: Float) {
-        val up = pop(0.02f, 0.13f, k) * (1f - ss(0.93f, 1f, k)); val z = w * 0.8f / 92f; val gy = h * 1.0f + (1f - up) * z * 90f - z * 4f
-        val n = FX.size; val q = (k - ZAP0) / ZAPS; val cur = if (q >= 0f && q < n) q.toInt() else -1; val u = if (cur >= 0) q - cur else 0f
-        val reach = if (cur >= 0) ss(0.18f, 0.36f, u) * (1f - ss(0.46f, 0.72f, u)) else 0f
-        val boss = cur == n - 1; val gulp = k > ZAP0 + n * ZAPS - 0.02f && k < 0.78f
-        // flies
+    /** Little Tavvu sits where he is and zaps the flies one by one. */
+    private fun tongue(c: Canvas, w: Float, h: Float, ph: PowerPhase, k: Float, t: Float, cx: Float, cy: Float, s: Float, facing: Int) {
+        if (ph != PowerPhase.DROOP) return
+        val u0 = if (unit > 0f) unit else 0.54f * s; val bx = cx; val by = cy - FlyHunt.MOUTH * u0; val n = FlyHunt.N; val cur = FlyHunt.cur(k); val u = FlyHunt.part(k); val reach = FlyHunt.reach(k)
         for (i in 0 until n) {
-            val at = ZAP0 + (i + 0.36f) * ZAPS; val big = i == n - 1; val r0 = (if (big) 30f else 17f) * s
-            val inn = pop(0.03f + i * 0.02f, 0.12f + i * 0.02f, k); if (inn <= 0f) continue
-            val wob = 1f - ss(at - 0.03f, at, k); val fx = FX[i] * w + wob * w * 0.1f * sin(t * (4f + i) + i * 2f); val fy = FY[i] * h + wob * h * 0.05f * cos(t * (5.3f + i) + i)
-            if (k < at) fly(c, fx, fy, r0 * inn, t, big, false)
-            else if (cur == i && reach > 0.01f) { val mx = w / 2f; val my = gy - 17f * z; fly(c, mx + (fx - mx) * reach, my + (fy - my) * reach, r0, t, big, true) }
+            val at = FlyHunt.START + (i + 0.36f) * FlyHunt.EACH; val big = i == n - 1; val r0 = (if (big) 17f else 11f) * s; if (k >= at && cur != i) continue
+            val a = Math.toRadians(FlyHunt.ANG[i].toDouble()).toFloat(); val cs = sin(a) * facing; val up = cos(a); val d = room(w, h, bx, by, cs, up, 26f * s) * FlyHunt.FAR[i]; val fx = bx + cs * d; val fy = by - up * d
+            val inn = pop(0.02f + i * 0.02f, 0.1f + i * 0.02f, k); if (inn <= 0f) continue
+            val wob = 1f - ss(at - 0.035f, at - 0.005f, k); val x = fx + wob * 26f * s * sin(t * (4f + i) + i * 2f); val y = fy + wob * 20f * s * cos(t * (5.3f + i) + i)
+            if (k < at) { fly(c, x, y, r0 * inn, t, big, false); if (cur != i || reach < 0.01f) continue }
+            if (cur == i && reach > 0.01f) {
+                val mx = if (mouthX.isNaN()) bx else mouthX; val my = if (mouthY.isNaN()) by else mouthY; val ex = mx + (fx - mx) * reach; val ey = my + (fy - my) * reach
+                lick(c, mx, my, ex, ey, FlyHunt.WIDE * u0); if (k >= at) fly(c, ex, ey, r0 * (0.45f + 0.55f * reach), t, big, true)
+            }
+            word(c, arrayOf("ZAP!", "YUM!", "SLURP!", "ZAP!", "GOTCHA!")[i], fx.coerceIn(w * 0.2f, w * 0.8f), fy + 30f * s, (if (big) 32f else 24f) * s, w * 0.5f, if (cur == i) pop(0.38f, 0.5f, u) * (1f - ss(0.84f, 0.98f, u)) else 0f, if (i % 2 == 0) -9f else 9f, Color.WHITE, Color.rgb(0xD0, 0x2E, 0x5E))
         }
-        // the giant frog, rising from the bottom edge
-        val tx = if (cur >= 0) FX[cur] * w else w * (0.5f + 0.2f * sin(t * 2f)); val ty = if (cur >= 0) FY[cur] * h else h * 0.25f
-        c.save(); c.translate(w / 2f, gy); c.scale(z, z)
-        val look = ((tx - w / 2f) / w * 9f); val after = k > 0.8f
-        FrogArt.head(c, if (gulp) 0f else 1f, k in 0.78f..0.8f, if (after) 0f else look, if (after) 3.4f else -3.4f, if (reach > 0.02f || (cur >= 0 && u < 0.2f)) 1f else if (gulp) 0f else 0.3f, if (gulp) 0.9f * abs(sin(k * 60f)) else 0f, true, cross = after)
-        c.restore()
-        if (reach > 0.01f) {   // the long sticky tongue, over the face
-            val mx = w / 2f; val my = gy - 15f * z; val ex = mx + (tx - mx) * reach; val ey = my + (ty - my) * reach; val bend = w * 0.1f * (if (cur % 2 == 0) 1f else -1f) * (1f - reach * 0.7f)
-            path.reset(); path.moveTo(mx, my); path.quadTo((mx + ex) / 2f + bend, (my + ey) / 2f, ex, ey)
-            line.color = Color.rgb(0xB0, 0x36, 0x54); line.strokeWidth = (if (boss) 34f else 26f) * s; c.drawPath(path, line); line.color = Color.rgb(0xFF, 0x86, 0x9C); line.strokeWidth = (if (boss) 27f else 20f) * s; c.drawPath(path, line); line.color = Color.argb(130, 255, 255, 255); line.strokeWidth = 4f * s; c.drawPath(path, line)
-            fill.color = Color.rgb(0xFF, 0x86, 0x9C); c.drawCircle(ex, ey, (if (boss) 25f else 18f) * s, fill); ink.color = Color.rgb(0xB0, 0x36, 0x54); ink.strokeWidth = 3.4f * s; c.drawCircle(ex, ey, (if (boss) 25f else 18f) * s, ink); ink.color = Color.rgb(0x3A, 0x22, 0x10)
-            fly(c, ex, ey, (if (boss) 30f else 17f) * s, t, boss, true)
-        }
-        if (cur >= 0) { val e = pop(0.34f, 0.48f, u) * (1f - ss(0.82f, 0.98f, u)); word(c, arrayOf("SLURP!", "ZAP!", "YUM!", "SLURP!", "GOTCHA!")[cur], (tx + (if (tx < w / 2f) 0.16f else -0.16f) * w).coerceIn(w * 0.3f, w * 0.7f), ty + 52f * s, (if (boss) 62f else 42f) * s, w * (if (boss) 0.8f else 0.5f), e, if (cur % 2 == 0) -9f else 9f, Color.WHITE, Color.rgb(0xD0, 0x2E, 0x5E)) }
-        word(c, "GULP!", w / 2f, h * 0.36f, 64f * s, w * 0.8f, pop(0.7f, 0.74f, k) * (1f - ss(0.8f, 0.83f, k)), 0f, Color.rgb(0xE0, 0xFF, 0x9C), Color.rgb(0x2E, 0x7A, 0x22))
-        if (k > 0.8f) {   // one more lands right on his nose
-            val a = ss(0.8f, 0.87f, k); val nx = w / 2f; val ny = gy - 30f * z; fly(c, nx + (1f - a) * w * 0.4f * cos(t * 7f), ny - (1f - a) * h * 0.3f, 20f * s, if (a >= 1f) 0.2f else t, false, false)
-            word(c, "HI!", w * 0.5f, gy - 82f * z, 40f * s, w * 0.3f, pop(0.87f, 0.9f, k) * (1f - ss(0.95f, 0.99f, k)), 8f, Color.WHITE, Color.rgb(0x5A, 0x4A, 0x6A))
+        if (k > FlyHunt.BURP) {   // full up: a little burp
+            val q = (k - FlyHunt.BURP) / (1f - FlyHunt.BURP); val my = if (mouthY.isNaN()) by else mouthY
+            for (i in 0..5) { val g = (q * 1.6f - 0.14f * i).coerceIn(0f, 1f); if (g <= 0f || g >= 1f) continue; ink.color = Color.rgb(0x5E, 0xA8, 0x3C); ink.strokeWidth = 2f * s; fill.color = Color.argb(al(0.5f * (1f - g)), 0xD0, 0xF4, 0xA8); val x = cx + facing * (26f + 46f * g) * s + 6f * s * sin(i * 2f + t * 3f); val y = my - (10f + 60f * g) * s; c.drawCircle(x, y, (3f + 2f * hs(i, 131) + 5f * g) * s, fill) }
+            ink.color = Color.rgb(0x3A, 0x22, 0x10)
+            word(c, "BURP!", cx, cy - 128f * s, 30f * s, w * 0.5f, pop(0.05f, 0.3f, q) * (1f - ss(0.85f, 1f, q)), -6f, Color.rgb(0xE0, 0xFF, 0x9C), Color.rgb(0x2E, 0x7A, 0x22))
         }
     }
     private fun fly(c: Canvas, x: Float, y: Float, r0: Float, t: Float, boss: Boolean, caught: Boolean) {
@@ -514,27 +517,27 @@ object FunFx {
         c.restore()
     }
 
-    private fun splat(c: Canvas, w: Float, h: Float, k: Float, t: Float, cx: Float, cy: Float, s: Float) {
-        val out = Tavvu.JUMP; val hit = 0.25f; val off = 0.74f; if (k < out) return
-        val z = w * 0.9f / 150f; val my = h * 0.36f
-        val smearTop = my; val slide = ss(0.42f, off, k); val y1 = my + slide * slide * h * 0.3f
-        if (k > hit && k < 0.95f) {   // wet smears left on the glass where he slid
-            val a = 1f - ss(0.84f, 0.95f, k); for (d in floatArrayOf(-0.34f, -0.13f, 0.13f, 0.34f)) { val x = w / 2f + d * w; fill.color = Color.argb(al(0.2f * a), 0x9C, 0xE0, 0x7C); r.set(x - 15f * s, smearTop, x + 15f * s, y1 + 40f * s); c.drawRoundRect(r, 15f * s, 15f * s, fill); fill.color = Color.argb(al(0.4f * a), 255, 255, 255); r.set(x - 9f * s, smearTop + 8f * s, x - 5f * s, y1 + 20f * s); c.drawRoundRect(r, 2f * s, 2f * s, fill) }
+    /** Where he hit the glass on this jump (screen y of his feet), remembered for the wet smear. */
+    private var hitY = Float.NaN
+    /** Tavvu himself jumps, sticks and slides (his body, FrogRenderer); here only the drops, the smear and the words. */
+    private fun splat(c: Canvas, w: Float, h: Float, ph: PowerPhase, k: Float, t: Float, cx: Float, cy: Float, s: Float) {
+        val my = cy - 46f * s
+        when {
+            ph == PowerPhase.TAKEOFF -> { hitY = Float.NaN; line.color = Color.argb(al(0.6f * k), 255, 255, 255); line.strokeWidth = 2.6f * s; for (i in -2..2) c.drawLine(cx + i * 15f * s, cy + 10f * s, cx + i * 15f * s, cy + (24f + 46f * k + 8f * (i and 1)) * s, line) }
+            ph == PowerPhase.DROOP && leg != 2 -> {   // SPLAT
+                hitY = cy; val m = k; val ring = (m / 0.34f).coerceIn(0f, 1f)
+                if (ring < 1f) for (i in 0 until 18) { val g = i * TAU / 18f + hs(i, 121); val d = (38f + 74f * ring * (0.5f + 0.7f * hs(i, 122))) * s; fill.color = Color.argb(al(0.9f * (1f - ring)), 0x7C, 0xD0, 0xF4); c.drawCircle(cx + cos(g) * d, my + sin(g) * d + 30f * s * ring * ring, (2f + 3.4f * hs(i, 123)) * s, fill) }
+                line.color = Color.argb(al(0.7f * (1f - ss(0f, 0.3f, m))), 255, 255, 255); line.strokeWidth = 3f * s; c.drawCircle(cx, my, (44f + 60f * ss(0f, 0.3f, m)) * s, line)
+                word(c, "SPLAT!", cx.coerceIn(w * 0.3f, w * 0.7f), cy - 134f * s, 40f * s, w * 0.6f, pop(0f, 0.12f, m) * (1f - ss(0.8f, 0.96f, m)), -6f, Color.rgb(0xD8, 0xFF, 0x7A), Color.rgb(0x1E, 0x7A, 0x2E))
+            }
+            ph == PowerPhase.FLY && leg != 1 || ph == PowerPhase.LAND && leg != 0 -> {   // wet smears where his toes slid
+                val top = if (hitY.isNaN()) cy - 120f * s else hitY; val a = if (ph == PowerPhase.LAND) 1f - k else 1f
+                for (d in floatArrayOf(-31f, -11f, 11f, 31f)) { val x = cx + d * s; val y0 = top - (if (abs(d) > 20f) 74f else 40f) * s; val y1 = (if (ph == PowerPhase.LAND) max(top, cy - 30f * s) else cy) - (if (abs(d) > 20f) 70f else 30f) * s; if (y1 < y0 + 4f) continue
+                    fill.color = Color.argb(al(0.3f * a), 0x9C, 0xE0, 0x7C); r.set(x - 5.4f * s, y0, x + 5.4f * s, y1); c.drawRoundRect(r, 5.4f * s, 5.4f * s, fill); fill.color = Color.argb(al(0.5f * a), 255, 255, 255); r.set(x - 3.4f * s, y0 + 3f * s, x - 1.8f * s, y1 - 4f * s); c.drawRoundRect(r, 0.8f * s, 0.8f * s, fill) }
+                if (ph == PowerPhase.FLY) word(c, "squeeeak", cx.coerceIn(w * 0.3f, w * 0.7f) + 2f * s * sin(t * 60f), cy - 128f * s, 26f * s, w * 0.6f, pop(0.06f, 0.2f, k) * (1f - ss(0.86f, 0.98f, k)), 4f * sin(t * 18f), Color.WHITE, Color.rgb(0x3E, 0x8A, 0xD8))
+            }
+            ph == PowerPhase.POSE -> word(c, "PLOP!", cx.coerceIn(w * 0.25f, w * 0.75f), cy - 112f * s, 30f * s, w * 0.5f, pop(0f, 0.14f, k) * (1f - ss(0.5f, 0.66f, k)), -4f, Color.rgb(0xBF, 0xEC, 0xFF), Color.rgb(0x1E, 0x66, 0xB0))
         }
-        if (k < hit) {   // leaps straight at you
-            val u = (k - out) / (hit - out); val a = u * u; val x = cx + (w / 2f - cx) * u; val y = cy - 36f * s + (my - cy + 36f * s) * u - sin(u * PI.toFloat()) * h * 0.12f
-            line.color = Color.argb(150, 255, 255, 255); line.strokeWidth = 5f * s; for (i in 0 until 14) { val g = i * TAU / 14f; val d0 = w * (0.3f + 0.5f * a); c.drawLine(x + cos(g) * d0, y + sin(g) * d0, x + cos(g) * d0 * 1.35f, y + sin(g) * d0 * 1.35f, line) }
-            c.save(); c.translate(x, y); val zz = z * (0.14f + 0.86f * a); c.scale(zz, zz); FrogArt.splat(c, 0f, 1.1f, 0f, false); c.restore(); return
-        }
-        val m = k - hit; val shake = (1f - ss(0f, 0.07f, m)) * 10f * s * sin(t * 95f)
-        if (m < 0.03f) { fill.color = Color.argb(al(0.65f * (1f - m / 0.03f)), 255, 255, 255); c.drawRect(0f, 0f, w, h, fill) }
-        val ring = (m / 0.12f).coerceIn(0f, 1f)
-        if (ring < 1f) for (i in 0 until 22) { val g = i * TAU / 22f + hs(i, 121); val d = w * (0.36f + 0.5f * ring * (0.6f + 0.6f * hs(i, 122))); fill.color = Color.argb(al(0.9f * (1f - ring)), 0x7C, 0xD0, 0xF4); c.drawCircle(w / 2f + cos(g) * d, my + sin(g) * d, (5f + 9f * hs(i, 123)) * s, fill) }
-        val fall = ss(off, off + 0.09f, k); val sq = 1f + 0.16f * (1f - ss(0f, 0.09f, m)) * cos(m * 150f)
-        if (fall < 1f) { c.save(); c.translate(w / 2f + shake, y1 + fall * fall * h); c.rotate(2.5f * sin(t * 2f) * slide + fall * 30f); c.scale(z * sq, z * (2f - sq)); FrogArt.splat(c, slide * (1f - fall), if (k in 0.36f..0.385f || k in 0.5f..0.52f) 0f else 1f, if (fall > 0f) 1f else 0f, true); c.restore() }
-        word(c, "SPLAT!", w / 2f, h * 0.11f, 78f * s, w * 0.88f, pop(hit, hit + 0.05f, k) * (1f - ss(0.44f, 0.47f, k)), -6f, Color.rgb(0xD8, 0xFF, 0x7A), Color.rgb(0x1E, 0x7A, 0x2E))
-        if (k > 0.47f && k < off) { val e = pop(0.47f, 0.52f, k) * (1f - ss(off - 0.03f, off, k)); word(c, "SQUEEEAK", w / 2f + 4f * s * sin(t * 60f), h * 0.12f, 50f * s, w * 0.86f, e, 4f * sin(t * 18f), Color.WHITE, Color.rgb(0x3E, 0x8A, 0xD8)) }
-        word(c, "PLOP!", w / 2f, h * 0.86f, 58f * s, w * 0.7f, pop(0.82f, 0.86f, k) * (1f - ss(0.93f, 0.97f, k)), -4f, Color.rgb(0xBF, 0xEC, 0xFF), Color.rgb(0x1E, 0x66, 0xB0))
     }
 
     private val GREENS = intArrayOf(Color.rgb(0x8C, 0xD0, 0x60), Color.rgb(0x5C, 0xC8, 0xA0), Color.rgb(0xC4, 0xD8, 0x4C), Color.rgb(0x78, 0xB8, 0xE8))
@@ -706,40 +709,25 @@ object FunFx {
     private fun deep(c: Int) = Color.rgb((Color.red(c) * 0.55f).toInt(), (Color.green(c) * 0.45f).toInt(), (Color.blue(c) * 0.55f).toInt())
     private fun square(c: Canvas, x: Float, y: Float, u: Float, rot: Float, colr: Int) { c.save(); c.translate(x, y); c.rotate(rot); r.set(-u, -u, u, u); fill.color = colr; c.drawRoundRect(r, u * 0.3f, u * 0.3f, fill); c.restore() }
 
-    /** Seven glowing bugs, every colour there is and a rainbow one last; he takes the colour of each one he eats. */
-    private fun bugs(c: Canvas, w: Float, h: Float, k: Float, t: Float, s: Float) {
-        val n = 7; val up = pop(0.03f, 0.11f, k) * (1f - ss(0.94f, 1f, k)); val q = (k - BUG0) / BUGS
-        val cur = if (q >= 0f && q < n) q.toInt() else -1; val u = if (cur >= 0) q - cur else 0f
-        val z = w * 0.8f / 180f; val gx = w / 2f; val gy = h * 0.965f + (1f - up) * h * 0.6f
-        fill.color = Color.argb(al(0.42f * env(k, 0.02f, 0.98f, 0.06f)), 0x12, 0x1A, 0x3A); c.drawRect(0f, 0f, w, h, fill)
-        val reach = if (cur >= 0) ss(0.14f, 0.32f, u) * (1f - ss(0.42f, 0.66f, u)) else 0f
-        val dir = if (q < 0f) 1f else if (BX[if (cur >= 0) cur else n - 1] >= 0.5f) 1f else -1f   // he turns to the bug he is after
+    /** Seven glowing bugs, every colour there is and a rainbow one last. Camo stays in his place and takes the colour of each one he eats. */
+    private fun bugs(c: Canvas, w: Float, h: Float, ph: PowerPhase, k: Float, t: Float, cx: Float, cy: Float, s: Float, facing: Int) {
+        if (ph != PowerPhase.DROOP) return
+        val u0 = if (unit > 0f) unit else 0.46f * s; val dir = facing.toFloat(); val n = BugHunt.N; val cur = BugHunt.cur(k); val u = BugHunt.part(k); val reach = BugHunt.reach(k)
+        val bx = cx + dir * (ChameleonArt.mouthX(0f) + ChameleonRenderer.SHIFT) * u0; val by = cy + ChameleonArt.mouthY(0f) * u0
         for (i in 0 until n) {
-            val at = BUG0 + (i + 0.32f) * BUGS; val inn = pop(0.02f + i * 0.014f, 0.09f + i * 0.014f, k); if (inn <= 0f || k >= at) continue
-            val wob = 1f - ss(at - 0.025f, at, k)
-            bug(c, BX[i] * w + wob * w * 0.07f * sin(t * (2.6f + i * 0.5f) + i), BY[i] * h + wob * h * 0.035f * cos(t * (3.1f + i * 0.4f) + i * 2f), (if (i == n - 1) 27f else 20f) * s * inn, t, i, false)
+            val at = BugHunt.START + (i + 0.38f) * BugHunt.EACH; val big = i == n - 1; val r0 = (if (big) 15f else 11.5f) * s; if (k >= at && cur != i) continue
+            val a = Math.toRadians(BugHunt.UP[i].toDouble()).toFloat(); val cs = cos(a) * dir; val up = sin(a); val d = room(w, h, bx, by, cs, up, 24f * s) * BugHunt.FAR[i]; val fx = bx + cs * d; val fy = by - up * d
+            val inn = pop(0.01f + i * 0.012f, 0.07f + i * 0.012f, k); if (inn <= 0f) continue; val wob = 1f - ss(at - 0.03f, at - 0.004f, k)
+            if (k < at) bug(c, fx + wob * 22f * s * sin(t * (2.6f + i * 0.5f) + i), fy + wob * 18f * s * cos(t * (3.1f + i * 0.4f) + i * 2f), r0 * inn, t, i, false)
+            if (cur == i && reach > 0.01f) {
+                val mx = if (mouthX.isNaN()) bx else mouthX; val my = if (mouthY.isNaN()) by else mouthY; val ex = mx + (fx - mx) * reach; val ey = my + (fy - my) * reach
+                lick(c, mx - dir * 6f * u0, my, ex, ey, 10f * u0); if (k >= at) bug(c, ex, ey, r0 * (0.4f + 0.6f * reach), t, i, true)
+            }
+            if (cur == i) word(c, arrayOf("ZAP!", "SLURP!", "YUM!", "GOTCHA!", "SNAP!", "TASTY!", "RAINBOW!")[i], fx.coerceIn(w * (if (big) 0.27f else 0.2f), w * (if (big) 0.73f else 0.8f)), fy + 32f * s, (if (big) 32f else 24f) * s, w * 0.5f, pop(0.38f, 0.5f, u) * (1f - ss(0.86f, 1f, u)), if (i % 2 == 0) -8f else 8f, Color.WHITE, if (big) Color.rgb(0x7A, 0x3A, 0xD0) else deep(BUGC[i]))
         }
-        // the colour of the last bug runs from his mouth to the tip of his tail
-        val eaten = if (q < 0.62f) -1 else min(n - 1, floorI(q - 0.62f)); val run = if (eaten >= 0) ((q - 0.62f - eaten) / 0.55f).coerceIn(0f, 1f) else 0f
-        val style = if (eaten < 0) ChameleonArt.PLAIN else if (eaten == n - 1 && run >= 0.5f) ChameleonArt.RAINBOW else ChameleonArt.EAT
-        if (style == ChameleonArt.EAT) { ChameleonArt.eatNew = if (eaten == n - 1) Color.WHITE else BUGC[eaten]; ChameleonArt.eatOld = if (eaten == 0) Color.rgb(0x6C, 0xCC, 0x58) else BUGC[eaten - 1]; ChameleonArt.eatK = run }
-        val tx = if (cur >= 0) BX[cur] * w else w * 0.7f; val ty = if (cur >= 0) BY[cur] * h else h * 0.3f
-        val nod = if (cur >= 0) -7f else 2f * sin(t * 3f); val done = k > 0.84f
-        val fx = ChameleonArt.gaze(t, 2); val fy = ChameleonArt.gazeY
-        c.save(); c.translate(gx, gy); c.scale(z * dir, z)
-        ChameleonArt.draw(c, t, style, 0.75f, -0.8f, fx, fy, 1f, done || (cur >= 0 && u > 0.66f), if (done || reach > 0.01f || (cur >= 0 && u < 0.14f)) 0.8f else 0f, nod, if (done) 1f else 0f); c.restore()
-        if (reach > 0.01f) {
-            val a = Math.toRadians(nod.toDouble()).toFloat(); val hx = 68f; val hy = 14f; val mx = gx + dir * z * (16f + hx * cos(a) - hy * sin(a)); val my = gy + z * (-133f + hx * sin(a) + hy * cos(a))
-            val ex = mx + (tx - mx) * reach; val ey = my + (ty - my) * reach
-            path.reset(); path.moveTo(mx, my); path.quadTo((mx + ex) / 2f + dir * w * 0.1f * (1f - reach * 0.8f), (my + ey) / 2f + h * 0.05f * (1f - reach), ex, ey)
-            line.color = Color.rgb(0xB0, 0x36, 0x54); line.strokeWidth = 19f * s; c.drawPath(path, line); line.color = Color.rgb(0xFF, 0x86, 0x9C); line.strokeWidth = 13.5f * s; c.drawPath(path, line); line.color = Color.argb(140, 255, 255, 255); line.strokeWidth = 3f * s; c.drawPath(path, line)
-            fill.color = Color.rgb(0xB0, 0x36, 0x54); c.drawCircle(ex, ey, 17f * s, fill); fill.color = Color.rgb(0xFF, 0x86, 0x9C); c.drawCircle(ex, ey, 14f * s, fill)
-            if (u >= 0.32f) bug(c, ex, ey - 5f * s, (if (cur == n - 1) 27f else 20f) * s, t, cur, true)
-        }
-        if (cur >= 0) word(c, arrayOf("ZAP!", "SLURP!", "YUM!", "GOTCHA!", "SNAP!", "TASTY!", "RAINBOW!")[cur], (tx + (if (tx < w / 2f) 0.14f else -0.14f) * w).coerceIn(w * 0.28f, w * 0.72f), ty + 50f * s, (if (cur == n - 1) 58f else 40f) * s, w * (if (cur == n - 1) 0.84f else 0.46f),
-            pop(0.28f, 0.42f, u) * (1f - ss(0.84f, 1f, u)), if (cur % 2 == 0) -8f else 8f, Color.WHITE, if (cur == n - 1) Color.rgb(0x7A, 0x3A, 0xD0) else deep(BUGC[cur]))
-        if (k > 0.8f) for (i in 0 until 26) { val g = (k - 0.8f) / 0.17f - 0.3f * hs(i, 171); if (g <= 0f || g >= 1f) continue; square(c, gx + (hs(i, 173) - 0.5f) * w * 0.95f, gy - h * 0.2f - g * h * 0.5f, (7f + 7f * hs(i, 172)) * s, t * 160f + i * 40f, col(BUGC[i % 6], 1f - g)) }
-        word(c, "YUMMY!", w / 2f, h * 0.3f, 76f * s, w * 0.86f, pop(0.82f, 0.87f, k) * (1f - ss(0.94f, 0.98f, k)) * (1f + 0.05f * sin(t * 12f)), -5f, Color.rgb(0xFF, 0xE2, 0x4A), Color.rgb(0xD0, 0x30, 0x70))
+        if (k > BugHunt.END) { val q = (k - BugHunt.END) / (1f - BugHunt.END)
+            for (i in 0 until 16) { val g = q * 1.3f - 0.3f * hs(i, 171); if (g <= 0f || g >= 1f) continue; val a = i * TAU / 16f; square(c, cx + cos(a) * (30f + 60f * g) * s, cy - 40f * s + sin(a) * (30f + 60f * g) * s, (3f + 3f * hs(i, 172)) * s, t * 160f + i * 40f, col(BUGC[i % 6], 1f - g)) }
+            word(c, "YUMMY!", cx.coerceIn(w * 0.28f, w * 0.72f), cy - 104f * s, 32f * s, w * 0.6f, pop(0.1f, 0.4f, q), -5f, Color.rgb(0xFF, 0xE2, 0x4A), Color.rgb(0xD0, 0x30, 0x70)) }
     }
     /** A round glowing bug in its own colour; number 6 is the rainbow one. */
     private fun bug(c: Canvas, x: Float, y: Float, u: Float, t: Float, i: Int, caught: Boolean) {
@@ -788,51 +776,41 @@ object FunFx {
         word(c, "FOR YOU!", w / 2f, h * 0.66f, 60f * s, w * 0.84f, pop(0.84f, 0.88f, k) * (1f - ss(0.95f, 0.98f, k)) * (1f + 0.06f * beat), -4f, Color.WHITE, Color.rgb(0xD0, 0x2A, 0x58))
     }
 
-    private val EX = floatArrayOf(0.27f, 0.73f, 0.26f, 0.7f, 0.5f)
-    private val EY = floatArrayOf(0.22f, 0.36f, 0.56f, 0.7f, 0.13f)
-    private fun hideSeek(c: Canvas, w: Float, h: Float, k: Float, t: Float, cx: Float, cy: Float, s: Float) {
-        if (k in 0.03f..0.14f) for (i in 0 until 16) { val q = (k - 0.03f) / 0.11f; val g = i * TAU / 16f; square(c, cx + cos(g) * 90f * s * q, cy - 52f * s + sin(g) * 90f * s * q, 8f * s * (1f - q * 0.5f), 0f, col(BUGC[i % 6], 1f - q)) }
-        word(c, "WHERE AM I?", w / 2f, h * 0.45f, 56f * s, w * 0.88f, pop(0.09f, 0.13f, k) * (1f - ss(0.18f, 0.2f, k)), -4f, Color.WHITE, Color.rgb(0x3A, 0x8A, 0x6A))
-        for (i in 0 until 5) {   // only the eyes, rolling about, a little bigger every time
-            val q = (k - 0.19f - i * 0.085f) / 0.1f; if (q < 0f || q > 1f) continue
-            val e = pop(0f, 0.18f, q) * (1f - ss(0.84f, 1f, q)); val u = (26f + 5f * i) * s; val x = EX[i] * w; val y = EY[i] * h; c.save(); c.translate(x, y); c.scale(e, e)
-            for (d in intArrayOf(-1, 1)) {
-                val ex = d * u * 1.2f; fill.color = Color.argb(60, 255, 255, 255); c.drawCircle(ex, 0f, u * 1.25f, fill); line.color = Color.argb(230, 255, 255, 255); line.strokeWidth = 3f * s; c.drawCircle(ex, 0f, u * 1.25f, line)
-                if (q in 0.5f..0.56f) { ink.strokeWidth = 4f * s; c.drawLine(ex - u * 0.7f, 0f, ex + u * 0.7f, 0f, ink); continue }
-                fill.color = Color.rgb(0xFF, 0xF8, 0xE0); c.drawCircle(ex, 0f, u, fill); ink.strokeWidth = 3f * s; c.drawCircle(ex, 0f, u, ink)
-                val lx = sin(t * 9f + d * 1.7f + i) * u * 0.34f; val ly = cos(t * 7f + d + i) * u * 0.3f; fill.color = Color.rgb(0xC8, 0x7C, 0x22); c.drawCircle(ex + lx, ly, u * 0.6f, fill); fill.color = Color.rgb(0x1E, 0x14, 0x14); c.drawCircle(ex + lx, ly, u * 0.42f, fill); fill.color = Color.WHITE; c.drawCircle(ex + lx + u * 0.18f, ly - u * 0.2f, u * 0.17f, fill)
-            }
-            c.restore(); word(c, arrayOf("HERE!", "NOPE!", "OVER HERE!", "TOO SLOW!", "PSST!")[i], x.coerceIn(w * 0.3f, w * 0.7f), y + u * 2.3f, 34f * s, w * 0.54f, e, if (i % 2 == 0) -7f else 7f, Color.WHITE, deep(BUGC[i]))
+    private val EX = floatArrayOf(0.25f, 0.76f, 0.3f, 0.72f, 0.5f)
+    private val EY = floatArrayOf(0.3f, 0.44f, 0.62f, 0.2f, 0.8f)
+    /** He goes see-through and slips away; his eyes (and a glassy hint of him) pop up here and there, at his own size. */
+    private fun hideSeek(c: Canvas, w: Float, h: Float, k: Float, t: Float, cx: Float, cy: Float, s: Float, facing: Int) {
+        val u0 = if (unit > 0f) unit else 0.46f * s; val top = cy - 100f * s
+        if (k in 0.05f..0.16f) for (i in 0 until 14) { val q = (k - 0.05f) / 0.11f; val g = i * TAU / 14f; square(c, cx + cos(g) * 64f * s * q, cy - 38f * s + sin(g) * 64f * s * q, 4.5f * s * (1f - q * 0.5f), 0f, col(BUGC[i % 6], 1f - q)) }
+        word(c, "Where am I?", cx.coerceIn(w * 0.3f, w * 0.7f), top, 30f * s, w * 0.7f, pop(0.1f, 0.14f, k) * (1f - ss(0.2f, 0.22f, k)), -4f, Color.WHITE, Color.rgb(0x3A, 0x8A, 0x6A))
+        for (i in 0 until 5) {
+            val q = (k - 0.21f - i * 0.09f) / 0.105f; if (q < 0f || q > 1f) continue
+            val e = pop(0f, 0.18f, q) * (1f - ss(0.84f, 1f, q)); val x = EX[i] * w; val y = EY[i] * h; val dir = if (i % 2 == 0) 1f else -1f
+            r.set(x - 120f * u0, y - 190f * u0, x + 120f * u0, y + 20f * u0); c.saveLayerAlpha(r, al(0.8f * e)); c.translate(x, y); c.scale(dir * u0, u0)
+            val ax = sin(t * 8f + i); val ay = cos(t * 6f + i) * 0.7f; ChameleonArt.draw(c, t, ChameleonArt.GLASS, ax, ay, -ax, -ay, if (q in 0.5f..0.56f) 0f else 1f, false, 0f, 3f * sin(t * 4f), 0f); c.restore()
+            word(c, arrayOf("Here!", "Nope!", "Over here!", "Too slow!", "Psst!")[i], x.coerceIn(w * 0.24f, w * 0.76f), y - 92f * s, 22f * s, w * 0.5f, e, if (i % 2 == 0) -7f else 7f, Color.WHITE, deep(BUGC[i]))
         }
-        // then the giant: glass first, his lights switch on, and TA-DA
-        val g = ss(0.63f, 0.7f, k) * (1f - ss(0.94f, 1f, k)); if (g <= 0.01f) return
-        val on = k > 0.74f; val z = w * 0.92f / 180f * (0.9f + 0.1f * g) * (if (on) 1f + 0.05f * sin(((k - 0.74f) / 0.06f).coerceAtMost(1f) * PI.toFloat()) else 1f)
-        if (on) { fill.color = Color.argb(al(0.75f * (1f - ss(0.74f, 0.78f, k))), 255, 255, 255); c.drawRect(0f, 0f, w, h, fill); fill.alpha = 255; fill.shader = RadialGradient(w / 2f, h * 0.5f, w * 0.85f, Color.argb(al(0.7f * g), 255, 240, 160), Color.argb(0, 255, 240, 160), Shader.TileMode.CLAMP); c.drawCircle(w / 2f, h * 0.5f, w * 0.85f, fill); fill.shader = null }
-        val ax = ChameleonArt.gaze(t, 1); val ay = ChameleonArt.gazeY; val bx = ChameleonArt.gaze(t, 2); val by = ChameleonArt.gazeY
-        c.save(); c.translate(w / 2f, h * 0.5f + 105f * z); c.scale(z * g, z * g); ChameleonArt.draw(c, t, if (on) ChameleonArt.RAINBOW else ChameleonArt.GLASS, ax, ay, bx, by, 1f, k > 0.86f, if (on) 0.9f else 0f, if (on) 3f * sin(t * 8f) else 0f, if (on) ss(0.76f, 0.8f, k) else 0f); c.restore()
-        if (on) for (i in 0 until 30) { val q = (k - 0.74f) / 0.22f - 0.25f * hs(i, 181); if (q <= 0f || q >= 1f) continue; square(c, w * hs(i, 183), h * (-0.04f + 1.05f * q), (6f + 6f * hs(i, 182)) * s, t * 200f + 30f * i, col(BUGC[i % 6], 1f - ss(0.7f, 1f, q))) }
-        word(c, "TA-DAAA!", w / 2f, h * 0.17f, 78f * s, w * 0.88f, pop(0.75f, 0.81f, k) * (1f - ss(0.93f, 0.97f, k)) * (1f + 0.05f * sin(t * 12f)), -5f, Color.rgb(0xFF, 0xE2, 0x4A), Color.rgb(0xC8, 0x2A, 0x6A))
+        // back in his old place, glass first; then his own lights go on (Camo's pose)
+        val lit = com.combo.monkeycompanion.character.Camo.LIT; if (k < lit) return; val q = (k - lit) / (1f - lit); val a = 1f - ss(0.8f, 1f, q)
+        fill.alpha = 255; fill.color = Color.WHITE; fill.shader = RadialGradient(cx, cy - 36f * s, 110f * s, Color.argb(al(0.75f * a * ss(0f, 0.1f, q)), 255, 240, 160), Color.argb(0, 255, 240, 160), Shader.TileMode.CLAMP); c.drawCircle(cx, cy - 36f * s, 110f * s, fill); fill.shader = null
+        for (i in 0 until 20) { val g = q * 1.4f - 0.3f * hs(i, 181); if (g <= 0f || g >= 1f) continue; val an = -PI.toFloat() * (0.1f + 0.8f * hs(i, 183)); square(c, cx + cos(an) * 120f * s * g, cy - 40f * s + sin(an) * 120f * s * g + 90f * s * g * g, (3f + 3f * hs(i, 182)) * s, t * 200f + 30f * i, col(BUGC[i % 6], 1f - ss(0.7f, 1f, g))) }
+        word(c, "TA-DAAA!", cx.coerceIn(w * 0.32f, w * 0.68f), top - 14f * s, 38f * s, w * 0.7f, pop(0.02f, 0.2f, q) * (1f - ss(0.85f, 0.98f, q)) * (1f + 0.05f * sin(t * 12f)), -5f, Color.rgb(0xFF, 0xE2, 0x4A), Color.rgb(0xC8, 0x2A, 0x6A))
     }
 
-    private fun paintScreen(c: Canvas, w: Float, h: Float, k: Float, t: Float, s: Float) {
-        val lanes = 5; val cols = 9; val d = w / cols; val rows = kotlin.math.ceil(h / d).toInt(); val start = 0.04f; val run = 0.118f
-        for (y in 0 until rows) {
-            val lane = (y * lanes / rows).coerceAtMost(lanes - 1); val q = (k - start - lane * run) / run
-            for (x in 0 until cols) {
-                val px = (x + 0.5f) / cols; val age = q * 1.35f - 0.2f - (if (lane % 2 == 1) 1f - px else px); if (age <= 0f) continue
-                val drop = ((k - 0.78f - 0.05f * hs(x, 191) - 0.045f * (1f - y.toFloat() / rows)) / 0.13f).coerceAtLeast(0f); val dy = drop * drop * h * 1.5f; if (y * d + dy > h) continue
-                val e = pop(0f, 0.16f, age.coerceAtMost(1f)); ChameleonArt.light(ChameleonArt.RAINBOW, y, x, t * 0.45f)
-                c.save(); c.translate((x + 0.5f) * d, (y + 0.5f) * d + dy); c.rotate(drop * (hs(x + y * 9, 192) - 0.5f) * 240f); c.scale(e, e); tile(c, -d / 2f, -d / 2f, d, ChameleonArt.lightColour, 0.95f, 0.94f); c.restore()
-            }
+    /** Where his painting lap started (share of the screen's width); the floor left of it is painted on the last leg. */
+    private var lapX = 0.5f
+    /** Camo himself runs one lap round the edges (his own steps); the boxes light up where he has been and grow inward. */
+    private fun paintScreen(c: Canvas, w: Float, h: Float, k: Float, t: Float, cx: Float, cy: Float, s: Float) {
+        if (leg == 0) { lapX = (cx / w).coerceIn(0.05f, 0.95f); return }
+        val cols = 9; val d = w / cols; val rows = kotlin.math.ceil(h / d).toInt(); val now = if (leg < 0) 5f * k else if (leg >= 6) 6f + k * 2.2f else leg + 0.5f * k + 0.5f * k * k * (3f - 2f * k)
+        for (y in 0 until rows) for (x in 0 until cols) {
+            val px = (x + 0.5f) / cols; val py = ((y + 0.5f) / rows).coerceAtMost(1f); val toL = x.toFloat(); val toR = cols - 1f - x; val toT = y.toFloat(); val toB = rows - 1f - y; val ring = min(min(toL, toR), min(toT, toB))
+            val at = ring * 0.17f + when (ring) { toB -> if (px >= lapX) 1f + (px - lapX) / (1f - lapX) else 5f + px / lapX; toR -> 2f + 1f - py; toT -> 3f + 1f - px; else -> 4f + py }
+            val age = (now - at.coerceAtMost(6.15f)) * 1.6f; if (age <= 0f) continue
+            val drop = if (leg >= 6) ((k - 0.5f - 0.16f * hs(x, 191) - 0.12f * (1f - y.toFloat() / rows)) / 0.3f).coerceAtLeast(0f) else 0f; val dy = drop * drop * h * 1.5f; if (y * d + dy > h) continue
+            val e = pop(0f, 0.3f, age.coerceAtMost(1f)); ChameleonArt.light(ChameleonArt.RAINBOW, y, x, t * 0.45f)
+            c.save(); c.translate((x + 0.5f) * d, (y + 0.5f) * d + dy); c.rotate(drop * (hs(x + y * 9, 192) - 0.5f) * 240f); c.scale(e, e); tile(c, -d / 2f, -d / 2f, d, ChameleonArt.lightColour, 0.95f, 0.9f); c.restore()
         }
-        for (lane in 0 until lanes) {
-            val q = (k - start - lane * run) / run; if (q < -0.05f || q > 1.05f) continue
-            val dir = if (lane % 2 == 1) -1f else 1f; val x = w * 0.5f + dir * w * (q * 1.7f - 0.85f); val y = h * (lane + 1f) / lanes - 4f * s; val z = h / lanes * 1.04f / 210f
-            for (i in 0..4) { line.color = Color.argb(150, 255, 255, 255); line.strokeWidth = 4f * s; val ly = y - h / lanes * (0.25f + 0.14f * i); c.drawLine(x - dir * (100f * z + 10f * s), ly, x - dir * (100f * z + (40f + 24f * hs(i + lane, 193)) * s), ly, line) }
-            c.save(); c.translate(x, y - abs(sin(t * 16f)) * 9f * s); c.rotate(dir * 5f * sin(t * 16f)); c.scale(z * dir, z); ChameleonArt.draw(c, t, ChameleonArt.RAINBOW, 0.9f, 0f, 0.9f, -0.3f, 1f, false, 0.8f, 5f * sin(t * 16f + 1f), 0f); c.restore()
-        }
-        for (i in 0..1) word(c, arrayOf("SPLISH!", "SPLASH!")[i], w * (if (i == 0) 0.34f else 0.64f), h * (if (i == 0) 0.32f else 0.72f), 44f * s, w * 0.5f, pop(0.2f + i * 0.24f, 0.23f + i * 0.24f, k) * (1f - ss(0.3f + i * 0.24f, 0.33f + i * 0.24f, k)), if (i == 0) -8f else 8f, Color.WHITE, Color.rgb(0x6A, 0x2A, 0xB0))
-        word(c, "MASTERPIECE!", w / 2f, h * 0.42f, 64f * s, w * 0.92f, pop(0.65f, 0.7f, k) * (1f - ss(0.8f, 0.84f, k)) * (1f + 0.04f * sin(t * 12f)), -5f, Color.WHITE, Color.rgb(0xC8, 0x2A, 0x6A))
-        word(c, "ALL CLEAN!", w / 2f, h * 0.42f, 58f * s, w * 0.84f, pop(0.87f, 0.9f, k) * (1f - ss(0.95f, 0.99f, k)), 4f, Color.rgb(0xD6, 0xF2, 0xFF), Color.rgb(0x2A, 0x6A, 0xC0))
+        if (leg >= 6) word(c, "TA-DA!", cx.coerceIn(w * 0.28f, w * 0.72f), cy - 104f * s, 36f * s, w * 0.6f, pop(0.05f, 0.2f, k) * (1f - ss(0.86f, 0.98f, k)), -5f, Color.WHITE, Color.rgb(0x7A, 0x3A, 0xD0))
     }
 }

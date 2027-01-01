@@ -33,6 +33,15 @@ class ScreenFx {
     /** v10.114 Zoe: the name / words / caption she paints ("" = her defaults). */
     var paintText = ""
 
+    /** v10.130 where the real body is for effects that start on it: his mouth (screen px), one rig unit in px, and the plan's leg. */
+    var mouthX = Float.NaN; var mouthY = Float.NaN; var unit = 0f; var leg = -1
+    private val mouth = FloatArray(2)
+    /** Call each frame before [draw]; [dx],[dy] = the body window's place on the screen. */
+    fun aim(r: MonkeyRenderer, rig: MonkeyRig, p: Pose, dx: Float, dy: Float, leg: Int) {
+        unit = rig.scale; this.leg = leg
+        if (r.mouthPoint(rig, p, mouth)) { mouthX = mouth[0] + dx; mouthY = mouth[1] + dy } else { mouthX = Float.NaN; mouthY = Float.NaN }
+    }
+
     /** Where the Kovam crack starts (screen px); set when SLAM lands. */
     var crackX = 0f; var crackY = 0f
     private var crackSeed = 1
@@ -64,7 +73,7 @@ class ScreenFx {
              /** v10.100: the phone is in dark mode (Minmini's night-light swarm is deeper). Pei Kutti's flicker and Minmini's swarm reuse CHARGE, told apart by [powerId]. */
              dark: Boolean = false) {
         if (powerId?.startsWith("sig_") == true) { SignatureFx.draw(c, sigFx, w, h, k, t, cx, cy, hx, hy, s, facing, fill, stroke, path); return }
-        if (FunFx.handles(powerId, phase)) { FunFx.draw(c, w, h, powerId!!, phase!!, k, t, cx, cy, hx, hy, s, facing); return }   // v10.127 Paati, Auto Anna
+        if (FunFx.handles(powerId, phase)) { FunFx.body(mouthX, mouthY, unit, leg); FunFx.draw(c, w, h, powerId!!, phase!!, k, t, cx, cy, hx, hy, s, facing); return }   // v10.127 Paati, Auto Anna
         if (BoostFx.handles(powerId, phase)) {   // v10.125 strong powers
             BoostFx.draw(c, w, h, powerId!!, phase!!, k, t, cx, cy, hx, hy, ex, ey, s, facing, dark, paintText); return
         }

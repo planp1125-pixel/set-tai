@@ -120,6 +120,11 @@ class Matrix() {
     fun postRotate(deg: Float, px: Float, py: Float): Boolean { at.preConcatenate(AffineTransform.getRotateInstance(Math.toRadians(deg.toDouble()), px.toDouble(), py.toDouble())); return true }
     fun postConcat(o: Matrix): Boolean { at.preConcatenate(o.at); return true }
     fun mapPoints(pts: FloatArray) = at.transform(pts, 0, pts, 0, pts.size / 2)
+    fun mapRect(r: RectF): Boolean {
+        val p = floatArrayOf(r.left, r.top, r.right, r.top, r.right, r.bottom, r.left, r.bottom); mapPoints(p)
+        r.set(minOf(p[0], p[2], minOf(p[4], p[6])), minOf(p[1], p[3], minOf(p[5], p[7])), maxOf(p[0], p[2], maxOf(p[4], p[6])), maxOf(p[1], p[3], maxOf(p[5], p[7])))
+        return true
+    }
     fun mapPoints(dst: FloatArray, src: FloatArray) = at.transform(src, 0, dst, 0, src.size / 2)
     fun invert(out: Matrix): Boolean = try { out.at.setTransform(at.createInverse()); true } catch (e: NoninvertibleTransformException) { false }
     /** Android's 3x3 layout: [scaleX, skewX, transX, skewY, scaleY, transY, 0, 0, 1]. */

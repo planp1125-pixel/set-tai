@@ -794,6 +794,8 @@ open class MonkeyRenderer {
      * before [headShiftX]/[headDrop]/[headScale]. Generous on purpose: the chat button must never touch it.
      */
     open val faceBox: FloatArray get() = FACE_BOX
+    /** v10.130 the tip of the mouth in the rig's view space, for a tongue that starts on the real body. False = not known. */
+    open fun mouthPoint(rig: MonkeyRig, p: Pose, out: FloatArray): Boolean = false
     private val faceM = Matrix()
     private val facePts = FloatArray(8)
 

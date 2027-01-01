@@ -252,12 +252,17 @@ class Pose {
     var spShades by slot(0f)       // 0..1 her own shades on (cool, after the meme)
     var spJet by slot(0f)          // 0..1 the can sprays backwards and slides her along (swipe)
 
-    fun reset() { System.arraycopy(defaults, 0, v, 0, count) }
-    fun set(o: Pose) { System.arraycopy(o.v, 0, v, 0, count) }
+    // v10.130 three values that must never be mixed half-way between two poses (a style number, a step cycle, an angle)
+    var code = 0; var phase = 0f; var aim = 0f
+    private fun exact(o: Pose) { code = o.code; phase = o.phase; aim = o.aim }
+
+    fun reset() { System.arraycopy(defaults, 0, v, 0, count); code = 0; phase = 0f; aim = 0f }
+    fun set(o: Pose) { System.arraycopy(o.v, 0, v, 0, count); exact(o) }
 
     /** Move a fraction [a] (0..1) of the way toward [o]. */
     fun blendToward(o: Pose, a: Float) {
         for (i in 0 until count) v[i] += (o.v[i] - v[i]) * a
+        exact(o)
     }
 
     companion object { private const val MAX = 224 }

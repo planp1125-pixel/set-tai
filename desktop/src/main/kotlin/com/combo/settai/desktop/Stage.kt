@@ -402,7 +402,7 @@ class Stage(
         mx = nx; my = ny
         val a = controller.anim
         val ph = flight.phase; val k = flight.k
-        a.powerPhase = ph; a.powerK = k; a.crashed = flight.crashed
+        a.powerPhase = ph; a.powerK = k; a.powerLeg = flight.index; a.crashed = flight.crashed
         a.carveLean = flight.glideLean; a.glideSpeed = flight.glideSpeed; a.gliding = (flight.step?.glide ?: 0f) > 0f
         a.sinceRing = emitter.sinceRing; a.ringLeft = emitter.leftHand
         val sp = hypot(powerVx, powerVy)

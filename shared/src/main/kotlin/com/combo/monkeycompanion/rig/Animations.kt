@@ -28,6 +28,10 @@ class AnimContext {
     var power: com.combo.monkeycompanion.brain.Superpower? = null
     var powerPhase = com.combo.monkeycompanion.brain.PowerPhase.TAKEOFF
     var powerK = 0f
+    /** v10.130 which leg of the power's plan is playing (0 = the first). */
+    var powerLeg = 0
+    /** v10.130 how fast he walks over the screen right now, in dp per second (so real steps fit the ground). */
+    var walkDp = 70f
     /** Flight direction in degrees: 0 = straight up, 90 = level (forward), 180 = straight down. */
     var heading = 0f
     /** 0..1 flight speed (cape wind, lean). */

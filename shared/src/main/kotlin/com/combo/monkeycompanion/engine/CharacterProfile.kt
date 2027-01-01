@@ -45,6 +45,10 @@ data class CharacterProfile(
     val reactions: List<ReactionEntry> = emptyList(),
     /** v10.8 rides a prop under the body (Skye's rocket): taps on it are the PROP body part. */
     val ridesProp: Boolean = false,
+    /** v10.130 drawn from the side with real legs: on a wall or the top edge he is turned so he walks head first, feet on the edge. */
+    val sideBody: Boolean = false,
+    /** v10.130 his own walking speed in dp per second, the same on every edge (null = the usual speeds). */
+    val walkDp: Float? = null,
 ) {
     /** v10.8 the full reaction table (built once per profile). */
     val reactionTable: List<ReactionEntry> by lazy { ReactionLibrary.build(body, reactions) }
@@ -66,7 +70,7 @@ const val SKELETON_DRAW_SCALE = 0.86f
 /** v10.127 */
 const val GRANDMA_DRAW_SCALE = 0.88f
 const val AUTO_DRAW_SCALE = 0.8f
-const val CHAMELEON_DRAW_SCALE = 0.78f
+const val CHAMELEON_DRAW_SCALE = 0.7f
 const val HEN_DRAW_SCALE = 0.84f
 const val FROG_DRAW_SCALE = 0.82f
 const val PANDA_DRAW_SCALE = 0.88f
@@ -145,7 +149,9 @@ object CharacterProfiles {
     val SPRAY = CharacterProfile("zoe", drawScale = SPRAY_DRAW_SCALE, anim = AnimTuning.SURF)
     /** v10.127 Paati walks the floor; Auto Anna is drawn smaller so his whole auto fits the window. */
     val GRANDMA = CharacterProfile("paati", drawScale = GRANDMA_DRAW_SCALE, anim = AnimTuning.SURF)
-    val CHAMELEON = CharacterProfile("chameleon", drawScale = CHAMELEON_DRAW_SCALE, anim = AnimTuning.SURF)
+    /** v10.130 Camo walks slowly round all four edges of the screen on his own feet. */
+    val CHAMELEON = CharacterProfile("chameleon", walksScreenEdges = true, wallClimbChance = 0.6f, drawScale = CHAMELEON_DRAW_SCALE, anim = AnimTuning.SURF,
+        sideBody = true, walkDp = 34f)
     val HEN = CharacterProfile("hen", drawScale = HEN_DRAW_SCALE, anim = AnimTuning.SURF)
     val FROG = CharacterProfile("frog", drawScale = FROG_DRAW_SCALE, anim = AnimTuning.SURF)
     val PANDA = CharacterProfile("panda", drawScale = PANDA_DRAW_SCALE, anim = AnimTuning.SURF)

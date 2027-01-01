@@ -89,6 +89,7 @@ internal class VisitPowerShow private constructor(
         rig.handPoint(character.id == "kaaval", hand)   // his lantern is in his right hand (screen left)
         eye[0] = 0f; eye[1] = -41f; rig.head.mapPoints(eye)
         screenFx.powerId = power.id
+        screenFx.aim(renderer, rig, pose, 0f, 0f, flight.index)
         screenFx.draw(canvas, w, h, flight.phase, flight.k, t, flight.crashed, nx, ny, hand[0], hand[1], density,
             eye[0], eye[1], if (facing < 0f) -1 else 1, dark = darkMode())
         // v10.125 Natya's five mirror clones and Kutti Satan's shadow clones use the whole screen
@@ -166,15 +167,17 @@ internal class VisitPowerShow private constructor(
         val t = elapsedMs / 1000f
         if (flying) {
             val ph = flight.phase
-            anim.powerPhase = ph; anim.powerK = flight.k; anim.crashed = flight.crashed
+            anim.powerPhase = ph; anim.powerK = flight.k; anim.powerLeg = flight.index; anim.crashed = flight.crashed
             anim.carveLean = flight.glideLean; anim.glideSpeed = flight.glideSpeed; anim.gliding = (flight.step?.glide ?: 0f) > 0f
             anim.sinceRing = emitter.sinceRing; anim.ringLeft = emitter.leftHand
             val sp = hypot(vx, vy)
             anim.speed = (sp / (900f * density)).coerceIn(0f, 1f)
             val moving = ph == PowerPhase.FLY || ph == PowerPhase.SPUTTER || ph == PowerPhase.TAKEOFF
-            if (moving && sp > 40f * density) {
+            if (power.looks != 0) facing = power.looks.toFloat()
+            val slow = if (profile.sideBody) 0.2f else 1f   // v10.130 Camo turns round even when he only walks
+            if (moving && sp > 40f * density * slow) {
                 anim.heading = Math.toDegrees(atan2(abs(vx).toDouble(), (-vy).toDouble())).toFloat()
-                if (abs(vx) > 60f * density) facing = if (vx > 0f) 1f else -1f
+                if (power.looks == 0 && abs(vx) > 60f * density * slow) facing = if (vx > 0f) 1f else -1f
             }
             character.fill(pose, MonkeyState.POWER, t, t, anim, wear)
         } else {

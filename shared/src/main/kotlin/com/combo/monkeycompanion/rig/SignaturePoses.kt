@@ -350,7 +350,7 @@ object SignaturePoses {
             }
             else -> Unit
         }
-        if (ch.id == "chameleon") { if (kind == SigPose.HELLO || kind == SigPose.BYE) { p.dvAura = 1f; p.headRot = -3f }; com.combo.monkeycompanion.character.Camo.onBranch(p) }
+        if (ch.id == "chameleon") { if (kind == SigPose.HELLO || kind == SigPose.BYE) { p.dvAura = 1f; p.headRot = -3f }; com.combo.monkeycompanion.character.Camo.onFeet(p) }
         if (ch.id == "hen") com.combo.monkeycompanion.character.Clucky.onNest(p)
         if (ch.id == "auto") com.combo.monkeycompanion.character.AutoAnna.seat(p)   // v10.127 he never leaves his seat
     }

@@ -91,7 +91,8 @@ internal object FrogArt {
 /**
  * v10.127 Tavvu (id "frog", from "thavalai"): an ORIGINAL little rain frog with big eyes on top of his head and a leaf
  * umbrella. Baby proportions like Bubbu: a big head on a tiny body.
- * Pose slots: dvSpell = the umbrella is up, dvPortal = his singing throat 0..1. No RNG.
+ * Pose: dvSpell = the umbrella is up, dvPortal = his singing throat 0..1. code [TONGUE] = his tongue is out ([Pose.aim] degrees from
+ * straight up, [Pose.phase] 0..1 how far); code [STUCK] = flat on the glass ([Pose.phase] sliding, [Pose.aim] letting go). No RNG.
  */
 class FrogRenderer : V1014BodyRenderer() {
     override val skin = FrogArt.GREEN
@@ -106,6 +107,9 @@ class FrogRenderer : V1014BodyRenderer() {
     private val mv = FloatArray(9)
     private val body = RadialGradient(-8f, -24f, 52f, intArrayOf(FrogArt.LIGHT, FrogArt.GREEN, FrogArt.DARK), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
     private val UP = 72f
+    companion object { const val TONGUE = 1; const val STUCK = 2 }
+    private val stuck get() = pose.code == STUCK
+    override fun mouthPoint(rig: MonkeyRig, p: Pose, out: FloatArray): Boolean { out[0] = 0f; out[1] = headDrop - 15f * headScale; rig.head.mapPoints(out); return true }
 
     private inline fun small(c: Canvas, rig: MonkeyRig, b: () -> Unit) { c.save(); c.concat(rig.hips); c.translate(0f, 34f); c.scale(0.74f, 0.74f); c.translate(0f, -34f); if (rig.hips.invert(inv)) c.concat(inv); b(); c.restore() }
     private fun stub(c: Canvas, m: Matrix, len: Float, w: Float, edge: Boolean) { c.save(); c.concat(m); stroke.shader = null; stroke.strokeCap = Paint.Cap.ROUND; stroke.color = if (edge) FrogArt.LINE else FrogArt.GREEN; stroke.strokeWidth = if (edge) w + 5f else w; c.drawLine(0f, 0f, 0f, len, stroke); c.restore() }
@@ -118,7 +122,8 @@ class FrogRenderer : V1014BodyRenderer() {
     override fun drawTorsoExtras(c: Canvas, rig: MonkeyRig, p: Pose, t: Float) = Unit
     override fun drawBehind(c: Canvas, rig: MonkeyRig, p: Pose, t: Float) { pushBody(c, rig, p) }
 
-    override fun drawLegs(c: Canvas, rig: MonkeyRig) = small(c, rig) {
+    override fun drawLegs(c: Canvas, rig: MonkeyRig) { if (!stuck) legs(c, rig) }
+    private fun legs(c: Canvas, rig: MonkeyRig) = small(c, rig) {
         for (e in booleanArrayOf(true, false)) for (m in arrayOf(rig.legL, rig.legR)) stub(c, m, LEG - 5f, 19f, e)
         for ((i, m) in arrayOf(rig.legL, rig.legR).withIndex()) {
             val s = if (i == 0) -1f else 1f; c.save(); c.concat(m); fill.shader = null; stroke.color = FrogArt.LINE; stroke.strokeWidth = 2.6f
@@ -126,14 +131,18 @@ class FrogRenderer : V1014BodyRenderer() {
             fill.color = FrogArt.GREEN; oval.set(s * 4f - 15f, LEG - 11f, s * 4f + 15f, LEG + 5f); c.drawOval(oval, fill); c.restore()
         }
     }
-    override fun drawTorso(c: Canvas, rig: MonkeyRig) = small(c, rig) {
+    override fun drawTorso(c: Canvas, rig: MonkeyRig) {
+        if (!stuck) { belly(c, rig); return }
+        val p = pose; c.save(); c.concat(rig.hips); c.translate(0f, -46f); c.scale(1.04f, 1.04f); FrogArt.splat(c, p.phase, p.eyeOpen, p.aim, p.mouthOpen < 0.5f); c.restore()
+    }
+    private fun belly(c: Canvas, rig: MonkeyRig) = small(c, rig) {
         c.save(); c.concat(rig.hips)
         path.reset(); path.moveTo(0f, -62f); path.cubicTo(24f, -62f, 34f, -44f, 39f, -22f); path.cubicTo(45f, 8f, 27f, 23f, 0f, 23f); path.cubicTo(-27f, 23f, -45f, 8f, -39f, -22f); path.cubicTo(-34f, -44f, -24f, -62f, 0f, -62f); path.close()
         fill.color = Color.BLACK; fill.alpha = 255; fill.shader = body; c.drawPath(path, fill); fill.shader = null; fill.color = FrogArt.BELLY; oval.set(-26f, -40f, 26f, 19f); c.drawOval(oval, fill)
         stroke.shader = null; stroke.color = FrogArt.LINE; stroke.strokeWidth = 2.8f; c.drawPath(path, stroke); c.restore()
     }
     override fun drawArms(c: Canvas, rig: MonkeyRig) {
-        val p = pose
+        val p = pose; if (stuck) return
         if (p.armLRaise <= UP) small(c, rig) { arm(c, rig, rig.armLUpper, rig.armLFore) }
         if (p.armRRaise <= UP) right(c, rig)
         if (on("bow")) {   // a little yellow raincoat collar with a button
@@ -147,18 +156,42 @@ class FrogRenderer : V1014BodyRenderer() {
         arm(c, rig, rig.armRUpper, rig.armRFore)
     }
 
-    override fun drawHeadBase(c: Canvas, p: Pose, t: Float) = FrogArt.head(c, p.eyeOpen, p.eyesHappy > 0.5f || p.wink > 0.5f, p.lookX, p.lookY, p.mouthOpen, p.dvPortal, true, brow = p.browAngle)
+    override fun drawHeadBase(c: Canvas, p: Pose, t: Float) { if (p.code != STUCK) FrogArt.head(c, p.eyeOpen, p.eyesHappy > 0.5f || p.wink > 0.5f, p.lookX, p.lookY, p.mouthOpen, p.dvPortal, true, brow = p.browAngle) }
     override fun drawCheeks(c: Canvas, p: Pose) = Unit
     override fun drawEyes(c: Canvas, p: Pose) = Unit
     override fun drawBrows(c: Canvas, p: Pose) = Unit
     override fun drawNose(c: Canvas, p: Pose) = Unit
     override fun drawMouth(c: Canvas, p: Pose) = Unit
-    override fun drawHeadExtras(c: Canvas, p: Pose, t: Float) = Unit
+    /** The first bit of his tongue, over his own face; the rest of it is drawn across the screen (FunFx.lick), same width. */
+    override fun drawHeadExtras(c: Canvas, p: Pose, t: Float) {
+        if (p.code != TONGUE || p.phase < 0.01f) return
+        val a = Math.toRadians((p.aim - p.headRot - p.bodyRot).toDouble()).toFloat(); val d = 74f * (p.phase * 5f).coerceAtMost(1f); val x = sin(a) * d; val y = -15f - cos(a) * d; val wd = FlyHunt.WIDE / headScale
+        stroke.shader = null; stroke.strokeCap = Paint.Cap.ROUND; stroke.color = Color.rgb(0xB0, 0x36, 0x54); stroke.strokeWidth = wd * 1.36f; c.drawLine(0f, -15f, x, y, stroke); stroke.color = Color.rgb(0xFF, 0x86, 0x9C); stroke.strokeWidth = wd; c.drawLine(0f, -15f, x, y, stroke); stroke.color = Color.argb(140, 255, 255, 255); stroke.strokeWidth = wd * 0.22f; c.drawLine(0f, -15f, x, y, stroke)
+    }
     override fun drawFront(c: Canvas, rig: MonkeyRig, p: Pose, t: Float) {
+        if (stuck) { popBody(c); return }
         if (p.armLRaise > UP) small(c, rig) { arm(c, rig, rig.armLUpper, rig.armLFore) }
         if (p.armRRaise > UP) right(c, rig)
         popBody(c)
     }
+}
+
+/** v10.130 his fly hunt, shared by his body (Tavvu) and the screen (FunFx), so tongue and flies always agree. */
+internal object FlyHunt {
+    const val N = 5
+    const val START = 0.08f
+    const val EACH = 0.14f
+    const val BURP = 0.84f
+    /** Tongue width and the height of his mouth above his feet, in rig units. */
+    const val WIDE = 12f
+    const val MOUTH = 62f
+    /** Where each fly is, in degrees from straight up (+ = the side he looks to), and how far out on that line. */
+    val ANG = floatArrayOf(-30f, 24f, -11f, 60f, 8f)
+    val FAR = floatArrayOf(0.88f, 0.94f, 0.6f, 0.88f, 0.9f)
+    private fun ss(a: Float, b: Float, x: Float): Float { val u = ((x - a) / (b - a)).coerceIn(0f, 1f); return u * u * (3f - 2f * u) }
+    fun cur(k: Float): Int { val q = (k - START) / EACH; return if (q >= 0f && q < N) q.toInt() else -1 }
+    fun part(k: Float): Float { val q = (k - START) / EACH; return q - kotlin.math.floor(q) }
+    fun reach(k: Float): Float { if (cur(k) < 0) return 0f; val u = part(k); return ss(0.24f, 0.36f, u) * (1f - ss(0.46f, 0.68f, u)) }
 }
 
 object FrogPeek : PeekFace("frog") {
