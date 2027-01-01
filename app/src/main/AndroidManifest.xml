@@ -64,7 +64,10 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
-        android:supportsRtl="true">
+        android:supportsRtl="true"
+        android:enableOnBackInvokedCallback="false">
+        <!-- v10.131: for apps that target Android 16 the system no longer sends BACK as a key press unless this is "false".
+             The floating chat and the typing box close with that key, so it stays as it was. -->
 
         <!-- v10.17.2: the on-device brain's GPU backend (LiteRT-LM) needs the phone's OpenCL driver.
              Android 12+ hides vendor libraries unless the app asks for them here. Not required:

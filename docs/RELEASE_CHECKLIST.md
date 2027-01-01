@@ -12,4 +12,6 @@ Things switched off or relaxed for testing that must be turned back on for relea
 - [x] **Delete my account** inside the app (Settings) — v10.124. Needs the Worker deploy with `/v1/account/delete`.
 - [ ] Play Console: Data deletion answers point to the in-app button and https://planplabs.com/delete-account.html
 - [ ] Play Console target audience: 18+ (the welcome screen asks "I'm 18 or older").
+- [x] **Android 16 (API 36)** target, and every native library works with 16 KB memory pages — v10.131. Every test build checks
+  this with `tools/check_play_ready.py`; put `[store]` in a commit message to get the store file (AAB) as well.
 - [x] Hide "Test many photos" in Character Studio > Advanced (hidden in release builds via `BuildConfig.DEBUG`).

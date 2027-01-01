@@ -122,6 +122,21 @@ jobs:
           SETTAI_KEY_ALIAS: ${{ secrets.SETTAI_KEY_ALIAS }}
           SETTAI_KEY_PASSWORD: ${{ secrets.SETTAI_KEY_PASSWORD }}
         run: ./gradlew :app:assemblePlayRelease --stacktrace   # v10.97.22: no red debug lines in Studio (add -PsettaiLikenessDebug=true to see them)
+      # v10.131: the same rules Google Play checks on upload (16 KB memory pages, target version, permissions)
+      - name: Ready for Google Play?
+        run: python3 tools/check_play_ready.py app/build/outputs/apk/play/release/*.apk
+      # v10.131: the store file (AAB) too, when the commit message contains [store]
+      - name: Play Store file (AAB)
+        if: ${{ contains(github.event.head_commit.message, '[store]') }}
+        env:
+          SETTAI_KEYSTORE_PASSWORD: ${{ secrets.SETTAI_KEYSTORE_PASSWORD }}
+          SETTAI_KEY_ALIAS: ${{ secrets.SETTAI_KEY_ALIAS }}
+          SETTAI_KEY_PASSWORD: ${{ secrets.SETTAI_KEY_PASSWORD }}
+        run: |
+          ./gradlew :app:bundlePlayRelease --stacktrace
+          mkdir -p out
+          cp "$(ls app/build/outputs/bundle/playRelease/*.aab | head -1)" out/poppal-play-store.aab
+          python3 tools/check_play_ready.py out/poppal-play-store.aab
       - name: Test pre-release with the APK (one-tap download on the phone)
         run: |
           mkdir -p out
@@ -133,7 +148,10 @@ jobs:
           name: Photo likeness test ${{ github.run_number }} (test build, not for the Play Store)
           prerelease: true
           make_latest: "false"
-          files: out/poppal-likeness-test.apk
+          files: |
+            out/poppal-likeness-test.apk
+            out/poppal-play-store.aab
+          fail_on_unmatched_files: false
       - uses: actions/upload-artifact@v4
         with:
           name: poppal-likeness-apk

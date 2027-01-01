@@ -14,9 +14,9 @@ android {
     defaultConfig {
         applicationId = "com.planplabs.poppal"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 397
-        versionName = "10.130.4"
+        targetSdk = 36   // v10.131 Android 16: Google Play needs it for every new app since 31 August 2026
+        versionCode = 398
+        versionName = "10.131.0"
         val visitServer = providers.gradleProperty("settaiVisitServer").orElse("").get()
         val serverLiteral = visitServer.replace("\\", "\\\\").replace("\"", "\\\"")
         buildConfigField("String", "FRIEND_VISIT_SERVER", "\"$serverLiteral\"")
@@ -99,7 +99,8 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.mlkit:face-detection:16.1.7")
     // v10.61: hair / face-skin / clothes regions for the photo look-alike (model file downloaded by CI)
-    implementation("com.google.mediapipe:tasks-vision:0.10.21")
+    // v10.131: 0.10.26 is the first version whose native library works with 16 KB memory pages (Google Play needs that)
+    implementation("com.google.mediapipe:tasks-vision:0.10.26")
     // v10.56 Sign in with Google (Credential Manager)
     implementation("androidx.credentials:credentials:1.5.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
