@@ -206,6 +206,15 @@ class GreetingStage(private val character: Character, wear: Wear?, words: String
 
     private fun drawWords(c: Canvas, t: Float) {
         p.style = Paint.Style.FILL
+        if (wordLines.isEmpty()) {   // no dots could be made (no font): plain glowing words, so the wish still shows
+            val k = ss(LAUNCH + 0.6f, LAUNCH + 1.2f, t) * (1f - ss(CARD - 1.2f, CARD, t))
+            if (k <= 0.01f) return
+            val ls = lines(words)
+            text.color = Color.rgb(255, 215, 90); text.alpha = (255 * k).toInt(); text.textSize = 56f
+            for ((i, l) in ls.withIndex()) c.drawText(l, W / 2f, H * 0.18f + i * 70f, text)
+            text.color = Color.WHITE
+            return
+        }
         for (wd in wordLines) {
             val fromX = W * 0.3f; val fromY = groundY - 90f
             val rise = ((t - wd.launch) / 0.7f)
