@@ -96,7 +96,7 @@ class TiltAndPlayTest {
     /** v10.130.3: he slid to the side, and the phone stays tilted: he gets up again instead of walking against the tilt. */
     @Test fun afterARestAtTheSideHeLivesOnEvenIfThePhoneStaysTilted() {
         val v = view(); v.debugPlace(0f, onFloor = true)
-        feed(v, 6.9f, 6.9f, 40); assertTrue(v.debugTiltOwns)
+        feed(v, 6.9f, 6.9f, 12); assertTrue(v.debugTiltOwns)   // (the live stage ticks too, so this clock runs twice as fast)
         feed(v, 6.9f, 6.9f, 110); assertFalse(v.debugTiltOwns)
         feed(v, 6.9f, 6.9f, 30); assertFalse("not grabbed again at the same tilt", v.debugTiltOwns)
     }
