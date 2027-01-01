@@ -53,6 +53,7 @@ object TouchFeel {
         "panda" -> 0.7f
         "frog" -> 0.25f
         "hen" -> 0.35f
+        "chameleon" -> 0.3f
         "chittu" -> 0.08f
         else -> if (heavy) 0.9f else 0.5f
     }

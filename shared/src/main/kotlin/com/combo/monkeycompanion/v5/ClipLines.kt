@@ -43,7 +43,7 @@ object ClipLines {
         "ghost" to ClipScene.SPOOKY, "firefly" to ClipScene.NIGHT_VILLAGE, "rangoli" to ClipScene.KOLAM_YARD, "genie" to ClipScene.DESERT,
         "robot" to ClipScene.LAB, "skeleton" to ClipScene.SPOOKY, "natya" to ClipScene.STAGE, "alien" to ClipScene.SPACE,
         "veera" to ClipScene.PARK, "astro" to ClipScene.SPACE, "tara" to ClipScene.CIRCUS, "kaaval" to ClipScene.NIGHT_VILLAGE,
-        "professor" to ClipScene.LAB, "zoe" to ClipScene.STREET, "paati" to ClipScene.HOME, "auto" to ClipScene.STREET, "panda" to ClipScene.JUNGLE, "frog" to ClipScene.PARK, "hen" to ClipScene.PARK,
+        "professor" to ClipScene.LAB, "zoe" to ClipScene.STREET, "paati" to ClipScene.HOME, "auto" to ClipScene.STREET, "panda" to ClipScene.JUNGLE, "frog" to ClipScene.PARK, "hen" to ClipScene.PARK, "chameleon" to ClipScene.JUNGLE,
     )
 
     private val entries: Map<String, ClipEntry> = mapOf(
@@ -310,6 +310,14 @@ object ClipLines {
             line("In my time, this was called dancing 💃", ClipFx.NOTES, st(MonkeyState.DANCE), tags = "dance"),
             line("Just resting my eyes. Zzz 😴", ClipFx.ZZZ, sig(SigPose.YAWN), sig(SigPose.CURL_SLEEP, 1.3f), tags = "sleep"),
             line("Call your grandma today ❤️", ClipFx.HEARTS, sig(SigPose.HELLO), sig(SigPose.KISS), tags = "call love"),
+        ),
+        "chameleon" to listOf(
+            line("Now you see me. Now you… hello? 🫥", ClipFx.SPARKLES, sig(SigPose.LOOK_AROUND), st(MonkeyState.GIGGLE), tags = "hide see"),
+            line("My mood today: all of them 🌈", ClipFx.CONFETTI, st(MonkeyState.DANCE), tags = "mood colour"),
+            line("One eye on work, one eye on lunch 👀", ClipFx.QUESTION, st(MonkeyState.THINKING), tags = "work lunch eyes"),
+            line("I didn't forget. I was blending in 😌", ClipFx.STARS, st(MonkeyState.TALKING), st(MonkeyState.GIGGLE), tags = "forget"),
+            line("Disco skin: ON 🕺💡", ClipFx.NOTES, st(MonkeyState.DANCE), tags = "disco dance lights"),
+            line("You bring out my best colours 💗", ClipFx.HEARTS, sig(SigPose.HELLO), sig(SigPose.KISS), tags = "love"),
         ),
         "hen" to listOf(
             line("I'd love to dance, but I'm sitting on something 🥚", ClipFx.NOTES, st(MonkeyState.DANCE), tags = "dance eggs"),

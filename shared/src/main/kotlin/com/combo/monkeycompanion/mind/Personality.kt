@@ -104,6 +104,7 @@ class Personality(val characterId: String, val seed: Long, val traits: Traits, v
                 "kaaval" -> Traits(playfulness = 0.6f, boldness = 0.9f, laziness = 0.35f, curiosity = 0.7f, chattiness = 0.7f, drama = 0.7f)
                 "professor" -> Traits(playfulness = 0.6f, boldness = 0.55f, laziness = 0.3f, curiosity = 1f, chattiness = 0.85f, drama = 0.7f)
                 "paati" -> Traits(playfulness = 0.6f, boldness = 0.75f, laziness = 0.45f, curiosity = 0.55f, chattiness = 0.9f, drama = 0.7f)
+                "chameleon" -> Traits(playfulness = 0.75f, boldness = 0.45f, laziness = 0.6f, curiosity = 0.85f, chattiness = 0.55f, drama = 0.6f)
                 "hen" -> Traits(playfulness = 0.65f, boldness = 0.55f, laziness = 0.5f, curiosity = 0.55f, chattiness = 0.85f, drama = 0.7f)
                 "frog" -> Traits(playfulness = 0.9f, boldness = 0.6f, laziness = 0.3f, curiosity = 0.8f, chattiness = 0.7f, drama = 0.55f)
                 "panda" -> Traits(playfulness = 0.75f, boldness = 0.35f, laziness = 0.95f, curiosity = 0.5f, chattiness = 0.6f, drama = 0.5f)
@@ -160,6 +161,7 @@ class Personality(val characterId: String, val seed: Long, val traits: Traits, v
             "kaaval" to listOf("a hot cup of tea", "murukku", "a banana for Vellai"),
             "professor" to listOf("filter coffee in a beaker (a clean one!)", "biscuits", "a slice of cake"),
             "paati" to listOf("a laddu (just one… or four)", "curd rice with pickle", "hot filter coffee"),
+            "chameleon" to listOf("rainbow candy", "a colourful fruit salad", "jelly beans"),
             "hen" to listOf("sweet corn", "sunflower seeds", "warm popcorn"),
             "frog" to listOf("crunchy chips (they look like flies)", "lime juice", "a fresh puddle"),
             "panda" to listOf("fresh bamboo shoots", "steamed idli", "honey"),

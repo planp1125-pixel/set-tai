@@ -467,6 +467,7 @@ class SlingGameView(context: Context, game0: SlingGame) : View(context), Choreog
             "kaaval" -> Color.rgb(0xE2, 0xB0, 0x30) to Color.rgb(0x24, 0x34, 0x5E)       // v10.111 a little brass lantern
             "professor" -> Color.rgb(0x46, 0xD8, 0x5C) to Color.rgb(0xFC, 0xFC, 0xFA)    // v10.112 a little green flask
             "paati" -> Color.rgb(0xF5, 0x9E, 0x1E) to Color.rgb(0xFF, 0xE0, 0x9A)        // v10.127 a laddu
+            "chameleon" -> Color.rgb(0x3C, 0xF0, 0xFF) to Color.rgb(0xFF, 0x6A, 0xE0)    // v10.129 a glowing box
             "hen" -> Color.rgb(0xFF, 0xFD, 0xF8) to Color.rgb(0xFF, 0xB4, 0x2A)          // v10.127 an egg
             "frog" -> Color.rgb(0x8C, 0xD0, 0x60) to Color.rgb(0x7C, 0xD0, 0xF4)         // v10.127 a green drop of rain
             "panda" -> Color.rgb(0x7C, 0xC2, 0x4A) to Color.rgb(0xB4, 0xE2, 0x7C)        // v10.127 a piece of bamboo

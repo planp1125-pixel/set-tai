@@ -66,6 +66,7 @@ const val SKELETON_DRAW_SCALE = 0.86f
 /** v10.127 */
 const val GRANDMA_DRAW_SCALE = 0.88f
 const val AUTO_DRAW_SCALE = 0.8f
+const val CHAMELEON_DRAW_SCALE = 0.78f
 const val HEN_DRAW_SCALE = 0.84f
 const val FROG_DRAW_SCALE = 0.82f
 const val PANDA_DRAW_SCALE = 0.88f
@@ -144,6 +145,7 @@ object CharacterProfiles {
     val SPRAY = CharacterProfile("zoe", drawScale = SPRAY_DRAW_SCALE, anim = AnimTuning.SURF)
     /** v10.127 Paati walks the floor; Auto Anna is drawn smaller so his whole auto fits the window. */
     val GRANDMA = CharacterProfile("paati", drawScale = GRANDMA_DRAW_SCALE, anim = AnimTuning.SURF)
+    val CHAMELEON = CharacterProfile("chameleon", drawScale = CHAMELEON_DRAW_SCALE, anim = AnimTuning.SURF)
     val HEN = CharacterProfile("hen", drawScale = HEN_DRAW_SCALE, anim = AnimTuning.SURF)
     val FROG = CharacterProfile("frog", drawScale = FROG_DRAW_SCALE, anim = AnimTuning.SURF)
     val PANDA = CharacterProfile("panda", drawScale = PANDA_DRAW_SCALE, anim = AnimTuning.SURF)
@@ -188,6 +190,7 @@ object CharacterProfiles {
         "panda" -> PANDA
         "frog" -> FROG
         "hen" -> HEN
+        "chameleon" -> CHAMELEON
         else -> DEFAULT
     }
 }

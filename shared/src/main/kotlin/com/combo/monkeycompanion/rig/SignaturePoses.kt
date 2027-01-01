@@ -53,6 +53,8 @@ object SignaturePoses {
                 p.legLLift = 6f * maxOf(0f, a); p.legRLift = 6f * maxOf(0f, -a); p.bodyRot = 4f * a; p.headRot = -2.5f * a
                 p.armLRaise = 20f + 12f * a; p.armRRaise = 20f - 12f * a; p.mouthSmile = 0.8f
             }
+            SigPose.CAMO_APPEAR -> com.combo.monkeycompanion.character.Camo.appear(p, k, t)   // v10.129
+            SigPose.CAMO_VANISH -> com.combo.monkeycompanion.character.Camo.vanish(p, k, t)
             SigPose.HEN_HOP -> {
                 val a = kotlin.math.abs(sin(k * 15.7f)); p.bodyY = -14f * a; p.squashY = 0.94f + 0.1f * a; p.squashX = 1.05f - 0.08f * a; p.shadow = 1f - 0.4f * a; p.dvAura = 0.6f * a
                 p.armLRaise = 40f + 70f * a; p.armRRaise = 40f + 70f * a; p.bodyRot = 3f * sin(k * 15.7f); p.mouthOpen = 0.4f * a
@@ -348,6 +350,7 @@ object SignaturePoses {
             }
             else -> Unit
         }
+        if (ch.id == "chameleon") { if (kind == SigPose.HELLO || kind == SigPose.BYE) { p.dvAura = 1f; p.headRot = -3f }; com.combo.monkeycompanion.character.Camo.onBranch(p) }
         if (ch.id == "hen") com.combo.monkeycompanion.character.Clucky.onNest(p)
         if (ch.id == "auto") com.combo.monkeycompanion.character.AutoAnna.seat(p)   // v10.127 he never leaves his seat
     }

@@ -35,7 +35,7 @@ object FunFx {
     private const val TAU = (2.0 * PI).toFloat()
 
     fun handles(id: String?, phase: PowerPhase?): Boolean = when (id) {
-        "flying_slipper", "paati_feast", "bad_eyes", "traffic_jam", "crazy_meter", "panda_bowling", "bamboo_forest", "five_minutes", "tongue_catch", "glass_splat", "rain_party", "egg_shooter", "cross_road", "mystery_egg" -> phase == PowerPhase.POSE
+        "flying_slipper", "paati_feast", "bad_eyes", "traffic_jam", "crazy_meter", "panda_bowling", "bamboo_forest", "five_minutes", "tongue_catch", "glass_splat", "rain_party", "egg_shooter", "cross_road", "mystery_egg", "bug_catch", "light_show", "now_you_see_me", "paint_screen" -> phase == PowerPhase.POSE
         "zigzag_ride" -> phase == PowerPhase.DROOP || phase == PowerPhase.FLY || phase == PowerPhase.POSE
         else -> false
     }
@@ -89,6 +89,10 @@ object FunFx {
             "egg_shooter" -> eggs(c, w, h, k, t, cx, cy, s)
             "cross_road" -> road(c, w, h, k, t, cx, cy, s)
             "mystery_egg" -> mystery(c, w, h, k, t, s)
+            "bug_catch" -> bugs(c, w, h, k, t, s)
+            "light_show" -> lightShow(c, w, h, k, t, s)
+            "now_you_see_me" -> hideSeek(c, w, h, k, t, cx, cy, s)
+            "paint_screen" -> paintScreen(c, w, h, k, t, s)
         }
         fill.shader = null; fill.alpha = 255; line.shader = null; line.alpha = 255
     }
@@ -688,5 +692,147 @@ object FunFx {
         c.save(); c.translate(mx, h * 0.62f + away * h * 0.7f - jig); c.rotate(if (m > 0.45f) 5f * sin(t * 8f) else 0f); c.scale(big, big); HenArt.chick(c, true, 1.1f, m > 0.45f, if (m < 0.45f) 1f else 0.5f, if (m < 0.45f) 1f else 0.5f + 0.5f * sin(t * 16f), true); c.restore()
         word(c, "BOO!", mx, h * 0.13f, 110f * s, w * 0.88f, pop(0.01f, 0.1f, m) * (1f - ss(0.42f, 0.46f, m)) * (1f + 0.05f * sin(t * 40f)), -5f, Color.WHITE, Color.rgb(0xD0, 0x30, 0x58))
         word(c, "HEHEHE!", mx, h * 0.15f, 58f * s, w * 0.84f, pop(0.48f, 0.56f, m) * (1f - ss(0.84f, 0.92f, m)), 4f * sin(t * 12f), Color.rgb(0xFF, 0xE8, 0x6A), Color.rgb(0xE0, 0x78, 0x1C))
+    }
+
+    // ───────────── Camo ─────────────
+
+    private val BUGC = intArrayOf(Color.rgb(0xFF, 0x46, 0x5A), Color.rgb(0xFF, 0xC8, 0x28), Color.rgb(0x4C, 0xD8, 0x6A), Color.rgb(0x3C, 0xC0, 0xFF), Color.rgb(0xFF, 0x6A, 0xD0), Color.rgb(0xFF, 0x8A, 0x2A))
+    private val BX = floatArrayOf(0.8f, 0.2f, 0.7f, 0.16f, 0.86f, 0.3f, 0.6f)
+    private val BY = floatArrayOf(0.3f, 0.2f, 0.11f, 0.38f, 0.45f, 0.1f, 0.24f)
+    private const val BUG0 = 0.13f
+    private const val BUGS = 0.092f
+    private fun floorI(v: Float) = kotlin.math.floor(v).toInt()
+    private fun frac(v: Float) = v - kotlin.math.floor(v)
+    private fun deep(c: Int) = Color.rgb((Color.red(c) * 0.55f).toInt(), (Color.green(c) * 0.45f).toInt(), (Color.blue(c) * 0.55f).toInt())
+    private fun square(c: Canvas, x: Float, y: Float, u: Float, rot: Float, colr: Int) { c.save(); c.translate(x, y); c.rotate(rot); r.set(-u, -u, u, u); fill.color = colr; c.drawRoundRect(r, u * 0.3f, u * 0.3f, fill); c.restore() }
+
+    /** Seven glowing bugs, every colour there is and a rainbow one last; he takes the colour of each one he eats. */
+    private fun bugs(c: Canvas, w: Float, h: Float, k: Float, t: Float, s: Float) {
+        val n = 7; val up = pop(0.03f, 0.11f, k) * (1f - ss(0.94f, 1f, k)); val q = (k - BUG0) / BUGS
+        val cur = if (q >= 0f && q < n) q.toInt() else -1; val u = if (cur >= 0) q - cur else 0f
+        val z = w * 0.8f / 180f; val gx = w / 2f; val gy = h * 0.965f + (1f - up) * h * 0.6f
+        fill.color = Color.argb(al(0.42f * env(k, 0.02f, 0.98f, 0.06f)), 0x12, 0x1A, 0x3A); c.drawRect(0f, 0f, w, h, fill)
+        val reach = if (cur >= 0) ss(0.14f, 0.32f, u) * (1f - ss(0.42f, 0.66f, u)) else 0f
+        val dir = if (q < 0f) 1f else if (BX[if (cur >= 0) cur else n - 1] >= 0.5f) 1f else -1f   // he turns to the bug he is after
+        for (i in 0 until n) {
+            val at = BUG0 + (i + 0.32f) * BUGS; val inn = pop(0.02f + i * 0.014f, 0.09f + i * 0.014f, k); if (inn <= 0f || k >= at) continue
+            val wob = 1f - ss(at - 0.025f, at, k)
+            bug(c, BX[i] * w + wob * w * 0.07f * sin(t * (2.6f + i * 0.5f) + i), BY[i] * h + wob * h * 0.035f * cos(t * (3.1f + i * 0.4f) + i * 2f), (if (i == n - 1) 27f else 20f) * s * inn, t, i, false)
+        }
+        // the colour of the last bug runs from his mouth to the tip of his tail
+        val eaten = if (q < 0.62f) -1 else min(n - 1, floorI(q - 0.62f)); val run = if (eaten >= 0) ((q - 0.62f - eaten) / 0.55f).coerceIn(0f, 1f) else 0f
+        val style = if (eaten < 0) ChameleonArt.PLAIN else if (eaten == n - 1 && run >= 0.5f) ChameleonArt.RAINBOW else ChameleonArt.EAT
+        if (style == ChameleonArt.EAT) { ChameleonArt.eatNew = if (eaten == n - 1) Color.WHITE else BUGC[eaten]; ChameleonArt.eatOld = if (eaten == 0) Color.rgb(0x6C, 0xCC, 0x58) else BUGC[eaten - 1]; ChameleonArt.eatK = run }
+        val tx = if (cur >= 0) BX[cur] * w else w * 0.7f; val ty = if (cur >= 0) BY[cur] * h else h * 0.3f
+        val nod = if (cur >= 0) -7f else 2f * sin(t * 3f); val done = k > 0.84f
+        val fx = ChameleonArt.gaze(t, 2); val fy = ChameleonArt.gazeY
+        c.save(); c.translate(gx, gy); c.scale(z * dir, z)
+        ChameleonArt.draw(c, t, style, 0.75f, -0.8f, fx, fy, 1f, done || (cur >= 0 && u > 0.66f), if (done || reach > 0.01f || (cur >= 0 && u < 0.14f)) 0.8f else 0f, nod, if (done) 1f else 0f); c.restore()
+        if (reach > 0.01f) {
+            val a = Math.toRadians(nod.toDouble()).toFloat(); val hx = 68f; val hy = 14f; val mx = gx + dir * z * (16f + hx * cos(a) - hy * sin(a)); val my = gy + z * (-133f + hx * sin(a) + hy * cos(a))
+            val ex = mx + (tx - mx) * reach; val ey = my + (ty - my) * reach
+            path.reset(); path.moveTo(mx, my); path.quadTo((mx + ex) / 2f + dir * w * 0.1f * (1f - reach * 0.8f), (my + ey) / 2f + h * 0.05f * (1f - reach), ex, ey)
+            line.color = Color.rgb(0xB0, 0x36, 0x54); line.strokeWidth = 19f * s; c.drawPath(path, line); line.color = Color.rgb(0xFF, 0x86, 0x9C); line.strokeWidth = 13.5f * s; c.drawPath(path, line); line.color = Color.argb(140, 255, 255, 255); line.strokeWidth = 3f * s; c.drawPath(path, line)
+            fill.color = Color.rgb(0xB0, 0x36, 0x54); c.drawCircle(ex, ey, 17f * s, fill); fill.color = Color.rgb(0xFF, 0x86, 0x9C); c.drawCircle(ex, ey, 14f * s, fill)
+            if (u >= 0.32f) bug(c, ex, ey - 5f * s, (if (cur == n - 1) 27f else 20f) * s, t, cur, true)
+        }
+        if (cur >= 0) word(c, arrayOf("ZAP!", "SLURP!", "YUM!", "GOTCHA!", "SNAP!", "TASTY!", "RAINBOW!")[cur], (tx + (if (tx < w / 2f) 0.14f else -0.14f) * w).coerceIn(w * 0.28f, w * 0.72f), ty + 50f * s, (if (cur == n - 1) 58f else 40f) * s, w * (if (cur == n - 1) 0.84f else 0.46f),
+            pop(0.28f, 0.42f, u) * (1f - ss(0.84f, 1f, u)), if (cur % 2 == 0) -8f else 8f, Color.WHITE, if (cur == n - 1) Color.rgb(0x7A, 0x3A, 0xD0) else deep(BUGC[cur]))
+        if (k > 0.8f) for (i in 0 until 26) { val g = (k - 0.8f) / 0.17f - 0.3f * hs(i, 171); if (g <= 0f || g >= 1f) continue; square(c, gx + (hs(i, 173) - 0.5f) * w * 0.95f, gy - h * 0.2f - g * h * 0.5f, (7f + 7f * hs(i, 172)) * s, t * 160f + i * 40f, col(BUGC[i % 6], 1f - g)) }
+        word(c, "YUMMY!", w / 2f, h * 0.3f, 76f * s, w * 0.86f, pop(0.82f, 0.87f, k) * (1f - ss(0.94f, 0.98f, k)) * (1f + 0.05f * sin(t * 12f)), -5f, Color.rgb(0xFF, 0xE2, 0x4A), Color.rgb(0xD0, 0x30, 0x70))
+    }
+    /** A round glowing bug in its own colour; number 6 is the rainbow one. */
+    private fun bug(c: Canvas, x: Float, y: Float, u: Float, t: Float, i: Int, caught: Boolean) {
+        if (u < 1f) return
+        ChameleonArt.light(ChameleonArt.RAINBOW, 0, 0, t); val colr = if (i == 6) ChameleonArt.lightColour else BUGC[i]; val dark = Color.rgb(0x3A, 0x22, 0x10); ink.strokeWidth = max(1.5f, u * 0.11f)
+        fill.color = col(colr, 0.22f); c.drawCircle(x, y, u * 2f, fill); fill.color = col(colr, 0.3f); c.drawCircle(x, y, u * 1.5f, fill)
+        c.save(); c.translate(x, y)
+        for (d in intArrayOf(-1, 1)) {
+            c.save(); c.rotate(d * (46f + 22f * sin(t * 62f))); fill.color = Color.argb(200, 0xE8, 0xF6, 0xFF); r.set(-u * 0.4f, -u * 1.6f, u * 0.4f, -u * 0.3f); c.drawOval(r, fill); c.drawOval(r, ink); c.restore()
+            c.drawLine(d * u * 0.3f, -u * 0.8f, d * u * 0.55f, -u * 1.3f, ink); fill.color = dark; c.drawCircle(d * u * 0.55f, -u * 1.32f, u * 0.13f, fill)
+        }
+        if (i == 6) { c.save(); path.reset(); path.addCircle(0f, 0f, u, Path.Direction.CW); c.clipPath(path); for (b in 0..5) { fill.color = BUGC[(b + floorI(t * 8f)) % 6]; c.drawRect(-u, -u + b * u / 3f, u, -u + (b + 1) * u / 3f + 1f, fill) }; c.restore() }
+        else { fill.color = colr; c.drawCircle(0f, 0f, u, fill) }
+        c.drawCircle(0f, 0f, u, ink); c.drawLine(0f, u * 0.15f, 0f, u * 0.95f, ink); fill.color = Color.argb(110, 0x20, 0x10, 0x20); for (d in intArrayOf(-1, 1)) c.drawCircle(d * u * 0.5f, u * 0.42f, u * 0.16f, fill)
+        fill.color = Color.argb(150, 255, 255, 255); c.drawCircle(-u * 0.5f, -u * 0.5f, u * 0.17f, fill)
+        for (d in intArrayOf(-1, 1)) { fill.color = Color.WHITE; c.drawCircle(d * u * 0.34f, -u * 0.2f, u * 0.29f, fill); fill.color = Color.rgb(0x1A, 0x10, 0x1A); c.drawCircle(d * u * 0.34f, -u * (if (caught) 0.2f else 0.14f), u * (if (caught) 0.09f else 0.17f), fill) }
+        c.restore()
+    }
+
+    /** One box of light on the screen wall. */
+    private fun tile(c: Canvas, x: Float, y: Float, d: Float, colr: Int, on: Float, a: Float) {
+        val g = d * 0.05f; r.set(x + g, y + g, x + d - g, y + d - g); fill.color = Color.argb(al(0.88f * a), 0x16, 0x1A, 0x34); c.drawRoundRect(r, d * 0.14f, d * 0.14f, fill); if (on < 0.03f) return
+        fill.color = col(colr, on * a); c.drawRoundRect(r, d * 0.14f, d * 0.14f, fill)
+        r.set(x + d * 0.2f, y + d * 0.2f, x + d * 0.8f, y + d * 0.8f); fill.color = Color.argb(al(0.3f * on * a), 255, 255, 255); c.drawRoundRect(r, d * 0.12f, d * 0.12f, fill)
+        r.set(x + d * 0.34f, y + d * 0.34f, x + d * 0.66f, y + d * 0.66f); fill.color = Color.argb(al(0.46f * on * a), 255, 255, 255); c.drawRoundRect(r, d * 0.08f, d * 0.08f, fill)
+    }
+    private val HEART = arrayOf("0110110", "1111111", "1111111", "0111110", "0011100", "0001000")
+    private val WALL = intArrayOf(ChameleonArt.RUN, ChameleonArt.BLINK, ChameleonArt.MUSIC, ChameleonArt.RAINBOW, ChameleonArt.SPARKLE, -1)
+    private fun lightShow(c: Canvas, w: Float, h: Float, k: Float, t: Float, s: Float) {
+        val a = env(k, 0.02f, 0.98f, 0.04f); if (a <= 0f) return
+        val cols = 9; val d = w / cols; val rows = kotlin.math.ceil(h / d).toInt(); val part = WALL[((k - 0.07f) / 0.145f).toInt().coerceIn(0, 5)]; val top = (rows - HEART.size) / 2 - 3; val beat = 0.5f + 0.5f * abs(sin(t * 5f))
+        for (y in 0 until rows) for (x in 0 until cols) {
+            val late = 0.05f * (abs(x - 4f) + abs(y - rows / 2f)) / (rows * 0.6f); val open = pop(0.02f + late, 0.07f + late, k); if (open <= 0f) continue
+            val on: Float; val colr: Int
+            when (part) {
+                ChameleonArt.MUSIC -> { val lv = rows * (0.36f + 0.2f * sin(t * 6.3f + x * 1.3f) + 0.14f * sin(t * 9.7f + x * 2.7f)); val up = rows - 1 - y; on = if (up < lv) 1f else 0f; colr = if (up < rows * 0.2f) BUGC[2] else if (up < rows * 0.4f) BUGC[1] else BUGC[0] }
+                -1 -> { val hx = x - 1; val hy = y - top
+                    if (hy in HEART.indices && hx in 0..6 && HEART[hy][hx] == '1') { on = 0.55f + 0.45f * beat; colr = BUGC[0] }
+                    else { val dd = kotlin.math.hypot(x - 4f, y - top - 2.5f); on = (0.9f - abs(frac(t * 0.9f) * 15f - dd) * 0.6f).coerceIn(0f, 1f) * 0.55f; colr = BUGC[4] } }
+                ChameleonArt.RUN -> { on = ChameleonArt.light(part, y + abs(x - 4), 0, t); colr = ChameleonArt.lightColour }
+                else -> { on = ChameleonArt.light(part, y, x, t); colr = ChameleonArt.lightColour }
+            }
+            tile(c, x * d + d * (1f - open) / 2f, y * d + d * (1f - open) / 2f, d * open, colr, on, a)
+        }
+        word(c, "LIGHT SHOW!", w / 2f, h * 0.3f, 60f * s, w * 0.9f, pop(0.07f, 0.12f, k) * (1f - ss(0.19f, 0.22f, k)), -4f, Color.WHITE, Color.rgb(0x5A, 0x2A, 0xB0))
+        word(c, "FOR YOU!", w / 2f, h * 0.66f, 60f * s, w * 0.84f, pop(0.84f, 0.88f, k) * (1f - ss(0.95f, 0.98f, k)) * (1f + 0.06f * beat), -4f, Color.WHITE, Color.rgb(0xD0, 0x2A, 0x58))
+    }
+
+    private val EX = floatArrayOf(0.27f, 0.73f, 0.26f, 0.7f, 0.5f)
+    private val EY = floatArrayOf(0.22f, 0.36f, 0.56f, 0.7f, 0.13f)
+    private fun hideSeek(c: Canvas, w: Float, h: Float, k: Float, t: Float, cx: Float, cy: Float, s: Float) {
+        if (k in 0.03f..0.14f) for (i in 0 until 16) { val q = (k - 0.03f) / 0.11f; val g = i * TAU / 16f; square(c, cx + cos(g) * 90f * s * q, cy - 52f * s + sin(g) * 90f * s * q, 8f * s * (1f - q * 0.5f), 0f, col(BUGC[i % 6], 1f - q)) }
+        word(c, "WHERE AM I?", w / 2f, h * 0.45f, 56f * s, w * 0.88f, pop(0.09f, 0.13f, k) * (1f - ss(0.18f, 0.2f, k)), -4f, Color.WHITE, Color.rgb(0x3A, 0x8A, 0x6A))
+        for (i in 0 until 5) {   // only the eyes, rolling about, a little bigger every time
+            val q = (k - 0.19f - i * 0.085f) / 0.1f; if (q < 0f || q > 1f) continue
+            val e = pop(0f, 0.18f, q) * (1f - ss(0.84f, 1f, q)); val u = (26f + 5f * i) * s; val x = EX[i] * w; val y = EY[i] * h; c.save(); c.translate(x, y); c.scale(e, e)
+            for (d in intArrayOf(-1, 1)) {
+                val ex = d * u * 1.2f; fill.color = Color.argb(60, 255, 255, 255); c.drawCircle(ex, 0f, u * 1.25f, fill); line.color = Color.argb(230, 255, 255, 255); line.strokeWidth = 3f * s; c.drawCircle(ex, 0f, u * 1.25f, line)
+                if (q in 0.5f..0.56f) { ink.strokeWidth = 4f * s; c.drawLine(ex - u * 0.7f, 0f, ex + u * 0.7f, 0f, ink); continue }
+                fill.color = Color.rgb(0xFF, 0xF8, 0xE0); c.drawCircle(ex, 0f, u, fill); ink.strokeWidth = 3f * s; c.drawCircle(ex, 0f, u, ink)
+                val lx = sin(t * 9f + d * 1.7f + i) * u * 0.34f; val ly = cos(t * 7f + d + i) * u * 0.3f; fill.color = Color.rgb(0xC8, 0x7C, 0x22); c.drawCircle(ex + lx, ly, u * 0.6f, fill); fill.color = Color.rgb(0x1E, 0x14, 0x14); c.drawCircle(ex + lx, ly, u * 0.42f, fill); fill.color = Color.WHITE; c.drawCircle(ex + lx + u * 0.18f, ly - u * 0.2f, u * 0.17f, fill)
+            }
+            c.restore(); word(c, arrayOf("HERE!", "NOPE!", "OVER HERE!", "TOO SLOW!", "PSST!")[i], x.coerceIn(w * 0.3f, w * 0.7f), y + u * 2.3f, 34f * s, w * 0.54f, e, if (i % 2 == 0) -7f else 7f, Color.WHITE, deep(BUGC[i]))
+        }
+        // then the giant: glass first, his lights switch on, and TA-DA
+        val g = ss(0.63f, 0.7f, k) * (1f - ss(0.94f, 1f, k)); if (g <= 0.01f) return
+        val on = k > 0.74f; val z = w * 0.92f / 180f * (0.9f + 0.1f * g) * (if (on) 1f + 0.05f * sin(((k - 0.74f) / 0.06f).coerceAtMost(1f) * PI.toFloat()) else 1f)
+        if (on) { fill.color = Color.argb(al(0.75f * (1f - ss(0.74f, 0.78f, k))), 255, 255, 255); c.drawRect(0f, 0f, w, h, fill); fill.alpha = 255; fill.shader = RadialGradient(w / 2f, h * 0.5f, w * 0.85f, Color.argb(al(0.7f * g), 255, 240, 160), Color.argb(0, 255, 240, 160), Shader.TileMode.CLAMP); c.drawCircle(w / 2f, h * 0.5f, w * 0.85f, fill); fill.shader = null }
+        val ax = ChameleonArt.gaze(t, 1); val ay = ChameleonArt.gazeY; val bx = ChameleonArt.gaze(t, 2); val by = ChameleonArt.gazeY
+        c.save(); c.translate(w / 2f, h * 0.5f + 105f * z); c.scale(z * g, z * g); ChameleonArt.draw(c, t, if (on) ChameleonArt.RAINBOW else ChameleonArt.GLASS, ax, ay, bx, by, 1f, k > 0.86f, if (on) 0.9f else 0f, if (on) 3f * sin(t * 8f) else 0f, if (on) ss(0.76f, 0.8f, k) else 0f); c.restore()
+        if (on) for (i in 0 until 30) { val q = (k - 0.74f) / 0.22f - 0.25f * hs(i, 181); if (q <= 0f || q >= 1f) continue; square(c, w * hs(i, 183), h * (-0.04f + 1.05f * q), (6f + 6f * hs(i, 182)) * s, t * 200f + 30f * i, col(BUGC[i % 6], 1f - ss(0.7f, 1f, q))) }
+        word(c, "TA-DAAA!", w / 2f, h * 0.17f, 78f * s, w * 0.88f, pop(0.75f, 0.81f, k) * (1f - ss(0.93f, 0.97f, k)) * (1f + 0.05f * sin(t * 12f)), -5f, Color.rgb(0xFF, 0xE2, 0x4A), Color.rgb(0xC8, 0x2A, 0x6A))
+    }
+
+    private fun paintScreen(c: Canvas, w: Float, h: Float, k: Float, t: Float, s: Float) {
+        val lanes = 5; val cols = 9; val d = w / cols; val rows = kotlin.math.ceil(h / d).toInt(); val start = 0.04f; val run = 0.118f
+        for (y in 0 until rows) {
+            val lane = (y * lanes / rows).coerceAtMost(lanes - 1); val q = (k - start - lane * run) / run
+            for (x in 0 until cols) {
+                val px = (x + 0.5f) / cols; val age = q * 1.35f - 0.2f - (if (lane % 2 == 1) 1f - px else px); if (age <= 0f) continue
+                val drop = ((k - 0.78f - 0.05f * hs(x, 191) - 0.045f * (1f - y.toFloat() / rows)) / 0.13f).coerceAtLeast(0f); val dy = drop * drop * h * 1.5f; if (y * d + dy > h) continue
+                val e = pop(0f, 0.16f, age.coerceAtMost(1f)); ChameleonArt.light(ChameleonArt.RAINBOW, y, x, t * 0.45f)
+                c.save(); c.translate((x + 0.5f) * d, (y + 0.5f) * d + dy); c.rotate(drop * (hs(x + y * 9, 192) - 0.5f) * 240f); c.scale(e, e); tile(c, -d / 2f, -d / 2f, d, ChameleonArt.lightColour, 0.95f, 0.94f); c.restore()
+            }
+        }
+        for (lane in 0 until lanes) {
+            val q = (k - start - lane * run) / run; if (q < -0.05f || q > 1.05f) continue
+            val dir = if (lane % 2 == 1) -1f else 1f; val x = w * 0.5f + dir * w * (q * 1.7f - 0.85f); val y = h * (lane + 1f) / lanes - 4f * s; val z = h / lanes * 1.04f / 210f
+            for (i in 0..4) { line.color = Color.argb(150, 255, 255, 255); line.strokeWidth = 4f * s; val ly = y - h / lanes * (0.25f + 0.14f * i); c.drawLine(x - dir * (100f * z + 10f * s), ly, x - dir * (100f * z + (40f + 24f * hs(i + lane, 193)) * s), ly, line) }
+            c.save(); c.translate(x, y - abs(sin(t * 16f)) * 9f * s); c.rotate(dir * 5f * sin(t * 16f)); c.scale(z * dir, z); ChameleonArt.draw(c, t, ChameleonArt.RAINBOW, 0.9f, 0f, 0.9f, -0.3f, 1f, false, 0.8f, 5f * sin(t * 16f + 1f), 0f); c.restore()
+        }
+        for (i in 0..1) word(c, arrayOf("SPLISH!", "SPLASH!")[i], w * (if (i == 0) 0.34f else 0.64f), h * (if (i == 0) 0.32f else 0.72f), 44f * s, w * 0.5f, pop(0.2f + i * 0.24f, 0.23f + i * 0.24f, k) * (1f - ss(0.3f + i * 0.24f, 0.33f + i * 0.24f, k)), if (i == 0) -8f else 8f, Color.WHITE, Color.rgb(0x6A, 0x2A, 0xB0))
+        word(c, "MASTERPIECE!", w / 2f, h * 0.42f, 64f * s, w * 0.92f, pop(0.65f, 0.7f, k) * (1f - ss(0.8f, 0.84f, k)) * (1f + 0.04f * sin(t * 12f)), -5f, Color.WHITE, Color.rgb(0xC8, 0x2A, 0x6A))
+        word(c, "ALL CLEAN!", w / 2f, h * 0.42f, 58f * s, w * 0.84f, pop(0.87f, 0.9f, k) * (1f - ss(0.95f, 0.99f, k)), 4f, Color.rgb(0xD6, 0xF2, 0xFF), Color.rgb(0x2A, 0x6A, 0xC0))
     }
 }

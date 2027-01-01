@@ -8,12 +8,14 @@ import com.combo.monkeycompanion.brain.Signatures
 import com.combo.monkeycompanion.character.AutoAnna
 import com.combo.monkeycompanion.character.Bubbu
 import com.combo.monkeycompanion.character.CharacterRegistry
+import com.combo.monkeycompanion.character.Camo
 import com.combo.monkeycompanion.character.Clucky
 import com.combo.monkeycompanion.character.Paati
 import com.combo.monkeycompanion.character.Tavvu
 import com.combo.monkeycompanion.character.Wear
 import com.combo.monkeycompanion.engine.CharacterProfiles
 import com.combo.monkeycompanion.rig.AnimContext
+import com.combo.monkeycompanion.rig.ChameleonArt
 import com.combo.monkeycompanion.rig.FunFx
 import com.combo.monkeycompanion.rig.Pose
 import com.combo.monkeycompanion.rig.ScreenFx
@@ -33,7 +35,7 @@ import kotlin.random.Random
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = android.app.Application::class)
 class NewCharactersTest {
-    private val both = listOf(Paati, AutoAnna, Bubbu, Tavvu, Clucky)
+    private val both = listOf(Paati, AutoAnna, Bubbu, Tavvu, Clucky, Camo)
 
     @Test fun theyAreKnownEverywhere() {
         assertSame(Paati, CharacterRegistry.byId("grandma")); assertSame(AutoAnna, CharacterRegistry.byId("auto anna"))
@@ -42,7 +44,7 @@ class NewCharactersTest {
             assertEquals(c.name, Population.displayName(c.id))
             assertNotNull(Signatures.intro(c.id)); assertNotNull(Signatures.exit(c.id))
             assertTrue(ClipLines.pool(c.id) !== ClipLines.custom)
-            assertEquals(3, c.powers.size); assertSame(c.powers.first(), c.signaturePower)
+            assertEquals(if (c === Camo) 4 else 3, c.powers.size); assertSame(c.powers.first(), c.signaturePower)
         }
     }
 
@@ -61,6 +63,16 @@ class NewCharactersTest {
             if (s == MonkeyState.POWER) { a.power = AutoAnna.powers[0]; a.powerPhase = PowerPhase.POSE; a.powerK = 0.5f }
             AutoAnna.fill(p, s, 0.7f, 0.7f, a, Wear(AutoAnna))
             assertTrue("$s", p.armRRaise <= 58f && p.skate == 0f && kotlin.math.abs(p.bodyRot) <= 14f)
+        }
+    }
+
+    @Test fun camoIsOftenGlassAndHisLightsCanBeSwitchedOff() {
+        val see = listOf(ChameleonArt.GLASS, ChameleonArt.GLASS_LIGHTS)
+        val glass = (0 until 120).count { Camo.styleFor(MonkeyState.IDLE, it.toFloat(), true, true) in see }
+        assertTrue("glass for $glass of 120 seconds", glass >= 48)
+        for (s in MonkeyState.entries) for (i in 0..40) {
+            assertTrue(Camo.styleFor(s, i * 3f, false, true) in listOf(ChameleonArt.GLASS, ChameleonArt.FULL))
+            assertTrue(Camo.styleFor(s, i * 3f, true, false) !in see)
         }
     }
 

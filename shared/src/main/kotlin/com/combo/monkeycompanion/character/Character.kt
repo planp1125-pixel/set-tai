@@ -76,6 +76,8 @@ object CharacterNames {
     const val FROG = "Tavvu"
     /** v10.127 the little golden hen on her nest. */
     const val HEN = "Clucky"
+    /** v10.129 the chameleon with box lights on his skin. */
+    const val CAMO = "Camo"
 }
 
 /** One toggleable part. [options] = styles to pick from (first = default). */
@@ -209,7 +211,7 @@ abstract class Character(val id: String) {
 }
 
 object CharacterRegistry {
-    val all: List<Character> by lazy { listOf(KuttiSatan, Angel, MonkeyCharacter, Superboy, ArmourAnna, MaskMan, Billa, Chittu, Gajju, RocketGirl, HollowMan, SurferGirl, SkaterGirl, Mermaid, Thapaal, Pori, PeiKutti, Minmini, Rangu, Jinu, TinkuBot, Skully, Natya, Zorp, Veera, Appu, Tara, KaavalVeeran, Professor, Zoe, Paati, AutoAnna, Bubbu, Tavvu, Clucky) }
+    val all: List<Character> by lazy { listOf(KuttiSatan, Angel, MonkeyCharacter, Superboy, ArmourAnna, MaskMan, Billa, Chittu, Gajju, RocketGirl, HollowMan, SurferGirl, SkaterGirl, Mermaid, Thapaal, Pori, PeiKutti, Minmini, Rangu, Jinu, TinkuBot, Skully, Natya, Zorp, Veera, Appu, Tara, KaavalVeeran, Professor, Zoe, Paati, AutoAnna, Bubbu, Tavvu, Clucky, Camo) }
     val allWithCustom: List<Character> get() = all + CustomCompanionRegistry.allCharacters()
     @Volatile var current: Character = MonkeyCharacter; private set   // engine fallback; the app picks AppSettings.characterId (v10.16: Tutty on new installs)
     private val wears = HashMap<String, Wear>()
@@ -244,6 +246,7 @@ object CharacterRegistry {
             "kaaval", "kaaval veeran", "kavalveeran", "kavalkaran", "kaavalkaran", "watchman", "night watchman", "night guard", "guard", "vellai" -> "kaaval"
             "professor", "prof", "the professor", "chemistry professor", "chemist", "chemistry teacher", "science teacher" -> "professor"
             "paati", "patti", "pati", "grandma", "grandmother", "granny", "old lady", "aaya", "dadi", "nani", "ajji" -> "paati"
+            "chameleon", "camo", "chamaeleon", "lizard", "colour lizard" -> "chameleon"
             "hen", "clucky", "chicken", "mother hen", "little hen", "chick" -> "hen"
             "frog", "tavvu", "thavalai", "tavalai", "rain frog", "little frog", "froggy" -> "frog"
             "panda", "bubbu", "baby panda", "little panda", "panda bear" -> "panda"

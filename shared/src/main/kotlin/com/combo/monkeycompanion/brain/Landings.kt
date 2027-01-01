@@ -89,7 +89,7 @@ object Landings {
         // v10.24 Rollie: lands like a skater, never jets
         characterId == "skater" || characterId == "rangoli" || characterId == "robot" || characterId == "skeleton" || characterId == "paati" -> listOf(Style.NINJA_FLIP to 3, Style.CANNONBALL to 1, Style.PARACHUTE to 1)
         // v10.127 Auto Anna and Bubbu come down on a parachute, or land with a bounce; never jets
-        characterId == "auto" || characterId == "panda" || characterId == "frog" || characterId == "hen" -> listOf(Style.PARACHUTE to 3, Style.CANNONBALL to 2)
+        characterId == "auto" || characterId == "panda" || characterId == "frog" || characterId == "hen" || characterId == "chameleon" -> listOf(Style.PARACHUTE to 3, Style.CANNONBALL to 2)
         // v10.55 Meenu: drifts down like in water, or a splashy cannonball; never jets
         characterId == "mermaid" -> listOf(Style.SNORE_FLOAT to 3, Style.CANNONBALL to 2, Style.NINJA_FLIP to 1)
         // v10.100 Pei Kutti floats down like a sheet; Minmini flutters down; never jets
