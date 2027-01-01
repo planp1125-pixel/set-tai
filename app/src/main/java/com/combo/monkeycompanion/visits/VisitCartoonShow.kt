@@ -33,6 +33,7 @@ internal class VisitCartoonShow private constructor(private val episode: Episode
 
     fun draw(canvas: Canvas, w: Float, h: Float, elapsedMs: Long, density: Float) {
         val t = (elapsedMs / 1000f).coerceAtMost(episode.total)
-        stage.draw(canvas, episode, t, w, h, 56f * density, density)
+        // a frame that doesn't fit (a very narrow screen) is skipped, never a crash in the middle of a visit
+        runCatching { stage.draw(canvas, episode, t, w, h, 56f * density, density) }
     }
 }

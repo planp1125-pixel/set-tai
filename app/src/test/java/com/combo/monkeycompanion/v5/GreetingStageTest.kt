@@ -48,7 +48,7 @@ class GreetingStageTest {
         var bright = 0
         for (y in 40 until GreetingStage.H / 2 step 2) for (x in 0 until GreetingStage.W step 2) {
             val px = bmp.getPixel(x, y)
-            if (Color.red(px) + Color.green(px) + Color.blue(px) > 560) bright++
+            if (Color.red(px) > 200 && Color.green(px) > 110) bright++
         }
         assertTrue("the words shine in the sky ($bright bright dots)", bright > 150)
         for (words in listOf("HAPPY PONGAL", "தமிழ் வாழ்த்து", "🎉")) {

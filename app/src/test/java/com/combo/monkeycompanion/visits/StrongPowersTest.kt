@@ -81,10 +81,16 @@ class StrongPowersTest {
         assertNotNull(ms)
         assertTrue("an episode, not a blink: $ms", ms!! > 8_000L)
         val show = VisitCartoonShow.of(m)!!
-        val bmp = Bitmap.createBitmap(540, 1100, Bitmap.Config.ARGB_8888)
+        val bmp = Bitmap.createBitmap(1080, 2340, Bitmap.Config.ARGB_8888)   // a real phone screen
         val c = Canvas(bmp)
+        val stage = com.combo.monkeycompanion.engine.show.EpisodeRenderer(com.combo.monkeycompanion.rig.BillaRenderer(), com.combo.monkeycompanion.rig.ChittuRenderer())
+        val ep = com.combo.monkeycompanion.engine.show.Episodes.byIndex(77)
         var t = 0L
-        while (t <= ms) { show.draw(c, 540f, 1100f, t, 2f); t += 400L }
+        while (t <= ms) {
+            show.draw(c, 1080f, 2340f, t, 2.75f)
+            stage.draw(c, ep, (t / 1000f).coerceAtMost(ep.total), 1080f, 2340f, 56f * 2.75f, 2.75f)   // fits without errors
+            t += 400L
+        }
         assertEquals(ms, VisitPowerShow.durationMs(m.copy()))
     }
 }

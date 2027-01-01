@@ -74,8 +74,8 @@ class GreetingStage(private val character: Character, wear: Wear?, words: String
     private val cur = Pose()
     private val ctx = AnimContext()
     private val renderer = character.newRenderer().also { it.wear = this.wear }
-    private val fw = Fireworks(seed = this.words.hashCode().toLong() xor 0x5EEDL)
-    private val show = SkyShow(this.words.hashCode().toLong(), fw)
+    private var fw = Fireworks(seed = this.words.hashCode().toLong() xor 0x5EEDL)
+    private var show = SkyShow(this.words.hashCode().toLong(), fw)
     private var simulated = -1
     private var x = 0f; private var y = 0f; private var tilt = 0f
     private val scale = 2.1f
@@ -104,7 +104,7 @@ class GreetingStage(private val character: Character, wear: Wear?, words: String
         for ((li, line) in ls.withIndex()) {
             // draw the line big into a small bitmap, then keep one dot every few pixels of the letters
             val bw = 360; val bh = 90
-            val bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ALPHA_8)
+            val bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
             val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER; color = Color.BLACK }
             tp.textSize = 80f
             val tw = tp.measureText(line)
@@ -168,7 +168,10 @@ class GreetingStage(private val character: Character, wear: Wear?, words: String
     }
 
     private fun advanceTo(i: Int) {
-        if (i < simulated) { simulated = -1; fw.clear(); show.cancel() }
+        if (i < simulated) {   // going back: replay from the start with a fresh show
+            simulated = -1
+            fw = Fireworks(seed = words.hashCode().toLong() xor 0x5EEDL); show = SkyShow(words.hashCode().toLong(), fw)
+        }
         while (simulated < i) step(++simulated)
     }
 
