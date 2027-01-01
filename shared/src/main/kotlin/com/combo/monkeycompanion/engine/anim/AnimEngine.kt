@@ -82,6 +82,7 @@ class AnimEngine {
             vel[i] = (v0 - w * tmp) * e
         }
         for (i in MOTION_SLOTS until cv.size) cv[i] += (tv[i] - cv[i]) * fallbackA
+        current.exact(target)   // v10.130.2 step cycle, light style, tongue angle: never mixed, always the newest
     }
 
     /**

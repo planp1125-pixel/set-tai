@@ -36,7 +36,7 @@ object ThinkingWords {
         "veera" to listOf("Spinning it round in my head… 🌀", "Focus, footwork, answer…", "Thinking in figure-eights…", "Steady stance… thinking…"),
         "tara" to listOf("Balancing that thought… 🤸‍♀️", "Walking it through, step by step… 🎪", "Arms out, thinking…", "Hmm, wobble wobble… thinking…"),
         "paati" to listOf("Let me find my glasses… 👓", "In my time we knew this… 💭", "Wait, dear, Paati is thinking… 😌", "Stirring the thoughts… 🍲"),
-        "chameleon" to listOf("Changing colours… 🌈", "Looking both ways at once… 👀", "Slowly… slowly… 🦎", "Testing my lights… 💡"),
+        "chameleon" to listOf("Changing colours… 🌈", "Rolling my eyes… to think… 👀", "Slowly… slowly… 🦎", "Testing my lights… 💡"),
         "hen" to listOf("Hatching an idea… 🐣", "Sitting on that thought… 🥚", "Cluck… let me think… 💭", "Pecking at the answer… 🐔"),
         "frog" to listOf("Jumping to the answer… 🐸", "Hmm… ribb… it… 💭", "Catching a thought… 👅", "Splashing around for ideas… 💦"),
         "panda" to listOf("Chewing on that thought… 🎋", "Thinking… with my tummy 🐼", "Hmm… sleepy thoughts… 💭", "One bite, then the answer… 😋"),

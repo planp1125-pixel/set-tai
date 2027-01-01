@@ -787,7 +787,7 @@ object FunFx {
             val q = (k - 0.21f - i * 0.09f) / 0.105f; if (q < 0f || q > 1f) continue
             val e = pop(0f, 0.18f, q) * (1f - ss(0.84f, 1f, q)); val x = EX[i] * w; val y = EY[i] * h; val dir = if (i % 2 == 0) 1f else -1f
             r.set(x - 120f * u0, y - 190f * u0, x + 120f * u0, y + 20f * u0); c.saveLayerAlpha(r, al(0.8f * e)); c.translate(x, y); c.scale(dir * u0, u0)
-            val ax = sin(t * 8f + i); val ay = cos(t * 6f + i) * 0.7f; ChameleonArt.draw(c, t, ChameleonArt.GLASS, ax, ay, -ax, -ay, if (q in 0.5f..0.56f) 0f else 1f, false, 0f, 3f * sin(t * 4f), 0f); c.restore()
+            val ax = sin(t * 8f + i); val ay = cos(t * 6f + i) * 0.7f; ChameleonArt.draw(c, t, ChameleonArt.GLASS, ax, ay, ax, ay, if (q in 0.5f..0.56f) 0f else 1f, false, 0f, 3f * sin(t * 4f), 0f); c.restore()
             word(c, arrayOf("Here!", "Nope!", "Over here!", "Too slow!", "Psst!")[i], x.coerceIn(w * 0.24f, w * 0.76f), y - 92f * s, 22f * s, w * 0.5f, e, if (i % 2 == 0) -7f else 7f, Color.WHITE, deep(BUGC[i]))
         }
         // back in his old place, glass first; then his own lights go on (Camo's pose)

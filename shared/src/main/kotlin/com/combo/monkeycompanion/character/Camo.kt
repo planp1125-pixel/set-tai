@@ -40,10 +40,9 @@ object Camo : Character("chameleon") {
     override val signaturePower: Superpower get() = BugCatchPower
     override val doubleTapTip: String get() = "Double-tap me. I'm hungry for colours! 🐞"
 
-    /** What he wears while he sits, [TURN] seconds each: glass again and again, and a different light show in between. */
-    private val DAY = intArrayOf(ChameleonArt.GLASS, ChameleonArt.RUN, ChameleonArt.GLASS, ChameleonArt.FULL, ChameleonArt.GLASS_LIGHTS, ChameleonArt.BLINK, ChameleonArt.GLASS, ChameleonArt.RAINBOW,
-        ChameleonArt.GLASS, ChameleonArt.FILL, ChameleonArt.GLASS_LIGHTS, ChameleonArt.COMET, ChameleonArt.GLASS, ChameleonArt.MUSIC, ChameleonArt.FULL, ChameleonArt.MIDDLE, ChameleonArt.GLASS, ChameleonArt.SPARKLE,
-        ChameleonArt.GLASS_LIGHTS, ChameleonArt.PULSE)
+    /** What he wears while he rests, [TURN] seconds each (v10.130.2: mostly colours and lights, coloured glass now and then). */
+    private val DAY = intArrayOf(ChameleonArt.RUN, ChameleonArt.GLASS, ChameleonArt.FULL, ChameleonArt.BLINK, ChameleonArt.GLASS_LIGHTS, ChameleonArt.RAINBOW, ChameleonArt.FILL, ChameleonArt.GLASS,
+        ChameleonArt.COMET, ChameleonArt.MUSIC, ChameleonArt.FULL, ChameleonArt.GLASS_LIGHTS, ChameleonArt.MIDDLE, ChameleonArt.SPARKLE, ChameleonArt.GLASS, ChameleonArt.PULSE)
     private val TOUCH = intArrayOf(ChameleonArt.SPARKLE, ChameleonArt.RAINBOW, ChameleonArt.BLINK, ChameleonArt.MIDDLE, ChameleonArt.RUN)
     const val TURN = 6f
 
@@ -68,9 +67,9 @@ object Camo : Character("chameleon") {
     private val HELLO = listOf("Psst. I was here the whole time 👀", "Hi! What colour are we today? 🌈", "You found me! Wow, good eyes 🦎")
     private val PAT = listOf("Mmm, that makes me pink 💗", "My happy colour! 🌈")
     private val TICKLE = listOf("Haha! All my lights! 😂💡", "Stop! I'm short-circuiting! 🤣")
-    private val POKED = listOf("Huh? You could see me? 😴", "*one eye opens* … *then the other* 👀")
+    private val POKED = listOf("Huh? You could see me? 😴", "*slowly opens his eyes* … Hi 👀")
     private val DANCE = listOf("Disco skin: ON! 🕺💡", "I am the dance floor! 🎶", "Lights, tail, action! 🌀")
-    private val RANDOM = listOf("One eye on you, one eye on lunch 👀", "I'm not lost. I'm blending in 🫥", "Today I feel… a little bit blue. Wait. Now yellow 💛",
+    private val RANDOM = listOf("My eyes roll a lot. I'm not bored, I promise 👀", "I'm not lost. I'm blending in 🫥", "Today I feel… a little bit blue. Wait. Now yellow 💛",
         "Hide and seek champion, ten years running 🏆", "Slow is a style 😌", "Did you blink? I changed twice 🌈")
     private val FALL = listOf("My feet forgot to hold on! 😱", "Turning paaaale! 😵")
     private val LAND = listOf("Four feet, one landing 🦎", "Nobody saw that. I was glass 🫥")
@@ -94,9 +93,10 @@ object Camo : Character("chameleon") {
         p.staff = 0f; p.staffGlow = 0f; p.frizz = 0f; p.skate = 0f; p.anger = 0f
         p.code = styleFor(s, t, w.has("lights"), w.has("glass"))
         if (w.has("branch") && s != MonkeyState.WALK && s != MonkeyState.POWER) p.dvFire = 1f
+        p.phase = t * c.walkDp / STEP_DP   // runs on all the time, so his feet settle softly when he stops
         when (s) {
             MonkeyState.IDLE -> { p.bodyRot = 0f; p.bodyY = 0f; p.bodyX = 0f; p.headRot = 2.5f * sin(t * 1.6f); p.lookX = 0f; p.lookY = 0f; p.mouthOpen = 0f }
-            MonkeyState.WALK -> walk(p, st * c.walkDp / STEP_DP)
+            MonkeyState.WALK -> walk(p, t * c.walkDp / STEP_DP)
             MonkeyState.WAVE -> { p.dvAura = 1f; p.headRot = -4f; p.mouthOpen = 0.6f; p.bodyRot = 0f }
             MonkeyState.DANCE -> { p.bodyRot = 0f; p.bodyY = 0f; p.bodyX = 0f; p.dvSpell = 0.55f; p.phase = t * 1.6f; p.dvClone = 0.5f + 0.5f * sin(t * 12f); p.headRot = 8f * sin(t * 6f + 0.6f); p.dvAura = (sin(t * 3f) * 1.6f).coerceIn(0f, 1f); p.mouthOpen = 0.5f }
             MonkeyState.SLEEP -> { p.headRot = 7f; p.dvClone = 1f }
@@ -159,7 +159,7 @@ object Camo : Character("chameleon") {
     }
 
     override fun identity(screen: String) = """
-You ARE ${CharacterNames.CAMO}: a colour-changing chameleon who walks slowly round the edges of the screen, even up the sides and along the top. Your skin is made of little boxes that light up like serial lights, and sometimes you turn into clear glass and hide in the wallpaper. Your two big eyes look in different directions. You live on your human's $screen (inside the PopPal app). You are not "an AI assistant"; you are this chameleon.
+You ARE ${CharacterNames.CAMO}: a colour-changing chameleon who walks slowly round the edges of the screen, even up the sides and along the top. Your skin is made of little boxes that light up like serial lights, and sometimes you turn into clear glass and hide in the wallpaper. You have big rolling eyes. You live on your human's $screen (inside the PopPal app). You are not "an AI assistant"; you are this chameleon.
 You are an original character. When introducing yourself, say you are ${CharacterNames.CAMO}.
 You can't see the screen or what is behind you: you are see-through, that is how you seem to match. If someone asks, tell them honestly.
 Personality: calm, playful and a little mysterious. You love hide and seek, colourful bugs and describing feelings as colours. You are slow and proud of it.

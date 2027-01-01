@@ -254,7 +254,8 @@ class Pose {
 
     // v10.130 three values that must never be mixed half-way between two poses (a style number, a step cycle, an angle)
     var code = 0; var phase = 0f; var aim = 0f
-    private fun exact(o: Pose) { code = o.code; phase = o.phase; aim = o.aim }
+    /** Every way of blending two poses must call this (v10.130.2: the smooth blend forgot, and Camo slid along on still legs). */
+    fun exact(o: Pose) { code = o.code; phase = o.phase; aim = o.aim }
 
     fun reset() { System.arraycopy(defaults, 0, v, 0, count); code = 0; phase = 0f; aim = 0f }
     fun set(o: Pose) { System.arraycopy(o.v, 0, v, 0, count); exact(o) }

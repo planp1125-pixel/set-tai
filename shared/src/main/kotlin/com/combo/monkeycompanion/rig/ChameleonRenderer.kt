@@ -32,9 +32,9 @@ class ChameleonRenderer : V1014BodyRenderer() {
     override fun drawArms(c: Canvas, rig: MonkeyRig) = Unit
     override fun drawTorso(c: Canvas, rig: MonkeyRig) {
         val p = pose; c.save(); c.concat(rig.hips); c.translate(SHIFT, 32f)
-        // each eye rolls on its own; a real look (a tap, a friend) pulls both the same way
+        // both eyes look the same way (v10.130.2); a real look (a tap, a friend) pulls them there
         val pull = (hypot(p.lookX, p.lookY) / 4f).coerceIn(0f, 1f)
-        val ax = ChameleonArt.gaze(now, 1); val ay = ChameleonArt.gazeY; val bx = ChameleonArt.gaze(now, 2); val by = ChameleonArt.gazeY
+        val ax = ChameleonArt.gaze(now, 1); val ay = ChameleonArt.gazeY; val bx = ax; val by = ay
         fun to(a: Float, l: Float) = a + (l / 4f - a) * pull
         ChameleonArt.draw(c, now, p.code, to(ax, p.lookX), to(ay, p.lookY), to(bx, p.lookX), to(by, p.lookY), p.eyeOpen, p.eyesHappy > 0.5f || p.wink > 0.5f, p.mouthOpen, p.headRot, p.dvAura,
             p.dvSpell.coerceIn(0f, 1f), p.phase, p.dvClone.coerceIn(0f, 1f), p.dvFire > 0.5f)
@@ -60,7 +60,7 @@ object ChameleonPeek : PeekFace("chameleon") {
         r.set(-0.5f * tw, cy - 0.46f * tw + bob, 0.52f * tw, cy + 0.48f * tw + bob); c.drawOval(r, paint); stroke(ink, 0.03f * tw); c.drawArc(r, 20f, 160f, false, paint)
         for (i in 0..1) {
             val y = eyeY(s, i) + bob; fill(Color.WHITE); c.drawCircle(0.25f * tw, y, 0.19f * tw, paint); stroke(ink, 0.035f * tw); c.drawCircle(0.25f * tw, y, 0.19f * tw, paint)
-            val gx = ChameleonArt.gaze(s.t, 1 + i) * 0.06f * tw + s.look * 0.3f
+            val gx = ChameleonArt.gaze(s.t, 1) * 0.06f * tw + s.look * 0.3f
             if (s.blink) { fill(sk); c.drawCircle(0.25f * tw, y, 0.17f * tw, paint) }
             else { fill(Color.rgb(0x1E, 0x14, 0x14)); c.drawCircle(0.25f * tw + gx, y, 0.1f * tw, paint); fill(Color.WHITE); c.drawCircle(0.28f * tw + gx, y - 0.04f * tw, 0.035f * tw, paint) }
         }

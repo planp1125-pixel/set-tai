@@ -68,10 +68,10 @@ class NewCharactersTest {
         }
     }
 
-    @Test fun camoIsOftenGlassAndHisLightsCanBeSwitchedOff() {
+    @Test fun camoShowsColoursMostOfTheTimeAndHisLightsCanBeSwitchedOff() {
         val see = listOf(ChameleonArt.GLASS, ChameleonArt.GLASS_LIGHTS)
         val glass = (0 until 120).count { Camo.styleFor(MonkeyState.IDLE, it.toFloat(), true, true) in see }
-        assertTrue("glass for $glass of 120 seconds", glass >= 48)
+        assertTrue("glass for $glass of 120 seconds", glass in 18..50)
         for (s in MonkeyState.entries) for (i in 0..40) {
             assertTrue(Camo.styleFor(s, i * 3f, false, true) in listOf(ChameleonArt.GLASS, ChameleonArt.FULL))
             assertTrue(Camo.styleFor(s, i * 3f, true, false) !in see)
@@ -83,6 +83,14 @@ class NewCharactersTest {
         fun turns(st: Float): Float { p.reset(); Camo.fill(p, MonkeyState.WALK, st, st, a, w); assertEquals(0f, p.bodyRot, 0.01f); assertEquals(1f, p.dvSpell, 0.01f); return p.phase }
         val perSecond = turns(3f) - turns(2f); val dp = ChameleonArt.STRIDE * 0.66f * CharacterProfiles.of(Camo).drawScale
         assertEquals(34f, perSecond * dp, 0.5f); assertTrue(CharacterProfiles.of(Camo).walksScreenEdges && !Wear(Camo).has("branch"))
+    }
+
+    /** v10.130.2 the phone draws through the smooth blend: steps, light style and tongue must come out of it untouched. */
+    @Test fun theSmoothBlendKeepsHisStepsAndColours() {
+        val e = com.combo.monkeycompanion.engine.anim.AnimEngine(); val cur = Pose(); val to = Pose(); val a = AnimContext(); a.walkDp = 34f; val w = Wear(Camo); val seen = HashSet<Int>(); var last = -1f
+        for (i in 0 until 1800) { val t = i / 30f; Camo.fill(to, if (i < 900) MonkeyState.WALK else MonkeyState.IDLE, t, t, a, w); e.smoothPose(cur, to, 1f / 30f, 0.37f)
+            assertEquals(to.code, cur.code); assertTrue(cur.phase > last); last = cur.phase; if (i > 900) seen += cur.code; if (i == 300) assertEquals(1f, cur.dvSpell, 0.01f) }
+        assertTrue("colours while resting: $seen", seen.size >= 4)
     }
 
     /** v10.130 no giant copies: Camo and Tavvu stay on the screen themselves, at their own size, all through their powers. */

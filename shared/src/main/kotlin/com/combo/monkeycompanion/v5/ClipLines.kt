@@ -314,7 +314,7 @@ object ClipLines {
         "chameleon" to listOf(
             line("Now you see me. Now you… hello? 🫥", ClipFx.SPARKLES, sig(SigPose.LOOK_AROUND), st(MonkeyState.GIGGLE), tags = "hide see"),
             line("My mood today: all of them 🌈", ClipFx.CONFETTI, st(MonkeyState.DANCE), tags = "mood colour"),
-            line("One eye on work, one eye on lunch 👀", ClipFx.QUESTION, st(MonkeyState.THINKING), tags = "work lunch eyes"),
+            line("Eyes on work. Mind on lunch 👀", ClipFx.QUESTION, st(MonkeyState.THINKING), tags = "work lunch eyes"),
             line("I didn't forget. I was blending in 😌", ClipFx.STARS, st(MonkeyState.TALKING), st(MonkeyState.GIGGLE), tags = "forget"),
             line("Disco skin: ON 🕺💡", ClipFx.NOTES, st(MonkeyState.DANCE), tags = "disco dance lights"),
             line("You bring out my best colours 💗", ClipFx.HEARTS, sig(SigPose.HELLO), sig(SigPose.KISS), tags = "love"),
