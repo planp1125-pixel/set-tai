@@ -21,11 +21,12 @@ import java.io.File
  * H.264 MP4 with MediaCodec + MediaMuxer and handed to the Android share sheet (WhatsApp status is one of the targets
  * there). Nothing is posted automatically.
  */
-class ClipRenderer(character: Character, wear: Wear?, val line: ClipLine) {
+class ClipRenderer(character: Character, wear: Wear?, val line: ClipLine) : com.combo.monkeycompanion.v5.ClipFrames {
     private val stage = ClipStage(character, wear, line)
+    override val frameCount get() = ClipScript.frames
 
     /** Draws frame [i] into [c] (ClipScript.W x ClipScript.H). */
-    fun draw(c: Canvas, i: Int) = stage.draw(c, i)
+    override fun draw(c: Canvas, i: Int) = stage.draw(c, i)
 
     fun frame(i: Int): Bitmap = Bitmap.createBitmap(ClipScript.W, ClipScript.H, Bitmap.Config.ARGB_8888).also { draw(Canvas(it), i) }
 }
@@ -34,10 +35,10 @@ object ClipMaker {
     const val MIME = "video/avc"
 
     /** Renders and encodes the clip; returns the MP4 file (in cache/clips) or throws. Run off the main thread. */
-    fun encode(ctx: Context, r: ClipRenderer, onProgress: (Float) -> Unit = {}): File {
+    fun encode(ctx: Context, r: com.combo.monkeycompanion.v5.ClipFrames, onProgress: (Float) -> Unit = {}): File {
         val dir = File(ctx.cacheDir, "clips").apply { mkdirs() }
         dir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 24 * 3600_000L }?.forEach { it.delete() }
-        val out = File(dir, "settai-${System.currentTimeMillis()}.mp4")
+        val out = File(dir, "poppal-${System.currentTimeMillis()}.mp4")
         val w = ClipScript.W; val h = ClipScript.H
         val fmt = MediaFormat.createVideoFormat(MIME, w, h).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
@@ -54,7 +55,7 @@ object ClipMaker {
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         val argb = IntArray(w * h)
-        val n = ClipScript.frames
+        val n = r.frameCount
         var next = 0; var inputDone = false; var outputDone = false
         try {
             while (!outputDone) {

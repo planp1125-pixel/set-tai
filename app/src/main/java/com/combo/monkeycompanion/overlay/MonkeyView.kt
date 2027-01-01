@@ -313,6 +313,12 @@ class MonkeyView(
     private var clipBusy = false
     /** v5: render a ~6 s clip offscreen (the character's own line, reaction and place) and open the share sheet. */
     private fun makeClip(hint: String) {
+        // v10.126 Skye records a greeting video: ask for the words, then she writes them in fireworks
+        if (character.id == "rocketgirl") {
+            sayInfo("What should the sky say? ✍️🎆", 2500L)
+            com.combo.monkeycompanion.ui.GreetingClipActivity.open(context, character.id, if (com.combo.monkeycompanion.v5.ClipScript.wants(hint)) "" else hint)
+            return
+        }
         if (clipBusy) return
         clipBusy = true
         val line = com.combo.monkeycompanion.v5.ClipScript.pick(hint, character.id)
