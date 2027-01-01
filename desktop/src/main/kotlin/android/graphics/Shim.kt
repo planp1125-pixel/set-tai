@@ -47,6 +47,10 @@ object Color {
     fun red(c: Int) = (c shr 16) and 0xFF
     fun green(c: Int) = (c shr 8) and 0xFF
     fun blue(c: Int) = c and 0xFF
+    /** hsv = hue 0..360, saturation 0..1, value 0..1 */
+    fun HSVToColor(hsv: FloatArray): Int = HSVToColor(255, hsv)
+    fun HSVToColor(alpha: Int, hsv: FloatArray): Int =
+        (java.awt.Color.HSBtoRGB(hsv[0] / 360f, hsv[1].coerceIn(0f, 1f), hsv[2].coerceIn(0f, 1f)) and 0xFFFFFF) or ((alpha and 0xFF) shl 24)
     fun toAwt(c: Int) = java.awt.Color(red(c), green(c), blue(c), alpha(c))
 }
 
@@ -222,6 +226,21 @@ class Typeface private constructor(val bold: Boolean, val family: String) {
     }
 }
 
+/** v10.127: an offscreen picture the shared code can draw into and read back (greeting video letters). */
+class Bitmap private constructor(internal val img: java.awt.image.BufferedImage) {
+    enum class Config { ARGB_8888, ALPHA_8, RGB_565 }
+    val width get() = img.width
+    val height get() = img.height
+    fun getPixel(x: Int, y: Int): Int = img.getRGB(x, y)
+    fun recycle() = Unit
+    companion object { fun createBitmap(w: Int, h: Int, c: Config) = Bitmap(java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_ARGB)) }
+}
+
+class PorterDuff { enum class Mode { SRC_ATOP, SRC_IN, SRC_OVER, MULTIPLY } }
+open class ColorFilter
+/** Only the "everything becomes this colour, keeping its own alpha" use (shadow clones). */
+class PorterDuffColorFilter(val color: Int, val mode: PorterDuff.Mode) : ColorFilter()
+
 open class PathEffect
 class DashPathEffect(val intervals: FloatArray, val phase: Float) : PathEffect()
 
@@ -254,6 +273,7 @@ open class Paint() {
     var isAntiAlias = true
     var shader: Shader? = null
     var pathEffect: PathEffect? = null
+    var colorFilter: ColorFilter? = null
     fun setShadowLayer(radius: Float, dx: Float, dy: Float, color: Int) {}
     fun clearShadowLayer() {}
     fun setARGB(a: Int, r: Int, g: Int, b: Int) { color = Color.argb(a, r, g, b) }
@@ -270,7 +290,11 @@ open class Paint() {
 
 /** Canvas over a Java2D Graphics2D. */
 class Canvas(val g: Graphics2D) {
-    private val stack = ArrayList<Triple<AffineTransform, Shape?, Float>>()
+    constructor(b: Bitmap) : this(b.img.createGraphics())
+    private class Saved(val t: AffineTransform, val clip: Shape?, val alpha: Float, val tint: Int?)
+    private val stack = ArrayList<Saved>()
+    /** saveLayer with a colour filter: everything drawn until restore() takes this colour. */
+    private var layerTint: Int? = null
     /** saveLayerAlpha approximation: multiplies the alpha of everything drawn until restore(). */
     private var layerAlpha = 1f
 
@@ -282,9 +306,14 @@ class Canvas(val g: Graphics2D) {
         g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON)
     }
 
-    fun save(): Int { stack.add(Triple(g.transform, g.clip, layerAlpha)); return stack.size }
+    fun save(): Int { stack.add(Saved(g.transform, g.clip, layerAlpha, layerTint)); return stack.size }
     fun saveLayerAlpha(bounds: RectF?, alpha: Int): Int { val n = save(); layerAlpha *= (alpha.coerceIn(0, 255) / 255f); return n }
-    fun restore() { if (stack.isEmpty()) return; val (t, c, a) = stack.removeAt(stack.size - 1); g.transform = t; g.clip = c; layerAlpha = a }
+    fun restore() { if (stack.isEmpty()) return; val o = stack.removeAt(stack.size - 1); g.transform = o.t; g.clip = o.clip; layerAlpha = o.alpha; layerTint = o.tint }
+    fun saveLayer(bounds: RectF?, p: Paint?): Int {
+        val n = saveLayerAlpha(bounds, p?.alpha ?: 255)
+        (p?.colorFilter as? PorterDuffColorFilter)?.let { layerTint = it.color }
+        return n
+    }
     fun restoreToCount(n: Int) { while (stack.size >= n && stack.isNotEmpty()) restore() }
     fun translate(dx: Float, dy: Float) = g.translate(dx.toDouble(), dy.toDouble())
     fun rotate(deg: Float) = g.rotate(Math.toRadians(deg.toDouble()))
@@ -330,6 +359,9 @@ class Canvas(val g: Graphics2D) {
         g.font = p.font()
         val w = p.measureText(text)
         val dx = when (p.textAlign) { Paint.Align.LEFT -> 0f; Paint.Align.CENTER -> -w / 2f; Paint.Align.RIGHT -> -w }
+        if (p.style == Paint.Style.STROKE) {   // outlined letters
+            val o = p.font().createGlyphVector(g.fontRenderContext, text).getOutline(x + dx, y); g.stroke = stroke(p); g.draw(o); return
+        }
         g.drawString(text, x + dx, y)
     }
     fun drawText(text: CharSequence, start: Int, end: Int, x: Float, y: Float, p: Paint) = drawText(text.subSequence(start, end).toString(), x, y, p)
@@ -345,7 +377,11 @@ class Canvas(val g: Graphics2D) {
 
     private fun apply(p: Paint) {
         val sh = p.shader
-        if (sh != null) {
+        val tint = layerTint
+        if (tint != null) {
+            g.composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, layerAlpha)
+            g.color = Color.toAwt((tint and 0xFFFFFF) or (p.color and (0xFF shl 24)))
+        } else if (sh != null) {
             g.paint = sh.awt()
             g.composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, p.alpha / 255f * layerAlpha)
         } else {

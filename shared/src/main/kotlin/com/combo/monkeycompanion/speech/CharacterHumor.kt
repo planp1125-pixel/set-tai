@@ -36,6 +36,8 @@ object CharacterHumor {
         "tara" to listOf("I tried to walk in a straight line on the floor. Too easy, I fell asleep.", "My rope and I have been together longer than my socks.", "You shook my rope? Cute. Try harder."),
         "kaaval" to listOf("I twirl my moustache ninety times a morning. The left side is still winning.", "Vellai is faster than me, but I have the lantern.", "A thief saw my moustache and gave up. True story."),
         "professor" to listOf("I told a chemistry joke once. No reaction.", "My experiments always work. Sometimes they work loudly.", "Forty-two beakers this year, and not one of them was my fault."),
+        "paati" to listOf("I have two weapons: love and a slipper.", "Doctor said no sugar. So I changed the doctor.", "I don't snore. I dream I'm a motorbike."),
+        "auto" to listOf("My meter works perfectly. It just doesn't like numbers.", "I never get lost. I discover new roads.", "My auto does zero to thirty. Eventually."),
         "zoe" to listOf("I painted a door once and tried to walk through it. Twice.", "My favourite colour is yes.", "Never look into the nozzle. I learned that the pink way.")
     )
     fun jokes(who: Character = CharacterRegistry.current): List<String> = jokesById[who.id]
@@ -58,7 +60,7 @@ object CharacterHumor {
         "billa" -> "catnap"; "chittu" -> "cheese break"; "gajju" -> "sugarcane break"
         "superboy" -> "quick patrol of the city"; "armour" -> "suit maintenance break"; "mask" -> "secret mission (it's a nap)"
         "rocketgirl" -> "rocket refuelling break"; "hollowman" -> "invisible dance rehearsal"; "surfer" -> "wave-watching break"; "skater" -> "board-check break"; "mermaid" -> "shell-polishing break"; "parrot" -> "letter-sorting break"; "dragon" -> "cave nap"; "rangoli" -> "kolam-powder refill break"; "genie" -> "lamp nap"; "robot" -> "charging break"; "skeleton" -> "bone-polishing break"
-        "ghost" -> "sheet-fluffing break"; "firefly" -> "lamp-recharging nap"; "natya" -> "ankle-bell polishing break"; "alien" -> "UFO parking practice"; "veera" -> "stick-oiling break"; "astro" -> "floating nap"; "tara" -> "rope-hammock nap"; "kaaval" -> "daytime nap after night duty"; "professor" -> "beaker-washing break"; "zoe" -> "paint-drying break"
+        "ghost" -> "sheet-fluffing break"; "firefly" -> "lamp-recharging nap"; "natya" -> "ankle-bell polishing break"; "alien" -> "UFO parking practice"; "veera" -> "stick-oiling break"; "astro" -> "floating nap"; "tara" -> "rope-hammock nap"; "kaaval" -> "daytime nap after night duty"; "professor" -> "beaker-washing break"; "zoe" -> "paint-drying break"; "paati" -> "resting-my-eyes break"; "auto" -> "tea-shop break"
         else -> "little rest"
     }
 }

@@ -80,6 +80,7 @@ object SwipeTravel {
         "tara" -> Style.ROPE_HOP   // v10.110 Tara flip-hops along her rope
         "kaaval" -> Style.GALLOP   // v10.111 Kaaval Veeran gallops there on Vellai
         "professor" -> Style.FIZZ_JET   // v10.112 Professor is shoved there by his fizzing flask
+        "paati", "auto" -> Style.RUN   // v10.127 Paati hurries there; Auto Anna drives there
         "zoe" -> Style.SPRAY_JET   // v10.114 Zoe slides there pushed by her spray can
         "armour", "superboy", "rocketgirl" -> null
         else -> if (custom && !com.combo.monkeycompanion.brain.Landings.canArc(id)) Style.RUN else null

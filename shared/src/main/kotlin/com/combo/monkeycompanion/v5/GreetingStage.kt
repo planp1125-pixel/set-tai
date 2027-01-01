@@ -93,7 +93,7 @@ class GreetingStage(private val character: Character, wear: Wear?, words: String
     private class Word(val line: Int, val tx: FloatArray, val ty: FloatArray, val col: IntArray, val fromX: Float, val fromY: Float,
                        val burstX: Float, val burstY: Float, val launch: Float)
     private val wordLines: List<Word> = buildWords()
-    private val landX = W * 0.26f
+    private val landX = W * 0.42f
     private val groundY = H * 0.8f + 4f
 
     private fun buildWords(): List<Word> {
@@ -103,7 +103,10 @@ class GreetingStage(private val character: Character, wear: Wear?, words: String
         val top = H * 0.1f
         val out = ArrayList<Word>()
         val palette = intArrayOf(Color.rgb(255, 215, 90), Color.rgb(255, 120, 170), Color.rgb(120, 230, 255))
-        for ((li, line) in ls.withIndex()) {
+        val dots = ArrayList<FloatArray>()   // per kept line: its dots (x, y pairs) in the small bitmap
+        val sizes = ArrayList<Float>()       // the letter size each was sampled at
+        var size = Float.MAX_VALUE           // one letter size for every line, so the greeting looks even
+        for (line in ls) {
             // draw the line big into a small bitmap, then keep one dot every few pixels of the letters
             val bw = 360; val bh = 90
             val bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
@@ -117,10 +120,17 @@ class GreetingStage(private val character: Character, wear: Wear?, words: String
             var yy = 0
             while (yy < bh) { var xx = (yy / step) % 2; while (xx < bw) { if ((bmp.getPixel(xx, yy) ushr 24) > 140) { xs += xx.toFloat(); ys += yy.toFloat() }; xx += step }; yy += step }
             bmp.recycle()
+            val d = FloatArray(xs.size * 2) { if (it % 2 == 0) xs[it / 2] else ys[it / 2] }
+            dots += d; sizes += tp.textSize
+            if (xs.isEmpty()) continue
+            size = min(size, tp.textSize * min(areaW / max(1f, xs.max() - xs.min()), lineH * 0.82f / max(1f, ys.max() - ys.min())))
+        }
+        for (li in ls.indices) {
+            val xs = ArrayList<Float>(); val ys = ArrayList<Float>()
+            for (i in dots[li].indices step 2) { xs += dots[li][i]; ys += dots[li][i + 1] }
             if (xs.isEmpty()) continue
             val minX = xs.min(); val maxX = xs.max(); val minY = ys.min(); val maxY = ys.max()
-            val sw = max(1f, maxX - minX); val sh = max(1f, maxY - minY)
-            val k = min(areaW / sw, lineH * 0.82f / sh)
+            val k = size / sizes[li]
             val cx = W / 2f; val cy = top + lineH * (li + 0.5f)
             val tx = FloatArray(xs.size) { cx + (xs[it] - (minX + maxX) / 2f) * k }
             val ty = FloatArray(ys.size) { cy + (ys[it] - (minY + maxY) / 2f) * k }
@@ -259,8 +269,8 @@ class GreetingStage(private val character: Character, wear: Wear?, words: String
 
     private fun drawCard(c: Canvas, w: Float, h: Float, k: Float, t: Float) {
         p.shader = null; p.style = Paint.Style.FILL
-        p.color = Color.argb((150 * k).toInt(), 10, 6, 30); c.drawRect(0f, 0f, w, h, p)
-        val cy = h * 0.34f
+        p.color = Color.argb((110 * k).toInt(), 10, 6, 30); c.drawRect(0f, 0f, w, h, p)
+        val cy = h * 0.17f
         p.color = Color.argb((235 * k).toInt(), 255, 255, 255)
         rect.set(36f, cy - 96f, w - 36f, cy + 150f); c.drawRoundRect(rect, 34f, 34f, p)
         text.color = Color.rgb(220, 40, 90); text.alpha = (255 * k).toInt(); text.textSize = 44f

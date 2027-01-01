@@ -66,6 +66,10 @@ object CharacterNames {
     const val PROFESSOR = "Professor"
     /** v10.114 the spray-paint artist girl who paints on the screen like a wall. */
     const val SPRAY = "Zoe"
+    /** v10.127 the loving, scolding grandma ("paati" = grandma in Tamil). */
+    const val PAATI = "Paati"
+    /** v10.127 the auto-rickshaw driver in his tiny yellow auto ("anna" = big brother). */
+    const val AUTO = "Auto Anna"
 }
 
 /** One toggleable part. [options] = styles to pick from (first = default). */
@@ -199,7 +203,7 @@ abstract class Character(val id: String) {
 }
 
 object CharacterRegistry {
-    val all: List<Character> by lazy { listOf(KuttiSatan, Angel, MonkeyCharacter, Superboy, ArmourAnna, MaskMan, Billa, Chittu, Gajju, RocketGirl, HollowMan, SurferGirl, SkaterGirl, Mermaid, Thapaal, Pori, PeiKutti, Minmini, Rangu, Jinu, TinkuBot, Skully, Natya, Zorp, Veera, Appu, Tara, KaavalVeeran, Professor, Zoe) }
+    val all: List<Character> by lazy { listOf(KuttiSatan, Angel, MonkeyCharacter, Superboy, ArmourAnna, MaskMan, Billa, Chittu, Gajju, RocketGirl, HollowMan, SurferGirl, SkaterGirl, Mermaid, Thapaal, Pori, PeiKutti, Minmini, Rangu, Jinu, TinkuBot, Skully, Natya, Zorp, Veera, Appu, Tara, KaavalVeeran, Professor, Zoe, Paati, AutoAnna) }
     val allWithCustom: List<Character> get() = all + CustomCompanionRegistry.allCharacters()
     @Volatile var current: Character = MonkeyCharacter; private set   // engine fallback; the app picks AppSettings.characterId (v10.16: Tutty on new installs)
     private val wears = HashMap<String, Wear>()
@@ -233,6 +237,8 @@ object CharacterRegistry {
             "tara", "tightrope tara", "tightrope", "tightrope girl", "rope girl", "rope walker", "kayiru", "kayiru tara", "acrobat girl" -> "tara"
             "kaaval", "kaaval veeran", "kavalveeran", "kavalkaran", "kaavalkaran", "watchman", "night watchman", "night guard", "guard", "vellai" -> "kaaval"
             "professor", "prof", "the professor", "chemistry professor", "chemist", "chemistry teacher", "science teacher" -> "professor"
+            "paati", "patti", "pati", "grandma", "grandmother", "granny", "old lady", "aaya", "dadi", "nani", "ajji" -> "paati"
+            "auto", "auto anna", "autoanna", "auto driver", "auto rickshaw", "rickshaw", "auto man", "tuk tuk", "tuktuk" -> "auto"
             "zoe", "spray girl", "spray artist", "spray paint girl", "graffiti girl", "street artist", "painter girl", "painter" -> "zoe"
             "veera", "veera kutti", "silambam", "silambam girl", "stick girl", "kambu", "kambu girl", "martial arts girl", "fighter girl" -> "veera"
             else -> id

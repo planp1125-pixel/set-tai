@@ -43,7 +43,7 @@ object ClipLines {
         "ghost" to ClipScene.SPOOKY, "firefly" to ClipScene.NIGHT_VILLAGE, "rangoli" to ClipScene.KOLAM_YARD, "genie" to ClipScene.DESERT,
         "robot" to ClipScene.LAB, "skeleton" to ClipScene.SPOOKY, "natya" to ClipScene.STAGE, "alien" to ClipScene.SPACE,
         "veera" to ClipScene.PARK, "astro" to ClipScene.SPACE, "tara" to ClipScene.CIRCUS, "kaaval" to ClipScene.NIGHT_VILLAGE,
-        "professor" to ClipScene.LAB, "zoe" to ClipScene.STREET,
+        "professor" to ClipScene.LAB, "zoe" to ClipScene.STREET, "paati" to ClipScene.HOME, "auto" to ClipScene.STREET,
     )
 
     private val entries: Map<String, ClipEntry> = mapOf(
@@ -301,6 +301,23 @@ object ClipLines {
             line("Art is my cardio 💪🎨", ClipFx.NOTES, st(MonkeyState.DANCE), tags = "art"),
             line("Wet paint. Yes, I touched it 🖐️", ClipFx.SWEAT, st(MonkeyState.GIGGLE), tags = "paint"),
             line("Making the world colourful, one wall at a time 🌈", ClipFx.CONFETTI, sig(SigPose.HELLO), sig(SigPose.KISS), tags = "colour"),
+        ),
+        // v10.127
+        "paati" to listOf(
+            line("Did you eat? No? Sit down. Now 🍛", ClipFx.HEARTS, sig(SigPose.HELLO), st(MonkeyState.TALKING), tags = "eat food"),
+            line("I am not angry. But where is my slipper? 🩴", ClipFx.STARS, st(MonkeyState.ANGRY), st(MonkeyState.GIGGLE), tags = "slipper angry"),
+            line("Looking for my glasses since morning 👓", ClipFx.QUESTION, st(MonkeyState.THINKING), sig(SigPose.LOOK_AROUND), tags = "glasses"),
+            line("In my time, this was called dancing 💃", ClipFx.NOTES, st(MonkeyState.DANCE), tags = "dance"),
+            line("Just resting my eyes. Zzz 😴", ClipFx.ZZZ, sig(SigPose.YAWN), sig(SigPose.CURL_SLEEP, 1.3f), tags = "sleep"),
+            line("Call your grandma today ❤️", ClipFx.HEARTS, sig(SigPose.HELLO), sig(SigPose.KISS), tags = "call love"),
+        ),
+        "auto" to listOf(
+            line("Meter is not working. My smile is 😁🛺", ClipFx.SPARKLES, sig(SigPose.HELLO), st(MonkeyState.GIGGLE), tags = "meter"),
+            line("I know a short cut. See you tomorrow 🛺💨", ClipFx.SWEAT, st(MonkeyState.WALK), st(MonkeyState.GIGGLE), tags = "shortcut short cut"),
+            line("Five friends, one auto, zero space 🛺", ClipFx.STARS, st(MonkeyState.DANCE), tags = "friends"),
+            line("Horn OK please! 📯", ClipFx.NOTES, st(MonkeyState.DANCE), st(MonkeyState.GIGGLE), tags = "horn honk"),
+            line("Traffic is just a long tea break ☕", ClipFx.ZZZ, sig(SigPose.YAWN), tags = "traffic tea"),
+            line("Free ride for my best friend ❤️🛺", ClipFx.HEARTS, sig(SigPose.HELLO), sig(SigPose.KISS), tags = "free ride"),
         ),
     )
 

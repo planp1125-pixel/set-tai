@@ -69,7 +69,7 @@ jobs:
           echo "Slow and face / photo tests: $FACE_TESTS"
           ./gradlew --init-script "$RUNNER_TEMP/ci.init.gradle.kts" :app:testFullDebugUnitTest \
             "${FACE[@]}" \
-            --tests '*StrongPowersTest*' --tests '*GoldenTraceTest*' --tests '*GreetingStageTest*' --tests '*RequestLookTest*' --tests '*VisitClientTest*' --tests '*DeleteAccountTest*' --tests '*VisitNamePersistenceTest*' --tests '*PlaygroundRulesTest*' --tests '*EdgePeekPreviewTest*' --tests '*HomePlayPreviewTest*' --tests '*SentPowersShowTest*' --tests '*PlayBuildTest*' --tests '*PhoneNumbersTest*' --tests '*PhoneKeepTest*' --tests '*TiltAndPlayTest*' \
+            --tests '*StrongPowersTest*' --tests '*NewCharactersTest*' --tests '*GoldenTraceTest*' --tests '*GreetingStageTest*' --tests '*RequestLookTest*' --tests '*VisitClientTest*' --tests '*DeleteAccountTest*' --tests '*VisitNamePersistenceTest*' --tests '*PlaygroundRulesTest*' --tests '*EdgePeekPreviewTest*' --tests '*HomePlayPreviewTest*' --tests '*SentPowersShowTest*' --tests '*PlayBuildTest*' --tests '*PhoneNumbersTest*' --tests '*PhoneKeepTest*' --tests '*TiltAndPlayTest*' \
             --tests '*AnimEngineTest*' --tests '*BodySenseTest*' --tests '*CharacterProfileTest*' --tests '*CharactersTest*' --tests '*ChatFeelTest*' --tests '*HeartAndCoPresenceTest*' --tests '*LivingReactionsTest*' --tests '*LongPressMenuTest*' --tests '*PeekFaceTest*' --tests '*PowerPickerTest*' --tests '*ShowTemplatesTest*' --tests '*SlingStartTest*' --tests '*TwoPhonesTest*' --tests '*V1014Test*' --tests '*V1023AngelTest*' --tests '*V1024SwipeTest*' --tests '*V1031Test*' --tests '*V1032Test*' --tests '*V1033Test*' --tests '*V109Test*' 
       - name: Slowest test classes
         if: always()

@@ -41,7 +41,7 @@ class ScreenFx {
     fun wants(phase: PowerPhase?) = phase != null && phase.screenFx
     /** v10.125: also the phases a strong power draws on the whole screen ([BoostFx], [WideClones]). */
     fun wants(phase: PowerPhase?, power: com.combo.monkeycompanion.brain.Superpower?) =
-        wants(phase) || BoostFx.handles(power?.id, phase)
+        wants(phase) || BoostFx.handles(power?.id, phase) || FunFx.handles(power?.id, phase)
 
     /**
      * [w],[h] screen size; [cx],[cy] the monkey's feet; [hx],[hy] his raised hand (bolt start);
@@ -64,6 +64,7 @@ class ScreenFx {
              /** v10.100: the phone is in dark mode (Minmini's night-light swarm is deeper). Pei Kutti's flicker and Minmini's swarm reuse CHARGE, told apart by [powerId]. */
              dark: Boolean = false) {
         if (powerId?.startsWith("sig_") == true) { SignatureFx.draw(c, sigFx, w, h, k, t, cx, cy, hx, hy, s, facing, fill, stroke, path); return }
+        if (FunFx.handles(powerId, phase)) { FunFx.draw(c, w, h, powerId!!, phase!!, k, t, cx, cy, hx, hy, s, facing); return }   // v10.127 Paati, Auto Anna
         if (BoostFx.handles(powerId, phase)) {   // v10.125 strong powers
             BoostFx.draw(c, w, h, powerId!!, phase!!, k, t, cx, cy, hx, hy, ex, ey, s, facing, dark, paintText); return
         }

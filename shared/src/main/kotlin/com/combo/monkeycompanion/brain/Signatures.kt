@@ -31,6 +31,7 @@ object SigPose {
     const val KAAVAL_GALLOP = 72; const val KAAVAL_REAR = 73; const val KAAVAL_LAND = 74; const val KAAVAL_SALUTE = 75; const val KAAVAL_MOUNT = 76
     const val PROF_POOF_IN = 77; const val PROF_GLASSES = 78; const val PROF_FIZZ = 79; const val PROF_POOF_OUT = 80
     const val ZOE_WAIT = 81; const val ZOE_STEP_OUT = 82; const val ZOE_PAINT_DOOR = 83; const val ZOE_STEP_IN = 84
+    const val PAATI_WALK = 85; const val AUTO_DRIVE = 86   // v10.127
 }
 
 /** New screen effects (drawn by rig.SignatureFx in screen-effect legs: CHARGE / BLUR). */
@@ -198,6 +199,10 @@ object Signatures {
         // Professor: POOF, a cloud of coloured smoke and he is standing in it, coughing and fanning it away; glasses up, hello
         "professor" to { x0, _, _ -> listOf(SigStep(PowerPhase.TELEPORT, 0.06f, fade = SigFade.HIDDEN, tx = x0, ty = 0f),
             SigStep(PowerPhase.POSE, 2.6f, kind = SigPose.PROF_POOF_IN), SigStep(PowerPhase.POSE, 1.3f, kind = SigPose.PROF_GLASSES), hello(0.9f)) },
+        // Paati: shuffles in from the edge, then hello
+        "paati" to { x0, _, e -> listOf(hide(e, 0f), SigStep(PowerPhase.BLUR, 1.6f, kind = SigPose.PAATI_WALK, fade = SigFade.IN, tx = x0, ty = 0f), hello(1.1f)) },
+        // Auto Anna: drives in fast from the edge, brakes in a cloud of dust, then hello
+        "auto" to { x0, _, e -> listOf(hide(e, 0f), SigStep(PowerPhase.BLUR, 1.2f, kind = SigPose.AUTO_DRIVE, fade = SigFade.IN, tx = x0, ty = 0f, fx = SigFx.DUST), hello(1.1f)) },
         // Zoe: a door sprays itself onto the wall and swings open, she steps out, it closes and the paint fades; a wave
         "zoe" to { x0, _, _ -> listOf(SigStep(PowerPhase.TELEPORT, 0.06f, fade = SigFade.HIDDEN, tx = x0, ty = 0f),
             SigStep(PowerPhase.CHARGE, 2.6f, kind = SigPose.ZOE_WAIT, fade = SigFade.HIDDEN, fx = SigFx.DOOR_IN),
@@ -274,6 +279,9 @@ object Signatures {
         // Kaaval Veeran: a salute, night falls, Vellai appears in a puff of dust and he gallops off the nearer edge
         // Professor: his flask starts to fizz and rattle, a nervous look, POOF: the cloud swallows him and drifts away
         "professor" to { _, _, _ -> listOf(SigStep(PowerPhase.POSE, 1.6f, kind = SigPose.PROF_FIZZ), SigStep(PowerPhase.POSE, 2.6f, kind = SigPose.PROF_POOF_OUT, fade = SigFade.OUT)) },
+        // Paati: waves, then shuffles out; Auto Anna: waves, then drives off
+        "paati" to { _, _, e -> listOf(bye(1.1f), SigStep(PowerPhase.BLUR, 1.5f, kind = SigPose.PAATI_WALK, fade = SigFade.OUT, tx = e, ty = 0f)) },
+        "auto" to { _, _, e -> listOf(bye(1.1f), SigStep(PowerPhase.BLUR, 1.1f, kind = SigPose.AUTO_DRIVE, fade = SigFade.OUT, tx = e, ty = 0f, fx = SigFx.DUST)) },
         // Zoe: a wave, she sprays a door round herself, it swings open, she steps in, it closes and the paint fades
         "zoe" to { _, _, _ -> listOf(bye(0.8f), SigStep(PowerPhase.CHARGE, 2.2f, kind = SigPose.ZOE_PAINT_DOOR, fx = SigFx.DOOR_PAINT),
             SigStep(PowerPhase.CHARGE, 1.6f, kind = SigPose.ZOE_STEP_IN, fade = SigFade.OUT, fx = SigFx.DOOR_LEAVE)) },
@@ -312,6 +320,8 @@ object Signatures {
         "tara" to listOf("Boing boing… bye! 🤸‍♀️👋", "See you on the rope tomorrow! 🎪"),
         "kaaval" to listOf("Night duty calls! Vellai, let's go! 🐴🏮", "Sleep well, I'm keeping watch 🏮👋"),
         "professor" to listOf("Class dismissed! *poof* 🧪💨", "Oh dear, it's fizzing… goodbye! 💥👋"),
+        "paati" to listOf("Eat on time. Sleep on time. Bye, dear! ❤️", "Paati is going. Call me when you reach! 👋"),
+        "auto" to listOf("Next ride is waiting! Bye! 🛺👋", "Paam paam! See you, boss! 🛺💨"),
         "zoe" to listOf("Painting myself a door… bye! 🎨🚪", "See you on the other side of the wall! 👋🎨"),
     )
 

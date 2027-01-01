@@ -35,6 +35,8 @@ object ThinkingWords {
         "gajju" to listOf("Thinking with my big brain…", "Remembering everything…", "Trunk-storming…", "Stomping through ideas…"),
         "veera" to listOf("Spinning it round in my head… 🌀", "Focus, footwork, answer…", "Thinking in figure-eights…", "Steady stance… thinking…"),
         "tara" to listOf("Balancing that thought… 🤸‍♀️", "Walking it through, step by step… 🎪", "Arms out, thinking…", "Hmm, wobble wobble… thinking…"),
+        "paati" to listOf("Let me find my glasses… 👓", "In my time we knew this… 💭", "Wait, dear, Paati is thinking… 😌", "Stirring the thoughts… 🍲"),
+        "auto" to listOf("Taking a short cut to the answer… 🛺", "Stuck in thought traffic… 🚦", "Checking the meter… 🧾", "Two minutes, boss… 🛺💨"),
         "zoe" to listOf("Shaking up an idea… 🎨", "Sketching an answer… ✏️", "Mixing the colours… 🌈", "Hmm, pink or teal… 💭"),
         "professor" to listOf("Hmm, let me check my notes… 🤓", "Mixing up an answer… 🧪", "One more drop of thinking… 💭", "Calculating… carry the one… 🧮"),
         "kaaval" to listOf("Checking every corner… 🏮", "Hmm, twirling my moustache… thinking…", "Lantern up, looking for the answer… 🔦", "Asking Vellai… 🐴"),

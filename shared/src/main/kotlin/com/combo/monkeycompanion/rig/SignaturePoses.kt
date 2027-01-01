@@ -48,6 +48,15 @@ object SignaturePoses {
                 p.legLSwing = 3f; p.legRSwing = 3f; p.bodyY += 1.5f * sin(t * 13f); p.bodyRot = 3f * sin(t * 4f)
                 p.palmGlow = 0.4f; p.shadow *= 0.4f
             }
+            SigPose.PAATI_WALK -> {   // v10.127 small quick steps with a waddle
+                val a = sin(t * 9f)
+                p.legLLift = 6f * maxOf(0f, a); p.legRLift = 6f * maxOf(0f, -a); p.bodyRot = 4f * a; p.headRot = -2.5f * a
+                p.armLRaise = 20f + 12f * a; p.armRRaise = 20f - 12f * a; p.mouthSmile = 0.8f
+            }
+            SigPose.AUTO_DRIVE -> {   // v10.127 wheels spinning, a honk, leaning into the brakes at the end
+                p.armRRaise = 32f; p.armRElbow = 14f; p.armLRaise = 22f; p.armLElbow = -48f; p.dvAura = 1f; p.dvSmoke = 1f; p.dvFire = 1f
+                p.dvSpell = if (k in 0.15f..0.3f || k in 0.4f..0.6f) 1f else 0f; p.bodyRot = -5f + 15f * bell(0.75f, 1f, k); p.mouthSmile = 1f
+            }
             SigPose.SKATE -> {
                 p.skate = 1f; p.bodyY += 3f; p.armLRaise = 62f; p.armRRaise = 50f; p.armLElbow = 8f; p.armRElbow = -12f
                 p.legLSwing = 8f; p.legRSwing = 10f; p.bodyRot = 4f
@@ -330,6 +339,7 @@ object SignaturePoses {
             }
             else -> Unit
         }
+        if (ch.id == "auto") com.combo.monkeycompanion.character.AutoAnna.seat(p)   // v10.127 he never leaves his seat
     }
 
     /** A running cycle; [speed] 1 = brisk. */
