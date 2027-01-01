@@ -96,7 +96,7 @@ class CharactersTest {
         for (c in CharacterRegistry.all) for (a in BodyAction.entries) {
             val m = c.mapAction(a, CharacterRegistry.wear(c))
             if (m == BodyAction.TAIL_HIDE) assertEquals(MonkeyCharacter, c)
-            if (m == BodyAction.CLIMB) assertTrue(c.id, c.can(Locomotion.CLIMB) || c.can(Locomotion.FLOAT))
+            if (m == BodyAction.CLIMB) assertTrue(c.id, c.can(Locomotion.CLIMB) || c.can(Locomotion.FLOAT) || c.id == "chameleon")   // v10.130 Camo walks up the sides on his own feet
         }
     }
 
