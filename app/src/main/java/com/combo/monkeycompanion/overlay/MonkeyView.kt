@@ -3231,7 +3231,7 @@ class MonkeyView(
         attWas = att
         val keepX = mx; val keepY = my
         controller.update(dt)
-        if (att) { mx = keepX; my = keepY }
+        if (att || tiltOwnsRoll) { mx = keepX; my = keepY }   // v10.130.3 while the tilt carries him he doesn't walk against it
         if (stepExit()) return
         stepArmorShed(dt) // detached metal keeps flying even during attention or a power
         if (!stepPower(dt) && !att) stepPhysics(dt)
@@ -3261,6 +3261,7 @@ class MonkeyView(
         stepRest(dt)
         stepRandomPower(dt)
         if (restNap && !controller.isAsleep && controller.state != MonkeyState.FALLING && controller.state != MonkeyState.LANDING && afterLand == null) restNap = false
+        if (profile.sideBody) stepEdgeTurn(dt)
         facingAnim += (controller.facing - facingAnim) * min(1f, dt * 12f)
         if (showOn) facingAnim += (showFrame.facing - facingAnim) * min(1f, dt * 18f)
 
@@ -3618,6 +3619,16 @@ class MonkeyView(
 
     private fun renderFacing(): Float =
         edgeTurn() * (if (abs(facingAnim) < 0.06f) 0.06f * (if (facingAnim < 0) -1f else 1f) else facingAnim)
+
+    private var turnWas = 1f
+    private var edgeRotA = 0f
+    /** v10.130.3 round a corner: his mirror side changes together with his direction (no flash), and his body turns over softly. */
+    private fun stepEdgeTurn(dt: Float) {
+        val tn = edgeTurn()
+        if (tn != turnWas) { turnWas = tn; facingAnim = -facingAnim; controller.face(-controller.facing) }
+        var gap = (bodyEdgeRot() - edgeRotA) % 360f; if (gap > 180f) gap -= 360f; if (gap < -180f) gap += 360f
+        edgeRotA = if (abs(gap) < 0.5f) bodyEdgeRot() else edgeRotA + gap * min(1f, dt * 9f)
+    }
 
     /** v10.130 a side-view body (Camo) turned onto the right wall or the top edge: mirrored, so he walks head first there too. */
     private fun edgeTurn(): Float = if (profile.sideBody && !climber.active && !falling && impact == null && (surf.kind == SK.WALL_R || surf.kind == SK.CEIL)) -1f else 1f
@@ -7393,10 +7404,10 @@ class MonkeyView(
         if (tiltLean != 0f && impact == null && !marbleOn && !pinchOn) {
             canvas.rotate(tiltLean * 14f, ox + boxW / 2f, oy + boxH - groundPad)
         }
-        val edgeRot = bodyEdgeRot()
+        val edgeRot = if (profile.sideBody && impact == null && !isEdgeCrashLanding) edgeRotA else bodyEdgeRot()
         if (edgeRot != 0f) {
             canvas.rotate(edgeRot, ox + boxW / 2f, oy + boxH / 2f)
-            if (profile.sideBody && surf.wall) canvas.translate(0f, -5f * d)   // v10.130 his feet right on the edge, not past it
+            if (profile.sideBody) canvas.translate(0f, -5f * d * abs(sin(Math.toRadians(edgeRot.toDouble()).toFloat())))   // v10.130 his feet right on the edge, not past it
         }
         impact?.let { ip ->   // v10.20: squash flat against the glass / under the top edge / on the floor
             if (ip.rot != 0f) canvas.rotate(ip.rot, ox + boxW / 2f, oy + boxH / 2f)
@@ -7863,6 +7874,9 @@ class MonkeyView(
             taraRope.tilt += (want - taraRope.tilt) * (if (dt <= 0f) 1f else min(1f, dt * 6f))
             return
         }
+        if (profile.sideBody) {   // v10.130.3 Camo's feet hold on to every edge: tilting the phone never makes him slide
+            tiltSlideSide = 0; tiltLean = 0f; tiltVx = 0f; tiltVy = 0f; tiltOwnsRoll = false; return
+        }
         if (!canTiltPhysics()) {
             if (tiltSlideSide != 0 || tiltLean != 0f) { tiltSlideSide = 0; tiltLean = 0f }
             tiltVx = 0f; tiltVy = 0f; tiltOwnsRoll = false; tiltWall = 0; tiltWallN = 0
@@ -7883,7 +7897,12 @@ class MonkeyView(
         val slideAt = com.combo.monkeycompanion.v5.MotionDetector.SLIDE_DEG - 6f * w   // heavy starts sooner
         val fallAt = com.combo.monkeycompanion.v5.MotionDetector.FALL_DEG - 10f * w    // Gajju ~80°, Chittu ~89°
         val upside = det.isUpsideDownInHand()
+        // v10.130.3 a phone lying almost flat has no "down" along its screen: the angle is only noise, so nobody slides
+        val flat = hypot(tgx, tgy) < TILT_FLAT
+        if (tiltTired && (a < slideAt - 8f || a > tiltTiredAt + 25f || upside)) tiltTired = false
+        if (tiltOwnsRoll && flat && my >= ground() - 0.5f) endTilt()
         if (!tiltOwnsRoll) {
+            if (flat || tiltTired) { tiltFallSaid = false; tiltSlideSide = 0; tiltLean *= 0.7f; if (abs(tiltLean) < 0.05f) tiltLean = 0f; return }
             if (a >= slideAt || upside) { tiltOwnsRoll = true; tiltWall = 0; tiltWallN = 0 }
             else {
                 tiltFallSaid = false
@@ -7943,7 +7962,7 @@ class MonkeyView(
         if (moved) {
             if (controller.state != MonkeyState.WALK && controller.state != MonkeyState.STARTLED)
                 controller.play(MonkeyState.WALK, 0.35f)
-            controller.face(side.toFloat())
+            controller.face(if (abs(mx - ox0) > 0.5f) mx - ox0 else side.toFloat())   // v10.130.3 always the way he really moves
             tiltTickAcc += dt
             if (tiltTickAcc >= 0.48f) {
                 tiltTickAcc = 0f
@@ -7956,7 +7975,15 @@ class MonkeyView(
             tiltFallSaid = false
             my = bot; surf = screenSurf(SK.FLOOR)
         }
+        // v10.130.3 slid to the side and stopped there: after a moment he gets up and lives on, even if the phone stays tilted
+        tiltRestT = if (tiltOwnsRoll && !moved && onFloorNow && !upside) tiltRestT + dt else 0f
+        if (tiltRestT > 1.2f) { endTilt(); tiltTired = true; tiltTiredAt = a; controller.idleNow(4f) }
     }
+    private var tiltRestT = 0f
+    private var tiltTired = false
+    private var tiltTiredAt = 0f
+    /** The roll is over: he is himself again, on the floor. */
+    private fun endTilt() { tiltVx = 0f; tiltVy = 0f; tiltOwnsRoll = false; tiltSlideSide = 0; tiltWall = 0; tiltWallN = 0; tiltRestT = 0f; tiltFallSaid = false; my = ground(); surf = screenSurf(SK.FLOOR) }
 
     /** Tests: feed synthetic accelerometer samples through the live Stage detector + a physics tick. */
     fun debugTiltFeed(x: Float, y: Float, z: Float, tMs: Long, dt: Float = 1f / 60f) {
@@ -9924,6 +9951,7 @@ class MonkeyView(
             return true
         }
         if ((wp || ln) && s.spot >= 0) return roamSpot(r, s)
+        if (profile.sideBody && s.spot == -1) return edgeLap(r, s)
         return when (s.kind) {
             SK.FLOOR -> when {
                 (wp || ln) && spots.isNotEmpty() && r < 0.38f -> { goToSpot(Random.nextInt(spots.size), Random.nextInt(4)); true }
@@ -9955,6 +9983,26 @@ class MonkeyView(
                 true
             }
         }
+    }
+
+    /**
+     * v10.130.3 Camo's life: he walks round the edges of the screen, always the same way on: along the floor, up the side,
+     * upside down along the top, down the other side. Now and then he stops for a look, or turns back. He never lets go.
+     */
+    private var lapDir = -1
+    private fun edgeLap(r: Float, s: Surf): Boolean {
+        if (s.kind == SK.FLOOR && r >= 0.86f) return false                 // his usual floor fun: a dance, a few words, a rest
+        if (r in 0.74f..0.86f) { controller.idleNow(2f + 2.5f * (r - 0.74f) / 0.12f); return true }
+        if (s.kind == SK.FLOOR) lapDir = if (controller.facing < 0f) -1 else 1
+        if (r < 0.06f) lapDir = -lapDir
+        fun go(end: Boolean, next: SK) = controller.walkTo(if (end) body.maxCenterX() else body.minCenterX(), 1f) { goSurf(screenSurf(next), 0.45f); controller.idleNow(0.55f) }
+        when (s.kind) {   // lapDir -1 = floor to the left, up the left side, top to the right, down the right side
+            SK.FLOOR -> { go(lapDir > 0, if (lapDir < 0) SK.WALL_L else SK.WALL_R); if (r < 0.2f) say(Lines.pick(Lines.CLIMB)) }
+            SK.WALL_L -> if (lapDir < 0) go(false, SK.CEIL) else go(true, SK.FLOOR)
+            SK.WALL_R -> if (lapDir > 0) go(false, SK.CEIL) else go(true, SK.FLOOR)
+            SK.CEIL -> go(lapDir < 0, if (lapDir < 0) SK.WALL_R else SK.WALL_L)
+        }
+        return true
     }
 
     private fun randAlong() = body.minCenterX() + Random.nextFloat() * (body.maxCenterX() - body.minCenterX())
@@ -10203,6 +10251,7 @@ class MonkeyView(
     val debugFalling get() = falling
     val debugSpotIndex: Int get() = surf.spot
     val debugSurfKind: String get() = surf.kind.name
+    val debugFacing: Float get() = controller.facing
     val debugLandBeat get() = landBeat
     /** Screen-space box origin + window origin (for touch simulation). */
     fun debugWin() = intArrayOf(winX, winY, winW, winH)
@@ -10256,6 +10305,8 @@ class MonkeyView(
         private const val TAB_PEEK_SECS = 3.2f
         /** v10.98: head size (dp) of the character peeking over the edge tab. */
         private const val TAB_PEEK_HEAD = 44f
+        /** m/s²: less gravity than this along the screen = the phone lies (almost) flat, within about 18 degrees. */
+        private const val TILT_FLAT = 3f
         /** v10.24: a swipe faster than this (dp/s) sends a character on its own swipe trip. */
         const val SWIPE_TRIP_DP = 450f
         /** v10.9: a swipe faster than this (dp/s) launches Skye's rocket. */

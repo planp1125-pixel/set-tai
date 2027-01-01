@@ -86,6 +86,40 @@ class TiltAndPlayTest {
         assertTrue("no jumps (largest step ${maxStep}px)", maxStep < 40f)
     }
 
+    /** v10.130.3: a phone lying almost flat used to send everybody sliding to one side. */
+    @Test fun anAlmostFlatPhoneNeverMakesAnybodySlide() {
+        val v = view(); v.debugPlace(400f, onFloor = true); val x = v.debugBox().left
+        feed(v, 1.6f, 0.3f, 90); feed(v, -1.4f, -0.5f, 90)
+        assertFalse(v.debugTiltOwns); assertEquals(x, v.debugBox().left, 0.5f)
+    }
+
+    /** v10.130.3: he slid to the side, and the phone stays tilted: he gets up again instead of walking against the tilt. */
+    @Test fun afterARestAtTheSideHeLivesOnEvenIfThePhoneStaysTilted() {
+        val v = view(); v.debugPlace(0f, onFloor = true)
+        feed(v, 6.9f, 6.9f, 40); assertTrue(v.debugTiltOwns)
+        feed(v, 6.9f, 6.9f, 110); assertFalse(v.debugTiltOwns)
+        feed(v, 6.9f, 6.9f, 30); assertFalse("not grabbed again at the same tilt", v.debugTiltOwns)
+    }
+
+    @Test fun camoHoldsOnWithHisFeet() {
+        val v = view("chameleon"); v.debugPlace(400f, onFloor = true); val x = v.debugBox().left
+        feed(v, -9.6f, 0.4f, 60); assertFalse(v.debugTiltOwns); assertEquals(x, v.debugBox().left, 12f)
+    }
+
+    /** v10.130.3: floor, side, top, and always head first. */
+    @Test fun camoWalksRoundTheEdgesHeadFirst() {
+        val v = view("chameleon"); ChatHub.settings.roam = true; v.debugRefreshSettings()
+        val seen = LinkedHashSet<String>(); var wrong = 0; var steps = 0; var last = v.debugBox(); var lastKind = v.debugSurfKind
+        for (i in 0 until 30 * 420) {
+            v.debugFrames(1, 1f / 30f); val b = v.debugBox(); val kind = v.debugSurfKind; seen += kind
+            if (kind == lastKind) { val d = if (kind.startsWith("WALL")) b.top - last.top else b.left - last.left; if (kotlin.math.abs(d) in 1f..6f) { steps++; if (d * v.debugFacing < 0f) wrong++ } }
+            last = b; lastKind = kind
+            if ("CEIL" in seen && seen.any { it.startsWith("WALL") } && steps > 1500) break
+        }
+        assertTrue("walked on $seen ($steps steps)", "CEIL" in seen && seen.any { it.startsWith("WALL") })
+        assertTrue("$wrong of $steps steps backwards", wrong <= steps / 50)
+    }
+
     @Test fun playBuildHasNoScreenSmash() {
         Distribution.screenCapture = true
         assertTrue("smash" in LongPressMenu.groupItems("g_games"))
