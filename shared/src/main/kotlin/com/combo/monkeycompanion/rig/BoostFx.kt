@@ -735,6 +735,7 @@ object BoostFx {
                 c.drawRect(0f, y, w, y + bh, fill)
             }
             text.style = Paint.Style.FILL; text.textSize = 34f * s; text.color = Color.argb(a(gl), 255, 60, 80)
+            val tw = text.measureText("ERROR 404: TRANSFORM"); if (tw > w * 0.86f) text.textSize *= w * 0.86f / tw   // never cut off at the sides
             c.drawText("ERROR 404: TRANSFORM", w / 2f + 4f * s * sin(t * 80f), h * 0.3f, text)
         }
         val out = ss(0.3f, 0.5f, k) * (1f - ss(0.62f, 0.82f, k))
