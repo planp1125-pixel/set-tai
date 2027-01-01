@@ -50,6 +50,13 @@ class GreetingStageTest {
             val px = bmp.getPixel(x, y)
             if (Color.red(px) > 200 && Color.green(px) > 110) bright++
         }
+        // small thumbnails in the log, so the look can be checked without downloading anything
+        for ((n, at) in listOf(2.6f, 5.6f, 9.8f).withIndex()) {
+            stage.draw(c, (at * GreetingStage.FPS).toInt())
+            val th = Bitmap.createScaledBitmap(bmp, 240, 424, true)
+            FileOutputStream(TestPaths.out("greeting/thumb-$n.jpg")).use { th.compress(Bitmap.CompressFormat.JPEG, 60, it) }
+        }
+        assertTrue("the words become firework dots (${stage.dots})", stage.dots > 150)
         assertTrue("the words shine in the sky ($bright bright dots)", bright > 150)
         for (words in listOf("HAPPY PONGAL", "தமிழ் வாழ்த்து", "🎉")) {
             val s = GreetingStage(skye, Wear(skye), words)

@@ -570,14 +570,14 @@ class EpisodeRenderer(private val catR: MonkeyRenderer, private val ratR: Monkey
             val lh = 22f * d
             val bw = tw + 26f * d; val bh = lines.size * lh + 16f * d
             val top = topY[if (l.role == Role.CAT) 0 else 1]
-            var cx = head[0].coerceIn(bw / 2f + 8f * d, w - bw / 2f - 8f * d)
+            var cx = safeClamp(head[0], bw / 2f + 8f * d, w - bw / 2f - 8f * d)
             var by = (top - 16f * d - bh).coerceAtLeast(40f * d)
             bubbleBox.set(cx - bw / 2f, by, cx + bw / 2f, by + bh)
             for (o in placed) if (o.intersects(bubbleBox.left, bubbleBox.top, bubbleBox.right, bubbleBox.bottom)) { by = o.top - bh - 8f * d; bubbleBox.offsetTo(bubbleBox.left, by) }
             placed += RectF(bubbleBox)
             c.save(); c.scale(pop, pop, head[0], bubbleBox.bottom)
             // tail toward the speaker's head
-            val tx = head[0].coerceIn(bubbleBox.left + 16f * d, bubbleBox.right - 16f * d)
+            val tx = safeClamp(head[0], bubbleBox.left + 16f * d, bubbleBox.right - 16f * d)   // v10.126 a tiny bubble ("!") no longer crashes
             path.reset()
             path.moveTo(tx - 9f * d, bubbleBox.bottom - 2f); path.lineTo(head[0] * 0.3f + tx * 0.7f, min(bubbleBox.bottom + 14f * d, top - 2f * d)); path.lineTo(tx + 9f * d, bubbleBox.bottom - 2f); path.close()
             fill.color = argb((255 * a).toInt(), 255, 255, 255)
@@ -674,3 +674,6 @@ class EpisodeRenderer(private val catR: MonkeyRenderer, private val ratR: Monkey
     private fun withAlpha(color: Int, a: Float) = (((color ushr 24) * a).toInt().coerceIn(0, 255) shl 24) or (color and 0xFFFFFF)
     private fun argb(a: Int, r: Int, g: Int, b: Int) = (a.coerceIn(0, 255) shl 24) or (r shl 16) or (g shl 8) or b
 }
+
+/** v10.126 coerceIn that never throws: when the range is empty (a bubble wider than the room), the middle. */
+private fun safeClamp(v: Float, lo: Float, hi: Float): Float = if (hi < lo) (lo + hi) / 2f else v.coerceIn(lo, hi)

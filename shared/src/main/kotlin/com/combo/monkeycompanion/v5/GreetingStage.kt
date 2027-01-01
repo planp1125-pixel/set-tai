@@ -65,6 +65,8 @@ class GreetingStage(private val character: Character, wear: Wear?, words: String
     }
 
     override val frameCount get() = (FPS * SECONDS).toInt()
+    /** How many firework dots spell the words (tests). */
+    val dots: Int get() = wordLines.sumOf { it.tx.size }
     val words = clean(words)
     val caption get() = "$words 🎆\n— made with PopPal (planplabs.com)"
 

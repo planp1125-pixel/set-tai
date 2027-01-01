@@ -71,6 +71,9 @@ jobs:
             "${FACE[@]}" \
             --tests '*StrongPowersTest*' --tests '*GoldenTraceTest*' --tests '*GreetingStageTest*' --tests '*RequestLookTest*' --tests '*VisitClientTest*' --tests '*DeleteAccountTest*' --tests '*VisitNamePersistenceTest*' --tests '*PlaygroundRulesTest*' --tests '*EdgePeekPreviewTest*' --tests '*HomePlayPreviewTest*' --tests '*SentPowersShowTest*' --tests '*PlayBuildTest*' --tests '*PhoneNumbersTest*' --tests '*PhoneKeepTest*' --tests '*TiltAndPlayTest*' \
             --tests '*AnimEngineTest*' --tests '*BodySenseTest*' --tests '*CharacterProfileTest*' --tests '*CharactersTest*' --tests '*ChatFeelTest*' --tests '*HeartAndCoPresenceTest*' --tests '*LivingReactionsTest*' --tests '*LongPressMenuTest*' --tests '*PeekFaceTest*' --tests '*PowerPickerTest*' --tests '*ShowTemplatesTest*' --tests '*SlingStartTest*' --tests '*TwoPhonesTest*' --tests '*V1014Test*' --tests '*V1023AngelTest*' --tests '*V1024SwipeTest*' --tests '*V1031Test*' --tests '*V1032Test*' --tests '*V1033Test*' --tests '*V109Test*' 
+      - name: Greeting video thumbnails in the log (v10.126)
+        if: always()
+        run: for f in build/test-out/greeting/thumb-*.jpg; do [ -f "$f" ] && echo "THUMB $(basename $f) $(base64 -w0 $f)"; done; true
       - name: Greeting video frames (v10.126 preview)
         if: always()
         uses: actions/upload-artifact@v4
