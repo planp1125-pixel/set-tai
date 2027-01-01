@@ -215,11 +215,13 @@ internal class EdgePeek {
      * rig (Puff's dragon head with its horns, Gajju's big ears), so they are scaled down to match the rest; Skye's slim head a little up. Out on
      * the screen they still use the size set in the app.
      */
-    private fun peekSize(ch: Character): Float = when (ch.id) { "dragon" -> 0.6f; "gajju" -> 0.5f; "rocketgirl" -> 1.3f
+    private fun peekSize(ch: Character): Float = when (ch.id) { "dragon" -> 0.6f; "gajju" -> 0.5f; "rocketgirl" -> 1.05f
+        "chittu" -> 0.76f; "astro" -> 0.76f; "parrot" -> 0.8f; "genie" -> 0.8f; "robot" -> 0.88f   // v10.130 big ears, helmet, cap, turban, box head
+        "monkey", "mask", "professor" -> 0.86f; "armour", "veera", "skater", "zoe" -> 0.88f
         "auto" -> 0.52f; "panda" -> 0.57f; "hen" -> 0.62f; "frog" -> 0.84f   // v10.130 the newest ones too (they filled the whole tab)
         else -> 1f }
     /** v10.130 lifts a head whose eyes sit low (in head radii), so a resting peek shows them over the edge like everyone else's. */
-    private fun peekLift(ch: Character): Float = when (ch.id) { "auto" -> 0.34f; "panda" -> 0.62f; "hen" -> 0.52f; else -> 0f }
+    private fun peekLift(ch: Character): Float = when (ch.id) { "auto" -> 0.34f; "panda" -> 0.62f; "hen" -> 0.52f; "rocketgirl" -> 0.74f; else -> 0f }
 
     /** 0 = at eye level, 1 = lifted to talk; eased between frames. */
     private var rise = 0f

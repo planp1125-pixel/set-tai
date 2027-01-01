@@ -96,12 +96,12 @@ class NewCharactersTest {
         }
     }
 
-    @Test fun theNewOnesHideAtTheSameSizeAsTheOthers() {
-        for (ch in both) {
+    @Test fun everybodyHidesAtAboutTheSameSize() {
+        for (ch in CharacterRegistry.all) {
             val n = 700; val b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888); val r = ch.newRenderer(); val w = Wear(ch); r.wear = w
             com.combo.monkeycompanion.overlay.EdgePeek().draw(Canvas(b), ch, r, w, 2, 500f, 350f, head = 132f, out = 0f, t = 0.35f, gap = false)
             var lo = n; var hi = 0; for (y in 0 until 500 step 3) for (x in 0 until n step 3) if ((b.getPixel(x, y) ushr 24) > 120) { lo = minOf(lo, x); hi = maxOf(hi, x) }
-            assertTrue("${ch.id} ${hi - lo}", hi - lo in 90..210)   // 30 to 70 dp, like everybody else
+            assertTrue("${ch.id} ${hi - lo}", hi - lo in 110..186)   // about 40 to 60 dp on the edge
         }
     }
 
