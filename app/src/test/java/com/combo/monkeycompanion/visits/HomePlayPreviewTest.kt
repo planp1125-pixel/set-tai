@@ -319,7 +319,7 @@ class HomePlayPreviewTest {
                 switches = mapOf("priya" to id("natya")), now = now, registered = true, enabled = true, openAi = {},
                 changeBrain = null, open = {}, surprise = {}, quickSend = { _, _, _ -> }, setStatus = {}, invite = {},
                 safety = {}, showList = {}, modifier = Modifier.fillMaxSize().padding(pad), initialBubble = bubble,
-                stars = 12, nextUnlock = "Natya’s Rain dance" to 20)
+                stars = 32, nextUnlock = "Natya’s Rain dance" to 40, gift = if (part == DayPart.EVENING) 10 else null)
         }
     }
 

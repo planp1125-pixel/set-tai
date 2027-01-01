@@ -31,7 +31,7 @@ object SigPose {
     const val KAAVAL_GALLOP = 72; const val KAAVAL_REAR = 73; const val KAAVAL_LAND = 74; const val KAAVAL_SALUTE = 75; const val KAAVAL_MOUNT = 76
     const val PROF_POOF_IN = 77; const val PROF_GLASSES = 78; const val PROF_FIZZ = 79; const val PROF_POOF_OUT = 80
     const val ZOE_WAIT = 81; const val ZOE_STEP_OUT = 82; const val ZOE_PAINT_DOOR = 83; const val ZOE_STEP_IN = 84
-    const val PAATI_WALK = 85; const val AUTO_DRIVE = 86   // v10.127
+    const val PAATI_WALK = 85; const val AUTO_DRIVE = 86; const val PANDA_ROLL = 87; const val FROG_HOP = 88; const val HEN_HOP = 89   // v10.127
 }
 
 /** New screen effects (drawn by rig.SignatureFx in screen-effect legs: CHARGE / BLUR). */
@@ -201,6 +201,12 @@ object Signatures {
             SigStep(PowerPhase.POSE, 2.6f, kind = SigPose.PROF_POOF_IN), SigStep(PowerPhase.POSE, 1.3f, kind = SigPose.PROF_GLASSES), hello(0.9f)) },
         // Paati: shuffles in from the edge, then hello
         "paati" to { x0, _, e -> listOf(hide(e, 0f), SigStep(PowerPhase.BLUR, 1.6f, kind = SigPose.PAATI_WALK, fade = SigFade.IN, tx = x0, ty = 0f), hello(1.1f)) },
+        // Clucky: her nest hops in from the edge, then hello
+        "hen" to { x0, _, e -> listOf(hide(e, 0f), SigStep(PowerPhase.BLUR, 1.7f, kind = SigPose.HEN_HOP, fade = SigFade.IN_FAST, tx = x0, ty = 0f), hello(1.1f)) },
+        // Tavvu: three big hops from the edge, then hello
+        "frog" to { x0, _, e -> listOf(hide(e, 0f), SigStep(PowerPhase.BLUR, 1.5f, kind = SigPose.FROG_HOP, fade = SigFade.IN_FAST, tx = x0, ty = 0f), hello(1.1f)) },
+        // Bubbu: rolls in like a ball, pops open, then hello
+        "panda" to { x0, _, e -> listOf(hide(e, 0f), SigStep(PowerPhase.BLUR, 1.3f, kind = SigPose.PANDA_ROLL, fade = SigFade.IN_FAST, tx = x0, ty = 0f, fx = SigFx.DUST), hello(1.1f)) },
         // Auto Anna: drives in fast from the edge, brakes in a cloud of dust, then hello
         "auto" to { x0, _, e -> listOf(hide(e, 0f), SigStep(PowerPhase.BLUR, 1.2f, kind = SigPose.AUTO_DRIVE, fade = SigFade.IN, tx = x0, ty = 0f, fx = SigFx.DUST), hello(1.1f)) },
         // Zoe: a door sprays itself onto the wall and swings open, she steps out, it closes and the paint fades; a wave
@@ -281,6 +287,9 @@ object Signatures {
         "professor" to { _, _, _ -> listOf(SigStep(PowerPhase.POSE, 1.6f, kind = SigPose.PROF_FIZZ), SigStep(PowerPhase.POSE, 2.6f, kind = SigPose.PROF_POOF_OUT, fade = SigFade.OUT)) },
         // Paati: waves, then shuffles out; Auto Anna: waves, then drives off
         "paati" to { _, _, e -> listOf(bye(1.1f), SigStep(PowerPhase.BLUR, 1.5f, kind = SigPose.PAATI_WALK, fade = SigFade.OUT, tx = e, ty = 0f)) },
+        "hen" to { _, _, e -> listOf(bye(1.1f), SigStep(PowerPhase.BLUR, 1.6f, kind = SigPose.HEN_HOP, fade = SigFade.OUT, tx = e, ty = 0f)) },
+        "frog" to { _, _, e -> listOf(bye(1.1f), SigStep(PowerPhase.BLUR, 1.4f, kind = SigPose.FROG_HOP, fade = SigFade.OUT, tx = e, ty = 0f)) },
+        "panda" to { _, _, e -> listOf(bye(1.1f), SigStep(PowerPhase.BLUR, 1.3f, kind = SigPose.PANDA_ROLL, fade = SigFade.OUT, tx = e, ty = 0f, fx = SigFx.DUST)) },
         "auto" to { _, _, e -> listOf(bye(1.1f), SigStep(PowerPhase.BLUR, 1.1f, kind = SigPose.AUTO_DRIVE, fade = SigFade.OUT, tx = e, ty = 0f, fx = SigFx.DUST)) },
         // Zoe: a wave, she sprays a door round herself, it swings open, she steps in, it closes and the paint fades
         "zoe" to { _, _, _ -> listOf(bye(0.8f), SigStep(PowerPhase.CHARGE, 2.2f, kind = SigPose.ZOE_PAINT_DOOR, fx = SigFx.DOOR_PAINT),
@@ -321,6 +330,9 @@ object Signatures {
         "kaaval" to listOf("Night duty calls! Vellai, let's go! 🐴🏮", "Sleep well, I'm keeping watch 🏮👋"),
         "professor" to listOf("Class dismissed! *poof* 🧪💨", "Oh dear, it's fizzing… goodbye! 💥👋"),
         "paati" to listOf("Eat on time. Sleep on time. Bye, dear! ❤️", "Paati is going. Call me when you reach! 👋"),
+        "hen" to listOf("Cluck cluck, bye! Hold on, eggs! 🐔👋", "Time to sit somewhere else! 🥚💛"),
+        "frog" to listOf("Hop hop, bye! 🐸👋", "I hear rain. Gotta go! ☔"),
+        "panda" to listOf("Nap time! Bye-bye! 🐼💤", "Rolling home for lunch! 🎋👋"),
         "auto" to listOf("Next ride is waiting! Bye! 🛺👋", "Paam paam! See you, boss! 🛺💨"),
         "zoe" to listOf("Painting myself a door… bye! 🎨🚪", "See you on the other side of the wall! 👋🎨"),
     )

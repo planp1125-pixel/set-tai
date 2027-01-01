@@ -66,6 +66,9 @@ const val SKELETON_DRAW_SCALE = 0.86f
 /** v10.127 */
 const val GRANDMA_DRAW_SCALE = 0.88f
 const val AUTO_DRAW_SCALE = 0.8f
+const val HEN_DRAW_SCALE = 0.84f
+const val FROG_DRAW_SCALE = 0.82f
+const val PANDA_DRAW_SCALE = 0.88f
 /** v10.105 Natya: a big chibi head with a bun on top and arms that open wide in her dance, so she is drawn a little smaller. */
 const val DANCER_DRAW_SCALE = 0.84f
 /** v10.107 Zorp: wide saucer rim + glass dome + bobble antennae fit comfortably at 0.82. */
@@ -141,6 +144,9 @@ object CharacterProfiles {
     val SPRAY = CharacterProfile("zoe", drawScale = SPRAY_DRAW_SCALE, anim = AnimTuning.SURF)
     /** v10.127 Paati walks the floor; Auto Anna is drawn smaller so his whole auto fits the window. */
     val GRANDMA = CharacterProfile("paati", drawScale = GRANDMA_DRAW_SCALE, anim = AnimTuning.SURF)
+    val HEN = CharacterProfile("hen", drawScale = HEN_DRAW_SCALE, anim = AnimTuning.SURF)
+    val FROG = CharacterProfile("frog", drawScale = FROG_DRAW_SCALE, anim = AnimTuning.SURF)
+    val PANDA = CharacterProfile("panda", drawScale = PANDA_DRAW_SCALE, anim = AnimTuning.SURF)
     val AUTO = CharacterProfile("auto", drawScale = AUTO_DRAW_SCALE, anim = AnimTuning.SURF)
     /** Custom photo look-alikes and anything new. */
     val DEFAULT = CharacterProfile("default", anim = AnimTuning.CHIBI)
@@ -179,6 +185,9 @@ object CharacterProfiles {
         "zoe" -> SPRAY
         "paati" -> GRANDMA
         "auto" -> AUTO
+        "panda" -> PANDA
+        "frog" -> FROG
+        "hen" -> HEN
         else -> DEFAULT
     }
 }

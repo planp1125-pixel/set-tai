@@ -45,13 +45,13 @@ class AutoRenderer : V1014BodyRenderer() {
     override val skinShade = SKIN_SHADE
     override val hair = HAIR
     override val headScale = 0.86f
-    override val headDrop = 9f
+    override val headDrop = 11f
     override val flipPivotY: Float get() = -38f
     private val BOX = floatArrayOf(-34f, -76f, 34f, 8f)
     override val faceBox: FloatArray get() = BOX
     private val faceShader = RadialGradient(-8f, -46f, 46f, intArrayOf(SKIN_LIGHT, SKIN, SKIN_SHADE), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
-    private val roofShader = LinearGradient(0f, -132f, 0f, -106f, intArrayOf(YELLOW_LIGHT, YELLOW, YELLOW_DARK), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
-    private val bodyShader = LinearGradient(0f, -26f, 0f, 22f, intArrayOf(YELLOW_LIGHT, YELLOW, YELLOW_DARK), floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP)
+    private val roofShader = LinearGradient(0f, -142f, 0f, -20f, intArrayOf(YELLOW_LIGHT, YELLOW, YELLOW), floatArrayOf(0f, 0.22f, 1f), Shader.TileMode.CLAMP)
+    private val bodyShader = LinearGradient(0f, -36f, 0f, 22f, intArrayOf(YELLOW_LIGHT, YELLOW, YELLOW_DARK), floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP)
     private val pth = Path()
 
     override fun drawJets(c: Canvas, rig: MonkeyRig, p: Pose, t: Float) = Unit
@@ -63,16 +63,20 @@ class AutoRenderer : V1014BodyRenderer() {
         if (p.dvSmoke > 0.02f) for (i in 0 until 5) {   // putt-putt exhaust
             val f = (t * 1.6f + i / 5f) % 1f
             fill.shader = null; fill.color = Color.argb((130 * p.dvSmoke * (1f - f)).toInt(), 0x90, 0x94, 0x9C)
-            c.drawCircle(-70f - 20f * f, 16f - 16f * f + 2f * sin(i * 3f + t * 4f), 3f + 6f * f, fill)
+            c.drawCircle(-82f - 18f * f, 21f - 16f * f + 2f * sin(i * 3f + t * 4f), 3f + 6f * f, fill)
         }
-        // inside: dark cabin and the red passenger seat
-        fill.shader = null; fill.color = INSIDE
-        pth.reset(); pth.moveTo(-62f, -12f); pth.lineTo(-60f, -119f); pth.lineTo(42f, -119f); pth.lineTo(50f, -12f); pth.close(); c.drawPath(pth, fill)
-        fill.color = SEAT; oval.set(-56f, -56f, -30f, -8f); c.drawRoundRect(oval, 7f, 7f, fill); outline.strokeWidth = 1.5f; c.drawRoundRect(oval, 7f, 7f, outline)
-        fill.color = Color.argb(70, 0xBF, 0xE8, 0xFF); oval.set(-54f, -98f, -36f, -68f); c.drawRoundRect(oval, 4f, 4f, fill)   // little back window
+        // the cabin: warm dark lining, a back window, and a tufted red bench
+        fill.alpha = 255; fill.shader = cabinShader
+        pth.reset(); pth.moveTo(-66f, 4f); pth.lineTo(-66f, -112f); pth.lineTo(48f, -116f); pth.lineTo(60f, -20f); pth.lineTo(56f, 4f); pth.close(); c.drawPath(pth, fill); fill.shader = null
+        fill.color = Color.rgb(0xA9, 0xD8, 0xF0); oval.set(-44f, -96f, -27f, -66f); c.drawRoundRect(oval, 5f, 5f, fill); outline.strokeWidth = 1.5f; c.drawRoundRect(oval, 5f, 5f, outline)
+        fill.color = SEAT; oval.set(-56f, -58f, -21f, 0f); c.drawRoundRect(oval, 9f, 9f, fill); c.drawRoundRect(oval, 9f, 9f, outline)
+        stroke.shader = null; stroke.color = Color.rgb(0x66, 0x14, 0x24); stroke.strokeWidth = 1.5f
+        c.drawLine(-38f, -55f, -38f, -4f, stroke); c.drawLine(-29f, -55f, -29f, -4f, stroke)
+        stroke.color = Color.argb(120, 255, 190, 190); c.drawLine(-46f, -54.5f, -27f, -54.5f, stroke)
         outline.strokeWidth = OW
         c.restore()
     }
+    private val cabinShader = LinearGradient(0f, -116f, 0f, 0f, intArrayOf(Color.rgb(0x38, 0x26, 0x22), Color.rgb(0x6A, 0x4A, 0x3C)), null, Shader.TileMode.CLAMP)
 
     override fun drawTorso(c: Canvas, rig: MonkeyRig) {
         c.save(); c.concat(rig.hips)
@@ -117,10 +121,6 @@ class AutoRenderer : V1014BodyRenderer() {
         c.drawPath(pth, fill); outline.strokeWidth = 1.6f; c.drawPath(pth, outline); outline.strokeWidth = OW
         stroke.shader = null; stroke.color = Color.rgb(0x56, 0x46, 0x46); stroke.strokeWidth = 1.8f
         pth.reset(); pth.moveTo(-6f, -68f); pth.quadTo(10f, -71f, 22f, -61f); c.drawPath(pth, stroke)
-        // three little ash lines and a dot
-        stroke.color = Color.argb(210, 255, 255, 255); stroke.strokeWidth = 1.3f
-        for (i in 0..2) c.drawLine(-7f + p.lookX * 0.3f, -51.5f + i * 2.3f, 7f + p.lookX * 0.3f, -51.5f + i * 2.3f, stroke)
-        fill.color = Color.rgb(0xD0, 0x10, 0x30); c.drawCircle(p.lookX * 0.3f, -49f, 1.7f, fill)
     }
     override fun drawCheeks(c: Canvas, p: Pose) = cuteGirlCheeks(c, p)
     override fun drawEyes(c: Canvas, p: Pose) {   // big round friendly eyes, no lashes
@@ -155,77 +155,131 @@ class AutoRenderer : V1014BodyRenderer() {
     }
     override fun drawHeadExtras(c: Canvas, p: Pose, t: Float) = Unit
 
+    override fun drawShadow(c: Canvas, rig: MonkeyRig, p: Pose) {   // as long as the auto
+        val lift = (-p.bodyY / 60f).coerceIn(0f, 1f); val w = 72f * (1f - 0.4f * lift) * rig.scale
+        fill.shader = null; fill.color = Color.argb((60 * (1f - 0.5f * lift)).toInt(), 40, 20, 0)
+        oval.set(rig.anchorX - w, rig.anchorY - 4.5f * rig.scale, rig.anchorX + w, rig.anchorY + 4.5f * rig.scale); c.drawOval(oval, fill)
+    }
+
     private fun wheel(c: Canvas, x: Float, r: Float, t: Float) {
-        fill.shader = null; fill.color = TYRE; c.drawCircle(x, G - r, r, fill); c.drawCircle(x, G - r, r, outline)
-        fill.color = CHROME; c.drawCircle(x, G - r, r * 0.55f, fill)
-        c.save(); c.translate(x, G - r); c.rotate(t * 620f * pose.dvAura)
-        stroke.shader = null; stroke.color = Color.rgb(0x7A, 0x84, 0x94); stroke.strokeWidth = 1.8f
-        for (i in 0 until 3) { c.rotate(60f); c.drawLine(-r * 0.5f, 0f, r * 0.5f, 0f, stroke) }
-        fill.color = Color.rgb(0xE0, 0x38, 0x38); c.drawCircle(0f, 0f, r * 0.17f, fill); c.restore()
+        val y = G - r
+        fill.shader = null; fill.color = TYRE; c.drawCircle(x, y, r, fill); c.drawCircle(x, y, r, outline)
+        stroke.shader = null; stroke.color = Color.rgb(0xF2, 0xF2, 0xEC); stroke.strokeWidth = 1.9f; c.drawCircle(x, y, r * 0.7f, stroke)   // white wall
+        fill.color = Color.rgb(0xB8, 0xC2, 0xD0); c.drawCircle(x, y, r * 0.56f, fill)
+        c.save(); c.translate(x, y); c.rotate(t * 620f * pose.dvAura)
+        fill.color = Color.rgb(0x56, 0x60, 0x70); for (i in 0 until 5) { c.rotate(72f); c.drawCircle(0f, -r * 0.37f, r * 0.1f, fill) }
+        c.restore()
+        fill.color = Color.rgb(0xF4, 0xF7, 0xFB); c.drawCircle(x, y, r * 0.21f, fill); stroke.color = Color.rgb(0x7A, 0x84, 0x94); stroke.strokeWidth = 1f; c.drawCircle(x, y, r * 0.21f, stroke)
     }
 
     override fun drawFront(c: Canvas, rig: MonkeyRig, p: Pose, t: Float) {
         c.save(); c.concat(rig.hips)
-        wheel(c, -43f, 13f, t); wheel(c, 54f, 12f, t)
-        // windscreen and front pillar
-        fill.shader = null; fill.color = GLASS
-        pth.reset(); fill.alpha = 90; pth.moveTo(40f, -118f); pth.lineTo(50f, -116f); pth.lineTo(67f, -22f); pth.lineTo(49f, -22f); pth.close(); c.drawPath(pth, fill)
-        stroke.shader = null; stroke.color = Color.argb(150, 255, 255, 255); stroke.strokeWidth = 2f; c.drawLine(51f, -88f, 58f, -52f, stroke)
-        stroke.color = OUTLINE; stroke.strokeWidth = 7.4f; c.drawLine(40f, -117f, 50f, -20f, stroke); stroke.color = YELLOW; stroke.strokeWidth = 4.2f; c.drawLine(40f, -117f, 50f, -20f, stroke)
-        stroke.color = OUTLINE; stroke.strokeWidth = 4f; c.drawLine(50f, -116f, 67f, -22f, stroke); stroke.color = CHROME; stroke.strokeWidth = 1.8f; c.drawLine(50f, -116f, 67f, -22f, stroke)
-        // rear canopy quarter
-        fill.alpha = 255; fill.shader = bodyShader2; pth.reset(); pth.moveTo(-64f, -119f); pth.lineTo(-44f, -119f); pth.quadTo(-38f, -62f, -46f, -18f); pth.lineTo(-68f, -18f); pth.quadTo(-72f, -66f, -64f, -108f); pth.close()
-        c.drawPath(pth, fill); fill.shader = null; c.drawPath(pth, outline)
-        stroke.color = YELLOW_DARK; stroke.strokeWidth = 1.5f; c.drawLine(-57f, -100f, -59f, -28f, stroke)
-        // lower body: yellow tub with a green band, curving up into the nose
-        pth.reset(); pth.moveTo(-70f, -20f); pth.lineTo(44f, -20f); pth.quadTo(52f, -27f, 62f, -25f); pth.cubicTo(74f, -22f, 76f, -2f, 71f, 9f)
-        pth.quadTo(66f, 6f, 54f, 6f); pth.quadTo(42f, 7f, 39f, 20f); pth.lineTo(-27f, 20f); pth.quadTo(-30f, 5f, -43f, 5f); pth.quadTo(-57f, 5f, -60f, 19f); pth.lineTo(-68f, 19f); pth.quadTo(-74f, 0f, -70f, -20f); pth.close()
-        fill.alpha = 255; fill.shader = bodyShader; c.drawPath(pth, fill); fill.shader = null
-        c.save(); c.clipPath(pth); fill.color = GREEN; c.drawRect(-80f, -6f, 80f, 6f, fill); fill.color = Color.WHITE; c.drawRect(-80f, -7.6f, 80f, -5.8f, fill); fill.color = GREEN_DARK; c.drawRect(-80f, 6f, 80f, 7.5f, fill)
-        fill.color = Color.rgb(0xE0, 0x38, 0x38)   // painted hearts and dots, in the style of auto art
-        for (i in 0..4) { val x = -22f + i * 13f; heart(c, x, 13f, 3.4f) }
+        fill.alpha = 255; fill.shader = null; outline.strokeWidth = OW
+        // exhaust pipe and rear bumper
+        stroke.shader = null; stroke.color = OUTLINE; stroke.strokeWidth = 7f; c.drawLine(-70f, 21f, -81f, 21f, stroke); stroke.color = Color.rgb(0x9A, 0xA4, 0xB2); stroke.strokeWidth = 3.4f; c.drawLine(-70f, 21f, -81f, 21f, stroke)
+        wheel(c, 61f, 13f, t)
+        // windscreen: a raked pane in a slim dark frame, two glints and a wiper
+        pth.reset(); pth.moveTo(44f, -113f); pth.lineTo(53f, -113f); pth.quadTo(66f, -72f, 72f, -28f); pth.lineTo(54f, -26f); pth.quadTo(52f, -72f, 44f, -113f); pth.close()
+        fill.color = Color.argb(120, 0xCF, 0xEE, 0xFF); c.drawPath(pth, fill)
+        c.save(); c.clipPath(pth); stroke.color = Color.argb(190, 255, 255, 255); stroke.strokeWidth = 4f; c.drawLine(46f, -72f, 64f, -94f, stroke); stroke.strokeWidth = 2f; c.drawLine(48f, -62f, 68f, -86f, stroke); c.restore()
+        stroke.color = Color.rgb(0x3A, 0x3A, 0x42); stroke.strokeWidth = 1.8f; c.drawLine(67f, -31f, 60f, -60f, stroke)
+        stroke.color = OUTLINE; stroke.strokeWidth = 4.6f; c.drawPath(pth, stroke); stroke.color = Color.rgb(0x46, 0x4A, 0x56); stroke.strokeWidth = 1.5f; c.drawPath(pth, stroke)
+        // the canopy: one soft piece from the sun visor, over the top and down the back
+        pth.reset(); pth.moveTo(62f, -109f); pth.cubicTo(58f, -126f, 34f, -140f, -8f, -140f); pth.cubicTo(-52f, -140f, -76f, -130f, -79f, -100f); pth.cubicTo(-81f, -74f, -80f, -48f, -77f, -20f)
+        pth.lineTo(-47f, -20f); pth.cubicTo(-51f, -46f, -52f, -74f, -49f, -92f); pth.quadTo(-47f, -106f, -32f, -107f); pth.lineTo(56f, -106f); pth.quadTo(62f, -105f, 62f, -109f); pth.close()
+        fill.alpha = 255; fill.shader = roofShader; c.drawPath(pth, fill); fill.shader = null
+        c.save(); c.clipPath(pth)
+        fill.color = Color.argb(70, 0xB8, 0x6C, 0x00); tmp.reset(); tmp.moveTo(-90f, -96f); tmp.quadTo(-66f, -96f, -62f, -10f); tmp.lineTo(-90f, -10f); tmp.close(); c.drawPath(tmp, fill)   // soft shade down the back
+        stroke.color = YELLOW_DARK; stroke.strokeWidth = 1.7f   // the ribs under the cloth
+        for (x in floatArrayOf(-44f, -12f, 20f)) { tmp.reset(); tmp.moveTo(x - 3f, -141f); tmp.quadTo(x + 1f, -124f, x, -106f); c.drawPath(tmp, stroke) }
+        tmp.reset(); tmp.moveTo(-80f, -88f); tmp.quadTo(-66f, -94f, -50f, -90f); c.drawPath(tmp, stroke); tmp.reset(); tmp.moveTo(-80f, -56f); tmp.quadTo(-66f, -61f, -51f, -57f); c.drawPath(tmp, stroke)
+        c.restore()
+        stroke.color = OUTLINE; stroke.strokeWidth = 6.2f; canopyEdge(c); stroke.color = GREEN; stroke.strokeWidth = 3.4f; canopyEdge(c)   // green piping round the opening
+        c.drawPath(pth.apply { canopy(this) }, outline)
+        stroke.color = Color.argb(190, 255, 255, 255); stroke.strokeWidth = 3f; tmp.reset(); tmp.moveTo(-62f, -121f); tmp.quadTo(-44f, -133f, -14f, -133.5f); c.drawPath(tmp, stroke); c.drawLine(-4f, -133.3f, 2f, -133f, stroke)
+        // the body: a low door line that sweeps up into the round nose
+        body(pth); fill.alpha = 255; fill.shader = bodyShader; c.drawPath(pth, fill); fill.shader = null
+        c.save(); c.clipPath(pth)
+        fill.color = GREEN; tmp.reset(); tmp.moveTo(-90f, -3f); tmp.cubicTo(-40f, -8f, 20f, 4f, 52f, -4f); tmp.cubicTo(66f, -8f, 76f, -14f, 90f, -14f); tmp.lineTo(90f, 40f); tmp.lineTo(-90f, 40f); tmp.close(); c.drawPath(tmp, fill)
+        stroke.color = Color.WHITE; stroke.strokeWidth = 2f; tmp.reset(); tmp.moveTo(-90f, -3f); tmp.cubicTo(-40f, -8f, 20f, 4f, 52f, -4f); tmp.cubicTo(66f, -8f, 76f, -14f, 90f, -14f); c.drawPath(tmp, stroke)
+        fill.color = GREEN_DARK; c.drawRect(-90f, 15f, 90f, 30f, fill)
+        stroke.color = Color.argb(200, 255, 255, 255); stroke.strokeWidth = 2.2f; tmp.reset(); tmp.moveTo(56f, -30f); tmp.quadTo(70f, -31f, 75f, -20f); c.drawPath(tmp, stroke)
         c.restore()
         c.drawPath(pth, outline)
-        fill.color = Color.rgb(0xE0, 0x30, 0x30); oval.set(-72f, -16f, -67f, -9f); c.drawRoundRect(oval, 2f, 2f, fill)   // tail lamp
-        // headlight
+        // auto art: a red heart with two little leaves and dots
+        fill.color = Color.rgb(0xFF, 0xD6, 0x3E); for (x in floatArrayOf(-20f, -13f, 21f, 28f)) c.drawCircle(x, 7.5f, 1.7f, fill)
+        for (d in intArrayOf(-1, 1)) { c.save(); c.translate(4f + d * 9f, 7f); c.rotate(d * 24f); oval.set(-4.6f, -2f, 4.6f, 2f); c.drawOval(oval, fill); c.restore() }
+        fill.color = Color.rgb(0xF2, 0x3C, 0x48); heart(c, 4f, 7f, 5f)
+        // rear wheel under a wide round arch
+        fill.color = Color.rgb(0x1E, 0x1E, 0x24); c.drawCircle(-50f, 19f, 17.5f, fill)
+        wheel(c, -50f, 14.5f, t)
+        stroke.color = OUTLINE; stroke.strokeWidth = 9f; oval.set(-69f, 0f, -31f, 38f); c.drawArc(oval, 184f, 172f, false, stroke); stroke.color = YELLOW; stroke.strokeWidth = 5f; c.drawArc(oval, 184f, 172f, false, stroke)
+        stroke.color = Color.argb(170, 255, 255, 255); stroke.strokeWidth = 1.6f; oval.set(-70f, -1f, -30f, 39f); c.drawArc(oval, 215f, 50f, false, stroke)
+        // rubber running board
+        fill.color = Color.rgb(0x3C, 0x3E, 0x48); oval.set(-29f, 17f, 44f, 23.5f); c.drawRoundRect(oval, 3f, 3f, fill); outline.strokeWidth = 1.8f; c.drawRoundRect(oval, 3f, 3f, outline)
+        // front mudguard hugging the single front wheel
+        stroke.color = OUTLINE; stroke.strokeWidth = 9f; oval.set(44.5f, 4.5f, 77.5f, 37.5f); c.drawArc(oval, 192f, 156f, false, stroke); stroke.color = YELLOW; stroke.strokeWidth = 5f; c.drawArc(oval, 192f, 156f, false, stroke)
+        stroke.color = Color.argb(170, 255, 255, 255); stroke.strokeWidth = 1.6f; oval.set(43.5f, 3.5f, 78.5f, 38.5f); c.drawArc(oval, 225f, 45f, false, stroke)
+        // tail lamp, engine vents, blinker
+        fill.color = Color.rgb(0xE8, 0x2E, 0x34); oval.set(-80f, -15f, -74f, -5f); c.drawRoundRect(oval, 2.5f, 2.5f, fill); outline.strokeWidth = 1.5f; c.drawRoundRect(oval, 2.5f, 2.5f, outline)
+        stroke.color = YELLOW_DARK; stroke.strokeWidth = 1.8f; for (i in 0..2) c.drawLine(-66f + i * 6f, -14.5f, -64f + i * 6f, -8.5f, stroke)
+        fill.color = Color.rgb(0xFF, 0x8A, 0x1E); oval.set(57f, -19f, 64f, -14f); c.drawRoundRect(oval, 2.5f, 2.5f, fill); outline.strokeWidth = 1.3f; c.drawRoundRect(oval, 2.5f, 2.5f, outline)
+        // headlight in a chrome bowl
         if (p.dvFire > 0.05f) {
-            fill.shader = RadialGradient(74f, -12f, 30f, Color.argb((190 * p.dvFire).toInt(), 255, 240, 160), Color.argb(0, 255, 240, 160), Shader.TileMode.CLAMP); fill.alpha = 255; c.drawCircle(74f, -12f, 30f, fill); fill.shader = null
+            fill.shader = RadialGradient(80f, -12f, 32f, Color.argb((200 * p.dvFire).toInt(), 255, 240, 160), Color.argb(0, 255, 240, 160), Shader.TileMode.CLAMP); fill.alpha = 255; c.drawCircle(80f, -12f, 32f, fill); fill.shader = null
         }
-        fill.color = CHROME; c.drawCircle(70f, -12f, 7.5f, fill); outline.strokeWidth = 1.7f; c.drawCircle(70f, -12f, 7.5f, outline)
-        fill.color = Color.rgb(0xFF, 0xF3, 0xB8); c.drawCircle(70.5f, -12f, 5f, fill); fill.color = Color.WHITE; c.drawCircle(69f, -14f, 1.6f, fill)
-        // bulb horn
+        fill.color = CHROME; c.drawCircle(76f, -12f, 8.4f, fill); outline.strokeWidth = 2f; c.drawCircle(76f, -12f, 8.4f, outline)
+        fill.color = Color.rgb(0xFF, 0xF0, 0xA8); c.drawCircle(77f, -12f, 5.8f, fill); fill.color = Color.WHITE; c.drawCircle(75f, -14.4f, 1.9f, fill)
+        // round mirror on its stalk
+        stroke.color = OUTLINE; stroke.strokeWidth = 2.4f; tmp.reset(); tmp.moveTo(65f, -60f); tmp.quadTo(72f, -60f, 74f, -66f); c.drawPath(tmp, stroke)
+        fill.color = CHROME; oval.set(70f, -79f, 80f, -65f); c.drawOval(oval, fill); outline.strokeWidth = 1.8f; c.drawOval(oval, outline); fill.color = Color.rgb(0xBF, 0xE6, 0xFF); oval.set(72f, -77f, 78f, -67f); c.drawOval(oval, fill)
+        // bulb horn by the driver's hand
         if (on("horn")) {
             val sq = p.dvSpell.coerceIn(0f, 1f)
-            fill.color = GOLD; pth.reset(); pth.moveTo(50f, -30f); pth.lineTo(66f, -36f); pth.lineTo(66f, -22f); pth.close(); c.drawPath(pth, fill); c.drawPath(pth, outline)
-            fill.color = Color.rgb(0xD8, 0x2A, 0x34); oval.set(38f + 2f * sq, -35f + 3f * sq, 51f, -24f - 3f * sq); c.drawOval(oval, fill); c.drawOval(oval, outline)
-            if (sq > 0.3f) { stroke.color = Color.rgb(0xE0, 0x38, 0x38); stroke.strokeWidth = 2.6f; for (i in 0..1) { val q = 7f + i * 7f; oval.set(67f - q, -29f - q, 67f + q, -29f + q); c.drawArc(oval, -38f, 76f, false, stroke) } }
+            c.save(); c.translate(0f, -3f); outline.strokeWidth = 1.8f
+            fill.color = GOLD; pth.reset(); pth.moveTo(47f, -31f); pth.lineTo(55f, -32f); pth.quadTo(61f, -33f, 65f, -39f); pth.quadTo(68f, -30f, 65f, -21f); pth.quadTo(61f, -27f, 55f, -28f); pth.lineTo(47f, -28f); pth.close(); c.drawPath(pth, fill); c.drawPath(pth, outline)
+            fill.color = Color.rgb(0xD8, 0x2A, 0x34); oval.set(35f + 2f * sq, -36f + 3f * sq, 48f, -24f - 3f * sq); c.drawOval(oval, fill); c.drawOval(oval, outline)
+            fill.color = Color.argb(150, 255, 255, 255); c.drawCircle(40f, -32.5f + 2f * sq, 1.6f, fill)
+            if (sq > 0.3f) { stroke.color = Color.rgb(0xE0, 0x38, 0x38); stroke.strokeWidth = 2.6f; for (i in 0..1) { val q = 8f + i * 7f; oval.set(68f - q, -30f - q, 68f + q, -30f + q); c.drawArc(oval, -38f, 76f, false, stroke) } }
+            c.restore()
         }
-        c.save(); c.translate(0f, -11f)
-        // roof, with a marigold garland and the lemon-chilli charm
-        pth.reset(); pth.moveTo(-70f, -104f); pth.cubicTo(-70f, -124f, -52f, -130f, -10f, -130f); pth.cubicTo(28f, -130f, 50f, -124f, 56f, -106f); pth.quadTo(56f, -102f, 51f, -102f); pth.lineTo(-64f, -102f); pth.quadTo(-70f, -101f, -70f, -104f); pth.close()
-        fill.alpha = 255; fill.shader = roofShader; c.drawPath(pth, fill); fill.shader = null; outline.strokeWidth = OW; c.drawPath(pth, outline)
-        c.save(); c.clipPath(pth); fill.color = GREEN; c.drawRect(-80f, -109f, 80f, -100f, fill); c.restore(); c.drawPath(pth, outline)
-        stroke.color = Color.argb(150, 255, 255, 255); stroke.strokeWidth = 2.4f; pth.reset(); pth.moveTo(-50f, -121f); pth.quadTo(-20f, -126f, 14f, -125f); c.drawPath(pth, stroke)
-        val sw = 3f * sin(t * 4f) + p.bodyRot * -0.4f
+        val sw = 4f * sin(t * 4f) + p.bodyRot * -0.6f
         if (on("garland")) {
-            for (i in 0..10) {
-                val f = i / 10f; val x = -34f + 76f * f; val y = -101f + 8f * 4f * f * (1f - f) * 0.55f
-                fill.color = if (i % 2 == 0) MARIGOLD else YELLOW; c.drawCircle(x, y, 4.1f, fill); outline.strokeWidth = 0.9f; c.drawCircle(x, y, 4.1f, outline)
+            // marigolds in two soft loops along the roof edge, a longer flower at each end
+            for (loop in 0..1) for (i in 0..7) {
+                val f = i / 7f; val x = -36f + loop * 42f + 42f * f; val y = -106f + 4f * f * (1f - f) * 4f
+                marigold(c, x, y, 3.1f, if (i % 2 == 0) MARIGOLD else Color.rgb(0xFF, 0xDA, 0x3A))
             }
-            c.save(); c.translate(61f, -62f); c.rotate(sw); c.translate(-61f, 62f)
-            stroke.color = Color.rgb(0x50, 0x40, 0x30); stroke.strokeWidth = 1f; c.drawLine(58f, -66f, 58f, -50f, stroke)
-            fill.color = Color.rgb(0xF6, 0xE0, 0x3C); c.drawCircle(58f, -60f, 3.6f, fill); c.drawCircle(58f, -60f, 3.6f, outline)
-            stroke.color = Color.rgb(0x2E, 0x9E, 0x3E); stroke.strokeWidth = 2.2f; for (i in 0..2) c.drawLine(58f, -55f + i * 2.5f, 58f + (if (i % 2 == 0) -5f else 5f), -51f + i * 2.5f, stroke)
+            for (x in floatArrayOf(-36f, 48f)) for (i in 1..2) marigold(c, x + sw * 0.12f * i, -106f + i * 6f, 3.1f, if (i == 1) Color.rgb(0xFF, 0xDA, 0x3A) else Color.rgb(0xF2, 0x4C, 0x2E))
+            // lemon and chillies swinging from the sun visor
+            c.save(); c.translate(60f, -106f); c.rotate(-sw * 1.6f)
+            stroke.color = Color.rgb(0x50, 0x40, 0x30); stroke.strokeWidth = 1.2f; c.drawLine(0f, 0f, 0f, 20f, stroke)
+            outline.strokeWidth = 1.2f
+            fill.color = Color.rgb(0x38, 0xA8, 0x48)
+            for ((i, a) in floatArrayOf(-34f, 30f, -8f).withIndex()) { c.save(); c.translate(0f, 17f + i); c.rotate(a); tmp.reset(); tmp.moveTo(-1.9f, 0f); tmp.quadTo(-2f, 6f, 1.6f, 11f); tmp.quadTo(2.6f, 5f, 1.9f, 0f); tmp.close(); c.drawPath(tmp, fill); c.drawPath(tmp, outline); c.restore() }
+            fill.color = Color.rgb(0xFF, 0xE0, 0x3A); oval.set(-4.6f, 7.5f, 4.6f, 18f); c.drawOval(oval, fill); c.drawOval(oval, outline); fill.color = Color.argb(200, 255, 255, 255); c.drawCircle(-1.5f, 11f, 1.3f, fill)
             c.restore()
         }
         outline.strokeWidth = OW
-        c.restore()
         c.restore()
         // a raised left arm leans out of the side, in front of the auto
         if (armOut(p)) arm(c, rig.armLUpper, rig.armLFore, rig)
         popBody(c)
     }
-    private val bodyShader2 = LinearGradient(-72f, 0f, -40f, 0f, intArrayOf(YELLOW_DARK, YELLOW, YELLOW_LIGHT), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+
+    private fun canopy(q: Path) {
+        q.reset(); q.moveTo(62f, -109f); q.cubicTo(58f, -126f, 34f, -140f, -8f, -140f); q.cubicTo(-52f, -140f, -76f, -130f, -79f, -100f); q.cubicTo(-81f, -74f, -80f, -48f, -77f, -20f)
+    }
+    private fun canopyEdge(c: Canvas) {
+        tmp.reset(); tmp.moveTo(60f, -106.5f); tmp.lineTo(-32f, -107f); tmp.quadTo(-47f, -106f, -49f, -92f); tmp.cubicTo(-52f, -74f, -51f, -46f, -47f, -18f); c.drawPath(tmp, stroke)
+    }
+    private fun body(q: Path) {
+        q.reset(); q.moveTo(-78f, -22f); q.lineTo(-44f, -22f); q.cubicTo(-32f, -22f, -30f, -15f, -20f, -15f); q.lineTo(34f, -15f); q.cubicTo(44f, -15f, 44f, -33f, 56f, -34f)
+        q.cubicTo(74f, -35f, 83f, -20f, 81f, 0f); q.quadTo(80f, 8f, 74f, 9f); q.lineTo(48f, 10f); q.quadTo(44f, 20f, 40f, 20f); q.lineTo(-72f, 20f); q.quadTo(-80f, 0f, -78f, -22f); q.close()
+    }
+    private fun marigold(c: Canvas, x: Float, y: Float, r: Float, col: Int) {
+        fill.color = OUTLINE; c.drawCircle(x, y, r + 1f, fill); fill.color = col; c.drawCircle(x, y, r, fill); fill.color = Color.argb(70, 0xB0, 0x30, 0x00); c.drawCircle(x, y, r * 0.45f, fill)
+    }
     private val GOLD = Color.rgb(0xF4, 0xBE, 0x30)
     private fun heart(c: Canvas, x: Float, y: Float, s: Float) { tmp.reset(); tmp.moveTo(x, y + s); tmp.cubicTo(x - s * 1.8f, y - s * 0.3f, x - s * 0.8f, y - s * 1.3f, x, y - s * 0.4f); tmp.cubicTo(x + s * 0.8f, y - s * 1.3f, x + s * 1.8f, y - s * 0.3f, x, y + s); tmp.close(); c.drawPath(tmp, fill) }
 }
@@ -242,13 +296,12 @@ internal fun paintMiniAuto(c: Canvas, x: Float, y: Float, u: Float, dir: Float, 
     line.color = ink; line.strokeWidth = 2.4f; c.drawCircle(3f, -44f, 14f, line)
     fill.color = AutoRenderer.HAIR; path.reset(); path.moveTo(-11.5f, -44f); path.cubicTo(-13f, -62f, 19f, -62f, 17.5f, -44f); path.quadTo(8f, -53f, -11.5f, -44f); path.close(); c.drawPath(path, fill)
     c.drawCircle(3f, -42f, 1.9f, fill); c.drawCircle(11f, -42f, 1.9f, fill); path.reset(); path.moveTo(0f, -35f); path.quadTo(7f, -40f, 14f, -35f); path.quadTo(7f, -33f, 0f, -35f); path.close(); c.drawPath(path, fill)
-    // body, roof, pillar
-    fill.color = body; path.reset(); path.moveTo(-48f, -20f); path.lineTo(32f, -20f); path.cubicTo(50f, -24f, 54f, -6f, 50f, 2f); path.lineTo(-46f, 2f); path.quadTo(-50f, -8f, -48f, -20f); path.close(); c.drawPath(path, fill); c.drawPath(path, line)
-    fill.color = AutoRenderer.GREEN; c.drawRect(-47f, -10f, 50f, -4f, fill)
-    fill.color = body; path.reset(); path.moveTo(-46f, -68f); path.cubicTo(-46f, -84f, 28f, -86f, 34f, -68f); path.close(); c.drawPath(path, fill); c.drawPath(path, line)
-    path.reset(); path.moveTo(-44f, -68f); path.lineTo(-30f, -68f); path.lineTo(-30f, -20f); path.lineTo(-47f, -20f); path.close(); c.drawPath(path, fill); c.drawPath(path, line)
-    line.strokeWidth = 4f; c.drawLine(28f, -68f, 38f, -21f, line)
-    fill.color = Color.rgb(0xFF, 0xF3, 0xB8); c.drawCircle(48f, -12f, 5f, fill); line.strokeWidth = 2f; c.drawCircle(48f, -12f, 5f, line)
+    // windscreen, canopy flowing down the back, body sweeping into the round nose
+    fill.color = Color.argb(150, 0xCF, 0xEE, 0xFF); path.reset(); path.moveTo(25f, -70f); path.lineTo(31f, -70f); path.quadTo(39f, -44f, 42f, -18f); path.lineTo(32f, -18f); path.close(); c.drawPath(path, fill); c.drawPath(path, line)
+    fill.color = body; path.reset(); path.moveTo(37f, -68f); path.cubicTo(32f, -82f, 14f, -88f, -8f, -88f); path.cubicTo(-38f, -88f, -50f, -80f, -50f, -58f); path.lineTo(-49f, -16f); path.lineTo(-31f, -16f); path.lineTo(-32f, -56f); path.quadTo(-31f, -66f, -22f, -67f); path.close(); c.drawPath(path, fill); c.drawPath(path, line)
+    path.reset(); path.moveTo(-49f, -18f); path.lineTo(-28f, -18f); path.quadTo(-22f, -12f, -14f, -12f); path.lineTo(20f, -12f); path.quadTo(28f, -24f, 38f, -23f); path.cubicTo(52f, -22f, 54f, -8f, 51f, 3f); path.lineTo(-46f, 3f); path.quadTo(-50f, -8f, -49f, -18f); path.close(); c.drawPath(path, fill)
+    c.save(); c.clipPath(path); fill.color = AutoRenderer.GREEN; c.drawRect(-52f, -5f, 54f, 5f, fill); c.restore(); c.drawPath(path, line)
+    fill.color = Color.rgb(0xFF, 0xF3, 0xB8); c.drawCircle(49f, -11f, 5f, fill); line.strokeWidth = 2f; c.drawCircle(49f, -11f, 5f, line)
     for (wx in floatArrayOf(-28f, 34f)) {
         fill.color = AutoRenderer.TYRE; c.drawCircle(wx, 4f, 10f, fill); fill.color = AutoRenderer.CHROME; c.drawCircle(wx, 4f, 5f, fill)
         line.color = Color.rgb(0x6A, 0x74, 0x84); line.strokeWidth = 1.8f; c.drawLine(wx - 4.5f * cos(roll), 4f - 4.5f * sin(roll), wx + 4.5f * cos(roll), 4f + 4.5f * sin(roll), line); line.color = ink

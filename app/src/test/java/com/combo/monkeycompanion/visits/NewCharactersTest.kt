@@ -6,8 +6,11 @@ import com.combo.monkeycompanion.brain.MonkeyState
 import com.combo.monkeycompanion.brain.PowerPhase
 import com.combo.monkeycompanion.brain.Signatures
 import com.combo.monkeycompanion.character.AutoAnna
+import com.combo.monkeycompanion.character.Bubbu
 import com.combo.monkeycompanion.character.CharacterRegistry
+import com.combo.monkeycompanion.character.Clucky
 import com.combo.monkeycompanion.character.Paati
+import com.combo.monkeycompanion.character.Tavvu
 import com.combo.monkeycompanion.character.Wear
 import com.combo.monkeycompanion.engine.CharacterProfiles
 import com.combo.monkeycompanion.rig.AnimContext
@@ -26,11 +29,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.random.Random
 
-/** v10.127 Paati and Auto Anna: known everywhere, and every power draws on the whole screen. */
+/** v10.127 Paati, Auto Anna, Bubbu, Tavvu and Clucky: known everywhere, and every power draws on the whole screen. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = android.app.Application::class)
 class NewCharactersTest {
-    private val both = listOf(Paati, AutoAnna)
+    private val both = listOf(Paati, AutoAnna, Bubbu, Tavvu, Clucky)
 
     @Test fun theyAreKnownEverywhere() {
         assertSame(Paati, CharacterRegistry.byId("grandma")); assertSame(AutoAnna, CharacterRegistry.byId("auto anna"))

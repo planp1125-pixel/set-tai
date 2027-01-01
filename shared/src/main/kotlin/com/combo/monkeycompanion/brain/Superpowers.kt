@@ -80,7 +80,7 @@ sealed class Superpower(
 
     /** Jet boots, swoops, palm rings, thud landing. Crash variant: sputtering engine, splat, sooty face. */
     object RocketMonkey : Superpower(
-        "rocket", "Rocket Monkey", "Flame jets from both feet, swooping flight, glowing palm rings, thud landing",
+        "rocket", "Rocket", "Flame jets from both feet, swooping flight, glowing palm rings, thud landing",
         setOf(PowerKit.FOOT_JETS, PowerKit.PALM_RINGS),
     ) {
         override val startLines get() = Lines.POWER_ROCKET
@@ -112,7 +112,7 @@ sealed class Superpower(
     // ---------------- v4 show-off powers (original designs) ----------------
 
     /** Lightning staff: charges up (sparks, hair on end), then a bolt cracks across the screen. Crash: the bolt comes back down on him. */
-    object ThunderMonkey : Superpower("thunder", "Thunder Monkey", "Charges a lightning staff and strikes a bolt across the screen", setOf(PowerKit.STAFF)) {
+    object ThunderMonkey : Superpower("thunder", "Thunder", "Charges a lightning staff and strikes a bolt across the screen", setOf(PowerKit.STAFF)) {
         override val startLines get() = Lines.POWER_THUNDER
         override val landLines get() = Lines.POWER_LAND_THUNDER
         override val crashLines get() = Lines.POWER_THUNDER_ZAP
@@ -160,7 +160,7 @@ sealed class Superpower(
     }
 
     /** Frost creeps in from the screen edges, snow falls, Settai shivers. Runs by itself when the phone is hot. */
-    object IceMonkey : Superpower("ice", "Ice Monkey", "Frosty screen edges and snow to cool a hot phone", setOf(PowerKit.FROST)) {
+    object IceMonkey : Superpower("ice", "Ice", "Frosty screen edges and snow to cool a hot phone", setOf(PowerKit.FROST)) {
         override val startLines get() = Lines.POWER_ICE
         override val landLines get() = Lines.POWER_LAND_ICE
         override val crashChance get() = 0f

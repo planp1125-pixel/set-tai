@@ -147,8 +147,8 @@ object Lines {
 
     // ---- v3.2 superpowers ----
     val POWER_ROCKET = listOf(
-        "Rocket Monkey, activate! Jets ON!", "Hold my banana. Taking off!", "Fasten your seatbelts, buddy!",
-        "Thrusters at full banana!", "Ground control to Major Monkey! || Ignition!", "Watch this! || No, really, watch!",
+        "Rocket time! Jets ON!", "Hold my banana. Taking off!", "Fasten your seatbelts, buddy!",
+        "Thrusters at full banana!", "Ground control, can you hear me? || Ignition!", "Watch this! || No, really, watch!",
     )
     val POWER_BANANA = listOf(
         "Up, up and a-banana!", "Is it a bird? Is it a plane? || It's Super Banana!", "Cape check: fabulous. Let's fly!",
@@ -164,36 +164,36 @@ object Lines {
         "Note to self: brakes.", "Glass! Why is it always glass?!",
     )
     val POWER_SOOTY = listOf(
-        "*cough* I'm fine. || Totally fine. *cough*", "New look: smoky monkey. Very fashion.",
+        "*cough* I'm fine. || Totally fine. *cough*", "New look: extra smoky. Very fashion.",
         "Don't laugh! || ...okay, laugh a little.", "Pilot error. The pilot was me.",
     )
     val POWER_DAZED = listOf("Seeing three of you right now. || All very nice.", "Who moved the screen edge?", "My cape had one job!")
     val POWER_LAND_ROCKET = listOf(
-        "Touchdown! Epic landing!", "The monkey has landed!", "Ten out of ten. || The judges agree. I'm the judges.",
+        "Touchdown! Epic landing!", "I have landed!", "Ten out of ten. || The judges agree. I'm the judges.",
         "And that's how it's done!", "Smooth like banana pudding.",
     )
     val POWER_LAND_BANANA = listOf(
-        "Fear not, citizen! Pogo is here!", "Super Banana, saving screens since today!",
+        "Fear not, citizen! I am here!", "Super Banana, saving screens since today!",
         "Strike a pose... || and hold it... || the wind is in my cape!", "Mission complete. Snacks, please.",
     )
     // ---- v4 show-off powers ----
     val POWER_THUNDER = listOf("Thunder staff, charge up! || Bzzzt!", "Lightning power! Stand back!", "Feel that tingle? || That's me.", "Charging... charging... || Don't touch the screen!")
     val POWER_LAND_THUNDER = listOf("Shocking, isn't it?", "That's what I call a power cut. || Get it?", "Weather forecast: 100% me.")
-    val POWER_THUNDER_ZAP = listOf("Yikes! It came back!", "Bzzt! || ...my fur is now a hairstyle.", "Note to self: don't hold the staff up during a thunderstorm.")
+    val POWER_THUNDER_ZAP = listOf("Yikes! It came back!", "Bzzt! || ...this is my new hairstyle.", "Note to self: don't hold the staff up during a thunderstorm.")
     val POWER_NINJA = listOf("Ninja mode. || You didn't see me.", "Poof! Over here! || No, here!", "Silent but mischievous.", "Shadow clones, assemble!")
     val POWER_LAND_NINJA = listOf("Ninja bow. You may clap silently.", "Four of me! Your phone can barely handle one.", "Vanished. Reappeared. Very professional.")
-    val POWER_KOVAM = listOf("Grrr... MEGA MODE!", "You made me angry! || Watch me grow!", "Power surging! MEGA MODE!", "Pogo SMASH! || ...gently.")
+    val POWER_KOVAM = listOf("Grrr... MEGA MODE!", "You made me angry! || Watch me grow!", "Power surging! MEGA MODE!", "SMASH! || ...gently.")
     val POWER_LAND_KOVAM = listOf("Oops. Is that crack real? || ...It isn't. Phew.", "Sorry sorry! I'll pay for it in bananas.", "I'm small now. Nobody saw anything.", "That was... a bit much. Sorry, buddy.")
-    val POWER_ICE = listOf("Your phone is HOT! Ice Monkey to the rescue!", "Brrr! Cooling you down!", "Ice Monkey! || Chill, everyone.", "Making it snow on your screen. You're welcome.")
-    val POWER_LAND_ICE = listOf("All cool now. || Literally.", "Brrr... I need a blanket.", "Phone chilled. Monkey frozen.")
+    val POWER_ICE = listOf("Your phone is HOT! Ice to the rescue!", "Brrr! Cooling you down!", "Ice time! || Chill, everyone.", "Making it snow on your screen. You're welcome.")
+    val POWER_LAND_ICE = listOf("All cool now. || Literally.", "Brrr... I need a blanket.", "Phone chilled. Me too.")
     val POWER_GIANT = listOf("Giant mode! || I'm so big you can only see my eye!", "Look who's huge now!", "Peek-a-BOO!")
     val POWER_LAND_GIANT = listOf("Did you see my eye? Gorgeous, right?", "Back to fun size!", "Being a giant is tiring.")
     val POWER_FREEZE = listOf("Time freeze! || Everything... is... slow...", "Bananas incoming! || Matrix mode!", "Slow-mo! Watch my moves!")
     val POWER_LAND_FREEZE = listOf("Dodged every single banana!", "Time unfrozen. You're welcome.", "I'm so fast I scared myself.")
     val POWER_FREEZE_HIT = listOf("Ow! One banana got me!", "Slow-mo is slow for me too, apparently.")
-    val POWER_MAGIC = listOf("Ladies and gentlemen... || the amazing Pogo!", "Abracadabra... banana-dabra!", "Nothing in the hat... || or IS there?")
+    val POWER_MAGIC = listOf("Ladies and gentlemen... || the amazing me!", "Abracadabra... banana-dabra!", "Nothing in the hat... || or IS there?")
     val POWER_LAND_MAGIC = listOf("Thank you, thank you! Tips in bananas.", "The rabbit counted your notifications. Smart rabbit.", "Magic! Don't ask how.")
-    val POWER_OFF = listOf("My superpowers are switched off in Settings. || I'm just a regular genius monkey now.")
+    val POWER_OFF = listOf("My superpowers are switched off in Settings. || I'm just a regular genius now.")
     val POWER_TIRED = listOf("Powers recharging, buddy. Give me a minute!", "Cape's in the wash. Try again soon!")
 
     // ---- gags ----

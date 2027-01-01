@@ -24,6 +24,9 @@ Same recipe as Meenu (see `docs/LIBRARIES-AND-SHOWS.md` § 5 and the v10.55 note
 pink cheeks, clothes that cover the body, soft colours, no heavy dark shapes around the face, effects (bubbles,
 sparkles) never covering the face.
 
+**Owner's rule (1 Jan 2027):** no pottu, jasmine, pattai or any other Indian identity mark on a character, unless he asks
+for it. Keep new characters neutral, so anyone in the world can like them. Slim, simple and clean beats detailed.
+
 ## 1. Panda ("Bubbu")
 
 A lazy, sleepy baby panda who loves snacks and naps. The easiest one to make.

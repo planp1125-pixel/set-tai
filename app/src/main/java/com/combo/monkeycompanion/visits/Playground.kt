@@ -191,6 +191,9 @@ internal fun Playground(
     val stars = remember(starRev) { Stars.balance(context) }
     val toNext = remember(starRev) { Stars.starsToNextPick(context) }
     var wheelFor by remember { mutableStateOf<VisitProfile?>(null) }
+    var picking by remember { mutableStateOf(false) }
+    var starInfo by remember { mutableStateOf(false) }
+    val gift = remember(starRev, now / 600_000) { Stars.giftCard(context) }
     HomeContent(
         peers = peers, me = home?.profile ?: VisitProfile("me", CharacterRegistry.current.id, "You"),
         heartStreak = streak, stars = stars, nextUnlock = ("your next power" to stars + toNext).takeIf { Stars.lockedPowers(context).isNotEmpty() },
@@ -198,7 +201,17 @@ internal fun Playground(
         registered = registered, enabled = enabled, openAi = openAi, changeBrain = changeBrain, open = open,
         surprise = { wheelFor = it }, quickSend = send, setStatus = setStatus, invite = invite, safety = safety,
         showList = showList, modifier = modifier,
+        gift = gift, closeGift = { Stars.closeGiftCard(context) }, openPower = { picking = true }, starInfo = { starInfo = true },
     )
+    if (picking) PickPowerSheet { picking = false }
+    if (starInfo) AlertDialog(onDismissRequest = { starInfo = false },
+        confirmButton = {
+            if (Stars.picksLeft(context) > 0 && Stars.lockedPowers(context).isNotEmpty()) Button(onClick = { starInfo = false; picking = true }) { Text("🔓 Open a power") }
+            else TextButton(onClick = { starInfo = false }) { Text("OK") }
+        },
+        title = { Text("⭐ You have $stars ${if (stars == 1) "star" else "stars"}") },
+        text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(Stars.canOpenLine(context) + "."); StarsHowCard { starInfo = false; Stars.markHowSeen(context) } } })
     wheelFor?.let { friend ->
         SurpriseSheet(friend, enabled, close = { wheelFor = null }) { kind, note -> send(friend, kind, note) }
     }
@@ -234,6 +247,10 @@ internal fun HomeContent(
     initialBubble: String? = null,
     stars: Int? = null,
     nextUnlock: Pair<String, Int>? = null,
+    gift: Int? = null,
+    closeGift: () -> Unit = {},
+    openPower: () -> Unit = {},
+    starInfo: () -> Unit = {},
 ) {
     val tiles = remember { mutableStateMapOf<String, Rect>() }
     var bubbleFor by remember { mutableStateOf(initialBubble) }
@@ -246,7 +263,7 @@ internal fun HomeContent(
 
     Box(modifier.onGloballyPositioned { rootAt = it.positionInRoot() }) {
         Column(Modifier.fillMaxSize()) {
-            // v10.120.7 stars show on Play and the character page, not on Home, so Home stays a calm place
+            // v10.127 stars are back on Home as a small button, and today's gift says what the stars are for
             Spacer(Modifier.height(6.dp))
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)
                 .clip(RoundedCornerShape(28.dp))) {
@@ -257,11 +274,19 @@ internal fun HomeContent(
                         verticalAlignment = Alignment.CenterVertically) {
                         Text(part.label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
                             color = if (part == DayPart.NIGHT) Color(0xFFE8E6FF) else Color(0xFF7A4B3A))
+                        if (stars != null) {
+                            Surface(onClick = starInfo, shape = RoundedCornerShape(50), color = Color(0xFFFFF3C4)) {
+                                Text("⭐ $stars", Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                                    style = MaterialTheme.typography.labelLarge, color = Color(0xFF8A5A00), fontWeight = FontWeight.Bold)
+                            }
+                            Spacer(Modifier.width(8.dp))
+                        }
                         Surface(onClick = showList, shape = RoundedCornerShape(50), color = Color.White.copy(alpha = 0.92f)) {
                             Text("☰ List", Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
                                 style = MaterialTheme.typography.labelLarge, color = Color(0xFF5B45A8), fontWeight = FontWeight.SemiBold)
                         }
                     }
+                    if (stars != null && nextUnlock != null && gift != null) TodaysGiftCard(gift, stars, openPower, closeGift)
                     if (peers.isEmpty()) {
                         Column(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 70.dp),
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -393,7 +418,7 @@ internal fun HeartStrip(@Suppress("UNUSED_PARAMETER") streak: Int, modifier: Mod
                 Column(Modifier.weight(1f)) {
                     val n = stars ?: 0
                     Text("$n ${if (n == 1) "star" else "stars"}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(if (nextUnlock == null) "Every power is open" else "Tap to see how stars work", style = MaterialTheme.typography.bodySmall,
+                    Text(if (nextUnlock == null) "Every power is open" else if (picks > 0) Stars.canOpenLine(context) else "+${StarRules.DAILY_GIFT} every day. Tap to see how", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (picks > 0 && nextUnlock != null) Button(onClick = { picking = true }, contentPadding = PaddingValues(horizontal = 14.dp)) {
@@ -415,6 +440,23 @@ internal fun HeartStrip(@Suppress("UNUSED_PARAMETER") streak: Int, modifier: Mod
         if (how) StarsHowCard { how = false; Stars.markHowSeen(context) }
     }
     if (picking) PickPowerSheet { picking = false }
+}
+
+/** v10.127 once a day on Home: how many stars came, what they open, and that more come tomorrow. */
+@Composable
+internal fun TodaysGiftCard(gift: Int, stars: Int, openPower: () -> Unit, close: () -> Unit) {
+    val n = stars / StarRules.POWER_COST
+    Surface(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), shape = RoundedCornerShape(20.dp), color = Color(0xFFFFF8E1)) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("🎁 Today’s gift: +$gift ⭐", fontWeight = FontWeight.Bold, color = Color(0xFF6B4300))
+            Text((if (n > 0) "You have $stars stars. That opens $n ${if (n == 1) "power" else "powers"}!" else "You have $stars stars. ${StarRules.POWER_COST} open a power.") +
+                " Tomorrow you get ${StarRules.DAILY_GIFT} more.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF4A3A18))
+            Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = close) { Text("Later") }
+                if (n > 0) Button(onClick = { close(); openPower() }) { Text("🔓 Open a power") }
+            }
+        }
+    }
 }
 
 /** v10.120.4 the short "how stars work" card: shown once on Home, and again when the star strip is tapped. */

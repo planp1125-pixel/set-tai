@@ -43,7 +43,7 @@ object ClipLines {
         "ghost" to ClipScene.SPOOKY, "firefly" to ClipScene.NIGHT_VILLAGE, "rangoli" to ClipScene.KOLAM_YARD, "genie" to ClipScene.DESERT,
         "robot" to ClipScene.LAB, "skeleton" to ClipScene.SPOOKY, "natya" to ClipScene.STAGE, "alien" to ClipScene.SPACE,
         "veera" to ClipScene.PARK, "astro" to ClipScene.SPACE, "tara" to ClipScene.CIRCUS, "kaaval" to ClipScene.NIGHT_VILLAGE,
-        "professor" to ClipScene.LAB, "zoe" to ClipScene.STREET, "paati" to ClipScene.HOME, "auto" to ClipScene.STREET,
+        "professor" to ClipScene.LAB, "zoe" to ClipScene.STREET, "paati" to ClipScene.HOME, "auto" to ClipScene.STREET, "panda" to ClipScene.JUNGLE, "frog" to ClipScene.PARK, "hen" to ClipScene.PARK,
     )
 
     private val entries: Map<String, ClipEntry> = mapOf(
@@ -310,6 +310,30 @@ object ClipLines {
             line("In my time, this was called dancing 💃", ClipFx.NOTES, st(MonkeyState.DANCE), tags = "dance"),
             line("Just resting my eyes. Zzz 😴", ClipFx.ZZZ, sig(SigPose.YAWN), sig(SigPose.CURL_SLEEP, 1.3f), tags = "sleep"),
             line("Call your grandma today ❤️", ClipFx.HEARTS, sig(SigPose.HELLO), sig(SigPose.KISS), tags = "call love"),
+        ),
+        "hen" to listOf(
+            line("I'd love to dance, but I'm sitting on something 🥚", ClipFx.NOTES, st(MonkeyState.DANCE), tags = "dance eggs"),
+            line("Good morning! Yes, it was me. Every morning 🐔", ClipFx.SPARKLES, sig(SigPose.HELLO), st(MonkeyState.GIGGLE), tags = "morning"),
+            line("Don't count them before they hatch. Three 🥚🥚🥚", ClipFx.STARS, st(MonkeyState.TALKING), st(MonkeyState.GIGGLE), tags = "count hatch"),
+            line("You crack me up 🥚😂", ClipFx.HEARTS, st(MonkeyState.GIGGLE), tags = "funny crack"),
+            line("Mama is resting. Do not disturb 😴", ClipFx.ZZZ, sig(SigPose.YAWN), tags = "sleep mama"),
+            line("Sending warm hugs. I'm a professional 💛", ClipFx.HEARTS, sig(SigPose.HELLO), sig(SigPose.KISS), tags = "hug warm"),
+        ),
+        "frog" to listOf(
+            line("Ribbit means hello. Also goodbye. Also snacks 🐸", ClipFx.HEARTS, sig(SigPose.HELLO), st(MonkeyState.GIGGLE), tags = "hello ribbit"),
+            line("Rain on Monday? Best Monday ever ☔", ClipFx.NOTES, st(MonkeyState.DANCE), tags = "rain monday"),
+            line("I looked before I leaped. Still hit the glass 🐸", ClipFx.STARS, st(MonkeyState.GIGGLE), tags = "jump"),
+            line("There's a fly in my soup. Thank you! 🪰", ClipFx.SPARKLES, st(MonkeyState.TALKING), st(MonkeyState.GIGGLE), tags = "fly food"),
+            line("Hop hop hooray! 🎉", ClipFx.CONFETTI, st(MonkeyState.DANCE), tags = "party"),
+            line("Green is not a colour. It's a lifestyle 💚", ClipFx.STARS, sig(SigPose.HERO), sig(SigPose.KISS), tags = "green"),
+        ),
+        "panda" to listOf(
+            line("Diet starts tomorrow. Today: bamboo 🎋", ClipFx.HEARTS, sig(SigPose.HELLO), st(MonkeyState.GIGGLE), tags = "diet food"),
+            line("Five more minutes… please 😴", ClipFx.ZZZ, sig(SigPose.YAWN), sig(SigPose.CURL_SLEEP, 1.3f), tags = "sleep minutes"),
+            line("Free hugs. One bamboo each 🤗", ClipFx.HEARTS, sig(SigPose.HELLO), sig(SigPose.KISS), tags = "hug"),
+            line("Round is a shape. I'm in shape 🐼", ClipFx.STARS, st(MonkeyState.DANCE), tags = "round shape"),
+            line("My cardio is walking to the fridge 🏃", ClipFx.SWEAT, st(MonkeyState.WALK), st(MonkeyState.GIGGLE), tags = "fridge gym"),
+            line("Tummy wiggle time! 🎶", ClipFx.NOTES, st(MonkeyState.DANCE), tags = "dance tummy"),
         ),
         "auto" to listOf(
             line("Meter is not working. My smile is 😁🛺", ClipFx.SPARKLES, sig(SigPose.HELLO), st(MonkeyState.GIGGLE), tags = "meter"),

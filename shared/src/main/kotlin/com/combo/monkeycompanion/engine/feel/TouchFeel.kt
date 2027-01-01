@@ -50,6 +50,9 @@ object TouchFeel {
         "zoe" -> 0.6f
         "paati" -> 0.45f
         "auto" -> 0.8f
+        "panda" -> 0.7f
+        "frog" -> 0.25f
+        "hen" -> 0.35f
         "chittu" -> 0.08f
         else -> if (heavy) 0.9f else 0.5f
     }

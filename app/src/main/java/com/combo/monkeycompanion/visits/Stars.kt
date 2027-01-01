@@ -52,6 +52,13 @@ internal object StarRules {
         if (picksLeft(total, used) > 0) "Open it for $POWER_COST ⭐"
         else starsToNextPick(total, used).let { "$it more ${if (it == 1) "star" else "stars"} to open it" }
 
+    /** v10.127 what your stars can do right now, in one line: on Home, Play and in the powers popup. */
+    fun canOpenLine(total: Int, used: Int): String {
+        val n = picksLeft(total, used)
+        return if (n > 0) "Enough to open $n ${if (n == 1) "power" else "powers"}"
+        else "${starsToNextPick(total, used)} more to open a power. +$DAILY_GIFT come every day"
+    }
+
     fun moreTricks(left: Int, total: Int, used: Int): String =
         "I know $left more ${if (left == 1) "trick" else "tricks"}! " +
             if (picksLeft(total, used) > 0) "⭐ You have $POWER_COST stars: open PopPal to unlock one."
@@ -175,10 +182,15 @@ internal object Stars {
         }.getOrNull()?.takeIf { it.year >= 2025 && !it.isAfter(today) }   // no install time (tests) or a strange one = start today
         val days = StarRules.giftDays(last, today, installed)
         if (days <= 0) return false
-        p(c).edit().putString("gift_day", today.toString()).apply()
+        p(c).edit().putString("gift_day", today.toString()).putInt("gift_amount", days * StarRules.DAILY_GIFT).apply()
         apply(c, StarRules.giftReason(days)) { l -> StarRules.Ledger(l.total + days * StarRules.DAILY_GIFT, l.keys) to days * StarRules.DAILY_GIFT }
         return true
     }
+    /** v10.127 today's gift, for the small card on Home: how many stars came today, or null once it was closed. */
+    fun giftCard(c: Context, today: LocalDate = LocalDate.now()): Int? =
+        p(c).getInt("gift_amount", 0).takeIf { it > 0 && p(c).getString("gift_day", null) == today.toString() && p(c).getString("gift_seen", null) != today.toString() }
+    fun closeGiftCard(c: Context, today: LocalDate = LocalDate.now()) { p(c).edit().putString("gift_seen", today.toString()).apply(); changed.update { it + 1 } }
+    fun canOpenLine(c: Context): String = StarRules.canOpenLine(total(c), picked(c).size)
     fun picksLeft(c: Context): Int = StarRules.picksLeft(total(c), picked(c).size)
     fun starsToNextPick(c: Context): Int = StarRules.starsToNextPick(total(c), picked(c).size)
 
@@ -246,6 +258,14 @@ internal object Stars {
         val ch = CharacterRegistry.byId(key.substringBefore(':')) ?: return false
         val pw = powersOf(ch).firstOrNull { it.id == key.substringAfter(':') } ?: return false
         return pick(c, ch, pw)
+    }
+
+    /** v10.127 open [key] from a screen that shows its own "Opened!" message, so the separate celebration stays away. */
+    @Synchronized fun openHere(c: Context, key: String): Boolean {
+        if (!pickKey(c, key)) return false
+        val left = p(c).getString("pending", "").orEmpty().split(',').filter { it.contains(':') && it != key }
+        p(c).edit().putString("pending", left.joinToString(",")).apply()
+        return true
     }
 
     fun nameOf(id: String): String = CharacterRegistry.byId(id)?.name ?: id

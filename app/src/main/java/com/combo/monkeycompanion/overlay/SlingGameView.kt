@@ -402,7 +402,7 @@ class SlingGameView(context: Context, game0: SlingGame) : View(context), Choreog
         "kaaval" -> Fly.LINES                        // v10.111 speed lines (a gallop)
         "professor" -> Fly.LINES                     // v10.112 speed lines (a fizz-jet ride)
         "zoe" -> Fly.LINES                           // v10.114 speed lines (a spray-jet slide)
-        "gajju", "auto" -> Fly.DUST                           // a heavy dust cloud
+        "gajju", "auto", "panda" -> Fly.DUST                           // a heavy dust cloud
         else -> Fly.LINES                             // speed lines
     }
 
@@ -467,6 +467,9 @@ class SlingGameView(context: Context, game0: SlingGame) : View(context), Choreog
             "kaaval" -> Color.rgb(0xE2, 0xB0, 0x30) to Color.rgb(0x24, 0x34, 0x5E)       // v10.111 a little brass lantern
             "professor" -> Color.rgb(0x46, 0xD8, 0x5C) to Color.rgb(0xFC, 0xFC, 0xFA)    // v10.112 a little green flask
             "paati" -> Color.rgb(0xF5, 0x9E, 0x1E) to Color.rgb(0xFF, 0xE0, 0x9A)        // v10.127 a laddu
+            "hen" -> Color.rgb(0xFF, 0xFD, 0xF8) to Color.rgb(0xFF, 0xB4, 0x2A)          // v10.127 an egg
+            "frog" -> Color.rgb(0x8C, 0xD0, 0x60) to Color.rgb(0x7C, 0xD0, 0xF4)         // v10.127 a green drop of rain
+            "panda" -> Color.rgb(0x7C, 0xC2, 0x4A) to Color.rgb(0xB4, 0xE2, 0x7C)        // v10.127 a piece of bamboo
             "auto" -> Color.rgb(0xFF, 0xC8, 0x1E) to Color.rgb(0x14, 0x8A, 0x4A)         // v10.127 yellow and green
             "zoe" -> Color.rgb(0xFF, 0x4F, 0x9A) to Color.rgb(0x1E, 0xB4, 0xAE)          // v10.114 a pink spray can
             "alien" -> Color.rgb(0x4C, 0xF0, 0xFF) to Color.rgb(0x52, 0xFF, 0xA8)        // v10.107 cyan-mint plasma bolt

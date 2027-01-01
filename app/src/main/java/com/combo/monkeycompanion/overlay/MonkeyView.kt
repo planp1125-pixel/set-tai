@@ -2918,7 +2918,7 @@ class MonkeyView(
                         else -> null
                     }
                     val fav = com.combo.monkeycompanion.mind.MindHub.mind()?.personality?.fav?.power.orEmpty()
-                    val pw = worldPw ?: character.powers.firstOrNull { it.title == fav || it.id == fav }
+                    val pw = worldPw ?: character.powers.firstOrNull { it.title == fav || it.id == fav || "${it.title} Monkey" == fav }
                     usePower(explicit = false, force = if (pw != null && Random.nextFloat() < 0.7f) pw else null)
                 }
             }

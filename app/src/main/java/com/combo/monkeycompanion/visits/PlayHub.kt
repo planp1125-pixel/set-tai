@@ -495,7 +495,9 @@ internal data class PowerCard(val kind: VisitKind, val note: String, val title: 
                               /** A locked character's one free power can still be previewed. */
                               val canPreview: Boolean = false,
                               /** v10.120.4 "character:power" when a pick is ready to open this locked power. */
-                              val unlockKey: String? = null)
+                              val unlockKey: String? = null,
+                              /** v10.127 "character:power" of a character's own power, locked or open. */
+                              val openKey: String? = null)
 
 internal fun powerCards(context: Context?, face: PowerFace): List<PowerCard> = when (face) {
     is PowerFace.Mine -> characterCards(context, face.character)
@@ -521,9 +523,9 @@ internal fun characterCards(context: Context?, ch: Character, guest: Boolean = f
         val lock = Stars.powerLockLine(context, ch, pw)
         val key = "${ch.id}:${pw.id}".takeIf { lock != null && picks > 0 }
         if (pw.id in hidden) PowerCard(VisitKind.POWER, id, pw.title, "${pw.blurb}. Once a week.", "🌩️", days,
-            lockedLabel = lock, canPreview = lock == null, unlockKey = key)
+            lockedLabel = lock, canPreview = lock == null, unlockKey = key, openKey = "${ch.id}:${pw.id}")
         else PowerCard(VisitKind.POWER, id, pw.title, pw.blurb, if (pw.id == powers.first().id) "🎁" else "✨",
-            lockedLabel = lock, canPreview = lock == null, unlockKey = key)
+            lockedLabel = lock, canPreview = lock == null, unlockKey = key, openKey = "${ch.id}:${pw.id}")
     } + (if (powers.isEmpty() && !guest) listOf(PowerCard(VisitKind.POWER, "", VisitKind.POWER.label,
         "Your character’s superpower", VisitKind.POWER.emoji)) else emptyList())
 }
@@ -532,7 +534,11 @@ internal fun characterCards(context: Context?, ch: Character, guest: Boolean = f
 private fun PowersPopup(face: PowerFace, enabled: Boolean, known: (VisitKind, String) -> Boolean, justSent: Pair<String, String>?,
                         close: () -> Unit, preview: (VisitKind, String) -> Unit, send: (PendingSend) -> Unit) {
     val context = LocalContext.current
-    val cards = remember(face) { powerCards(context, face) }
+    // v10.127 redrawn when stars or opened powers change: before, a power you opened here still said "Open for 10 ⭐"
+    val starRev by Stars.changed.collectAsState()
+    val cards = remember(face, starRev) { powerCards(context, face) }
+    var openedKey by remember(face) { mutableStateOf<String?>(null) }
+    val openPower: (String) -> Unit = { key -> if (Stars.openHere(context, key)) openedKey = key }
     AlertDialog(onDismissRequest = close,
         confirmButton = { TextButton(onClick = close) { Text("Close") } },
         title = { Text(when (face) {
@@ -541,6 +547,12 @@ private fun PowersPopup(face: PowerFace, enabled: Boolean, known: (VisitKind, St
             else -> "Shared powers"
         }) },
         text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (cards.any { it.lockedLabel != null } || openedKey != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("⭐ ${remember(starRev) { Stars.balance(context) }}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                Hint(remember(starRev) { Stars.canOpenLine(context) })
+            }
+            openedKey?.let { PowerOpenedCard(it) }
             LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (face is PowerFace.Guest) item("guest-hint") {
                     Hint("Your ${CharacterRegistry.current.name} arrives first and asks, then ${face.character.name} jumps in and does the power.")
@@ -548,11 +560,32 @@ private fun PowersPopup(face: PowerFace, enabled: Boolean, known: (VisitKind, St
                 items(cards, key = { it.kind.wire + it.note }) { card ->
                     PowerCardRow(card, enabled, known = known(card.kind, card.note),
                         justSent = justSent?.takeIf { it.first == PowerSeen.key(card.kind, card.note) }?.second,
+                        justOpened = openedKey != null && card.openKey == openedKey, open = openPower,
                         preview = { preview(card.kind, card.note) },
                         send = { send(PendingSend(card.kind, card.note, "${card.emoji} ${card.title}")) })
                 }
             }
+            }
         })
+}
+
+/** v10.127 the answer to "did it open?": the character dances, the power's name, and the stars you have left. */
+@Composable
+internal fun PowerOpenedCard(key: String) {
+    val context = LocalContext.current
+    val ch = CharacterRegistry.byId(key.substringBefore(':')) ?: return
+    val title = Stars.powersOf(ch).firstOrNull { it.id == key.substringAfter(':') }?.title ?: return
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = Color(0xFFDFF5E1)) {
+        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            androidx.compose.runtime.key(ch.id) {
+                AndroidView(factory = { CharacterPreviewView(it, ch).also { v -> v.state = com.combo.monkeycompanion.brain.MonkeyState.DANCE } }, modifier = Modifier.size(72.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text("🎉 $title is open!", fontWeight = FontWeight.Bold, color = Color(0xFF14532D))
+                Text("${ch.name} can do it now. You have ${Stars.balance(context)} ⭐ left.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF1F5F38))
+            }
+        }
+    }
 }
 
 /**
@@ -561,8 +594,9 @@ private fun PowersPopup(face: PowerFace, enabled: Boolean, known: (VisitKind, St
  */
 @Composable
 internal fun PowerCardRow(card: PowerCard, enabled: Boolean, known: Boolean = true, justSent: String? = null,
+                          justOpened: Boolean = false, open: ((String) -> Unit)? = null,
                           preview: () -> Unit, send: () -> Unit) {
-    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    Surface(shape = RoundedCornerShape(16.dp), color = if (justOpened) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -575,6 +609,7 @@ internal fun PowerCardRow(card: PowerCard, enabled: Boolean, known: Boolean = tr
             }
             Text(when {
                 justSent != null -> justSent
+                justOpened -> "✅ Opened! Preview it, then send it."
                 card.lockedLabel != null -> "🔒 ${card.lockedLabel}"
                 card.lockedDays > 0 -> "You can send it again in ${card.lockedDays} ${if (card.lockedDays == 1) "day" else "days"}."
                 else -> card.blurb
@@ -584,7 +619,7 @@ internal fun PowerCardRow(card: PowerCard, enabled: Boolean, known: Boolean = tr
             // v10.120.4 a pick is ready: open this power now
             card.unlockKey?.let { key ->
                 val context = LocalContext.current
-                Button(onClick = { Stars.pickKey(context, key) }, contentPadding = PaddingValues(horizontal = 18.dp)) { Text("🔓 Open for ${StarRules.POWER_COST} ⭐") }
+                Button(onClick = { if (open != null) open(key) else Stars.pickKey(context, key) }, contentPadding = PaddingValues(horizontal = 18.dp)) { Text("🔓 Open for ${StarRules.POWER_COST} ⭐") }
             }
             if (card.lockedLabel == null || card.canPreview) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!known || card.lockedLabel != null) {

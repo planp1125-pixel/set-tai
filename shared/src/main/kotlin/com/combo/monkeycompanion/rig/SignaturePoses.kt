@@ -53,6 +53,15 @@ object SignaturePoses {
                 p.legLLift = 6f * maxOf(0f, a); p.legRLift = 6f * maxOf(0f, -a); p.bodyRot = 4f * a; p.headRot = -2.5f * a
                 p.armLRaise = 20f + 12f * a; p.armRRaise = 20f - 12f * a; p.mouthSmile = 0.8f
             }
+            SigPose.HEN_HOP -> {
+                val a = kotlin.math.abs(sin(k * 15.7f)); p.bodyY = -14f * a; p.squashY = 0.94f + 0.1f * a; p.squashX = 1.05f - 0.08f * a; p.shadow = 1f - 0.4f * a; p.dvAura = 0.6f * a
+                p.armLRaise = 40f + 70f * a; p.armRRaise = 40f + 70f * a; p.bodyRot = 3f * sin(k * 15.7f); p.mouthOpen = 0.4f * a
+            }
+            SigPose.FROG_HOP -> {
+                val a = kotlin.math.abs(sin(k * 9.42f)); p.bodyY = -30f * a; p.squashY = 0.88f + 0.2f * a; p.squashX = 1.1f - 0.16f * a; p.shadow = 1f - 0.5f * a
+                p.legLSwing = 16f * a; p.legRSwing = 16f * a; p.armLRaise = 30f + 50f * a; p.armRRaise = 30f + 50f * a; p.dvSpell = 0f; p.mouthSmile = 1f
+            }
+            SigPose.PANDA_ROLL -> com.combo.monkeycompanion.character.Bubbu.roll(p, t)   // v10.127
             SigPose.AUTO_DRIVE -> {   // v10.127 wheels spinning, a honk, leaning into the brakes at the end
                 p.armRRaise = 32f; p.armRElbow = 14f; p.armLRaise = 22f; p.armLElbow = -48f; p.dvAura = 1f; p.dvSmoke = 1f; p.dvFire = 1f
                 p.dvSpell = if (k in 0.15f..0.3f || k in 0.4f..0.6f) 1f else 0f; p.bodyRot = -5f + 15f * bell(0.75f, 1f, k); p.mouthSmile = 1f
@@ -339,6 +348,7 @@ object SignaturePoses {
             }
             else -> Unit
         }
+        if (ch.id == "hen") com.combo.monkeycompanion.character.Clucky.onNest(p)
         if (ch.id == "auto") com.combo.monkeycompanion.character.AutoAnna.seat(p)   // v10.127 he never leaves his seat
     }
 
