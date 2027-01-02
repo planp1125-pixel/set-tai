@@ -120,6 +120,14 @@ class TiltAndPlayTest {
         assertTrue("$wrong of $steps steps backwards", wrong <= steps / 50)
     }
 
+    /** v10.131.1 he walks most of the time and slowly, so his walk runs at 30 pictures a second, not at full speed. */
+    @Test fun camoWalksWithoutEatingTheBattery() {
+        val v = view("chameleon"); ChatHub.settings.roam = true; v.debugRefreshSettings(); var walking = 0; var calm = 0
+        for (i in 0 until 30 * 120) { v.debugFrames(1, 1f / 30f); if (v.debugState == com.combo.monkeycompanion.brain.MonkeyState.WALK) { walking++; if (v.adaptiveFrameDelayMs() == 33L) calm++ } }
+        assertTrue("walked only $walking frames", walking > 300)
+        assertTrue("$calm of $walking walking frames at 30 a second", calm > walking * 0.8f)
+    }
+
     @Test fun playBuildHasNoScreenSmash() {
         Distribution.screenCapture = true
         assertTrue("smash" in LongPressMenu.groupItems("g_games"))

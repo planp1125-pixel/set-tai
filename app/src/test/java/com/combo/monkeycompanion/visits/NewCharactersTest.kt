@@ -113,6 +113,35 @@ class NewCharactersTest {
         }
     }
 
+    /** Counts how many things are painted; paints nothing. */
+    private class Counter : Canvas() {
+        var n = 0
+        override fun drawPath(path: android.graphics.Path, paint: android.graphics.Paint) { n++ }
+        override fun drawCircle(cx: Float, cy: Float, radius: Float, paint: android.graphics.Paint) { n++ }
+        override fun drawOval(oval: android.graphics.RectF, paint: android.graphics.Paint) { n++ }
+        override fun drawOval(l: Float, t: Float, r: Float, b: Float, paint: android.graphics.Paint) { n++ }
+        override fun drawRect(rect: android.graphics.RectF, paint: android.graphics.Paint) { n++ }
+        override fun drawRect(l: Float, t: Float, r: Float, b: Float, paint: android.graphics.Paint) { n++ }
+        override fun drawRoundRect(rect: android.graphics.RectF, rx: Float, ry: Float, paint: android.graphics.Paint) { n++ }
+        override fun drawRoundRect(l: Float, t: Float, r: Float, b: Float, rx: Float, ry: Float, paint: android.graphics.Paint) { n++ }
+        override fun drawLine(x0: Float, y0: Float, x1: Float, y1: Float, paint: android.graphics.Paint) { n++ }
+        override fun drawArc(oval: android.graphics.RectF, start: Float, sweep: Float, useCenter: Boolean, paint: android.graphics.Paint) { n++ }
+        override fun drawText(text: String, x: Float, y: Float, paint: android.graphics.Paint) { n++ }
+    }
+
+    /**
+     * v10.131.1 the owner's battery rule: a new character never costs more battery than the ones we already have. The
+     * heaviest old one (Tara) paints about 256 things per picture; Camo had crept up to 355 before this test existed.
+     */
+    @Test fun nobodyIsHeavierToDrawThanTheOthers() {
+        for (ch in CharacterRegistry.all) for (s in listOf(MonkeyState.IDLE, MonkeyState.WALK)) {
+            val c = Counter(); val p = Pose(); val a = AnimContext(); val w = Wear(ch); val r = ch.newRenderer(); r.wear = w; val rig = com.combo.monkeycompanion.rig.MonkeyRig(); val frames = 400
+            for (i in 0 until frames) { val t = i * 0.25f; a.stateSecs = t; p.reset(); ch.fill(p, s, t, t, a, w); rig.layout(p, 144f, 330f, 1.3f * CharacterProfiles.of(ch).drawScale, 1f); r.draw(c, rig, p, t) }
+            val each = c.n / frames
+            assertTrue("${ch.id} $s paints $each things per picture; the limit is 290", each in 15..290)
+        }
+    }
+
     @Test fun hisShortCutCrossesTheScreen() {
         val legs = AutoAnna.powers[0].plan(0.5f, 0f, false, Random(1)).filter { it.phase == PowerPhase.FLY }
         assertTrue(legs.count { it.tx < 0.15f } >= 2 && legs.count { it.tx > 0.85f } >= 2)

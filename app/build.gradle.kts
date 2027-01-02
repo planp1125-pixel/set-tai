@@ -15,8 +15,8 @@ android {
         applicationId = "com.planplabs.poppal"
         minSdk = 26
         targetSdk = 36   // v10.131 Android 16: Google Play needs it for every new app since 31 August 2026
-        versionCode = 398
-        versionName = "10.131.0"
+        versionCode = 399
+        versionName = "10.131.1"
         val visitServer = providers.gradleProperty("settaiVisitServer").orElse("").get()
         val serverLiteral = visitServer.replace("\\", "\\\\").replace("\"", "\\\"")
         buildConfigField("String", "FRIEND_VISIT_SERVER", "\"$serverLiteral\"")

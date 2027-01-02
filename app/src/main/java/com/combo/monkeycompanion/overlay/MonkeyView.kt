@@ -2288,6 +2288,7 @@ class MonkeyView(
      * - 0fps (-1L): when screen is off (`paused`) or resting in the hidden edge tab
      * - 60fps (0L): when dragging, flying, falling, dancing, walking, blinking, or scrolling the notification card
      * - 8fps (125L): when asleep (`MonkeyState.SLEEP`)
+     * - 30fps (33L): a slow walker (Camo, about 1 dp per frame): he walks most of the time, so he may not cost more than the others
      * - 24fps (41L): when calmly standing/hovering in `IDLE` with no bubble or active gesture
      */
     fun adaptiveFrameDelayMs(calm: Boolean = false): Long {
@@ -2296,7 +2297,7 @@ class MonkeyView(
         if (fireworks.active || skyActive || reactionLayer.busy || living.anticipating) return 0L   // v10.8: smooth reactions / fireworks
         if (dragging || tracking || falling || impact != null || marbleOn || pinchOn || pinchSpring || tiltSlideSide != 0 || swipeTrip != null || coyoteScareTimer > 0f || isEdgeCrashLanding || abs(notifFlingVy) > 5f ||
             tweenT >= 0f || hideAnim >= 0f || typing || exiting || notifCardOpen || blinkT >= 0f ||
-            controller.state == MonkeyState.WALK || controller.state == MonkeyState.DANCE || controller.state == MonkeyState.WAVE ||
+            (controller.state == MonkeyState.WALK && profile.walkDp == null) || controller.state == MonkeyState.DANCE || controller.state == MonkeyState.WAVE ||
             balls.looseActive
         ) return 0L
         if (controller.isAsleep || controller.state == MonkeyState.SLEEP) return 125L

@@ -12,10 +12,10 @@ import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.floor
-import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * v10.129 the chameleon: an ORIGINAL cartoon, side view, looking right. v10.130: he stands on his own four feet, which are
@@ -40,6 +40,7 @@ internal object ChameleonArt {
     private val f = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val l = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val body = Path(); private val head = Path(); private val tail = Path(); private val q = Path(); private val r = RectF(); private val hsv = FloatArray(3)
+    private fun len(x: Float, y: Float) = sqrt(x * x + y * y)
     private fun fr(v: Float) = v - floor(v)
     private fun hs(i: Int) = fr(sin(i * 12.9898f + 3.1f) * 43758.547f)
     private fun hue(h: Float, s: Float = 0.75f): Int { hsv[0] = fr(h / 360f) * 360f; hsv[1] = s; hsv[2] = 1f; return Color.HSVToColor(hsv) }
@@ -83,6 +84,7 @@ internal object ChameleonArt {
     /** A soft band of light that slides over the glass every few seconds (0 = not here). */
     private fun shine(x: Float, y: Float, t: Float): Float { val at = fr(t / 3.6f) * 420f - 190f; return (1f - abs(x + y * 0.5f + 50f - at) / 20f).coerceIn(0f, 1f) }
 
+    private val gx = FloatArray((RIBS + 1) * (ROWS + 1)); private val gy = FloatArray((RIBS + 1) * (ROWS + 1))
     private val inner = Path(); private val cx4 = FloatArray(4); private val cy4 = FloatArray(4)
     /**
      * One box with corners [cx4],[cy4]: off it is a slightly darker tile, on it is filled with light, brightest in the
@@ -93,13 +95,24 @@ internal object ChameleonArt {
         fun shape(p: Path, k: Float) { p.reset(); for (v in 0..3) { val x0 = mx + (cx4[v] - mx) * k; val y0 = my + (cy4[v] - my) * k; if (v == 0) p.moveTo(x0, y0) else p.lineTo(x0, y0) }; p.close() }
         shape(q, 1f); val glass = glassy(style); val on: Float
         if (lit(style)) { lamp(style, i, j, t); on = lampOn } else on = 0f
-        if (glass) { f.color = tint(mx + 18f * j, t, if ((i + j) % 2 == 0) 0.20f else 0.08f); c.drawPath(q, f); val sh = shine(mx, my, t); if (sh > 0.02f) { f.color = Color.argb((120 * sh).toInt(), 255, 255, 255); c.drawPath(q, f) }; if (on > 0.03f) { f.color = al(lampCol, 0.66f * on); c.drawPath(q, f); shape(inner, 0.62f); f.color = al(mix(lampCol, Color.WHITE, 0.6f), 0.55f * on); c.drawPath(inner, f) }; l.color = Color.argb(if (on > 0.3f) 150 else 74, 255, 255, 255); l.strokeWidth = border * 0.55f; c.drawPath(q, l); return }
-        val off = if (style == PLAIN || style == FULL) mix(skin, if ((i + j) % 2 == 0) Color.WHITE else Color.rgb(0x10, 0x40, 0x30), 0.10f) else mix(skin, Color.rgb(0x0C, 0x28, 0x26), 0.42f + 0.06f * ((i + j) % 2))
-        f.color = off; c.drawPath(q, f)
-        if (on > 0.03f) { f.color = al(lampCol, min(1f, on * 1.15f)); c.drawPath(q, f); shape(inner, 0.72f); f.color = al(mix(lampCol, Color.WHITE, 0.34f), on * 0.9f); c.drawPath(inner, f); shape(inner, 0.4f); f.color = al(mix(lampCol, Color.WHITE, 0.72f), on * 0.9f); c.drawPath(inner, f) }
-        l.color = if (style == PLAIN || style == FULL) mix(skin, Color.rgb(0x10, 0x3A, 0x2C), 0.36f) else Color.rgb(0x12, 0x30, 0x2C); l.strokeWidth = border; c.drawPath(q, l)
-        if (on > 0.3f) { l.color = al(lampCol, 0.24f * on); l.strokeWidth = border * 2.6f; c.drawPath(q, l) }
+        if (glass) {
+            if (on > 0.97f) { f.color = al(lampCol, 0.7f); c.drawPath(q, f) }   // lit: the lamp colour covers the tint anyway
+            else { f.color = tint(mx + 18f * j, t, if ((i + j) % 2 == 0) 0.20f else 0.08f); c.drawPath(q, f); if (on > 0.03f) { f.color = al(lampCol, 0.66f * on); c.drawPath(q, f) } }
+            val sh = shine(mx, my, t); if (sh > 0.02f) { f.color = Color.argb((120 * sh).toInt(), 255, 255, 255); c.drawPath(q, f) }
+            if (on > 0.03f) { shape(inner, 0.62f); f.color = al(mix(lampCol, Color.WHITE, 0.6f), 0.55f * on); c.drawPath(inner, f) }
+            l.color = Color.argb(if (on > 0.3f) 150 else 74, 255, 255, 255); l.strokeWidth = border * 0.55f; c.drawPath(q, l); return
+        }
+        // v10.131 battery: nothing is painted that the next layer hides, and his glow is mixed into the border's own colour,
+        // so a lit box takes 3 strokes of the brush instead of 6 and still looks the same on the phone
+        val quiet = style == PLAIN || style == FULL
+        if (on < 0.87f) { f.color = if (quiet) mix(skin, if ((i + j) % 2 == 0) Color.WHITE else Color.rgb(0x10, 0x40, 0x30), 0.10f) else mix(skin, Color.rgb(0x0C, 0x28, 0x26), 0.42f + 0.06f * ((i + j) % 2)); c.drawPath(q, f) }
+        if (on > 0.03f) { f.color = al(lampCol, min(1f, on * 1.15f)); c.drawPath(q, f); shape(inner, 0.6f); f.color = al(mix(lampCol, Color.WHITE, 0.52f), on * 0.92f); c.drawPath(inner, f) }
+        val line = if (quiet) mix(skin, Color.rgb(0x10, 0x3A, 0x2C), 0.36f) else Color.rgb(0x12, 0x30, 0x2C)
+        l.color = if (on > 0.3f) mix(line, lampCol, 0.3f * on) else line; l.strokeWidth = border; c.drawPath(q, l)
     }
+    /** Is any part of the box in [cx4],[cy4] inside this rectangle? (Boxes that the clip would throw away are not drawn.) */
+    private fun seen(x0: Float, y0: Float, x1: Float, y1: Float) = max(max(cx4[0], cx4[1]), max(cx4[2], cx4[3])) > x0 && min(min(cx4[0], cx4[1]), min(cx4[2], cx4[3])) < x1 &&
+        max(max(cy4[0], cy4[1]), max(cy4[2], cy4[3])) > y0 && min(min(cy4[0], cy4[1]), min(cy4[2], cy4[3])) < y1
     private fun corners(a: Float, b: Float, c0: Float, d: Float, e: Float, g: Float, h: Float, k: Float) { cx4[0] = a; cy4[0] = b; cx4[1] = c0; cy4[1] = d; cx4[2] = e; cy4[2] = g; cx4[3] = h; cy4[3] = k }
 
     private fun bez(a: Float, b: Float, c: Float, d: Float, u: Float): Float { val v = 1f - u; return v * v * v * a + 3f * v * v * u * b + 3f * v * u * u * c + u * u * u * d }
@@ -122,7 +135,7 @@ internal object ChameleonArt {
     private fun tailW(u: Float) = 10.5f - 7f * u
     private val td = FloatArray(3); private val tb = FloatArray(2)
     private fun tailAt(u: Float): FloatArray { val q0 = u.coerceIn(0f, 1f) * TN; val i = min(TN - 1, q0.toInt()); val k = q0 - i; td[0] = tx[i] + (tx[i + 1] - tx[i]) * k; td[1] = ty[i] + (ty[i + 1] - ty[i]) * k; td[2] = tailW(u); return td }
-    private fun tailSide(u: Float, sg: Float, grow: Float) { val i = min(TN - 1, (u.coerceIn(0f, 1f) * TN).toInt()); val a = tailAt(u); val dx = tx[min(TN, i + 1)] - tx[max(0, i - 1)]; val dy = ty[min(TN, i + 1)] - ty[max(0, i - 1)]; val d = max(0.01f, hypot(dx, dy)); tb[0] = a[0] + sg * dy / d * (a[2] + grow); tb[1] = a[1] - sg * dx / d * (a[2] + grow) }
+    private fun tailSide(u: Float, sg: Float, grow: Float) { val i = min(TN - 1, (u.coerceIn(0f, 1f) * TN).toInt()); val a = tailAt(u); val dx = tx[min(TN, i + 1)] - tx[max(0, i - 1)]; val dy = ty[min(TN, i + 1)] - ty[max(0, i - 1)]; val d = max(0.01f, len(dx, dy)); tb[0] = a[0] + sg * dy / d * (a[2] + grow); tb[1] = a[1] - sg * dx / d * (a[2] + grow) }
     private fun ribbon(from: Int) {   // glass: only from where it leaves his body, or you would see its root through him
         tail.reset(); for (side in intArrayOf(1, -1)) for (j in from..TN) { val i = if (side > 0) j else TN + from - j; tailSide(i / TN.toFloat(), side.toFloat(), 0f); if (side > 0 && j == from) tail.moveTo(tb[0], tb[1]) else tail.lineTo(tb[0], tb[1]) }
         tail.close(); tail.addCircle(tx[TN], ty[TN], tailW(1f), Path.Direction.CW)
@@ -171,7 +184,8 @@ internal object ChameleonArt {
         body.reset(); body.moveTo(20f, -134f + br * 0.4f); body.cubicTo(-6f, -166f + br, -58f, -156f + br, -70f, -92f); body.cubicTo(-73f, -80f, -72f, -74f, -66f, -72f); body.cubicTo(-36f, -56f - br * 0.5f, 8f, -60f - br * 0.5f, 30f, -80f); body.close(); fillIt(body, -152f, -58f)
         c.save(); c.clipPath(body); if (!glass) { q.reset(); q.moveTo(34f, -84f); q.cubicTo(8f, -76f, -36f, -72f, -72f, -80f); q.lineTo(-72f, -40f); q.lineTo(34f, -40f); q.close(); f.color = mix(sk, Color.rgb(0xFF, 0xF4, 0xCC), 0.62f); c.drawPath(q, f) }
         fun at(u: Float, v: Float): FloatArray { val uu = u.coerceIn(0f, 1f); val x0 = backX(uu); val y0 = backY(uu) - 4f; val x1 = bellyX(uu * 0.98f); val y1 = bellyY(uu) - (if (glass) 2f else 7f); val m = 15f * 4f * v * (1f - v) * 0.5f; return floatArrayOf(x0 + (x1 - x0) * v + m, y0 + (y1 - y0) * v) }
-        for (k in 0 until RIBS) for (j in 0 until ROWS) { val u0 = 0.02f + 0.94f * k / RIBS; val u1 = 0.02f + 0.94f * (k + 1) / RIBS; val a = at(u0, j / 3f); val b = at(u1, j / 3f); val d = at(u1, (j + 1) / 3f); val e = at(u0, (j + 1) / 3f); corners(a[0], a[1], b[0], b[1], d[0], d[1], e[0], e[1]); box(c, style, HEAD_LINES + k, j, t, sk) }
+        for (k in 0..RIBS) for (j in 0..ROWS) { val a = at(0.02f + 0.94f * k / RIBS, j / 3f); gx[k * 4 + j] = a[0]; gy[k * 4 + j] = a[1] }   // every corner once: neighbours share them
+        for (k in 0 until RIBS) for (j in 0 until ROWS) { val a = k * 4 + j; val b = a + 4; corners(gx[a], gy[a], gx[b], gy[b], gx[b + 1], gy[b + 1], gx[a + 1], gy[a + 1]); box(c, style, HEAD_LINES + k, j, t, sk) }
         c.restore(); edge(body)
         if (!glass) { f.color = Color.argb(70, 255, 255, 255); c.save(); c.translate(-26f, -139f); c.rotate(-8f); r.set(-17f, -3.6f, 17f, 3.6f); c.drawOval(r, f); c.restore() }
         // near hind leg with a round thigh, near front leg
@@ -206,11 +220,11 @@ internal object ChameleonArt {
      */
     private fun leg(c: Canvas, style: Int, t: Float, x0: Float, y0: Float, ax: Float, ay: Float, idx: Int, sk: Int, ink: Int, glass: Boolean, far: Boolean, lift: Float, side: Float) {
         val col = if (far) mix(sk, Color.rgb(0x10, 0x34, 0x30), 0.32f) else sk; val fx = ax + lift * 32f; val fy = ay - lift * (36f + 7f * sin(t * 13f)); val thick = if (far) 11f else 13f
-        val ddx = fx - x0; val ddy = fy - y0; val dist = max(8f, hypot(ddx, ddy)); val half = min(dist / 2f, 27.6f); val out = kotlin.math.sqrt(max(0f, 28f * 28f - half * half)).coerceAtMost(17f); val kxx = x0 + ddx / 2f + side * ddy / dist * out; val kyy = y0 + ddy / 2f - side * ddx / dist * out
+        val ddx = fx - x0; val ddy = fy - y0; val dist = max(8f, len(ddx, ddy)); val half = min(dist / 2f, 27.6f); val out = sqrt(max(0f, 28f * 28f - half * half)).coerceAtMost(17f); val kxx = x0 + ddx / 2f + side * ddy / dist * out; val kyy = y0 + ddy / 2f - side * ddx / dist * out
         fun limb(w: Float, colr: Int) { l.color = colr; l.strokeWidth = w; q.reset(); q.moveTo(x0, y0); q.lineTo(kxx, kyy); q.lineTo(fx, fy); c.drawPath(q, l) }
         val thigh = !far && x0 < -40f
         if (glass) { limb(thick + 3f, Color.argb(60, 255, 255, 255)); limb(thick, tint(x0, t, if (far) 0.34f else 0.5f)) } else { if (thigh) { c.save(); c.translate(x0 + 5f, y0 + 5f); c.rotate(28f); r.set(-15f, -19f, 15f, 17f); f.color = mix(col, Color.WHITE, 0.1f); c.drawOval(r, f); l.color = ink; l.strokeWidth = 3f; c.drawOval(r, l); c.restore() }; limb(thick + 6f, ink); limb(thick, mix(col, Color.WHITE, if (far) 0f else 0.1f)) }
-        if (!far && (lit(style) || style == PLAIN)) for (k in 0..1) { val u0 = 0.16f + 0.36f * k; val u1 = u0 + 0.36f; val dx = fx - kxx; val dy = fy - kyy; val d = max(1f, hypot(dx, dy)); val nx = dy / d * thick * 0.5f; val ny = -dx / d * thick * 0.5f; corners(kxx + dx * u0 + nx, kyy + dy * u0 + ny, kxx + dx * u0 - nx, kyy + dy * u0 - ny, kxx + dx * u1 - nx, kyy + dy * u1 - ny, kxx + dx * u1 + nx, kyy + dy * u1 + ny); box(c, style, idx + k, k, t, sk, 2f) }
+        if (!far && (lit(style) || style == PLAIN)) for (k in 0..1) { val u0 = 0.16f + 0.36f * k; val u1 = u0 + 0.36f; val dx = fx - kxx; val dy = fy - kyy; val d = max(1f, len(dx, dy)); val nx = dy / d * thick * 0.5f; val ny = -dx / d * thick * 0.5f; corners(kxx + dx * u0 + nx, kyy + dy * u0 + ny, kxx + dx * u0 - nx, kyy + dy * u0 - ny, kxx + dx * u1 - nx, kyy + dy * u1 - ny, kxx + dx * u1 + nx, kyy + dy * u1 + ny); box(c, style, idx + k, k, t, sk, 2f) }
         for (s in intArrayOf(-1, 1)) { c.save(); c.translate(fx + s * 5.4f, fy + 4f); c.rotate(-s * 12f); r.set(-6.2f, -8.5f, 6.2f, 10.5f); f.color = if (glass) tint(fx, t, 0.5f) else mix(col, Color.WHITE, if (far) 0f else 0.14f); c.drawOval(r, f); l.color = ink; l.strokeWidth = if (glass) 2.1f else 2.7f; c.drawOval(r, l); c.restore() }
     }
     private fun head(c: Canvas, t: Float, style: Int, sk: Int, ink: Int, glass: Boolean, ex: Float, ey: Float, fx: Float, fy: Float, open: Float, happy: Boolean, mouth: Float, nod: Float, fillIt: (Path, Float, Float, Float) -> Unit, edge: (Path, Float) -> Unit) {
@@ -224,7 +238,7 @@ internal object ChameleonArt {
         // boxes round the eye in three rings, the outer ones covering the helmet
         val rad = floatArrayOf(27f, 41f, 57f, 88f)
         for (ring in 2 downTo 0) { val n = if (ring == 0) 7 else 8; val a0 = if (ring == 0) 128f else 122f; val a1 = if (ring == 0) 318f else 312f; for (k in 0 until n) { val g0 = Math.toRadians((a0 + (a1 - a0) * k / n).toDouble()).toFloat(); val g1 = Math.toRadians((a0 + (a1 - a0) * (k + 1) / n).toDouble()).toFloat(); val r0 = rad[ring]; val r1 = rad[ring + 1]
-            corners(40f + cos(g0) * r0, -113f + sin(g0) * r0, 40f + cos(g1) * r0, -113f + sin(g1) * r0, 40f + cos(g1) * r1, -113f + sin(g1) * r1, 40f + cos(g0) * r1, -113f + sin(g0) * r1); box(c, style, ring + 1, k % ROWS, t, sk) } }
+            corners(40f + cos(g0) * r0, -113f + sin(g0) * r0, 40f + cos(g1) * r0, -113f + sin(g1) * r0, 40f + cos(g1) * r1, -113f + sin(g1) * r1, 40f + cos(g0) * r1, -113f + sin(g0) * r1); if (seen(-13f, -182f, 96f, -66f)) box(c, style, ring + 1, k % ROWS, t, sk) } }
         c.restore(); edge(head, 3f)
         if (!glass) { f.color = Color.argb(80, 255, 255, 255); c.save(); c.translate(10f, -166f); c.rotate(28f); r.set(-10f, -3.2f, 10f, 3.2f); c.drawOval(r, f); c.restore() }
         // the big near eye: a ringed turret, then the eye itself, rolling on its own

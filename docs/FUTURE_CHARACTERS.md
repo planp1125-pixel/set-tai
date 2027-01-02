@@ -27,6 +27,10 @@ sparkles) never covering the face.
 **Owner's rule (1 Jan 2027):** no pottu, jasmine, pattai or any other Indian identity mark on a character, unless he asks
 for it. Keep new characters neutral, so anyone in the world can like them. Slim, simple and clean beats detailed.
 
+**Battery rule (owner, 2 Jan 2027):** a new character never costs more battery than the ones we already have. At most 290
+things painted per picture (the test `nobodyIsHeavierToDrawThanTheOthers` checks every character), don't paint what the
+next layer hides, and a character that walks most of the time gets its own slow `walkDp`, which runs at 30 pictures a second.
+
 ## 1. Panda ("Bubbu")
 
 A lazy, sleepy baby panda who loves snacks and naps. The easiest one to make.
