@@ -14,4 +14,9 @@ Things switched off or relaxed for testing that must be turned back on for relea
 - [ ] Play Console target audience: 18+ (the welcome screen asks "I'm 18 or older").
 - [x] **Android 16 (API 36)** target, and every native library works with 16 KB memory pages — v10.131. Every test build checks
   this with `tools/check_play_ready.py`; put `[store]` in a commit message to get the store file (AAB) as well.
+- [ ] **Upload key.** The key in the SETTAI_KEYSTORE_* secrets is a debug key, which Google Play refuses. Make a new key (alias
+  `upload`, one password) on your own computer, keep a backup, and add the secrets `POPPAL_UPLOAD_KEYSTORE_BASE64` and
+  `POPPAL_UPLOAD_PASSWORD`. Never put the key or its password in the repo or a chat.
+- [ ] **After the first upload:** Google signs the store app with its own key. Add that key's SHA-1 to the Google sign-in client and its
+  SHA-256 to the Worker's app links (`cloudflare/friend-visits/README.md`), or sign-in and invite links fail in the store app.
 - [x] Hide "Test many photos" in Character Studio > Advanced (hidden in release builds via `BuildConfig.DEBUG`).

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Is this APK / AAB allowed on Google Play? Fails (exit 1) with plain words when it is not.
 
-Checks: every 64-bit native library works with 16 KB memory pages, the target Android version is new enough, and none
-of the permissions that the Play build must never ask for came back. Usage: check_play_ready.py app.apk [more.aab ...]
+Checks: every 64-bit native library works with 16 KB memory pages, the target Android version is new enough, none
+of the permissions that the Play build must never ask for came back, and a store file (AAB) is signed with a real key. Usage: check_play_ready.py app.apk [more.aab ...]
 """
 import glob
 import os
@@ -36,6 +36,13 @@ def badging(path: str) -> str:
     return subprocess.run([tools[-1], "dump", "badging", path], capture_output=True, text=True).stdout
 
 
+def signer(path: str) -> str:
+    """Owner line of the certificate that signed a store file; empty when it is not signed."""
+    out = subprocess.run(["keytool", "-J-Duser.language=en", "-printcert", "-jarfile", path], capture_output=True, text=True).stdout
+    m = re.search(r"Owner: (.+)", out)
+    return m.group(1).strip() if m else ""
+
+
 def check(path: str) -> list:
     bad = []
     with zipfile.ZipFile(path) as z:
@@ -47,6 +54,13 @@ def check(path: str) -> list:
             print(f"  {'ok ' if ok else 'BAD'} {name} ({a // 1024} KB pages)")
             if not ok:
                 bad.append(f"{os.path.basename(name)} only works with {a // 1024} KB memory pages; Google Play needs 16 KB")
+    if path.endswith(".aab"):
+        owner = signer(path)
+        print(f"  signed by {owner or 'nobody'}")
+        if not owner:
+            bad.append("it is not signed")
+        elif "Android Debug" in owner:
+            bad.append("it is signed with a debug key; Google Play needs a real upload key")
     if path.endswith(".apk"):
         info = badging(path)
         m = re.search(r"targetSdkVersion:'(\d+)'", info)
@@ -73,4 +87,4 @@ if __name__ == "__main__":
         print(f"::error::NOT READY FOR PLAY: {p}")
     if not sys.argv[1:] or problems:
         sys.exit(1)
-    print("Ready for Google Play (libraries, target version, permissions).")
+    print("Ready for Google Play (everything this script can check).")

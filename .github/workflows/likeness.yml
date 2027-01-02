@@ -125,18 +125,26 @@ jobs:
       # v10.131: the same rules Google Play checks on upload (16 KB memory pages, target version, permissions)
       - name: Ready for Google Play?
         run: python3 tools/check_play_ready.py app/build/outputs/apk/play/release/*.apk
-      # v10.131: the store file (AAB) too, when the commit message contains [store]
+      # v10.131: the store file (AAB) too, when the commit message contains [store]. It is signed with PopPal's own
+      # UPLOAD key (POPPAL_UPLOAD_* secrets). The SETTAI_* key is a debug key: fine for test APKs, refused by Google Play.
       - name: Play Store file (AAB)
         if: ${{ contains(github.event.head_commit.message, '[store]') }}
         env:
-          SETTAI_KEYSTORE_PASSWORD: ${{ secrets.SETTAI_KEYSTORE_PASSWORD }}
-          SETTAI_KEY_ALIAS: ${{ secrets.SETTAI_KEY_ALIAS }}
-          SETTAI_KEY_PASSWORD: ${{ secrets.SETTAI_KEY_PASSWORD }}
+          UP_B64: ${{ secrets.POPPAL_UPLOAD_KEYSTORE_BASE64 }}
+          UP_PASSWORD: ${{ secrets.POPPAL_UPLOAD_PASSWORD }}
         run: |
+          if [ -z "$UP_B64" ] || [ -z "$UP_PASSWORD" ]; then
+            echo "::warning::No store file made: add the secrets POPPAL_UPLOAD_KEYSTORE_BASE64 and POPPAL_UPLOAD_PASSWORD first"
+            exit 0
+          fi
+          echo "$UP_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          export SETTAI_KEYSTORE_PATH="$RUNNER_TEMP/upload.jks" SETTAI_KEY_ALIAS=upload
+          export SETTAI_KEYSTORE_PASSWORD="$UP_PASSWORD" SETTAI_KEY_PASSWORD="$UP_PASSWORD"
           ./gradlew :app:bundlePlayRelease --stacktrace
+          AAB="$(ls app/build/outputs/bundle/playRelease/*.aab | head -1)"
+          python3 tools/check_play_ready.py "$AAB"
           mkdir -p out
-          cp "$(ls app/build/outputs/bundle/playRelease/*.aab | head -1)" out/poppal-play-store.aab
-          python3 tools/check_play_ready.py out/poppal-play-store.aab
+          cp "$AAB" out/poppal-play-store.aab
       - name: Test pre-release with the APK (one-tap download on the phone)
         run: |
           mkdir -p out
